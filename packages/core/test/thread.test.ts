@@ -1161,6 +1161,13 @@ describe('the model a reply came from (the-model-picker-tells-the-truth)', () =>
     expect(dividers(back)).toEqual([])
   })
 
+  it('draws no divider for one model logged under two ids, a pick then its alias as the agent starts', () => {
+    const v = foldThread(
+      log(opus, prompt('p1'), { type: 'model', model: 'claude-haiku-5-5', label: 'Haiku 5.5', picked: true }, prompt('p2'), { type: 'model', model: 'haiku', label: 'Haiku 5.5', picked: true }),
+    )
+    expect(dividers(v)).toEqual(['Haiku 5.5'])
+  })
+
   it('is never a pick, and is what the thread last answered on until a pick or a start reports another', () => {
     const picked = { ...opus, picked: true }
     expect(lastPickedModel(log(prompt('p1'), picked, running, fable))).toMatchObject({ model: 'opus' })

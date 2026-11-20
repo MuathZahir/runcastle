@@ -688,7 +688,7 @@ class Host implements AgentHost {
    * whether it took: `armed` once a turn starts after it, so a reply still
    * under way when it was picked does not judge it.
    */
-  private readonly picks = new Map<string, { label: string; armed: boolean }>()
+  private readonly picks = new Map<string, { id: string; label: string; armed: boolean }>()
   /** Each runtime's last usage report, and the account its adapter last pushed. */
   private readonly usageReports = new Map<AgentRuntime, { report: UsageReport; at: number }>()
   private readonly authStatus = new Map<AgentRuntime, unknown>()
@@ -917,7 +917,7 @@ class Host implements AgentHost {
   async setConfig(threadId: string, choice: ConfigChoice): Promise<void> {
     const row = this.row(threadId)
     const t = this.threads.get(threadId)
-    if (choice.model !== undefined) this.picks.set(threadId, { label: this.modelLabel(row, choice.model), armed: false })
+    if (choice.model !== undefined) this.picks.set(threadId, { id: choice.model, label: this.modelLabel(row, choice.model), armed: false })
     // The thread logs another model now: the next reply is checked against it.
     if (t) t.answeredOn = undefined
     if (t?.conn && t.sessionId && t.configOptions) {
@@ -1239,7 +1239,10 @@ class Host implements AgentHost {
    */
   private answeredOn(t: Thread, reply: Extract<ThreadEventBody, { type: 'model' }>): void {
     const pick = this.picks.get(t.id)
-    if (reply.model === t.answeredOn && !pick?.armed) return
+    // A reply begun before the human picked says nothing about the pick, nor
+    // about the model the next message runs on: the picker keeps the pick.
+    if (pick && !pick.armed) return
+    if (reply.model === t.answeredOn && !pick) return
     t.answeredOn = reply.model
     const row = getSessionRow(this.ctx, t.id)
     if (!row) return
@@ -1258,9 +1261,11 @@ class Host implements AgentHost {
         observed: true,
       })
     }
-    if (!pick?.armed) return
+    if (!pick) return
+    // The first reply after a pick settles it, judged against the pick itself,
+    // not against what the thread showed before this reply.
     this.picks.delete(t.id)
-    if (!same) this.notTaken(t.id, pick.label, label)
+    if (!this.sameModel(row, { model: pick.id, label: pick.label }, reply.model)) this.notTaken(t.id, pick.label, label)
   }
 
   /** Set each option in turn: the model first, since the effort levels and fast mode offered are the model's. */
@@ -1443,7 +1448,16 @@ class Host implements AgentHost {
     const unlisted = chosen.model !== undefined && !offersModel(t.configOptions, chosen.model)
     if (unlisted) t.offModel = true
     const { model: _, ...rest } = chosen
-    await this.applyConfig(t, unlisted ? rest : chosen)
+    let refused = false
+    try {
+      await this.applyConfig(t, unlisted ? rest : chosen)
+    } catch (err) {
+      refused = true
+      // Refused as the session opened: the thread runs on what the agent says, and says so once.
+      this.picks.delete(t.id)
+      const reason = errorText(err).trim().replace(/\.$/, '')
+      appendThreadEvent(t.id, { type: 'notice', text: `The agent would not take the model, effort or fast mode picked for this chat${reason ? `: ${reason}` : ''}.` })
+    }
     // Stopped while it started (an archive, a shutdown): the stop already logged it.
     if (isStopped(t)) return
     const live = markSessionLive(this.ctx, t.id, { ccSessionId: t.sessionId })
@@ -1456,9 +1470,9 @@ class Host implements AgentHost {
     // never a pick (`lastPickedModel`).
     const reported = modelEvent(t.configOptions)
     const model = unlisted && chosen.model !== undefined ? this.unlistedModel(row, chosen.model, reported) : this.runsOn(row, reported, chosen.model)
-    if (model && pick) appendThreadEvent(t.id, { ...model, picked: true })
+    if (model && pick && !refused) appendThreadEvent(t.id, { ...model, picked: true })
     appendThreadEvent(t.id, { type: 'process', state: 'running' })
-    if (model && !pick) appendThreadEvent(t.id, model)
+    if (model && (!pick || refused)) appendThreadEvent(t.id, model)
     this.hook(() => this.lifecycle.started?.(live ?? row, t.startedBy))
   }
 

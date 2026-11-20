@@ -978,6 +978,14 @@ export function lastPickedModel(log: readonly ThreadEvent[]): Extract<ThreadEven
 }
 
 /**
+ * Whether a model entry names another model than `before`: one model logged
+ * under two ids (a roster id, then its adapter's alias) under one name is no change.
+ */
+function movedTo(before: { id: string; label: string }, e: { model: string; label: string }): boolean {
+  return before.id !== e.model && before.label !== e.label
+}
+
+/**
  * The model the agent's replies last showed it answering on, when that is the
  * newest word on the thread's model: the last model logged is one its replies
  * reported (`observed`), not a pick or a start's own report since. Null otherwise.
@@ -1575,7 +1583,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
           if (marked) open.segments.shift()
           const before = marked ? modelBeforeDivider : view.model
           if (!marked) modelBeforeDivider = view.model
-          if (before && before.id !== e.model) open.segments.unshift({ kind: 'item', item: { kind: 'model', id: `model:${e.i}`, model: e.label }, at: open.startedAt })
+          if (before && movedTo(before, e)) open.segments.unshift({ kind: 'item', item: { kind: 'model', id: `model:${e.i}`, model: e.label }, at: open.startedAt })
           open.model = e.label
           render(true)
           view.model = { id: e.model, label: e.label, ...(e.effort ? { effort: e.effort } : {}), ...(e.fast !== undefined ? { fast: e.fast } : {}) }
@@ -1592,7 +1600,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         }
         const before = stacked ? modelBeforeDivider : view.model
         if (!stacked) modelBeforeDivider = view.model
-        if (before && before.id !== e.model) {
+        if (before && movedTo(before, e)) {
           const effortChanged = !!before.effort && !!e.effort && before.effort !== e.effort
           add({ kind: 'model', id: `model:${e.i}`, model: e.label, ...(effortChanged ? { effort: e.effort } : {}) }, e.at)
         } else if (stacked && open) {

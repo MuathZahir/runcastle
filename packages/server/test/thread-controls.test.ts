@@ -647,6 +647,84 @@ describe('the picker follows the model the replies come from (the-model-picker-t
     expect(notices(id)).toHaveLength(1)
   })
 
+  describe('a pick made while a reply is under way (review finding)', () => {
+    /** A turn that says something, waits for `go`, then reports its reply came from `model`. */
+    const pausedReplyFrom = (model: string) => {
+      let go!: () => void
+      const gate = new Promise<void>((r) => (go = r))
+      fake.script.turn = async (t) => {
+        await t.say('Working')
+        await gate
+        await t.update({ sessionUpdate: 'usage_update', used: 100, size: 200000, _meta: { '_claude/model': model } } as never)
+      }
+      return go
+    }
+    const pickMidReply = async (id: string) => {
+      const go = pausedReplyFrom('claude-opus-5-5')
+      await caller.thread.send({ threadId: id, text: 'Again' })
+      await logUntil(id, (events) => events.some((e) => e.type === 'agent_text' && e.text === 'Working'))
+      await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+      go()
+      await logUntil(id, turnsEnded(2))
+    }
+
+    it('keeps the pick in the picker when the reply begun before it ends on the old model, and says nothing when the next reply takes it', async () => {
+      ctx.config.model = 'claude-opus-5-5'
+      setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+      const id = chat()
+      await converse(id, 'Hello')
+      await pickMidReply(id)
+
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-sonnet-5-5' })
+      expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
+      repliesFrom('claude-sonnet-5-5')
+      await talk(id, 'And again')
+      expect(notices(id)).toEqual([])
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-sonnet-5-5' })
+    })
+
+    it('says once that the pick did not take when the reply after it comes from the old model', async () => {
+      ctx.config.model = 'claude-opus-5-5'
+      setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+      const id = chat()
+      await converse(id, 'Hello')
+      await pickMidReply(id)
+      repliesFrom('claude-opus-5-5')
+      await talk(id, 'And again')
+      await talk(id, 'Once more')
+
+      expect(notices(id)).toEqual(['You picked Sonnet 5.5, but the agent is still answering on Opus 5.5.'])
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+    })
+  })
+
+  it('says once that a pick made on a stopped chat did not take when its first reply comes from another model', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+    const id = chat()
+    await converse(id, 'Hello')
+    await host.stop(id, 'idle')
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    repliesFrom('claude-opus-5-5')
+    await talk(id, 'Again')
+
+    expect(notices(id)).toEqual(['You picked Sonnet 5.5, but the agent is still answering on Opus 5.5.'])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+  })
+
+  it('runs the chat and says so in one line when the agent refuses a pick as it starts', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }], refuseConfig: ['model'], refuseReason: 'Sonnet is not available on this plan' })
+    const id = chat()
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    await talk(id, 'Hello')
+
+    expect(notices(id)).toHaveLength(1)
+    expect(notices(id)[0]).toMatch(/^The agent would not take the model, effort or fast mode picked for this chat/)
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+    expect(said(id)).toContain('agent:Done.')
+  })
+
   it("restarts a picked thread's agent on the pick even when the adapter names the pick on its own", async () => {
     setup({
       model: { id: 'default', label: 'Default (recommended)', description: 'Opus 5' },
