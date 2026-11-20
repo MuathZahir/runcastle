@@ -31,15 +31,28 @@ Known lying paths found in the survey:
   does run on. Its claim and the CLI's real model can differ.
 - A pick of a model the adapter does not list is logged as the pick (catalog
   label) before anything runs it.
-- `config_option_update`s that arrive while the session is starting are
-  dropped.
 - A refused `set_config_option` throws, logs nothing, and the web swallows the
   error.
 
+(The survey also suspected that `config_option_update`s sent while a session
+starts are lost. They are not: the latest options are kept and logged once it
+runs.)
+
 The fix does not rely on closing each path; it adds the one signal that cannot
-drift. The build still starts by reproducing the drift locally (resume a Claude
-session whose transcript's last model differs from the pick, and an unlisted
-pick) to confirm the paths above are the real ones, and fixes those it confirms.
+drift. It also closes the two paths the build confirmed by reading the code:
+
+- **Restart on a pick.** A restarted thread launched its agent on the row's
+  model (its first model, or Settings'), then switched to the human's last pick
+  only if the adapter reported something else. claude-agent-acp reports a
+  resumed conversation's last model, or `default` standing for the pick, so it
+  often *claims* the pick while the CLI runs the launch's model, and no switch
+  is sent. The agent now launches on the pick whenever the pick names another
+  model than the row (compared through the catalog, so `sonnet` and
+  `claude-sonnet-5` are one model).
+- **The stopped picker.** A chat whose agent was not running showed its last
+  *pick*, whatever its replies came from. It now shows the model its replies
+  last came from, when that is the newest model logged (`lastAnsweredModel`).
+  Idle-stopped orchestrator chats hit this every time.
 
 **Observed model.** The Claude adapter (claude-agent-acp 0.97.0) puts the model
 of the main agent's latest reply on every `usage_update`, as
@@ -50,6 +63,9 @@ ACP mapping reads it. The host compares it with the chat's current folded model
 `model` entry marked `observed: true`, with the catalog's label for the id and
 the effort and fast mode currently folded. The existing fold then moves the
 picker and draws the "Now on …" divider; no web change is needed for that.
+The picker's list gains that model when it offers no entry for it (a reroute,
+a model the catalog has not learned), so the picker never names another model
+in its place.
 
 **Reply labels.** A turn's label is stamped from the folded model when the turn
 starts, before its first `usage_update`. The fold re-stamps the turn that an
@@ -113,6 +129,7 @@ No new entry kinds; the notice uses the existing `notice` entry.
 
 ## Open questions
 
-- Whether the helix drift was the resume path, the unlisted-pick path or
-  something else is unconfirmed until reproduced; the observed-model fix covers
-  it either way.
+- The helix chat lives on another machine, so its drift was not replayed
+  there. The restart and stopped-picker paths above match it (an Opus pick, a
+  Fable row, an idle-stopped orchestrator chat); the observed-model fix covers
+  it whatever the cause.
