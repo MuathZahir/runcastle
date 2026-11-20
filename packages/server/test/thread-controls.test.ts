@@ -631,6 +631,21 @@ describe('the picker follows the model the replies come from (the-model-picker-t
     expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
   })
 
+  it('takes a reply from a dated id as the model the thread is on, though the adapter lists both apart (review finding)', async () => {
+    ctx.config.model = 'claude-haiku-4-5'
+    setup({
+      model: { id: 'claude-haiku-4-5', label: 'Haiku 4.5 (claude-haiku-4-5)' },
+      models: [{ id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5 (claude-haiku-4-5-20251001)' }],
+    })
+    const id = chat()
+    repliesFrom('claude-haiku-4-5-20251001')
+    await converse(id, 'Hello')
+
+    expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
+    expect(foldThread(readThreadEvents(id)).items.filter((i) => i.kind === 'model')).toEqual([])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-haiku-4-5' })
+  })
+
   it('says in one line that the agent refused a pick, with its reason, and the picker stays on what it runs on', async () => {
     ctx.config.model = 'claude-opus-5-5'
     setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }], refuseConfig: ['model'], refuseReason: 'Sonnet is not available on this plan' })

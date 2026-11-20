@@ -1210,11 +1210,17 @@ class Host implements AgentHost {
    */
   private sameModel(row: SessionRow, on: { model: string; label: string }, id: string): boolean {
     if (on.model === id) return true
+    // One model under its plain and its dated id (`claude-haiku-4-5` and
+    // `claude-haiku-4-5-20251001`), with or without 1M, which adapters may list
+    // as two entries named apart by their ids.
+    const base = (model: string) => model.replace(LONG_CONTEXT, '').replace(/-\d{8}$/, '')
+    if (base(on.model) === base(id)) return true
     const runtime = row.runtime ?? DEFAULT_RUNTIME
     const key = (label: string) => labelKey(label.replace(/\(1M[^)]*\)/i, ''))
     const named = catalogEntry(runtime, modelRoster(rosterConfig(this.ctx)), id)
     if (named && (named.id === on.model || key(named.label) === key(on.label))) return true
-    return key(rosterLabel(id.replace(LONG_CONTEXT, ''), runtime)) === key(on.label)
+    const rostered = key(rosterLabel(base(id), runtime))
+    return rostered === key(on.label) || rostered === key(rosterLabel(base(on.model), runtime))
   }
 
   /** Whether two model ids (a roster id, an adapter's alias) name one catalog model. */
