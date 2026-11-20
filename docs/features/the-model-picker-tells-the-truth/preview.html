@@ -258,23 +258,17 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     ['The picker always shows the model actually answering, in every chat', 'Your words: the selector should always be accurate, in epics, feature leads and workers.'],
     ['The agent\'s own report wins; a pick that did not take is said in one line', 'The picker can never drift from the agent. You chose this over forcing the agent back onto the pick.'],
     ['It holds across leaving and restarts', 'Leaving the chat or app, a server restart, an idle stop and reopen: the moments it drifts today.'],
-    ['"Actually answering" means the model on the agent\'s latest reply', 'The Claude agent stamps every reply with its model; it is the one signal that cannot drift. Reply labels use it too.', 'assumed'],
-    ['A model change nobody picked shows the "Now on …" divider', 'Reuses the divider the chat already draws, so you see when it happened.', 'assumed'],
-    ['One notice per pick that did not take', 'One line, once per pick, so the chat stays calm while the agent runs on the other model.', 'assumed'],
-    ['Fast mode is covered; effort shows the agent\'s own setting', 'The agent reports fast mode; nobody reports effort per reply.', 'assumed'],
-    ['Codex chats follow Codex\'s own switch reports', 'Codex stamps no model on replies; its reroute report is the only signal.', 'assumed'],
-    ['Past chats correct themselves on their next reply', 'No rewriting old history for a mismatch one message fixes.', 'assumed']
+    ['"Actually answering" means the model on the agent\'s latest reply', 'The Claude agent stamps every reply with its model; it is the one signal that cannot drift. Reply labels use it too.'],
+    ['A model change nobody picked shows the "Now on …" divider', 'Reuses the divider the chat already draws, so you see when it happened.'],
+    ['One notice per pick that did not take', 'One line, once per pick, so the chat stays calm while the agent runs on the other model.'],
+    ['Fast mode is covered; effort shows the agent\'s own setting', 'The agent reports fast mode; nobody reports effort per reply.'],
+    ['Codex chats follow Codex\'s own switch reports', 'Codex stamps no model on replies; its reroute report is the only signal.'],
+    ['Past chats correct themselves on their next reply', 'No rewriting old history for a mismatch one message fixes.']
   ]
   // <!-- FILL:C -->
   // check first, an automatically planned feature only (at most five): [decisionNumber, alternative, whyUnsure, tag?]
   // leave it empty for a grilled feature, and no group is drawn
-  var C = [
-    [4, 'Fix only the picker and leave the labels under past replies as they are', 'Re-stamping reply labels goes a little past the picker itself', 'scope'],
-    [5, 'The picker updates silently, with no line in the chat', 'You may find a divider on every reopen noisy'],
-    [6, 'A warning mark on the picker instead of a line in the chat', 'Once per pick is my guess at how loud this should be'],
-    [7, 'Leave effort and fast mode out of this feature', 'Effort can only be as truthful as the agent\'s own setting'],
-    [8, 'Read each reply\'s model from Codex\'s files on disk', 'A Codex drift without a reroute report would still be missed', 'Codex']
-  ]
+  var C = []
   var list = $('#dlist')
   D.forEach(function (d, i) {
     var el = document.createElement('details')
