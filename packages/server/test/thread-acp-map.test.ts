@@ -13,6 +13,7 @@ import {
   elicitationQuestions,
   fileChanges,
   modelEvent,
+  reroutedTo,
   rfdSubagentMessage,
   relativeToWorktree,
   toolCallOf,
@@ -170,6 +171,30 @@ describe('createUpdateMapper', () => {
       { type: 'suggestion', text: null },
     ])
     expect(map({ sessionUpdate: 'user_message_chunk', content: { type: 'text', text: 'echo' } })).toEqual([])
+  })
+})
+
+describe('the model a reply came from (the-model-picker-tells-the-truth)', () => {
+  it("reads Claude's reply model off each usage update, skipping synthetic and empty ones", () => {
+    const map = mapper()
+    const answered = { type: 'model', model: 'claude-fable-5-2', label: 'claude-fable-5-2', observed: true }
+    expect(map({ sessionUpdate: 'usage_update', used: 10, size: 1000, _meta: { '_claude/model': 'claude-fable-5-2' } })).toEqual([
+      { type: 'usage', context: { used: 10, size: 1000 } },
+      answered,
+    ])
+    expect(map({ sessionUpdate: 'usage_update', used: 0, size: 0, _meta: { '_claude/model': 'claude-fable-5-2' } })).toEqual([answered])
+    expect(map({ sessionUpdate: 'usage_update', used: 0, size: 0, _meta: { '_claude/model': '<synthetic>' } })).toEqual([])
+    expect(map({ sessionUpdate: 'usage_update', used: 0, size: 0, _meta: { '_claude/model': '' } })).toEqual([])
+  })
+
+  it("turns Codex's reroute, as a thought or a notice, into the model it moved to", () => {
+    const map = mapper()
+    const to = { type: 'model', model: 'gpt-5.5-mini', label: 'gpt-5.5-mini', observed: true }
+    expect(map({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Model rerouted from gpt-5.5 to gpt-5.5-mini (high load).\n\n' } })).toEqual([to])
+    expect(map({ sessionUpdate: 'notice', title: 'Model rerouted', description: 'Switched from gpt-5.5 to gpt-5.5-mini (high load).' } as never)).toEqual([to])
+    expect(map({ sessionUpdate: 'notice', title: 'Something else', description: 'Switched from a to b.' } as never)).toEqual([])
+    expect(reroutedTo('Model rerouted from gpt-5.5 to gpt-5.5-mini.')).toBe('gpt-5.5-mini')
+    expect(reroutedTo('I think the model rerouted from here to there')).toBeUndefined()
   })
 })
 

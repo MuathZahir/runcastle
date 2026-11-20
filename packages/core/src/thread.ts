@@ -459,6 +459,12 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
      * does not take as the thread's model.
      */
     picked: z.boolean().optional(),
+    /**
+     * What the agent's own replies showed it answering on (the model each
+     * reply reports), logged when it differs from the model the thread was on.
+     * Never a pick; the reply it arrived in is that model's.
+     */
+    observed: z.boolean().optional(),
   }),
   z.object({ type: z.literal('commands'), commands: z.array(SlashCommand) }),
   /**
@@ -969,6 +975,16 @@ export function lastPickedModel(log: readonly ThreadEvent[]): Extract<ThreadEven
     if (e.type === 'model' && e.picked && !(before?.type === 'process' && before.state === 'running')) return e
   }
   return null
+}
+
+/**
+ * The model the agent's replies last showed it answering on, when that is the
+ * newest word on the thread's model: the last model logged is one its replies
+ * reported (`observed`), not a pick or a start's own report since. Null otherwise.
+ */
+export function lastAnsweredModel(log: readonly ThreadEvent[]): Extract<ThreadEventBody, { type: 'model' }> | null {
+  const last = log.findLast((e) => e.type === 'model')
+  return last?.type === 'model' && last.observed ? last : null
 }
 
 /**
@@ -1549,9 +1565,24 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         break
       }
       case 'model': {
+        const open = turn as Turn | null
+        if (e.observed && open) {
+          // The reply under way came from this model: it says so, and the
+          // divider goes at its top, where the change took effect.
+          sync()
+          const first = open.segments[0]
+          const marked = first?.kind === 'item' && first.item.kind === 'model'
+          if (marked) open.segments.shift()
+          const before = marked ? modelBeforeDivider : view.model
+          if (!marked) modelBeforeDivider = view.model
+          if (before && before.id !== e.model) open.segments.unshift({ kind: 'item', item: { kind: 'model', id: `model:${e.i}`, model: e.label }, at: open.startedAt })
+          open.model = e.label
+          render(true)
+          view.model = { id: e.model, label: e.label, ...(e.effort ? { effort: e.effort } : {}), ...(e.fast !== undefined ? { fast: e.fast } : {}) }
+          break
+        }
         // Picks made with nothing said between them are one change: the divider
         // compares against the model before the first of them.
-        const open = turn as Turn | null
         const lastSeg = open?.segments.at(-1)
         sync()
         const stacked = open ? lastSeg?.kind === 'item' && lastSeg.item.kind === 'model' : items.at(-1)?.kind === 'model'

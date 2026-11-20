@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BACKGROUND_WINDOW_MS,
   foldThread,
+  lastAnsweredModel,
   lastPickedModel,
   liveEvents,
   runningSubagents,
@@ -1131,6 +1132,41 @@ describe('lastPickedModel', () => {
   it('is never a model logged as its process came up, though round 13 marked some picked there', () => {
     expect(lastPickedModel(log(prompt('p1'), { type: 'process', state: 'starting' }, running, sonnet))).toBeNull()
     expect(lastPickedModel(log(prompt('p1'), running, opus))).toBeNull()
+  })
+})
+
+describe('the model a reply came from (the-model-picker-tells-the-truth)', () => {
+  const opus = { type: 'model', model: 'opus', label: 'Opus 5.5' } as const
+  const fable = { type: 'model', model: 'claude-fable-5-2', label: 'Fable 5.2', observed: true } as const
+  const running = { type: 'process', state: 'running' } as const
+  const end: ThreadEventBody = { type: 'turn_ended', reason: 'end_turn' }
+  const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
+  const labels = (v: ReturnType<typeof foldThread>) => v.items.filter((i) => i.kind === 'agent').map((i) => i.kind === 'agent' && i.model)
+  const dividers = (v: ReturnType<typeof foldThread>) => v.items.filter((i) => i.kind === 'model').map((i) => i.kind === 'model' && i.model)
+
+  it('moves the picker, names the reply it arrived in by it, and draws the divider at the top of that reply', () => {
+    const v = foldThread(log(running, opus, prompt('p1'), { type: 'turn_started' }, say('m1', 'one'), end, prompt('p2'), { type: 'turn_started' }, say('m2', 'two'), fable, end))
+    expect(v.model).toEqual({ id: 'claude-fable-5-2', label: 'Fable 5.2' })
+    expect(labels(v)).toEqual(['Opus 5.5', 'Fable 5.2'])
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'user', 'model', 'agent'])
+    expect(dividers(v)).toEqual(['Fable 5.2'])
+  })
+
+  it('draws one divider for a turn that reports twice, and none when it comes back to the model it started on', () => {
+    const sonnet = { ...fable, model: 'sonnet', label: 'Sonnet 5' }
+    const twice = foldThread(log(running, opus, prompt('p1'), { type: 'turn_started' }, fable, say('m1', 'one'), sonnet, end))
+    expect(dividers(twice)).toEqual(['Sonnet 5'])
+    expect(labels(twice)).toEqual(['Sonnet 5'])
+    const back = foldThread(log(running, opus, prompt('p1'), { type: 'turn_started' }, fable, say('m1', 'one'), { ...fable, model: 'opus', label: 'Opus 5.5' }, end))
+    expect(dividers(back)).toEqual([])
+  })
+
+  it('is never a pick, and is what the thread last answered on until a pick or a start reports another', () => {
+    const picked = { ...opus, picked: true }
+    expect(lastPickedModel(log(prompt('p1'), picked, running, fable))).toMatchObject({ model: 'opus' })
+    expect(lastAnsweredModel(log(prompt('p1'), picked, running, fable))).toMatchObject({ model: 'claude-fable-5-2' })
+    expect(lastAnsweredModel(log(prompt('p1'), running, fable, picked))).toBeNull()
+    expect(lastAnsweredModel(log(prompt('p1'), running, opus))).toBeNull()
   })
 })
 
