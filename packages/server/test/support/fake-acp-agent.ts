@@ -84,6 +84,9 @@ export interface FakeScript {
    * before `session/new` / `session/load` answers, as claude-agent-acp does.
    */
   announceOptions?: boolean
+  /** Refuse `session/set_config_option` for these option ids, with `refuseReason` as the error. */
+  refuseConfig?: string[]
+  refuseReason?: string
   /** Make `session/new` and `session/load` fail with this message. */
   failSession?: string
   /** Make only `session/load` fail, with this message. */
@@ -225,6 +228,7 @@ function fakeProcess(script: FakeScript): FakeProcess & AgentProcess {
       note('session/set_config_option', params)
       const option = opened.configOptions.find((o) => o.id === params.configId)
       if (!option) throw new Error(`no option ${params.configId}`)
+      if (script.refuseConfig?.includes(params.configId)) throw new Error(script.refuseReason ?? 'refused')
       option.currentValue = params.value as never
       return { configOptions: opened.configOptions }
     })

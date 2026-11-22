@@ -563,6 +563,221 @@ describe('the model the composer shows is the one the agent runs on', () => {
   })
 })
 
+describe('the picker follows the model the replies come from (the-model-picker-tells-the-truth)', () => {
+  /** A turn whose replies come from `model`, as claude-agent-acp reports it on each usage update. */
+  const repliesFrom = (model: string) => {
+    fake.script.turn = async (t) => {
+      await t.say('Done.')
+      await t.update({ sessionUpdate: 'usage_update', used: 100, size: 200000, _meta: { '_claude/model': model } } as never)
+      await t.update({ sessionUpdate: 'usage_update', used: 120, size: 200000, _meta: { '_claude/model': model } } as never)
+    }
+  }
+  /** Send one more message and wait for its turn to end. */
+  const talk = async (id: string, text: string) => {
+    const ended = readThreadEvents(id).filter((e) => e.type === 'turn_ended').length
+    await caller.thread.send({ threadId: id, text })
+    await logUntil(id, turnsEnded(ended + 1))
+  }
+  const notices = (id: string) => readThreadEvents(id).flatMap((e) => (e.type === 'notice' ? [e.text] : []))
+  const labels = (id: string) => foldThread(readThreadEvents(id)).items.filter((i) => i.kind === 'agent').map((i) => i.kind === 'agent' && i.model)
+
+  it('moves to the model a reply came from, with the divider and the reply named by it, once, and keeps it after the agent stops', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup()
+    const id = chat()
+    repliesFrom('claude-opus-5-5')
+    await converse(id, 'Hello')
+    repliesFrom('claude-fable-5-2')
+    await talk(id, 'Hello')
+    await talk(id, 'Again')
+
+    expect(said(id)).toEqual(['user:Hello', 'agent:Done.', 'user:Hello', 'model:Fable 5.2', 'agent:Done.', 'user:Again', 'agent:Done.'])
+    expect(labels(id)).toEqual(['Opus 5.5', 'Fable 5.2', 'Fable 5.2'])
+    expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toHaveLength(1)
+    expect(notices(id)).toEqual([])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-fable-5-2', label: 'Fable 5.2' })
+    // Fable 5.2 is in no list the picker has: it is offered so the picker can name it.
+    expect((await caller.thread.models({ threadId: id })).current).toBe('claude-fable-5-2')
+    await host.stop(id, 'idle')
+    expect((await caller.thread.models({ threadId: id })).current).toBe('claude-fable-5-2')
+  })
+
+  it('says once that a pick did not take when the replies after it still come from another model', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+    const id = chat()
+    await converse(id, 'Hello')
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    repliesFrom('claude-opus-5-5')
+    await talk(id, 'Again')
+    await talk(id, 'And again')
+
+    expect(notices(id)).toEqual(['You picked Sonnet 5.5, but the agent is still answering on Opus 5.5.'])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5', label: 'Opus 5.5' })
+    expect(labels(id)).toEqual(['Opus 5.5', 'Opus 5.5', 'Opus 5.5'])
+  })
+
+  it('says nothing when the replies after a pick come from the picked model, a 1M pick included', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+    const id = chat()
+    await converse(id, 'Hello')
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    repliesFrom('claude-sonnet-5-5')
+    await talk(id, 'Again')
+
+    expect(notices(id)).toEqual([])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-sonnet-5-5' })
+    expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
+  })
+
+  it('takes a reply from a dated id as the model the thread is on, though the adapter lists both apart (review finding)', async () => {
+    ctx.config.model = 'claude-haiku-4-5'
+    setup({
+      model: { id: 'claude-haiku-4-5', label: 'Haiku 4.5 (claude-haiku-4-5)' },
+      models: [{ id: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5 (claude-haiku-4-5-20251001)' }],
+    })
+    const id = chat()
+    repliesFrom('claude-haiku-4-5-20251001')
+    await converse(id, 'Hello')
+
+    expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
+    expect(foldThread(readThreadEvents(id)).items.filter((i) => i.kind === 'model')).toEqual([])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-haiku-4-5' })
+  })
+
+  it('says in one line that the agent refused a pick, with its reason, and the picker stays on what it runs on', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }], refuseConfig: ['model'], refuseReason: 'Sonnet is not available on this plan' })
+    const id = chat()
+    await converse(id, 'Hello')
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+
+    expect(notices(id)).toHaveLength(1)
+    expect(notices(id)[0]).toMatch(/^The agent would not switch to Sonnet 5\.5.*Still on Opus 5\.5\.$/)
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+    expect((await caller.thread.models({ threadId: id })).current).toBe('claude-opus-5-5')
+    repliesFrom('claude-opus-5-5')
+    await talk(id, 'Again')
+    expect(notices(id)).toHaveLength(1)
+  })
+
+  describe('a pick made while a reply is under way (review finding)', () => {
+    /** A turn that says something, waits for `go`, then reports its reply came from `model`. */
+    const pausedReplyFrom = (model: string) => {
+      let go!: () => void
+      const gate = new Promise<void>((r) => (go = r))
+      fake.script.turn = async (t) => {
+        await t.say('Working')
+        await gate
+        await t.update({ sessionUpdate: 'usage_update', used: 100, size: 200000, _meta: { '_claude/model': model } } as never)
+      }
+      return go
+    }
+    const pickMidReply = async (id: string) => {
+      const go = pausedReplyFrom('claude-opus-5-5')
+      await caller.thread.send({ threadId: id, text: 'Again' })
+      await logUntil(id, (events) => events.some((e) => e.type === 'agent_text' && e.text === 'Working'))
+      await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+      go()
+      await logUntil(id, turnsEnded(2))
+    }
+
+    it('keeps the pick in the picker when the reply begun before it ends on the old model, and says nothing when the next reply takes it', async () => {
+      ctx.config.model = 'claude-opus-5-5'
+      setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+      const id = chat()
+      await converse(id, 'Hello')
+      await pickMidReply(id)
+
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-sonnet-5-5' })
+      expect(readThreadEvents(id).filter((e) => e.type === 'model' && e.observed)).toEqual([])
+      repliesFrom('claude-sonnet-5-5')
+      await talk(id, 'And again')
+      expect(notices(id)).toEqual([])
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-sonnet-5-5' })
+    })
+
+    it('says once that the pick did not take when the reply after it comes from the old model', async () => {
+      ctx.config.model = 'claude-opus-5-5'
+      setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+      const id = chat()
+      await converse(id, 'Hello')
+      await pickMidReply(id)
+      repliesFrom('claude-opus-5-5')
+      await talk(id, 'And again')
+      await talk(id, 'Once more')
+
+      expect(notices(id)).toEqual(['You picked Sonnet 5.5, but the agent is still answering on Opus 5.5.'])
+      expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+    })
+  })
+
+  it('says once that a pick made on a stopped chat did not take when its first reply comes from another model', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
+    const id = chat()
+    await converse(id, 'Hello')
+    await host.stop(id, 'idle')
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    repliesFrom('claude-opus-5-5')
+    await talk(id, 'Again')
+
+    expect(notices(id)).toEqual(['You picked Sonnet 5.5, but the agent is still answering on Opus 5.5.'])
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+  })
+
+  it('runs the chat and says so in one line when the agent refuses a pick as it starts', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }], refuseConfig: ['model'], refuseReason: 'Sonnet is not available on this plan' })
+    const id = chat()
+    await caller.thread.setModel({ threadId: id, model: 'claude-sonnet-5-5' })
+    await talk(id, 'Hello')
+
+    expect(notices(id)).toHaveLength(1)
+    expect(notices(id)[0]).toMatch(/^The agent would not take the model, effort or fast mode picked for this chat/)
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'claude-opus-5-5' })
+    expect(said(id)).toContain('agent:Done.')
+  })
+
+  it("restarts a picked thread's agent on the pick even when the adapter names the pick on its own", async () => {
+    setup({
+      model: { id: 'default', label: 'Default (recommended)', description: 'Opus 5' },
+      models: [
+        { id: 'opus', label: 'Opus 5' },
+        { id: 'sonnet', label: 'Sonnet 5' },
+        { id: 'haiku', label: 'Haiku 4.5' },
+      ],
+    })
+    ctx.config.model = 'claude-sonnet-5'
+    const id = createSessionRow(ctx, { featureId, kind: 'chat', worktreePath: '/wt', model: { id: 'claude-sonnet-5', runtime: 'claude-code' } }).id
+    await host.prompt(id, { text: 'Proceed with your task' }, { source: 'runcastle' })
+    await logUntil(id, turnsEnded(1))
+    await caller.thread.setModel({ threadId: id, model: 'claude-haiku-4-5' })
+    await host.stop(id, 'idle')
+    // The reopened adapter claims the pick (a resumed conversation's last model), whatever the CLI was launched on.
+    fake.script.model = { id: 'haiku', label: 'Haiku 4.5' }
+    await caller.thread.send({ threadId: id, text: 'Again' })
+    await logUntil(id, turnsEnded(2))
+
+    expect(launched.map((r) => r.model)).toEqual(['claude-sonnet-5', 'haiku'])
+  })
+
+  it("follows Codex's report that it rerouted the turn to another model", async () => {
+    setup({ options: 'codex', model: { id: 'gpt-5.5', label: 'GPT-5.5' } })
+    const id = chat({ runtime: 'codex' })
+    fake.script.turn = async (t) => {
+      await t.think('Model rerouted from gpt-5.5 to gpt-5.5-mini (high load).\n\n')
+      await t.say('Done.')
+    }
+    await converse(id, 'Hello')
+
+    expect(foldThread(readThreadEvents(id)).model).toMatchObject({ id: 'gpt-5.5-mini' })
+    expect((await caller.thread.models({ threadId: id })).current).toBe('gpt-5.5-mini')
+    expect(readThreadEvents(id).some((e) => e.type === 'thought')).toBe(false)
+  })
+})
+
 describe("a runtime's one model catalog", () => {
   /** Claude's list as claude-agent-acp gives it: "Default (recommended)" first, describing the model it stands for. */
   const CLAUDE: FakeScript = {

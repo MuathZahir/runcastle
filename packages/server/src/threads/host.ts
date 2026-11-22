@@ -10,6 +10,7 @@ import {
   foldThread,
   isUsageLimitNotice,
   isUsageLimitText,
+  lastAnsweredModel,
   lastPickedModel,
   liveEvents,
   modelRoster,
@@ -95,7 +96,7 @@ import { acpLaunchFor, resolvedThreadModel } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
-import { adapterLists, catalogEntry, LONG_CONTEXT, readModelCatalog, rosterLabel, threadModels, writeModelCatalog } from './model-catalog'
+import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, rosterLabel, threadModels, writeModelCatalog } from './model-catalog'
 import { namesItsSubject, runtimeMayName, threadAbout, threadName } from './naming'
 import { seedFromTranscript } from './read'
 import type { AgentHost, PromptInput, PromptOptions, StopReason } from './types'
@@ -581,6 +582,8 @@ interface Thread {
   steering: boolean
   /** Replaying history in `session/load`: those updates are not logged again. */
   loading: boolean
+  /** The model the agent's latest reply came from, as it named it (`answeredOn`). */
+  answeredOn?: string
   turn: Turn | null
   queue: Queued[]
   ask?: {
@@ -768,6 +771,12 @@ class Host implements AgentHost {
   private readonly autoCompact: AutoCompactPolicy
   /** A model, effort or fast mode chosen while no session could take it, applied when one opens. */
   private readonly pendingConfig = new Map<string, ConfigChoice>()
+  /**
+   * The model the human last picked in each thread, until a reply settles
+   * whether it took: `armed` once a turn starts after it, so a reply still
+   * under way when it was picked does not judge it.
+   */
+  private readonly picks = new Map<string, { id: string; label: string; armed: boolean }>()
   /** Each runtime's last usage report, and the account its adapter last pushed. */
   private readonly usageReports = new Map<AgentRuntime, { report: UsageReport; at: number }>()
   /** Each runtime's usage read in flight, which every asker meanwhile shares. */
@@ -1002,19 +1011,30 @@ class Host implements AgentHost {
   async setConfig(threadId: string, choice: ConfigChoice): Promise<void> {
     const row = this.row(threadId)
     const t = this.threads.get(threadId)
+    if (choice.model !== undefined) this.picks.set(threadId, { id: choice.model, label: this.modelLabel(row, choice.model), armed: false })
+    // The thread logs another model now: the next reply is checked against it.
+    if (t) t.answeredOn = undefined
     if (t?.conn && t.sessionId && t.configOptions) {
       if (choice.model !== undefined && !offersModel(t.configOptions, choice.model)) {
         // Not one this session can switch to: the next turn reopens it on the pick, which is logged now.
         const { model: _, ...rest } = choice
-        await this.applyConfig(t, rest)
+        if (!(await this.tryConfig(t, row, rest))) return
         t.reopen = true
         appendThreadEvent(threadId, { ...this.unlistedModel(row, choice.model, modelEvent(t.configOptions)), picked: true })
         return
       }
       t.reopen = false
-      await this.applyConfig(t, choice)
+      if (!(await this.tryConfig(t, row, choice))) return
       const model = this.runsOn(row, modelEvent(t.configOptions), choice.model)
       if (model) appendThreadEvent(threadId, { ...model, picked: true })
+      // The agent says at once that a pick did not take: the thread says so, and the picker shows what it runs on.
+      if (model && choice.model !== undefined && !this.sameModel(row, model, choice.model)) {
+        this.picks.delete(threadId)
+        this.notTaken(threadId, this.modelLabel(row, choice.model), model.label)
+      }
+      if (model && choice.fast !== undefined && model.fast !== undefined && model.fast !== choice.fast) {
+        appendThreadEvent(threadId, { type: 'notice', text: `Fast mode stayed ${model.fast ? 'on' : 'off'}: the agent did not take the change.` })
+      }
       return
     }
     this.pendingConfig.set(threadId, { ...this.pendingConfig.get(threadId), ...choice })
@@ -1154,16 +1174,22 @@ class Host implements AgentHost {
     const chosen = this.pendingConfig.get(threadId)
     const running = this.threads.get(threadId)?.state === 'running' ? foldThread(log).model : undefined
     const picked = running ? undefined : lastPickedModel(log)
-    const { effort: startEffort, ...models } = threadModels(
-      row.runtime ?? DEFAULT_RUNTIME,
-      modelRoster(rosterConfig(this.ctx)),
-      chosen?.model ?? running?.id ?? this.startModel(row, log),
-    )
+    // A thread not running shows what it last answered on when its replies
+    // moved off the pick (or off Settings): the agent's word over the wish.
+    const answered = running ? undefined : lastAnsweredModel(log)
+    const runtime = row.runtime ?? DEFAULT_RUNTIME
+    const roster = modelRoster(rosterConfig(this.ctx))
+    const { effort: startEffort, ...models } = threadModels(runtime, roster, chosen?.model ?? running?.id ?? answered?.model ?? this.startModel(row, log))
+    // The model the agent is answering on is shown even when the list does not
+    // offer it (a reroute, a model the catalog has not learned): never another in its place.
+    const on = chosen?.model === undefined ? (running ? { id: running.id, label: running.label } : answered ? { id: answered.model, label: answered.label } : undefined) : undefined
+    const unlisted = on && !catalogEntry(runtime, roster, on.id) ? on : undefined
     // Nobody picked an effort: a thread not running starts on the level its model starts on.
     const effort = chosen?.effort ?? picked?.effort ?? (running ? undefined : startEffort)
     const fast = chosen?.fast ?? picked?.fast
     return {
       ...models,
+      ...(unlisted ? { models: [...models.models, unlisted], current: unlisted.id } : {}),
       ...(effort ? { effort } : {}),
       ...(fast !== undefined ? { fast } : {}),
     }
@@ -1260,6 +1286,105 @@ class Host implements AgentHost {
     }
   }
 
+  /**
+   * A pick sent to an open session; false when the agent refused it, which the
+   * thread then says in one line, and the picker keeps showing what it runs on.
+   */
+  private async tryConfig(t: Thread, row: SessionRow, choice: ConfigChoice): Promise<boolean> {
+    try {
+      await this.applyConfig(t, choice)
+      return true
+    } catch (err) {
+      this.picks.delete(t.id)
+      const reason = errorText(err).trim()
+      const now = modelEvent(t.configOptions)
+      const what =
+        choice.model !== undefined ? `switch to ${this.modelLabel(row, choice.model)}` : choice.fast !== undefined ? `turn fast mode ${choice.fast ? 'on' : 'off'}` : `set the effort to ${choice.effort}`
+      const still = choice.model !== undefined && now ? ` Still on ${now.label}.` : ''
+      appendThreadEvent(t.id, { type: 'notice', text: `The agent would not ${what}${reason ? `: ${reason.replace(/\.$/, '')}` : ''}.${still}` })
+      // What the session now runs on, as it says after the refusal.
+      if (now) appendThreadEvent(t.id, now)
+      return false
+    }
+  }
+
+  /** The picker's name for a model id: the catalog's label, else the id as its adapter would name it. */
+  private modelLabel(row: SessionRow, id: string): string {
+    const runtime = row.runtime ?? DEFAULT_RUNTIME
+    return catalogEntry(runtime, modelRoster(rosterConfig(this.ctx)), id)?.label ?? rosterLabel(id, runtime)
+  }
+
+  /**
+   * Whether a reply's (or a pick's) model `id` is the model `on` names: by id,
+   * or by the name its adapter gives it, a 1M model the same as its own
+   * (a reply from `claude-opus-5-5` is on "Opus 5.5 (1M)").
+   */
+  private sameModel(row: SessionRow, on: { model: string; label: string }, id: string): boolean {
+    if (on.model === id) return true
+    // One model under its plain and its dated id (`claude-haiku-4-5` and
+    // `claude-haiku-4-5-20251001`), with or without 1M, which adapters may list
+    // as two entries named apart by their ids.
+    const base = (model: string) => model.replace(LONG_CONTEXT, '').replace(/-\d{8}$/, '')
+    if (base(on.model) === base(id)) return true
+    const runtime = row.runtime ?? DEFAULT_RUNTIME
+    const key = (label: string) => labelKey(label.replace(/\(1M[^)]*\)/i, ''))
+    const named = catalogEntry(runtime, modelRoster(rosterConfig(this.ctx)), id)
+    if (named && (named.id === on.model || key(named.label) === key(on.label))) return true
+    const rostered = key(rosterLabel(base(id), runtime))
+    return rostered === key(on.label) || rostered === key(rosterLabel(base(on.model), runtime))
+  }
+
+  /** Whether two model ids (a roster id, an adapter's alias) name one catalog model. */
+  private namesSameModel(row: SessionRow, a: string, b: string | null | undefined): boolean {
+    if (!b) return false
+    if (a === b) return true
+    const runtime = row.runtime ?? DEFAULT_RUNTIME
+    const roster = modelRoster(rosterConfig(this.ctx))
+    const entry = catalogEntry(runtime, roster, a)
+    return !!entry && entry.id === catalogEntry(runtime, roster, b)?.id
+  }
+
+  private notTaken(threadId: string, picked: string, answering: string): void {
+    appendThreadEvent(threadId, { type: 'notice', text: `You picked ${picked}, but the agent is still answering on ${answering}.` })
+  }
+
+  /**
+   * The model the agent's latest reply came from (`observed`, from the
+   * mapping). Logged only when it is not the model the thread is on, so the
+   * picker and the reply's own label follow it; a pick the reply did not
+   * follow is said once.
+   */
+  private answeredOn(t: Thread, reply: Extract<ThreadEventBody, { type: 'model' }>): void {
+    const pick = this.picks.get(t.id)
+    // A reply begun before the human picked says nothing about the pick, nor
+    // about the model the next message runs on: the picker keeps the pick.
+    if (pick && !pick.armed) return
+    if (reply.model === t.answeredOn && !pick) return
+    t.answeredOn = reply.model
+    const row = getSessionRow(this.ctx, t.id)
+    if (!row) return
+    const on = foldThread(readThreadEvents(t.id)).model
+    const same = on ? this.sameModel(row, { model: on.id, label: on.label }, reply.model) : false
+    const runtime = row.runtime ?? DEFAULT_RUNTIME
+    const named = catalogEntry(runtime, modelRoster(rosterConfig(this.ctx)), reply.model)
+    const label = named?.label ?? rosterLabel(reply.model, runtime)
+    if (!same) {
+      appendThreadEvent(t.id, {
+        type: 'model',
+        model: named?.id ?? reply.model,
+        label,
+        ...(on?.effort ? { effort: on.effort } : {}),
+        ...(on?.fast !== undefined ? { fast: on.fast } : {}),
+        observed: true,
+      })
+    }
+    if (!pick) return
+    // The first reply after a pick settles it, judged against the pick itself,
+    // not against what the thread showed before this reply.
+    this.picks.delete(t.id)
+    if (!this.sameModel(row, { model: pick.id, label: pick.label }, reply.model)) this.notTaken(t.id, pick.label, label)
+  }
+
   /** Set each option in turn: the model first, since the effort levels and fast mode offered are the model's. */
   private async applyConfig(t: Thread, choice: ConfigChoice): Promise<void> {
     if (choice.effort !== undefined) t.effortPicked = true
@@ -1336,11 +1461,14 @@ class Host implements AgentHost {
     // Read before the session opens: the adapter announces its own model as it
     // opens (claude-agent-acp), and that logged announcement is not a pick.
     const intended = this.intendedConfig(t.id, followed)
-    // A model its adapter does not list can only be run by launching on it: an
-    // open session cannot be switched to it. Any other is switched to once open.
+    // The agent launches on the model the thread should run on. A model its
+    // adapter does not list can only be run that way; any other is also
+    // switched to once open, but only when the adapter reports another: an
+    // adapter that names the pick on its own (claude-agent-acp's `default`, a
+    // resumed conversation's last model) while running the launch's model
+    // would never be switched.
     const launchModel = this.pendingConfig.get(t.id)?.model ?? intended.model
-    const launchOn =
-      launchModel && launchModel !== followed.model && !adapterLists(followed.runtime ?? DEFAULT_RUNTIME, launchModel) ? { ...followed, model: launchModel } : followed
+    const launchOn = launchModel && !this.namesSameModel(followed, launchModel, followed.model) ? { ...followed, model: launchModel } : followed
     const spec = await this.launch(this.ctx, launchOn)
     // The launch may have moved a thread with no conversation yet to its kind's
     // current worktree (`adoptWorktree`): open the process and session there.
@@ -1435,20 +1563,31 @@ class Host implements AgentHost {
     const unlisted = chosen.model !== undefined && !offersModel(t.configOptions, chosen.model)
     if (unlisted) t.offModel = true
     const { model: _, ...rest } = chosen
-    await this.applyConfig(t, unlisted ? rest : chosen)
+    let refused = false
+    try {
+      await this.applyConfig(t, unlisted ? rest : chosen)
+    } catch (err) {
+      refused = true
+      // Refused as the session opened: the thread runs on what the agent says, and says so once.
+      this.picks.delete(t.id)
+      const reason = errorText(err).trim().replace(/\.$/, '')
+      appendThreadEvent(t.id, { type: 'notice', text: `The agent would not take the model, effort or fast mode picked for this chat${reason ? `: ${reason}` : ''}.` })
+    }
     // Stopped while it started (an archive, a shutdown): the stop already logged it.
     if (isStopped(t)) return
     const live = markSessionLive(this.ctx, t.id, { ccSessionId: t.sessionId })
     if (fork) writePendingFork(t.id, { ...readPendingFork(t.id), open: undefined })
     t.state = 'running'
+    // A new process starts on its own claim: its first reply is checked afresh.
+    t.answeredOn = undefined
     // A pick made while no session could take it is logged as made, ahead of
     // the start; the model logged as the process runs is the start's own,
     // never a pick (`lastPickedModel`).
     const reported = modelEvent(t.configOptions)
     const model = unlisted && chosen.model !== undefined ? this.unlistedModel(row, chosen.model, reported) : this.runsOn(row, reported, chosen.model)
-    if (model && pick) appendThreadEvent(t.id, { ...model, picked: true })
+    if (model && pick && !refused) appendThreadEvent(t.id, { ...model, picked: true })
     appendThreadEvent(t.id, { type: 'process', state: 'running' })
-    if (model && !pick) appendThreadEvent(t.id, model)
+    if (model && (!pick || refused)) appendThreadEvent(t.id, model)
     this.hook(() => this.lifecycle.started?.(live ?? row, t.startedBy))
   }
 
@@ -1843,6 +1982,9 @@ class Host implements AgentHost {
     }
     markAgentWorking(this.ctx, t.id)
     appendThreadEvent(t.id, { type: 'turn_started' })
+    // A pick made before this prompt is judged by this turn's replies.
+    const pick = this.picks.get(t.id)
+    if (pick) pick.armed = true
     const bounds = item.compaction || !slotRow ? undefined : this.stallBounds(slotRow)
     if (bounds) {
       turn.watch = { bounds, open: new Map(), source: item.source }
@@ -1876,6 +2018,8 @@ class Host implements AgentHost {
     const failedOnLimit = end.reason === 'error' && !item.hidden && isUsageLimitText(end.error ?? '')
     if (failedOnLimit) void this.stoppedByLimit(t, item).catch((err) => console.error('usage limit hold failed', err))
     if (t.state === 'stopped') return
+    // A turn whose agent never said which model replied (Codex) leaves its pick unjudged: it took.
+    if (pick?.armed && this.picks.get(t.id) === pick) this.picks.delete(t.id)
     const files = await this.turnFiles(t, turn)
     if (isStopped(t)) return
     // The limit also ends a turn as any other, with its notice for the reply (decision 1).
@@ -2157,6 +2301,12 @@ class Host implements AgentHost {
       // The model a session opens on is logged once it runs, after the thread's own
       // choice is applied; the adapter's announcement while it opens is not news.
       if (body.type === 'model' && t.state === 'starting') continue
+      if (body.type === 'model' && body.observed) {
+        if (own) this.answeredOn(t, body)
+        continue
+      }
+      // The adapter reports another model: the next reply is checked against it.
+      if (body.type === 'model') t.answeredOn = undefined
       if (body.type === 'title') {
         // The runtime's generated title names a thread nobody named, unless it was made from
         // runcastle's opening or only names the session (see `naming.ts`); a name the human gave stays.

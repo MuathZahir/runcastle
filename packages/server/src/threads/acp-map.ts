@@ -213,6 +213,26 @@ export function modelEvent(options: readonly acp.SessionConfigOption[] | null | 
   return config ? { type: 'model', ...config } : null
 }
 
+/**
+ * The model the agent's latest reply came from, as an adapter's raw report:
+ * the thread host names it from its catalog and logs it only when it differs
+ * from the model the thread is on (`observed`).
+ */
+function answeredOn(model: string): Extract<ThreadEventBody, { type: 'model' }> {
+  return { type: 'model', model, label: model, observed: true }
+}
+
+/** claude-agent-acp's model of the main agent's latest reply, which it puts on each `usage_update`. */
+function replyModel(meta: Record<string, unknown> | null | undefined): string | undefined {
+  const model = meta?.['_claude/model']
+  return typeof model === 'string' && model.trim() !== '' && model !== '<synthetic>' ? model.trim() : undefined
+}
+
+/** codex-acp's word that the turn moved to another model, to a client taking no notices: "Model rerouted from X to Y (reason)." */
+export function reroutedTo(text: string): string | undefined {
+  return /^Model rerouted from \S+ to (\S+?)(?: \(|\.?\s*$)/.exec(text.trim())?.[1]
+}
+
 /** A subagent's state (`subagent_update.state`), as a tool status. */
 function subagentStatus(state: acp.StateUpdate | null | undefined): ToolStatus | undefined {
   if (!state) return undefined
@@ -323,6 +343,8 @@ export function createUpdateMapper(newId: (prefix: string) => string): (update: 
       }
       case 'agent_thought_chunk': {
         if (update.content.type !== 'text') return []
+        const rerouted = reroutedTo(update.content.text)
+        if (rerouted) return [answeredOn(rerouted)]
         const thoughtId = update.messageId ?? (thoughtRun ??= newId('thought'))
         return [{ type: 'thought', thoughtId, text: update.content.text }]
       }
@@ -334,9 +356,11 @@ export function createUpdateMapper(newId: (prefix: string) => string): (update: 
       case 'available_commands_update':
         return [{ type: 'commands', commands: update.availableCommands.map((c) => ({ name: c.name, description: c.description })) }]
       case 'usage_update': {
-        if (!(update.size > 0)) return []
+        const replied = replyModel(update._meta)
+        const answered = replied ? [answeredOn(replied)] : []
+        if (!(update.size > 0)) return answered
         const costUsd = update.cost?.currency === 'USD' ? update.cost.amount : undefined
-        return [{ type: 'usage', context: { used: Math.max(0, update.used), size: update.size, ...(costUsd !== undefined ? { costUsd } : {}) } }]
+        return [{ type: 'usage', context: { used: Math.max(0, update.used), size: update.size, ...(costUsd !== undefined ? { costUsd } : {}) } }, ...answered]
       }
       case 'session_info_update': {
         const out: ThreadEventBody[] = []
@@ -358,10 +382,17 @@ export function createUpdateMapper(newId: (prefix: string) => string): (update: 
         if (update.status !== 'completed' || compacted.has(update.compactionId)) return []
         compacted.add(update.compactionId)
         return [{ type: 'compacted' }]
-      default:
-        // The prompts are logged as they are sent; modes, notices, session
+      default: {
+        // An adapter's notice that it moved to another model (codex-acp, to a client taking notices).
+        const notice = update as { sessionUpdate: string; title?: unknown; description?: unknown }
+        if (notice.sessionUpdate === 'notice' && notice.title === 'Model rerouted' && typeof notice.description === 'string') {
+          const to = /\bto (\S+?)(?: \(|\.?$)/.exec(notice.description)?.[1]
+          if (to) return [answeredOn(to)]
+        }
+        // The prompts are logged as they are sent; modes, other notices, session
         // messages and the rest have no place in the thread yet.
         return []
+      }
     }
   }
 }
