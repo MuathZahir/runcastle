@@ -974,18 +974,20 @@ class Host implements AgentHost {
     const planning = turn !== null && this.unattended(t)
     this.detach(t)
     await this.endProcess(t, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
+    // A shutdown cut the turn off: the next boot wakes the chat to carry on (a-restart-wakes-the-chats-it-cut-off).
+    const cutOff = turn !== null && reason === 'shutdown'
     if (turn) {
-      // The turn is over, and says so: "Stopped by you", with what it changed by then.
+      // The turn is over, and says so: "Stopped by you" (or the restart, for a shutdown), with what it changed by then.
       if (turn.quiet) clearTimeout(turn.quiet)
       const files = await this.turnFiles(t, turn)
-      appendThreadEvent(t.id, { type: 'turn_ended', reason: 'cancelled', ...(files.length ? { files } : {}) })
+      appendThreadEvent(t.id, { type: 'turn_ended', reason: 'cancelled', ...(files.length ? { files } : {}), ...(cutOff ? { restarted: true as const } : {}) })
     }
     if (planning && reason === 'archived') {
       appendThreadEvent(t.id, { type: 'notice', text: PLANNING_HALTED_NOTICE })
       const pending = readPendingFork(t.id)
       writePendingFork(t.id, { ...pending, preface: pending.preface !== undefined ? `${PLANNING_HALTED_PREFACE}\n\n${pending.preface}` : PLANNING_HALTED_PREFACE })
     }
-    this.ended(t, reason)
+    this.ended(t, reason, undefined, cutOff)
   }
 
   async stopAll(reason: StopReason): Promise<void> {
@@ -1660,9 +1662,9 @@ class Host implements AgentHost {
    * The row's process is over: say so on the thread, mark the row ended, and
    * let the lifecycle react. Nothing at all when the session was superseded.
    */
-  private ended(t: Thread, reason: StopReason, error?: string): void {
+  private ended(t: Thread, reason: StopReason, error?: string, shutdownCut = false): void {
     if (this.superseded(t)) return
-    appendThreadEvent(t.id, { type: 'process', state: 'stopped', ...(error !== undefined ? { error } : {}) })
+    appendThreadEvent(t.id, { type: 'process', state: 'stopped', ...(error !== undefined ? { error } : {}), ...(shutdownCut ? { shutdown: true as const } : {}) })
     const row = markSessionEnded(this.ctx, t.id)
     if (row) this.hook(() => this.lifecycle.stopped?.(row, reason, t.startedBy))
   }

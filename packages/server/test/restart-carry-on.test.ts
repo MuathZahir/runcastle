@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { WorkerStatus } from '@runcastle/core'
+import { foldThread, RESTART_INTERRUPTED, type WorkerStatus } from '@runcastle/core'
 import { simpleGit } from 'simple-git'
 import { workers } from '../src/db/schema'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +12,7 @@ import { listAfter } from '../src/services/events'
 import { setWait } from '../src/services/waits'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { threadLifecycle } from '../src/threads/lifecycle'
-import { appendThreadEvent, type AgentHost } from '../src/threads/types'
+import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
 import { withTempDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { seedFeature, seedProject } from './helpers/fixtures'
@@ -202,5 +202,134 @@ describe('after a restart, a planning run', () => {
 
     expect(wakes(id)).toHaveLength(0)
     expect(ended(f.id)).toHaveLength(0)
+  })
+})
+
+/**
+ * A normal stop (`systemctl restart`) cuts a running turn off too: the stop
+ * marks it, and the next boot wakes it as after a crash
+ * (a-restart-wakes-the-chats-it-cut-off).
+ */
+describe('after a normal stop and start', () => {
+  let repo: string
+  let gate: () => void
+
+  beforeEach(async () => {
+    await host.stopAll('shutdown')
+    repo = mkdtempSync(join(tmpdir(), 'rc-shutdown-wt-'))
+    await simpleGit(repo).init()
+    host = runningHost()
+  })
+
+  afterEach(() => {
+    gate?.()
+    rmSync(repo, { recursive: true, force: true })
+  })
+
+  /** A host whose agent, told to work, writes a file and works until cancelled; a carry-on ends at once. */
+  function runningHost(): AgentHost {
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    gate = release
+    const fake = createFakeAcp({
+      turn: async (t) => {
+        const text = t.prompt[0]?.type === 'text' ? t.prompt[0].text : ''
+        if (text.startsWith('[runcastle] A server restart')) return void (await t.say('Carrying on.'))
+        writeFileSync(join(repo, 'habits.md'), '# half')
+        await Promise.race([held, t.cancelled])
+        return 'cancelled'
+      },
+    })
+    const h = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH, lifecycle: threadLifecycle(ctx) })
+    setAgentHostForTests(h)
+    return h
+  }
+
+  /** Start a turn in a fresh chat, and wait until the agent is working on it. */
+  async function working(row: { id: string }): Promise<string> {
+    await host.prompt(row.id, { text: 'build the habits memory' }, { source: 'human' })
+    await vi.waitFor(() => expect(readThreadEvents(row.id).some((e) => e.type === 'turn_started')).toBe(true))
+    return row.id
+  }
+
+  /** The server stops as on SIGTERM, then a new one boots. */
+  async function restart(): Promise<void> {
+    await host.stopAll('shutdown')
+    host = runningHost()
+    const cutOff: Parameters<typeof wakeCutOffChats>[1][number][] = []
+    reconcileStaleSessions(ctx, cutOff)
+    await wakeCutOffChats(ctx, cutOff)
+  }
+
+  const lead = (slug: string, purpose?: 'self-plan') =>
+    createSessionRow(ctx, { featureId: seedFeature(ctx, projectId, { slug }).id, kind: 'chat', worktreePath: repo, ...(purpose ? { purpose } : {}) })
+
+  it('wakes a turn the stop cut off at the next boot, once, its chat saying the restart interrupted it', async () => {
+    const id = await working(lead('cut-by-stop'))
+    // Give the agent's file write a moment to land before the stop reads what the turn changed.
+    await new Promise((r) => setTimeout(r, 50))
+
+    await host.stopAll('shutdown')
+    const stopped = foldThread(readThreadEvents(id))
+    expect(stopped.state).toBe('idle')
+    expect(stopped.items.some((x) => x.kind === 'stopped')).toBe(false)
+    expect(stopped.items).toContainEqual(expect.objectContaining({ kind: 'notice', text: RESTART_INTERRUPTED }))
+    expect(stopped.items).toContainEqual(expect.objectContaining({ kind: 'changes', files: [expect.objectContaining({ path: 'habits.md' })] }))
+
+    host = runningHost()
+    const cutOff: Parameters<typeof wakeCutOffChats>[1][number][] = []
+    reconcileStaleSessions(ctx, cutOff)
+    expect(cutOff.map((r) => r.id)).toEqual([id])
+    await wakeCutOffChats(ctx, cutOff)
+    expect(said(id)).toHaveLength(1)
+
+    // Its woken turn ends; a second restart finds nothing cut off.
+    await vi.waitFor(() => expect(foldThread(readThreadEvents(id)).state).toBe('idle'))
+    await restart()
+    expect(said(id)).toHaveLength(1)
+  })
+
+  it('is not woken when the next boot left it unwoken, at a later boot', async () => {
+    const shipped = seedFeature(ctx, projectId, { slug: 'shipped-mid-turn', status: 'shipped' })
+    const id = await working(createSessionRow(ctx, { featureId: shipped.id, kind: 'chat', worktreePath: repo }))
+
+    await restart()
+    expect(said(id)).toHaveLength(0)
+    const cutOff: Parameters<typeof wakeCutOffChats>[1][number][] = []
+    reconcileStaleSessions(ctx, cutOff)
+    expect(cutOff).toEqual([])
+  })
+
+  it('leaves a human Stop and an archive stopped by them, and wakes neither', async () => {
+    const stoppedByHuman = await working(lead('human-stop'))
+    await host.cancel(stoppedByHuman)
+    await vi.waitFor(() => expect(foldThread(readThreadEvents(stoppedByHuman)).state).toBe('idle'))
+    const archived = await working(lead('archived'))
+    await host.stop(archived, 'archived')
+
+    await restart()
+
+    for (const id of [stoppedByHuman, archived]) {
+      expect(said(id)).toHaveLength(0)
+      const items = foldThread(readThreadEvents(id)).items
+      expect(items.some((x) => x.kind === 'stopped')).toBe(true)
+      expect(items.some((x) => x.kind === 'notice' && x.text === RESTART_INTERRUPTED)).toBe(false)
+    }
+  })
+
+  it('wakes a planning run the stop cut off as a planning run', async () => {
+    const row = lead('planning-cut-by-stop', 'self-plan')
+    await host.prompt(row.id, { text: 'plan it' }, { source: 'runcastle' })
+    await vi.waitFor(() => expect(readThreadEvents(row.id).some((e) => e.type === 'turn_started')).toBe(true))
+
+    await host.stopAll('shutdown')
+    // The stop leaves it a planning run, for the next boot to wake as one.
+    expect(getSessionRow(ctx, row.id)?.purpose).toBe('self-plan')
+
+    host = runningHost()
+    const cutOff: Parameters<typeof wakeCutOffChats>[1][number][] = []
+    reconcileStaleSessions(ctx, cutOff)
+    await wakeCutOffChats(ctx, cutOff)
+    expect(promptsOf(row.id).filter((p) => p.text.startsWith(RESTART_CARRY_ON_PLANNING))).toHaveLength(1)
   })
 })

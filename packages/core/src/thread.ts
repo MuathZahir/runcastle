@@ -379,6 +379,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     error: z.string().optional(),
     /** It died with the server: written at boot over a log a restart cut off (a turn it cut reads {@link RESTART_INTERRUPTED}). */
     restarted: z.literal(true).optional(),
+    /** A server shutdown stopped it mid-turn: the next boot wakes the chat to carry on, as after a crash. */
+    shutdown: z.literal(true).optional(),
   }),
   /** A turn begins: the answer to a prompt, or (`source: 'agent'`) one the agent started by itself, as Claude Code does when a background command it left running finishes. */
   z.object({ type: z.literal('turn_started'), source: z.literal('agent').optional() }),
@@ -388,6 +390,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     /** What the turn changed, for the changes card. */
     files: z.array(FileChange).optional(),
     error: z.string().optional(),
+    /** A server shutdown cut it off: it reads {@link RESTART_INTERRUPTED}, not "Stopped by you". */
+    restarted: z.literal(true).optional(),
   }),
   /** A chunk of the agent's words; consecutive chunks with one `messageId` join. */
   z.object({ type: z.literal('agent_text'), messageId: z.string(), text: z.string() }),
@@ -1453,7 +1457,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         openTurn(e)
         break
       case 'turn_ended':
-        closeTurn(e, e.reason, e.files, e.error)
+        closeTurn(e, e.restarted ? 'restarted' : e.reason, e.files, e.error)
         compactionSent = undefined
         // The size after a compaction is its own turn's next report; a later turn's is not.
         compactedItem = undefined
@@ -1767,4 +1771,14 @@ export function keepItemIdentity(prev: readonly ThreadItem[], next: ThreadItem[]
     return item
   })
   return same ? (prev as ThreadItem[]) : out
+}
+
+/**
+ * Whether a server shutdown stopped this log's agent mid-turn and nothing has
+ * run since: its last process event is that stop. The next boot wakes such a
+ * chat to carry on, as after a crash (a-restart-wakes-the-chats-it-cut-off).
+ */
+export function stoppedByShutdown(events: readonly ThreadEvent[]): boolean {
+  const last = events.findLast((e) => e.type === 'process')
+  return last?.type === 'process' && last.state === 'stopped' && last.shutdown === true
 }
