@@ -975,7 +975,8 @@ class Host implements AgentHost {
     this.detach(t)
     await this.endProcess(t, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
     // A shutdown cut the turn off: the next boot wakes the chat to carry on (a-restart-wakes-the-chats-it-cut-off).
-    const cutOff = turn !== null && reason === 'shutdown'
+    // A turn still waiting for its slot never reached the agent: the boot resends its message instead.
+    const cutOff = turn !== null && !turn.waiting && reason === 'shutdown'
     if (turn) {
       // The turn is over, and says so: "Stopped by you" (or the restart, for a shutdown), with what it changed by then.
       if (turn.quiet) clearTimeout(turn.quiet)

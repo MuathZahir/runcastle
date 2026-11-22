@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldThread, RESTART_INTERRUPTED, type WorkerStatus } from '@runcastle/core'
@@ -210,7 +210,7 @@ describe('after a restart, a planning run', () => {
  * marks it, and the next boot wakes it as after a crash
  * (a-restart-wakes-the-chats-it-cut-off).
  */
-describe('after a normal stop and start', () => {
+describe('after a normal stop and start', { timeout: 20_000 }, () => {
   let repo: string
   let gate: () => void
 
@@ -227,7 +227,7 @@ describe('after a normal stop and start', () => {
   })
 
   /** A host whose agent, told to work, writes a file and works until cancelled; a carry-on ends at once. */
-  function runningHost(): AgentHost {
+  function runningHost(deps: Pick<Parameters<typeof createAgentHost>[0], 'turnSlot'> = {}): AgentHost {
     let release!: () => void
     const held = new Promise<void>((r) => (release = r))
     gate = release
@@ -235,12 +235,14 @@ describe('after a normal stop and start', () => {
       turn: async (t) => {
         const text = t.prompt[0]?.type === 'text' ? t.prompt[0].text : ''
         if (text.startsWith('[runcastle] A server restart')) return void (await t.say('Carrying on.'))
+        // After the turn's snapshot of the folder, so the stop counts the file as this turn's change.
+        await new Promise((r) => setTimeout(r, 300))
         writeFileSync(join(repo, 'habits.md'), '# half')
         await Promise.race([held, t.cancelled])
         return 'cancelled'
       },
     })
-    const h = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH, lifecycle: threadLifecycle(ctx) })
+    const h = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH, lifecycle: threadLifecycle(ctx), ...deps })
     setAgentHostForTests(h)
     return h
   }
@@ -266,8 +268,7 @@ describe('after a normal stop and start', () => {
 
   it('wakes a turn the stop cut off at the next boot, once, its chat saying the restart interrupted it', async () => {
     const id = await working(lead('cut-by-stop'))
-    // Give the agent's file write a moment to land before the stop reads what the turn changed.
-    await new Promise((r) => setTimeout(r, 50))
+    await vi.waitFor(() => expect(existsSync(join(repo, 'habits.md'))).toBe(true), { timeout: 5000 })
 
     await host.stopAll('shutdown')
     const stopped = foldThread(readThreadEvents(id))
@@ -303,7 +304,7 @@ describe('after a normal stop and start', () => {
   it('leaves a human Stop and an archive stopped by them, and wakes neither', async () => {
     const stoppedByHuman = await working(lead('human-stop'))
     await host.cancel(stoppedByHuman)
-    await vi.waitFor(() => expect(foldThread(readThreadEvents(stoppedByHuman)).state).toBe('idle'))
+    await vi.waitFor(() => expect(foldThread(readThreadEvents(stoppedByHuman)).state).toBe('idle'), { timeout: 5000 })
     const archived = await working(lead('archived'))
     await host.stop(archived, 'archived')
 
@@ -315,6 +316,26 @@ describe('after a normal stop and start', () => {
       expect(items.some((x) => x.kind === 'stopped')).toBe(true)
       expect(items.some((x) => x.kind === 'notice' && x.text === RESTART_INTERRUPTED)).toBe(false)
     }
+  })
+
+  it('does not mark a turn still waiting for its slot, whose message never reached the agent', async () => {
+    const row = lead('waits-for-a-slot')
+    await host.stopAll('shutdown')
+    // Every slot is taken: the turn waits for one that never comes.
+    let asked = false
+    host = runningHost({
+      turnSlot: () => {
+        asked = true
+        return new Promise(() => {})
+      },
+    })
+    await host.prompt(row.id, { text: 'build the habits memory' }, { source: 'human' })
+    await vi.waitFor(() => expect(asked).toBe(true), { timeout: 5000 })
+
+    await restart()
+
+    expect(said(row.id)).toHaveLength(0)
+    expect(foldThread(readThreadEvents(row.id)).items.some((x) => x.kind === 'notice' && x.text === RESTART_INTERRUPTED)).toBe(false)
   })
 
   it('wakes a planning run the stop cut off as a planning run', async () => {
