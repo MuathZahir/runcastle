@@ -1,4 +1,4 @@
-import { foldThread, isDriveWorkerKind, type SessionRow } from '@runcastle/core'
+import { foldThread, isDriveWorkerKind, stoppedByShutdown, type SessionRow } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { sessions } from '../db/schema'
 import { mayStartInBackground } from '../services/database-copy'
@@ -21,7 +21,9 @@ import { markSessionEnded } from './sessions'
  * A thread's log cut off mid-turn (or mid-ask) by the restart would still fold
  * as working or waiting, so its log is closed with a `process stopped` event
  * marked `restarted`, and it folds idle, its cut-off turn saying the restart
- * interrupted it rather than "Stopped by you".
+ * interrupted it rather than "Stopped by you". A normal stop already closed the
+ * turn it cut off and marked its stop `shutdown`; that log gets the same
+ * `restarted` event, which also means a later boot does not count it again.
  *
  * `bun --hot` safety: the agent host survives hot reloads on `globalThis`, so a
  * thread whose process is genuinely still running is skipped.
@@ -36,9 +38,14 @@ export function reconcileStaleSessions(ctx: AppCtx, cutOff: SessionRow[] = []): 
   const reconciled: SessionRow[] = []
   for (const session of rows) {
     if (host.isRunning(session.id)) continue
-    if (hasThreadLog(session.id) && foldThread(readThreadEvents(session.id)).state !== 'idle') {
-      appendThreadEvent(session.id, { type: 'process', state: 'stopped', restarted: true })
-      cutOff.push(session)
+    if (hasThreadLog(session.id)) {
+      const events = readThreadEvents(session.id)
+      // Cut off by a crash (the log still folds working), or by a normal stop that marked it (a-restart-wakes-the-chats-it-cut-off).
+      if (foldThread(events).state !== 'idle' || stoppedByShutdown(events)) {
+        // Also covers the shutdown's mark, so a later boot never wakes it again.
+        appendThreadEvent(session.id, { type: 'process', state: 'stopped', restarted: true })
+        cutOff.push(session)
+      }
     }
     if (session.status !== 'launching' && session.status !== 'live') continue
     markSessionEnded(ctx, session.id)

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { DEFAULT_RUNTIME, type SessionRow } from '@runcastle/core'
+import { DEFAULT_RUNTIME, stoppedByShutdown, type SessionRow } from '@runcastle/core'
 import { featureDocsRel } from '@runcastle/core/paths'
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { events } from '../db/schema'
@@ -15,6 +15,7 @@ import { getFeatureRow, listSessionsByFeature, tryGetFeature } from '../services
 import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
 import type { ThreadLifecycle } from './host'
+import { readThreadEvents } from './log'
 
 /**
  * What the server does around a thread's process (chat-as-web-components;
@@ -59,8 +60,9 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
 
     stopped(row, reason, startedBy) {
       if (isWorkerThread(ctx, row.id)) void workerStopped(ctx, row, reason).catch((err) => console.error(`worker ${row.id}: stop`, err))
-      // A planning run stopped mid-turn (the human's Stop, a crash) is over too.
-      endSelfPlan(ctx, row)
+      // A planning run stopped mid-turn (the human's Stop, a crash) is over too; one a shutdown
+      // cut off is woken as one at the next boot, which closes it if it is not (a-restart-wakes-the-chats-it-cut-off).
+      if (reason !== 'shutdown' || !stoppedByShutdown(readThreadEvents(row.id))) endSelfPlan(ctx, row)
       // A project conversation's commits land on the base branch when it stops (decision 18).
       landProjectSession(ctx, row)
       // An idle stop is invisible to the human, so it leaves the design server they may be looking at.
