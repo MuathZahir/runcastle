@@ -4,10 +4,11 @@ import type { ThreadItem } from '../../../lib/chat-thread'
 import { FeatureHandbackCard, HandbackCard, WorkerFailedCard, type HandbackOutcome } from '../../workers/WorkerParts'
 import type { FeatureListItem } from '../../../lib/api'
 import { relTimeAgo } from '../../../lib/format'
-import { shownWorkerStatus } from '../../../lib/workers'
+import { shownWorkerStatus, WORKER_STALLED_WHY } from '../../../lib/workers'
 import { FeaturesCard, NewsBlock, OrchestratorMessage, RuncastleNote, SteeredNote } from './FeatureCards'
 import { ReviewPackageItem } from '../../review/ReviewPackageItem'
 import { WorkersStartedCard } from '../../workers/WorkersStartedCard'
+import { involvementOpen, type InvolvementSaver } from '../../involvement/InvolvementControls'
 
 /**
  * What the feature rows in a chat read and open
@@ -19,8 +20,13 @@ import { WorkersStartedCard } from '../../workers/WorkersStartedCard'
  */
 export interface FeatureLinks {
   features: readonly FeatureListItem[]
-  /** Open a feature, on one of its views when named (a plan card opens its Plan). */
-  openFeature: (featureId: string, view?: 'plan' | 'design') => void
+  /** Open a feature, on one of its views when named (a design card opens its Design). */
+  openFeature: (featureId: string, view?: 'details' | 'design') => void
+  /**
+   * Saves a created row's "Involve me in" pick (how-involved-am-i decision 3);
+   * without it the features card shows no picker.
+   */
+  involvement?: Pick<InvolvementSaver, 'set' | 'pendingFor'>
 }
 
 export const FeatureLinksContext = createContext<FeatureLinks | null>(null)
@@ -50,9 +56,9 @@ export interface WorkerLinks {
 export const WorkerLinksContext = createContext<WorkerLinks | null>(null)
 
 /**
- * The epic a feature's chat belongs to, by name (epics-on-autopilot decision
- * 22): the orchestrator's messages there are signed with it rather than the
- * generic "Epic". The feature's chat column provides it; null signs "Epic".
+ * The epic a feature's chat belongs to, by name: the orchestrator's messages
+ * there are signed with it rather than the generic "Epic". The feature's chat
+ * column provides it; null signs "Epic".
  */
 export const OrchestratorNameContext = createContext<string | null>(null)
 
@@ -112,10 +118,45 @@ function WorkerFailedItem({ failed }: { failed: Extract<PromptDisplay, { workerF
   )
 }
 
-/** A turn's features card, its rows read against the live feature list. */
+/** A worker that stalled (a-worker-never-shows-working-with-nothing-running decision 6): the failed notice's line, in amber. */
+function WorkerStalledItem({ stalled }: { stalled: Extract<PromptDisplay, { workerStalled: unknown }>['workerStalled'] }) {
+  const links = useContext(WorkerLinksContext)
+  return (
+    <WorkerFailedCard
+      workerId={stalled.workerId}
+      workerLabel={stalled.label}
+      reason={WORKER_STALLED_WHY}
+      stalled
+      onOpenWorker={(id) => links?.openWorker(id)}
+    />
+  )
+}
+
+/**
+ * A turn's features card, its rows read against the live feature list. Each
+ * created row carries the feature's "Involve me in" picker, its level read
+ * from that list; a feature that is gone, shipped or archived takes none.
+ */
 export function FeaturesCardItem({ rows }: { rows: Extract<ThreadItem, { kind: 'features_card' }>['rows'] }) {
   const { find, open, linked } = useLiveFeature()
-  return <FeaturesCard rows={rows.map((row) => ({ ...row, feature: find(row.featureId) }))} onOpen={open} linked={linked} />
+  const save = useContext(FeatureLinksContext)?.involvement
+  const live = rows.map((row) => ({ ...row, feature: find(row.featureId) }))
+  return (
+    <FeaturesCard
+      rows={live}
+      onOpen={open}
+      linked={linked}
+      {...(save
+        ? {
+            involvement: {
+              levelOf: ({ feature }) =>
+                feature && involvementOpen(feature) ? (save.pendingFor(feature.id) ?? feature.involvement) : null,
+              onChange: (featureId, level) => save.set(featureId, level, find(featureId)?.title),
+            },
+          }
+        : {})}
+    />
+  )
 }
 
 /**
@@ -174,6 +215,7 @@ export function RuncastleDisplay({
   if ('summary' in display) return <RuncastleNote summary={display.summary} agentText={agentText} />
   if ('handback' in display) return <HandbackItem handback={display.handback} />
   if ('workerFailed' in display) return <WorkerFailedItem failed={display.workerFailed} />
+  if ('workerStalled' in display) return <WorkerStalledItem stalled={display.workerStalled} />
   // A Review worker's handback is its Review Package card (burns-become-workers decision 4).
   if ('reviewPackage' in display) return <ReviewPackageItem ticketId={display.reviewPackage.workerId} />
   if ('featureHandback' in display) {

@@ -62,7 +62,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'plan',
     term: 'Plan',
     group: 'work',
-    definition: 'What the feature’s agent proposes before anything is built: the decisions, the spec, the tickets and any designs. Nothing is built until you say yes.',
+    definition: 'What the feature’s agent works out before it builds: the decisions and the spec, and any designs. It asks you only what is yours to decide; otherwise it says what it will build and builds. Designs still wait for your yes.',
   },
   {
     id: 'design',
@@ -99,7 +99,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'worker',
     term: 'Worker',
     group: 'building',
-    definition: 'An agent the lead hands one piece of a feature to, in its own container and branch. You can open it, talk to it, and it hands its work back to the lead. It needs Docker or Podman.',
+    definition: 'An agent the lead hands one piece of a feature to. It builds on your machine, in the feature’s folder or in its own folder and branch. You can open it, talk to it, and it hands its work back to the lead.',
     onceCalled: ['burner', 'lane', 'AFK agent'],
   },
   {

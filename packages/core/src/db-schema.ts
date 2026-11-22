@@ -1,5 +1,6 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { AgentRuntime } from './config'
+import { DEFAULT_INVOLVEMENT, type Involvement } from './involvement'
 import type {
   FeatureStatus,
   FindingKind,
@@ -20,7 +21,6 @@ import type {
   ReviewWorkerMode,
   TicketKind,
   TicketStatus,
-  WorkerEngine,
   WorkerKind,
   WorkerOutcome,
   WorkerStartedBy,
@@ -52,13 +52,6 @@ export const projects = sqliteTable('projects', {
   // (config file / env / schema default); resolution is `project ?? global`.
   // Additive + nullable so the migration leaves existing projects inheriting.
   model: text('model'),
-  sandbox: text('sandbox'),
-  // The container image this project's burns and sessions run in. A project
-  // column rather than the global config alone because the toolchain a repo
-  // needs — a JDK, a Python, a Go — is a fact about that repo, and a machine
-  // -wide image cannot be right for two projects at once. Null inherits, and
-  // resolution runs through `resolveSandboxImage` for every consumer.
-  sandboxImage: text('sandbox_image'),
   // Multi-project (issue #43): a project is "open" while `closedAt` is null.
   // `project.close` sets it (hiding the project); re-`open` clears it. Additive
   // and nullable so the migration leaves existing (open) projects untouched.
@@ -169,8 +162,7 @@ export const features = sqliteTable('features', {
   upNext: integer('up_next', { mode: 'boolean' }).notNull().default(false),
   /**
    * The feature's epic (`epics-on-autopilot` decision 13): the orchestrator
-   * chat that created it, re-pointed when the human tells another epic to also
-   * run it. Null for a feature made with New feature.
+   * chat that created it. Null for a feature made with New feature.
    */
   chatId: text('chat_id'),
   /**
@@ -183,10 +175,12 @@ export const features = sqliteTable('features', {
   lastHumanMessageAt: integer('last_human_message_at'),
   /** When the lead last dispatched a round (ms). */
   lastDispatchAt: integer('last_dispatch_at'),
-  /** When the lead last showed the plan (`show_plan`, ms); null until it has. */
-  planShownAt: integer('plan_shown_at'),
-  /** When the human last opened the plan (ms): new to them while older than `planShownAt`. */
-  planSeenAt: integer('plan_seen_at'),
+  /**
+   * "Involve me in" (how-involved-am-i decisions 1, 5): which moments the
+   * feature stops for the human. Every feature before the column is
+   * `everything`, which is what it was.
+   */
+  involvement: text('involvement').notNull().$type<Involvement>().default(DEFAULT_INVOLVEMENT),
 })
 
 /**
@@ -205,6 +199,7 @@ export const designs = sqliteTable(
     width: integer('width'),
     picture: text('picture'),
     state: text('state', { enum: ['waiting', 'approved', 'dropped'] }).notNull(),
+    // 'autopilot' is history only: designs approved while epics ran on autopilot (retired by autopilot-retires).
     approvedBy: text('approved_by', { enum: ['human', 'lead', 'autopilot'] }),
     shownAt: integer('shown_at').notNull(),
     /** When the human last opened it; null until they have. */
@@ -392,12 +387,6 @@ export const sessions = sqliteTable('sessions', {
   /** The human picked the icon (decision 3): `name_epic` never changes it again. */
   epicIconByHuman: integer('epic_icon_by_human', { mode: 'boolean' }).notNull().default(false),
   /**
-   * An epic on autopilot (`epics-on-autopilot` decisions 1, 14): every feature
-   * of it (`features.chat_id`) not shipped or archived is locked to it. Only a
-   * project chat sets it; off at upgrade (decision 21).
-   */
-  autopilot: integer('autopilot', { mode: 'boolean' }).notNull().default(false),
-  /**
    * What this chat's agent waits on the human for (needs-you-is-the-agent-s-call):
    * its one line, when it was set (ms), and who set it — the agent
    * (`wait_for_you`, `declare_ready`) or runcastle for a dead run. All null when
@@ -406,6 +395,14 @@ export const sessions = sqliteTable('sessions', {
   waitWhy: text('wait_why'),
   waitSince: integer('wait_since'),
   waitBy: text('wait_by', { enum: ['agent', 'runcastle'] }),
+  /**
+   * A chat the account's usage limit stopped, held until it lifts
+   * (a-usage-limit-never-strands-work decisions 3-5): when its wake fires (ms),
+   * so a restart arms it again. Null when no limit holds the chat.
+   */
+  limitWakeAt: integer('limit_wake_at'),
+  /** The "limit has not lifted yet" notice was posted for this hold (decision 4): later tries are silent. */
+  limitWakeTold: integer('limit_wake_told', { mode: 'boolean' }).notNull().default(false),
 })
 
 /**
@@ -429,9 +426,13 @@ export const workers = sqliteTable(
     startedBy: text('started_by').notNull().$type<WorkerStartedBy>(),
     status: text('status').notNull().$type<WorkerStatus>(),
     failure: text('failure'),
-    engine: text('engine').notNull().$type<WorkerEngine>(),
-    container: text('container'),
     branch: text('branch'),
+    /**
+     * Where a worker builds on the host (workers-build-in-the-feature-s-folder): the
+     * feature's own folder (then `branch` is null and it commits on `featureBranch`),
+     * or its own worktree on `branch`. Null for a container-era worker and the drive's.
+     */
+    folder: text('folder'),
     featureBranch: text('feature_branch').notNull(),
     previewPort: integer('preview_port'),
     devServer: integer('dev_server', { mode: 'boolean' }).notNull().default(false),

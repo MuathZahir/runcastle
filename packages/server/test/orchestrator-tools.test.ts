@@ -15,11 +15,14 @@ import {
 import { toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
 import {
   orchestratorTool,
-  toolSetAutopilot,
+  toolAddToBrief,
+  NOT_THE_RUNNING_CHAT,
   requireOrchestratorSession,
   requireProjectFeature,
 } from '../src/mcp/orchestrator-tools'
-import { emit, listAfter } from '../src/services/events'
+import { setAgentHostForTests } from '../src/threads/host'
+import type { AgentHost } from '../src/threads/types'
+import { emit, listAfter, listByProject } from '../src/services/events'
 import { readThreadEvents } from '../src/threads/types'
 import { openProject } from '../src/services/projects'
 import { withTempDataDir } from './helpers/data-dir'
@@ -97,23 +100,20 @@ describe('the orchestrator’s gate', () => {
     }
   })
 
-  it('logs a feature_acted in the calling chat for each feature it creates or puts on autopilot, and none for a refused call', async () => {
+  it('logs a feature_acted in the calling chat for each feature it creates or acts on, and none for a refused call', async () => {
     const session = projectSession()
     const made = await toolCreateFeature(ctx, session, { title: 'Login form', oneLiner: 'log in' })
     const parked = await toolCreateFeature(ctx, session, { title: 'Later thing', oneLiner: 'parked', draft: true })
-    const other = seedFeature(ctx, projectId, { slug: 'humans' })
-    await toolSetAutopilot(ctx, session, { action: 'on' })
-    await toolSetAutopilot(ctx, session, { action: 'add', features: ['humans'] })
+    seedFeature(ctx, projectId, { slug: 'humans' })
+    toolAddToBrief(ctx, session, { slug: parked.slug, text: 'Dark too.' })
     await expect(toolCreateFeature(ctx, session, { title: 'No line', oneLiner: ' ' })).rejects.toThrow()
-    await expect(toolSetAutopilot(ctx, session, { action: 'add', features: ['nope'] })).rejects.toThrow(GateError)
+    expect(() => toolAddToBrief(ctx, session, { slug: 'humans', text: 'x' })).toThrow(GateError)
 
     const acted = readThreadEvents(session.id).filter((e) => e.type === 'feature_acted')
     expect(acted.map((e) => e.type === 'feature_acted' && [e.featureId, e.title, e.action])).toEqual([
       [made.id, 'Login form', 'created'],
       [parked.id, 'Later thing', 'parked'],
-      [made.id, 'Login form', 'autopilotOn'],
-      [parked.id, 'Later thing', 'autopilotOn'],
-      [other.id, other.title, 'autopilotOn'],
+      [parked.id, 'Later thing', 'brief'],
     ])
   })
 
@@ -121,22 +121,50 @@ describe('the orchestrator’s gate', () => {
     const session = projectSession()
     const feature = seedFeature(ctx, projectId, { slug: 'humans' })
     expect(requireProjectFeature(ctx, session, 'humans').id).toBe(feature.id)
-    expect(requireOrchestratorSession(session)).toBe(projectId)
+    expect(requireOrchestratorSession(ctx, session)).toBe(projectId)
   })
 
   it('refuses a session that is not an orchestrator', () => {
     const feature = seedFeature(ctx, projectId, { slug: 'humans' })
     const chat = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
     expect(refusal(() => requireProjectFeature(ctx, chat, 'humans'))).toMatch(/only the orchestrator/)
-    expect(refusal(() => requireOrchestratorSession(chat))).toMatch(/only the orchestrator/)
+    expect(refusal(() => requireOrchestratorSession(ctx, chat))).toMatch(/only the orchestrator/)
   })
 
-  it('refuses an orchestrator that has ended', () => {
+  /**
+   * the-orchestrator-is-never-locked-out decision 4: only a process the host does
+   * not run is refused, and it is told to stop, never to open a new session.
+   */
+  it('refuses an ended orchestrator whose process runcastle is not running, saying what to do', () => {
     seedFeature(ctx, projectId, { slug: 'humans' })
     const session = projectSession()
     markSessionEnded(ctx, session.id)
     const ended = getSessionRow(ctx, session.id) as SessionRow
-    expect(refusal(() => requireProjectFeature(ctx, ended, 'humans'))).toMatch(/has ended/)
+    const said = refusal(() => requireProjectFeature(ctx, ended, 'humans'))
+    expect(said).toBe(NOT_THE_RUNNING_CHAT)
+    expect(said).not.toMatch(/new one|new session/)
+    expect(getSessionRow(ctx, session.id)?.status).toBe('ended')
+  })
+
+  /**
+   * REGRESSION (the-orchestrator-is-never-locked-out): a stale "session ended"
+   * left an open orchestrator chat's row ended, and every tool refused it for 98
+   * minutes. A row the host runs is alive: the call goes ahead and revives it.
+   */
+  it('lets an orchestrator act whose row says ended while runcastle runs its process, and revives it', () => {
+    const feature = seedFeature(ctx, projectId, { slug: 'humans' })
+    const session = projectSession()
+    markSessionEnded(ctx, session.id)
+    const ended = getSessionRow(ctx, session.id) as SessionRow
+    setAgentHostForTests({ isRunning: (id: string) => id === session.id } as unknown as AgentHost)
+    try {
+      expect(requireProjectFeature(ctx, ended, 'humans').id).toBe(feature.id)
+    } finally {
+      setAgentHostForTests(undefined)
+    }
+    expect(getSessionRow(ctx, session.id)?.status).toBe('live')
+    const revived = listByProject(ctx, projectId).filter((e) => e.type === 'session.started' && /live again/.test(e.message))
+    expect(revived).toHaveLength(1)
   })
 
   it('refuses a feature that does not exist in the project', () => {
@@ -167,14 +195,10 @@ describe('the orchestrator’s gate', () => {
   it('offers every orchestrator tool to the orchestrator and to no other kind', () => {
     const tools = [
       'start_feature',
-      'plan_feature',
       'send_to_feature',
       'read_feature_chat',
-      'stop_feature_run',
-      'drive',
       'merge_feature',
       'add_to_brief',
-      'set_autopilot',
     ]
     expect(toolsForAudience('project')).toEqual(expect.arrayContaining(tools))
     for (const kind of ['chat', 'fix-drive-worker', 'review'] as const) {
@@ -182,9 +206,10 @@ describe('the orchestrator’s gate', () => {
     }
   })
 
-  it('offers no take_over_feature or record_test_note to the orchestrator', () => {
+  it('offers no take_over_feature, record_test_note, or the retired drive, plan and autopilot tools to the orchestrator', () => {
     const offered = toolsForAudience('project')
-    expect(offered).not.toContain('take_over_feature')
-    expect(offered).not.toContain('record_test_note')
+    for (const gone of ['take_over_feature', 'record_test_note', 'plan_feature', 'stop_feature_run', 'drive', 'set_autopilot']) {
+      expect(offered).not.toContain(gone)
+    }
   })
 })

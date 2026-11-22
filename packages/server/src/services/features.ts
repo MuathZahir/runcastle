@@ -4,6 +4,7 @@ import type {
   Feature,
   Need,
   FeatureStatus,
+  Involvement,
   Project,
   ReadyDeclaration,
   Run,
@@ -11,7 +12,7 @@ import type {
   SessionStatus,
   Ticket,
 } from '@runcastle/core'
-import { newId, readyToTestWhy } from '@runcastle/core'
+import { DEFAULT_INVOLVEMENT, humanMerges, newId, readyToTestWhy } from '@runcastle/core'
 import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
 import { asc, desc, eq, or } from 'drizzle-orm'
 import { rmSync } from 'node:fs'
@@ -35,13 +36,15 @@ import {
   describeBlocker,
   waitingOn,
 } from './dependencies'
-import { autopilotReader, type FeatureAutopilot, isLocked, tellEpicInstead } from './autopilot'
 import { emit, emitProject, latestEventTs, latestTsByFeature, upNextProblems } from './events'
 import { retireArchivedWorktree } from './feature-worktrees'
 import { removeFeatureReviewCaptures } from './review-capture-expiry'
 import * as git from './git'
 import { listDocs, previewSummary, scaffoldDocs } from './knowledge'
 import { deliverToLead } from './lead-delivery'
+import { MERGED_BY_RUNCASTLE } from './epic-siblings'
+import { mergeFeatureFlow } from './merge'
+import { openDefects } from './review-findings'
 import { clearFeatureWaits, setWait, waitsByFeature } from './waits'
 import { refreshFeatureTokens } from './usage'
 import type { DocSummary, PreviewSummary, ScaffoldOptions } from './knowledge'
@@ -57,7 +60,8 @@ import {
 } from './repo'
 import { activeSessionsForFeature, featureSessions, newestThread } from '../launcher/sessions'
 import { endSession } from '../pty/end-session'
-import { leadState, NO_LEAD } from '../threads/read'
+import { leadState, NO_LEAD, seedFromTranscript } from '../threads/read'
+import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
 import { removeFeatureWorkers, stopFeatureWorkers, workerProgressByFeature, workersHoldingReady, workersWorkingByFeature } from '../workers/service'
@@ -129,8 +133,6 @@ export interface FeatureListItem extends Omit<Feature, 'brief'> {
   upNextProblem: string | null
   /** What it needs from the human, or null (`services/feature-need.ts`). */
   need: Need | null
-  /** Its epic when it is locked (its epic on autopilot, the feature neither shipped nor archived); null exactly when it is not. */
-  autopilot: FeatureAutopilot | null
 }
 
 export interface FeatureFull {
@@ -149,8 +151,6 @@ export interface FeatureFull {
   working: boolean
   /** See {@link FeatureListItem.need}: the header, the sidebar and the pings read one answer. */
   need: Need | null
-  /** See {@link FeatureListItem.autopilot}. */
-  autopilot: FeatureAutopilot | null
 }
 
 export interface CreateFeatureInput {
@@ -182,12 +182,12 @@ export interface CreateFeatureInput {
   draft?: boolean
   /**
    * The orchestrator chat creating it: it becomes the feature's epic, and
-   * `feature.created` names it as `createdBy`. Created while that epic is on
-   * autopilot, the feature is locked to it at once (`epics-on-autopilot`
-   * decisions 13, 14).
+   * `feature.created` names it as `createdBy`.
    * Absent for New feature and for a draft a feature's agent parks.
    */
   chat?: { threadId: string }
+  /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
+  involvement?: Involvement
 }
 
 export async function createFeature(
@@ -216,6 +216,7 @@ export async function createFeature(
     status,
     createdAt: Date.now(),
     chatId: input.chat?.threadId ?? null,
+    involvement: input.involvement ?? DEFAULT_INVOLVEMENT,
   }
   const inserted = ctx.db.insert(features).values(row).returning().get()
   const feature = rowToFeature(inserted)
@@ -464,7 +465,6 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
       : null,
     working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
     need: needOf(ctx, feature),
-    autopilot: autopilotReader(ctx, feature.projectId)(feature),
   }
 }
 
@@ -487,7 +487,6 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
     ctx,
     projectFeatures.filter((f) => f.status === 'active').map((f) => f.id),
   )
-  const autopilotOf = autopilotReader(ctx, projectId)
 
   return projectFeatures.map(({ brief: _brief, ...feature }) => {
     const byStatus = ticketStatuses.get(feature.id)
@@ -515,7 +514,6 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
       blocks: deps.blocks.get(feature.id) ?? [],
       upNextProblem: feature.upNext && feature.status === 'draft' ? (problems.get(feature.id) ?? null) : null,
       need: needOf(ctx, feature, waits.get(feature.id) ?? []),
-      autopilot: autopilotOf(feature),
     }
   })
 }
@@ -597,6 +595,9 @@ export function listReadyDeclarations(ctx: AppCtx, featureId: string): ReadyDecl
     .all()
 }
 
+/** What runcastle did with a ready declaration at "Involve me in: Nothing": merged it, or why not. */
+export type ReadyAutoMerge = { merged: true; base: string } | { merged: false; why: string }
+
 /**
  * The lead declares the feature ready for the human: the record goes on the
  * trail and the lead's chat (`leadSessionId`, its newest chat when absent)
@@ -604,13 +605,20 @@ export function listReadyDeclarations(ctx: AppCtx, featureId: string): ReadyDecl
  * wait — on their next message in that chat. What to test and how the work was
  * checked the lead says in chat; the declaration carries only the scenario the
  * Test drive button starts. A declaration, never a gate.
+ *
+ * At "Involve me in: Nothing" (how-involved-am-i) runcastle merges it instead,
+ * once the record is written, when the review is clean (`autopilot-retires`
+ * decision 11): the lead says its checks passed (`checksPassed`) and no defect
+ * of any severity is open, whoever reported it; no review worker is required.
+ * A merge that is refused or fails falls back to the wait above, and the lead
+ * is told why; `autoMerge` says which happened.
  */
-export function declareReady(
+export async function declareReady(
   ctx: AppCtx,
   featureId: string,
-  input: { scenario: string },
+  input: { scenario: string; checksPassed?: boolean },
   leadSessionId?: string,
-): { declaration: ReadyDeclaration } {
+): Promise<{ declaration: ReadyDeclaration; autoMerge?: ReadyAutoMerge }> {
   const feature = getFeatureRow(ctx, featureId)
   requireNotDraft(feature)
   if (feature.status === 'shipped') throw new GateError(`\`${feature.slug}\` has already shipped`)
@@ -634,20 +642,79 @@ export function declareReady(
     message: `ready for you · test drive ▸ ${scenario}`,
     data: { declarationId: declaration.id, runId: null, scenario },
   })
-  // On autopilot the epic hears it instead, and the feature needs nobody (epics-on-autopilot decision 17).
-  if (isLocked(ctx, feature)) {
-    void tellEpicInstead(
-      ctx,
-      feature,
-      `declared ready to test (scenario ${scenario}). Drive it with drive({ slug: "${feature.slug}", action: "start", scenario: "${scenario}" }) or tell the human, as the run plan says.`,
-      'Ready to test',
-    ).catch((err) => console.error(`telling the epic ${feature.slug} is ready failed`, err))
+  if (humanMerges(feature.involvement)) {
+    waitForTheHuman(ctx, feature, scenario, leadSessionId)
     return { declaration }
   }
+  const autoMerge = await mergeOnReady(ctx, feature, input.checksPassed === true)
+  if (autoMerge.merged) return { declaration, autoMerge }
+  waitForTheHuman(ctx, getFeatureRow(ctx, featureId), scenario, leadSessionId)
+  await deliverToLead(ctx, getFeatureRow(ctx, featureId), {
+    source: 'runcastle',
+    reason: 'news',
+    text: `"Involve me in" is Nothing, but runcastle did not merge it: ${autoMerge.why}. It waits for the human as Ready to test instead.`,
+  }).catch((err) => console.error(`telling ${feature.slug}'s lead why it did not merge failed`, err))
+  return { declaration, autoMerge }
+}
+
+/** Today's "ready": the lead's chat waits on the human. */
+function waitForTheHuman(ctx: AppCtx, feature: Feature, scenario: string, leadSessionId?: string): void {
   // Needs you until the human writes in the lead's chat (needs-you decision 8).
-  const lead = leadSessionId ?? newestThread(ctx, { featureId }, 'chat')?.id
+  const lead = leadSessionId ?? newestThread(ctx, { featureId: feature.id }, 'chat')?.id
   if (lead) setWait(ctx, lead, readyToTestWhy(scenario), 'agent')
-  return { declaration }
+}
+
+/**
+ * Merge a ready feature at "Involve me in: Nothing", as runcastle: refused
+ * unless the lead's checks passed and no defect is open. The merge's own news
+ * reaches the feature's epic as any merge's does; the feature's chat gets a
+ * line naming the merge commit and how to undo it (decision 7).
+ */
+async function mergeOnReady(ctx: AppCtx, feature: Feature, checksPassed: boolean): Promise<ReadyAutoMerge> {
+  if (!checksPassed) {
+    return {
+      merged: false,
+      why: 'the call did not say your checks passed (declare_ready with checksPassed: true once your tests and checks pass)',
+    }
+  }
+  const open = openDefects(ctx, feature.id)
+  if (open.length) {
+    const titles = open.map((d) => `"${d.title}"`).join(', ')
+    return { merged: false, why: `${open.length} defect${open.length === 1 ? ' is' : 's are'} still open (${titles}): fix or dismiss each with resolve_finding` }
+  }
+  try {
+    const res = await mergeFeatureFlow(ctx, feature.id, { by: MERGED_BY_RUNCASTLE })
+    if (res.ok) {
+      noteSelfMerge(ctx, feature, res.base, res.sha ?? null)
+      return { merged: true, base: res.base }
+    }
+    const files = res.files.length ? ` in ${res.files.join(', ')}` : ''
+    return { merged: false, why: res.conflict ? `merging into ${res.base} stopped on a conflict${files}` : `the merge into ${res.base} did not land` }
+  } catch (err) {
+    // The merge flow marks the feature shipped before its cleanup (design
+    // server, workers, worktree): a throw after that point still merged.
+    const now = getFeatureRow(ctx, feature.id)
+    if (now.status === 'shipped') {
+      console.error(`${feature.slug} merged, but the cleanup after it failed`, err)
+      return { merged: true, base: now.baseBranch ?? 'its base branch' }
+    }
+    return { merged: false, why: `the merge failed (${err instanceof Error ? err.message : String(err)})` }
+  }
+}
+
+/** The line runcastle's own merge leaves in the feature's chat: what it merged, and the command that undoes it. */
+export function selfMergeNotice(base: string, sha: string | null): string {
+  return sha
+    ? `Runcastle merged this into ${base} as ${sha.slice(0, 12)}. To undo it: git revert -m 1 ${sha}`
+    : `Runcastle merged this into ${base}. To undo it, revert the merge commit with git revert -m 1 <sha>.`
+}
+
+/** Post {@link selfMergeNotice} in the lead's chat, when it has one: the human reads it there. */
+function noteSelfMerge(ctx: AppCtx, feature: Feature, base: string, sha: string | null): void {
+  const lead = newestThread(ctx, { featureId: feature.id }, 'chat')
+  if (!lead) return
+  seedFromTranscript(ctx, lead.id)
+  appendThreadEvent(lead.id, { type: 'notice', text: selfMergeNotice(base, sha) })
 }
 
 /**

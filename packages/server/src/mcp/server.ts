@@ -12,13 +12,13 @@ import {
   messageWorker,
   requireFeatureWorker,
   sendBackWorker,
+  shownStatusOf,
   startReviewWorker,
   startWorker,
   workerPrompted,
   workerWaits,
 } from '../workers/service'
 import { isHostReview, reportReviewFinding, writeHostHandback } from '../workers/review'
-import { provideWorkerFeatureRead } from '../workers/tools'
 import { driveWorkerOf } from '../workers/drive'
 import { join, relative, resolve, sep } from 'node:path'
 import { StreamableHTTPTransport } from '@hono/mcp'
@@ -30,6 +30,7 @@ import type {
   DriveCallResult,
   FeatureStatus as FeatureStatusT,
   FindingSource as FindingSourceT,
+  Involvement,
   Need,
   PreparedKey as PreparedKeyT,
   Project,
@@ -43,14 +44,17 @@ import type {
   SessionRow,
   TicketStatus as TicketStatusT,
   WorkerStatus as WorkerStatusT,
+  ShownWorkerStatus,
   WorkerRow,
 } from '@runcastle/core'
 import {
+  InvolvementSchema,
   PreparedKey,
   ReviewFindingInput,
   WITHHELD_FEATURE_DOCS,
   agentDigestFillRank,
   isAgentDigestDoc,
+  isDriveWorkerKind,
   isProjectSessionKind,
   unstartedState,
   SAW_MAX_SHOTS,
@@ -84,6 +88,7 @@ import {
   type FeatureListItem,
   list as listFeatures,
   listReadyDeclarations,
+  type ReadyAutoMerge,
   requireNotStopped,
 } from '../services/features'
 import { needOf } from '../services/feature-need'
@@ -102,20 +107,21 @@ import {
   copyDesignPicture,
   leadDesigns,
   listDesigns,
-  markPlanShown,
   recordDesign,
   setDesignState,
 } from '../services/designs'
 import { emit, emitForSession, emitProject, latestEventTs, runAsActor } from '../services/events'
 import { featureDocsDir } from '../services/feature-docs'
-import { autopilotOf, epicOnAutopilot, isLocked, requireMayAct } from '../services/autopilot'
-import { handBackToOrchestrator, workerAsksEpic } from '../services/lead-handback'
+import { requireMayAct } from '../services/epic-acts'
+import { handBackToOrchestrator } from '../services/lead-handback'
+import { involvementLine, involvementView } from '../services/involvement'
 import { isOverwritable, recordFinding } from '../services/findings'
 import {
   closeAsAddressed,
   dismissAsAgent,
   listByFeature as listReviewFindings,
   openDefects as openDefectsOf,
+  reportFinding,
 } from '../services/review-findings'
 import * as git from '../services/git'
 import type { AdrDoc } from '../services/knowledge'
@@ -154,8 +160,7 @@ import { CHARTER_DOC_KEY, contentSha, featureDocKey, recordSent, sentSha, tellOn
  * `mcp.json` (forwarded by `@hono/mcp` as `requestInfo.headers`). A caller with
  * no session header falls back to the most recently created live session — a
  * convenience for a hand-run client. Every agent runcastle launches on the host
- * carries its session header; a sandboxed worker never reaches this server at
- * all (its tools are relayed, `workers/tools.ts`).
+ * carries its session header.
  *
  * A fresh `McpServer` + transport is built per request (stateless mode,
  * `enableJsonResponse`) so there is no cross-request shared transport state.
@@ -360,12 +365,8 @@ export interface FeatureContext {
   blocks: { slug: string; upNext: boolean }[]
   /** This feature's own up-next mark: it starts by itself when its dependencies ship. */
   upNext: boolean
-  /**
-   * The epic running it on autopilot (`epics-on-autopilot`): report to it with
-   * `hand_back`. Null when it is not on autopilot: it is the human's, and
-   * questions go to them with `wait_for_you`.
-   */
-  autopilot: { epic: string; chatId: string } | null
+  /** "Involve me in" (how-involved-am-i): the feature's level and what it stops for. Obey it. */
+  involvement: ReturnType<typeof involvementView>
   /**
    * The canonical docs (`AGENT_DIGEST_DOCS`) that fit under the never-hidden
    * ceiling, whole, in fill order: brief → decisions → spec. On a repeat read
@@ -562,7 +563,6 @@ export function featureContext(
   // Fill order (decisions.md #5), not the reading order `agentDigestDocOrder` gives.
   canonical.sort((a, b) => agentDigestFillRank(a.doc.relPath) - agentDigestFillRank(b.doc.relPath))
 
-  const lock = autopilotOf(ctx, feature)
   const header = {
     feature,
     latestReady: listReadyDeclarations(ctx, feature.id).at(-1) ?? null,
@@ -573,7 +573,7 @@ export function featureContext(
     dependsOn: dependsOnOf(ctx, feature.id).map(dependencyMark),
     blocks: blocksOf(ctx, feature.id).map((b) => ({ slug: b.slug, upNext: b.upNext })),
     upNext: feature.upNext,
-    autopilot: lock ? { epic: lock.epicName, chatId: lock.epicId } : null,
+    involvement: involvementView(feature.involvement),
     annotatedModels: annotatedModels(ctx),
     ...(scenarios ? { scenarios } : {}),
     reviewEvidence: latestReviewWorker ? workerReviewEvidenceOf(latestReviewWorker) : null,
@@ -638,9 +638,6 @@ export async function featureContextWithGit(
   return featureContext(ctx, reader, await featureScenarios(ctx, reader.featureId), options)
 }
 
-// A worker's `read_feature` reads the lead's same bundle (interactive-workers decision 9).
-provideWorkerFeatureRead((ctx, featureId) => featureContextWithGit(ctx, { featureId }))
-
 /**
  * A feature as the orchestrator reads it by default (`tools-and-skills-say-less`
  * decision 2): where it is and whether it needs the orchestrator, with worker
@@ -653,11 +650,11 @@ export interface FeatureStatusView {
   status: FeatureStatusT
   /** What it needs from the human (its lead's or a worker's line); null when nothing. */
   need: Need | null
-  /** The epic running it on autopilot; null when it is the human's. */
-  autopilot: { epic: string; chatId: string } | null
+  /** "Involve me in": the feature's level. */
+  involvement: Involvement
   humanTypedAt: number | null
-  /** How many of the feature's workers are in each status; a status with none is absent. */
-  workerCounts: Partial<Record<WorkerStatusT, number>>
+  /** How many of the feature's workers show each status (Working only while a turn runs); a status with none is absent. */
+  workerCounts: Partial<Record<ShownWorkerStatus, number>>
   latestReady: ReadyDeclaration | null
   /** Defects the feature's reviews reported that nothing has resolved yet. */
   openFindings: number
@@ -670,15 +667,17 @@ export interface FeatureStatusView {
 
 export function featureStatusView(ctx: AppCtx, reader: FeatureReader): FeatureStatusView {
   const feature = getFeatureRow(ctx, reader.featureId)
-  const workerCounts: Partial<Record<WorkerStatusT, number>> = {}
-  for (const w of listWorkers(ctx, feature.id)) workerCounts[w.status] = (workerCounts[w.status] ?? 0) + 1
-  const lock = autopilotOf(ctx, feature)
+  const workerCounts: Partial<Record<ShownWorkerStatus, number>> = {}
+  for (const w of listWorkers(ctx, feature.id)) {
+    const shown = shownStatusOf(ctx, w)
+    workerCounts[shown] = (workerCounts[shown] ?? 0) + 1
+  }
   return {
     slug: feature.slug,
     title: feature.title,
     status: feature.status,
     need: needOf(ctx, feature),
-    autopilot: lock ? { epic: lock.epicName, chatId: lock.epicId } : null,
+    involvement: feature.involvement,
     humanTypedAt: humanTypedAt(ctx, feature.id),
     workerCounts,
     latestReady: listReadyDeclarations(ctx, feature.id).at(-1) ?? null,
@@ -785,7 +784,7 @@ export async function toolStartReview(
   ctx: AppCtx,
   session: SessionRow,
   input: {
-    mode?: 'drive' | 'gates'
+    mode: 'drive' | 'gates'
     verify?: { findingIds: string[]; commits: string[] }
     model?: string
     checksPassed?: { commit: string; commands: string[] }
@@ -796,11 +795,28 @@ export async function toolStartReview(
   return startReviewWorker(ctx, feature, { ...input, startedBy: 'lead' })
 }
 
-/** The Review worker this session is, on the host: its own `hand_back`, `review_drive` and `report_finding` act on it alone. */
+/**
+ * The Review worker this session is, on the host: its own `hand_back` and `report_finding` act on it alone. A drive
+ * review, or a gates review in the feature's folder (workers-build-in-the-feature-s-folder decision 9).
+ */
 function hostReviewOf(ctx: AppCtx, session: SessionRow | undefined): WorkerRow | undefined {
   if (session?.kind !== 'worker') return undefined
   const w = getWorker(ctx, session.id)
-  return w && isHostReview(w) ? w : undefined
+  return w && w.kind === 'review' && (isHostReview(w) || w.folder !== null) ? w : undefined
+}
+
+/** The build worker this session is, on the host (workers-build-in-the-feature-s-folder decisions 2, 3): its own `hand_back` acts on it alone. */
+function hostBuildWorkerOf(ctx: AppCtx, session: SessionRow | undefined): WorkerRow | undefined {
+  if (session?.kind !== 'worker') return undefined
+  const w = getWorker(ctx, session.id)
+  return w && w.kind !== 'review' && !isDriveWorkerKind(w.kind) && w.folder !== null ? w : undefined
+}
+
+/** A build worker's hand-back on the host: its summary, read when its turn ends, when runcastle adds its commits and tells its lead. */
+export function toolBuildWorkerHandBack(ctx: AppCtx, session: SessionRow, input: { summary: string }): { handedBack: true } {
+  const w = hostBuildWorkerOf(ctx, session)
+  if (!w) throw new GateError(`hand_back here belongs to a worker, and this is a ${session.kind} session.`)
+  return handBackOnHost(w, input.summary)
 }
 
 /**
@@ -853,20 +869,25 @@ export async function toolDropWorker(ctx: AppCtx, session: SessionRow, input: { 
   return dropWorker(ctx, worker.id)
 }
 
-export function toolDeclareReady(
+/**
+ * At "Involve me in: Nothing" the answer also carries `autoMerge`: whether
+ * runcastle merged the feature, or why it waits for the human instead. It
+ * merges only with `checksPassed: true` and no open defect (autopilot-retires
+ * decision 11).
+ */
+export async function toolDeclareReady(
   ctx: AppCtx,
   session: SessionRow,
-  input: { scenario: string },
-): { ok: true; need: Need | null } {
+  input: { scenario: string; checksPassed?: boolean },
+): Promise<{ ok: true; need: Need | null; autoMerge?: ReadyAutoMerge }> {
   const featureId = requireLeadFeatureId(session)
-  declareReady(ctx, featureId, input, session.id)
-  return { ok: true, need: waitOf(ctx, session.id) }
+  const { autoMerge } = await declareReady(ctx, featureId, input, session.id)
+  return { ok: true, need: waitOf(ctx, session.id), ...(autoMerge ? { autoMerge } : {}) }
 }
 
 /**
- * A lead on autopilot reports to its epic (agents-are-woken-only-when-it-matters
- * decisions 20–22; epics-on-autopilot decision 17). Off autopilot it is
- * refused, pointing at `wait_for_you`: the feature is the human's.
+ * A lead tells its epic about trouble that crosses features (autopilot-retires
+ * decision 9); refused for a feature with no epic.
  */
 export async function toolHandBack(
   ctx: AppCtx,
@@ -876,7 +897,7 @@ export async function toolHandBack(
   return handBackToOrchestrator(ctx, getFeatureRow(ctx, requireLeadFeatureId(session)), input.summary, session.id)
 }
 
-/** What `wait_for_you` takes: the one line the agent needs the human for, or a withdraw. */
+/** What `wait_for_you` takes: a few-word label (the question itself is in the agent's reply), or a withdraw. */
 export type WaitForYouInput = { why: string; withdraw?: undefined } | { withdraw: true; why?: undefined }
 
 /**
@@ -884,30 +905,20 @@ export type WaitForYouInput = { why: string; withdraw?: undefined } | { withdraw
  * decisions 2, 6, 7): its chat — the lead's, an orchestrator chat's, a
  * worker's — needs them with `why` until the human writes in it, or the agent
  * withdraws it (`withdraw: true`) or replaces it. A worker reads "needs you"
- * meanwhile. A lead or a worker of a locked feature (epics-on-autopilot
- * decision 17) asks its epic instead, delivered as a handback is, and neither
- * the feature nor the worker needs anybody: `toEpic` names the epic it went to.
+ * meanwhile. It always reaches the human (autopilot-retires decision 9).
  */
 export async function toolWaitForYou(
   ctx: AppCtx,
   session: SessionRow,
   input: WaitForYouInput,
-): Promise<{ ok: true; need: Need | null; toEpic?: string }> {
+): Promise<{ ok: true; need: Need | null }> {
   if (input.withdraw) {
     clearWait(ctx, session.id, 'withdrawn')
     if (session.kind === 'worker') workerPrompted(ctx, session.id)
     return { ok: true, need: null }
   }
   const why = input.why.trim()
-  if (!why) throw new InvalidInputError('wait_for_you needs a short line saying what you need, or withdraw: true')
-  const asker = (session.kind === 'chat' || session.kind === 'worker') && session.featureId ? getFeatureRow(ctx, session.featureId) : null
-  if (asker && isLocked(ctx, asker)) {
-    const { deliveredTo } =
-      session.kind === 'worker'
-        ? await workerAsksEpic(ctx, asker, getWorker(ctx, session.id)?.label ?? 'a worker', why)
-        : await handBackToOrchestrator(ctx, asker, why, session.id, { asks: true })
-    return { ok: true, need: null, toEpic: deliveredTo }
-  }
+  if (!why) throw new InvalidInputError('wait_for_you needs a few-word label (why), or withdraw: true; the question itself goes in your reply')
   const need = setWait(ctx, session.id, why, 'agent')
   if (session.kind === 'worker') workerWaits(ctx, session.id)
   return { ok: true, need }
@@ -938,17 +949,17 @@ function unattended(session: SessionRow): boolean {
 }
 
 /**
- * The views `show_panel` opens (decision 8). The plan and a design are not among
- * them: `show_plan` and `show_design` show those, leaving a card in the chat
+ * The views `show_panel` opens (decision 8). A design is not among them:
+ * `show_design` shows it, leaving a card in the chat
  * (designs-and-the-plan-get-their-own-place decision 3).
  */
 const PanelView = z.enum(['work', 'review', 'details', 'drive'], {
-  error: 'show_panel opens work, review, details or drive. Show the plan with show_plan and a design with show_design',
+  error: 'show_panel opens work, review, details or drive. Show a design with show_design and a plan page with show_file',
 })
 type PanelViewT = z.infer<typeof PanelView>
 
-/** Every view a `panel.show` event can open: `show_panel`'s, and the plan and the design view the card tools open. */
-type PanelOpenView = PanelViewT | 'plan' | 'design'
+/** Every view a `panel.show` event can open: `show_panel`'s, and the design view `show_design` opens. */
+type PanelOpenView = PanelViewT | 'design'
 
 /**
  * The `panel.show` event the web opens a view on — always the agent's own act,
@@ -1013,35 +1024,6 @@ export function toolShowDesign(
   return { recorded: true, state: design.state }
 }
 
-/** The docs that make a feature's plan: one of them must exist before the plan can be shown. */
-const PLAN_DOCS = ['preview.html', 'decisions.md', 'spec.md']
-
-/**
- * Show the feature's plan (decisions 2, 15): post a plan card in this chat, make
- * the plan new to the human, and, with a human watching, open the Plan view.
- */
-export function toolShowPlan(ctx: AppCtx, session: SessionRow, input: { slug?: string } = {}): { shown: true } {
-  // An orchestrator chat posts a feature's plan card in its own chat (every-feature-has-one-owner
-  // decision 3): the same card, opening the feature's Plan tab. It reads, so it needs no hold,
-  // and it leaves the plan's "new to the human" mark to the lead.
-  const fromChat = !session.featureId
-  const feature = fromChat
-    ? requireProjectFeature(ctx, session, input.slug ?? '')
-    : getFeatureRow(ctx, requireChatFeatureId(session))
-  const featureId = feature.id
-  const docsDir = featureDocsDir(projectForFeature(ctx, feature), feature)
-  if (!PLAN_DOCS.some((doc) => existsSync(join(docsDir, doc)))) {
-    throw new GateError(
-      `${feature.slug} has no plan yet: write its plan page (preview.html), decisions.md or spec.md in ${docsDir} first`,
-    )
-  }
-  if (!fromChat) markPlanShown(ctx, featureId)
-  seedFromTranscript(ctx, session.id)
-  appendThreadEvent(session.id, { type: 'plan_shown', featureId })
-  if (!fromChat && !unattended(session)) emitPanelShow(ctx, featureId, { view: 'plan' })
-  return { shown: true }
-}
-
 /**
  * `show_design` from an orchestrator chat (decisions 3, 27): post the card of a
  * design the feature's lead already recorded, found by its path, in this chat.
@@ -1086,7 +1068,7 @@ const ResolveFindingShape = {
   disposition: z
     .enum(['addressed', 'dismissed'])
     .describe('`addressed`: work already answers it. `dismissed`: not worth fixing.'),
-  note: z.string().optional().describe('REQUIRED: what addressed it, or why it was dismissed.'),
+  note: z.string().optional().describe('REQUIRED: what addressed it (name the fix commit), or why it was dismissed.'),
 }
 
 /**
@@ -1409,9 +1391,9 @@ export interface ReviewCaller {
  * it boots the app on the human's machine, authority that belongs to the review
  * runcastle started for this feature and to no ordinary talk session.
  */
-function requireReviewer(ctx: AppCtx, caller: ReviewCaller, tool: string): WorkerRow {
+function requireReviewer(ctx: AppCtx, caller: ReviewCaller, tool: string, drive = true): WorkerRow {
   const w = hostReviewOf(ctx, caller.session)
-  if (w) return w
+  if (w && (!drive || isHostReview(w))) return w
   const who = caller.session ? `this is a ${caller.session.kind} session` : 'this call carries no session'
   throw new GateError(
     `${tool} belongs to a drive review (a Review worker on the host), and ${who}. It acts on the ` +
@@ -1636,16 +1618,22 @@ export async function toolFeatureScenario(
 }
 
 /**
- * `report_finding` from a drive review on the host: recorded against the Review
- * worker itself (burns-become-workers decision 4). A gates review reports the
- * same way over its sandbox's relay (`workers/tools.ts`).
+ * `report_finding` from a Review worker: recorded against the Review worker
+ * itself (burns-become-workers decision 4). From a feature's lead (its own
+ * chat), recorded against the feature with the lead as its reporter: what a
+ * review it ran with subagents found (`autopilot-retires` decision 11), which
+ * holds a merge at "Nothing" until it is fixed or dismissed.
  */
 export function toolReportFinding(
   ctx: AppCtx,
   caller: ReviewCaller,
   input: ReviewFindingInputT,
 ): { findingId: string } {
-  const review = requireReviewer(ctx, caller, 'report_finding')
+  const lead = caller.session
+  if (lead?.kind === 'chat' && lead.featureId) {
+    return { findingId: reportFinding(ctx, { featureId: lead.featureId, input, lead: true }).finding.id }
+  }
+  const review = requireReviewer(ctx, caller, 'report_finding', false)
   return { findingId: reportReviewFinding(ctx, review.id, input).finding.id }
 }
 
@@ -1809,7 +1797,8 @@ function createFeatureProject(
   input: { draft?: boolean },
 ): Project {
   if (isProjectSessionKind(session.kind)) return requireProject(ctx, session)
-  if (!DRAFTING_KINDS.includes(session.kind)) {
+  const buildWorker = hostBuildWorkerOf(ctx, session)
+  if (!DRAFTING_KINDS.includes(session.kind) && !buildWorker) {
     throw new GateError(
       `a ${session.kind} session may not create features, drafts included. ` +
         'Tell the human what is worth capturing; the orchestrator is where features are made.',
@@ -1852,31 +1841,23 @@ export async function toolCreateFeature(
     session.kind !== 'project'
       ? await createFeatureFor(ctx, session, input)
       : await runAsActor('orchestrator', () =>
-          createFeatureFor(ctx, session, { ...input, brief: briefWithPlanning(input) }, { threadId: session.id }),
+          createFeatureFor(ctx, session, { ...input, brief: briefWithInvolvement(input) }, { threadId: session.id }),
         )
   recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
   return created
 }
 
-/** How a cut feature is planned (decision 13): with the human in its chat, or by itself. */
-export type PlanningChoice = 'with-me' | 'self'
-
-const PLANNING_LINE: Record<PlanningChoice, string> = {
-  'with-me': 'Planning mode: with you',
-  self: 'Planning mode: automatic',
-}
-
 /**
- * The cut-time answer: "Plan it with me" (`with-me`) or "Plan automatically"
- * (`self`). Planning is not stored on the feature: it travels in the brief (a
- * "Planning mode:" line, added when the brief has none) and in the
- * self-planning launch the chat starts later. Omitted, the brief is as given.
+ * The cut-time level ("Involve me in", how-involved-am-i): stored on the
+ * feature, and stated in its brief as an "Involve me in: <level>" line, added
+ * when the brief has none. Omitted, the feature is cut at `everything` and the
+ * brief is as given.
  */
-function briefWithPlanning(input: CreateFeatureInput): string | undefined {
-  const planning = input.planning
-  return planning === undefined || /^Planning mode:/im.test(input.brief ?? '')
+function briefWithInvolvement(input: CreateFeatureInput): string | undefined {
+  const level = input.involvement
+  return level === undefined || /^Involve me in:/im.test(input.brief ?? '')
     ? input.brief
-    : [input.brief?.trimEnd(), PLANNING_LINE[planning]].filter(Boolean).join('\n\n') + '\n'
+    : [input.brief?.trimEnd(), involvementLine(level)].filter(Boolean).join('\n\n') + '\n'
 }
 
 interface CreateFeatureInput {
@@ -1887,8 +1868,8 @@ interface CreateFeatureInput {
   draft?: boolean
   dependsOn?: string[]
   upNext?: boolean
-  /** From an orchestrator chat: how it is planned. */
-  planning?: PlanningChoice
+  /** From an orchestrator chat: the level it recommends ("Involve me in"). */
+  involvement?: Involvement
 }
 
 async function createFeatureFor(
@@ -1935,6 +1916,7 @@ async function createFeatureFor(
     brief: input.brief,
     draft: input.draft,
     ...(chat ? { chat } : {}),
+    ...(input.involvement ? { involvement: input.involvement } : {}),
   })
   if (dependencyIds.length === 0) {
     return { id: feature.id, slug: feature.slug, branch: feature.branch, status: feature.status }
@@ -2052,8 +2034,6 @@ export interface ProjectContext {
   featureIndex: string[]
   /** Says where shipped features' docs live and how to reach an unlisted one. */
   featureIndexNote: string
-  /** Whether this chat (an epic) is on autopilot; unset for any other caller. */
-  autopilot?: boolean
 }
 
 /**
@@ -2131,7 +2111,6 @@ export async function toolGetProjectContext(
     adrsNote: ADRS_NOTE,
     featureIndex: featureIndex(ctx, project.id, session.id),
     featureIndexNote: FEATURE_INDEX_NOTE,
-    ...(session.kind === 'project' ? { autopilot: epicOnAutopilot(ctx, session.id) } : {}),
   }
 }
 
@@ -2281,15 +2260,18 @@ function featureIndexLine(feature: FeatureListItem, workerState = ''): string {
   return `${feature.slug} — ${feature.title} [${workerState ? `in flight: ${workerState}` : 'in flight'}]${edges}`
 }
 
-/** An in-flight feature's workers for its index line: `2 working, 1 needs you`; empty when none is at work or waiting. */
+/** An in-flight feature's workers for its index line, as shown: `2 working, 1 needs you, 1 idle`; empty when it has none in play. */
 function workerStateOf(ctx: AppCtx, feature: FeatureListItem): string {
   if (feature.status !== 'active') return ''
-  const rows = listWorkers(ctx, feature.id)
-  const count = (...statuses: WorkerRow['status'][]) => rows.filter((w) => statuses.includes(w.status)).length
+  // As shown: a worker with no turn running is not "working" (a-worker-never-shows-working-with-nothing-running decision 1).
+  const shown = listWorkers(ctx, feature.id).map((w) => shownStatusOf(ctx, w))
+  const count = (status: ShownWorkerStatus) => shown.filter((s) => s === status).length
   return [
     [count('working'), 'working'],
     [count('queued'), 'queued'],
     [count('needs-you'), 'needs you'],
+    [count('stalled'), 'stalled'],
+    [count('idle'), 'idle'],
   ]
     .filter(([n]) => n !== 0)
     .map(([n, label]) => `${n} ${label}`)
@@ -2297,16 +2279,12 @@ function workerStateOf(ctx: AppCtx, feature: FeatureListItem): string {
 }
 
 /**
- * ` · …` for an index line: whether the feature is this epic's, and whether it
- * is on autopilot, so a chat knows what it may do before it acts, not after a
- * refusal.
+ * ` · …` for an index line: whether the feature is this epic's, so a chat knows
+ * what it may act on before it acts, not after a refusal.
  */
 function epicMark(feature: FeatureListItem, callerId: string): string {
   if (feature.status === 'shipped') return ''
-  if (feature.autopilot) {
-    return feature.autopilot.epicId === callerId ? ' · this epic, on autopilot' : ` · on autopilot in "${feature.autopilot.epicName}"`
-  }
-  return feature.chatId === callerId ? ' · this epic’s, the human’s to work' : ''
+  return feature.chatId === callerId ? ' · this epic’s' : ''
 }
 
 /** One feature's brief on request: the fetch-one behind a slim index line. */
@@ -2668,19 +2646,17 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // Feature reads. Also reachable by a drive review, which reads ITS OWN
   // feature (a review legitimately wants the branch's context). The project
   // session reads any feature of its project by `slug` (`projectFeatureReader`).
-  get_feature_context: [...FEATURE_KINDS, 'review', 'project', 'fix-drive-worker'],
-  read_feature_doc: [...FEATURE_KINDS, 'review', 'project', 'fix-drive-worker'],
+  get_feature_context: [...FEATURE_KINDS, 'worker', 'review', 'project', 'fix-drive-worker'],
+  read_feature_doc: [...FEATURE_KINDS, 'worker', 'review', 'project', 'fix-drive-worker'],
   // The lead (and its side sessions) close the review's findings: `resolve_finding`.
   resolve_finding: FEATURE_KINDS,
   declare_ready: ['chat'],
-  // A worker's own is served in its sandbox (`worker-mcp-script.ts`) and answered over the relay.
-  wait_for_you: ['chat', 'project'],
-  // The lead's hands back to the orchestrator; a host worker's (a drive review, a drive worker) hands back to its lead.
-  hand_back: ['chat', 'review', 'fix-drive-worker', 'scenario-worker'],
-  // A `worker` session is in no list here: its tools are its own, served in its
-  // sandbox (`worker-mcp-script.ts`) and answered over the relay runcastle opens
-  // into it (`workers/tools.ts`); its only way to change the feature is its
-  // handback (decision 9).
+  // A build worker (`worker`) asks here.
+  wait_for_you: ['chat', 'project', 'worker'],
+  // The lead's hands back to the orchestrator; a host worker's (a build worker, a review, a drive worker) hands back to its lead.
+  hand_back: ['chat', 'worker', 'review', 'fix-drive-worker', 'scenario-worker'],
+  // A build worker on the host (`worker`) gets only its own tools here: the feature's reads, wait_for_you, hand_back,
+  // show_file and parking a draft. None of the lead's: its only way to change the feature is its handback (decision 9).
   // The lead's worker tools (decision 4): `requireLeadFeatureId`.
   start_worker: ['chat'],
   start_review: ['chat'],
@@ -2693,13 +2669,12 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // Design mode: the feature's chat, in every phase (`requireChatFeatureId`).
   start_design_server: ['chat'],
   show_panel: ['chat'],
-  // The plan and the designs (`designs-and-the-plan-get-their-own-place`): the feature's chat;
+  // The designs (`designs-and-the-plan-get-their-own-place`): the feature's chat;
   // an orchestrator chat posts their cards by slug (every-feature-has-one-owner decision 3).
-  show_plan: ['chat', 'project'],
   show_design: ['chat', 'project'],
   set_design_state: ['chat'],
   // Every session with a thread to show it in.
-  show_file: [...FEATURE_KINDS, ...PROJECT_KINDS, 'review', 'fix-drive-worker', 'scenario-worker'],
+  show_file: [...FEATURE_KINDS, ...PROJECT_KINDS, 'worker', 'review', 'fix-drive-worker', 'scenario-worker'],
   show_review_package: [...FEATURE_KINDS, ...PROJECT_KINDS],
   // Project-scoped: `requireProject`.
   record_finding: PROJECT_KINDS,
@@ -2713,18 +2688,19 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   set_feature_dependencies: ['project'],
   // `createFeatureProject`: the project kinds get the whole door, the drafting
   // talk kinds get parking only, `qa` and the drive workers get nothing.
-  create_feature: [...PROJECT_KINDS, ...DRAFTING_KINDS],
+  create_feature: [...PROJECT_KINDS, ...DRAFTING_KINDS, 'worker'],
   // Single-kind tools, each gated on that kind at call time.
   dry_run_drive: ['project'],
   retry_drive: ['fix-drive-worker'],
   run_scenario: ['scenario-worker'],
   // The lead records it too when it sets scenarios up itself (`toolSetScenarioRunner`).
   set_scenario_runner: ['scenario-worker', 'chat'],
-  // A drive review's: `requireReviewer`. A gates review gets report_finding over its relay.
+  // A drive review's: `requireReviewer`. A gates review reports findings here too.
   review_drive: ['review'],
   // The lead's own drive of its feature, to prove scenarios on (`requireDriveLead`).
   feature_drive: ['chat'],
-  report_finding: ['review'],
+  // A review worker's findings, and the lead's own (its subagents' review; autopilot-retires decision 11).
+  report_finding: ['review', 'chat'],
   // The one tool both halves share — it emits at whatever scope the caller has.
   record_event: [...FEATURE_KINDS, ...PROJECT_KINDS, 'fix-drive-worker', 'scenario-worker'],
   // The orchestrator's tools (`one-orchestrator-no-mode`): offered to the
@@ -2732,14 +2708,10 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // (`requireOrchestratorSession`). Registered in `orchestrator-tools.ts` and
   // `orchestrator-run-tools.ts`.
   start_feature: ['project'],
-  plan_feature: ['project'],
   send_to_feature: ['project'],
   read_feature_chat: ['project'],
-  stop_feature_run: ['project'],
-  drive: ['project'],
   merge_feature: ['project'],
   add_to_brief: ['project'],
-  set_autopilot: ['project'],
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
 }
@@ -2924,7 +2896,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Report a structured review finding',
         description:
           'Report one typed finding for the feature under review. Defects stay open for the ' +
-          'feature’s lead, which decides what each becomes; observations are retained for the digest.',
+          'feature’s lead, which decides what each becomes; observations are retained for the digest. ' +
+          'A lead records here the defects its own subagent review found; each open defect, of any ' +
+          'severity, holds a merge at "Involve me in: Nothing" until resolve_finding fixes or dismisses it.',
         inputSchema: ReviewFindingInput.shape,
       },
       async (args, extra) => {
@@ -3040,7 +3014,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Create a feature',
         description:
           'Create a feature from a title, one-liner and brief, started or parked (`draft: true`). ' +
-          'Opens no terminal; feature sessions may only park drafts. It is your epic’s feature; made while you are on autopilot, it joins the run.',
+          'Opens no terminal; feature sessions may only park drafts. It is your epic’s feature.',
         inputSchema: {
           title: z.string().min(1).describe('The feature’s name; its slug and branch derive from this.'),
           oneLiner: z.string().min(1).describe('One line saying what this feature is.'),
@@ -3052,12 +3026,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           draft: z.boolean().optional().describe('Park it as a draft instead of starting it.'),
           dependsOn: DEPENDS_ON_SCHEMA,
           upNext: z.boolean().optional().describe('With `draft` and `dependsOn`: start by itself once they ship.'),
-          planning: z
-            .enum(['with-me', 'self'])
-            .optional()
-            .describe(
-              '`with-me` ("Plan it with me"): grilled in its chat. `self`: plans alone ("Plan automatically").',
-            ),
+          involvement: InvolvementSchema.optional().describe(
+            'Involve me in: the level you recommend for this feature; default everything.',
+          ),
         },
       },
       async (args, extra) => {
@@ -3257,7 +3228,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
     const config = {
       title: 'Get feature context',
       description:
-        'This feature’s state: status, waiting reason, Stop and drive marks, autopilot, dependencies, newest ' +
+        'This feature’s state: status, waiting reason, Stop and drive marks, dependencies, newest ' +
         'ready, workers, `annotatedModels`, `scenarios`, designs, open defects and findings, and its docs. Call it ' +
         'first. A repeat call returns only what changed; `full: true` resends everything.',
     }
@@ -3269,7 +3240,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           ...config,
           description:
             'Any feature of this project, named by `slug`, as a short status view: state, waiting reason, ' +
-            'autopilot, worker counts, newest ready, open findings, designs, base, dependencies and a docs index. ' +
+            'worker counts, newest ready, open findings, designs, base, dependencies and a docs index. ' +
             '`full: true` returns the lead’s whole bundle, with worker ids.',
           inputSchema: { slug: ReadSlug, full },
         },
@@ -3372,16 +3343,21 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Declare the feature ready for the human',
         description:
           'Put a test drive in front of the human and mark the feature ready to test: it waits on the human ' +
-          'until they write, or on autopilot tells your epic. Refused while a worker is working or holds work ' +
-          'that has not landed.',
+          'until they write. At "Involve me in: Nothing" runcastle merges it instead when the review is clean: ' +
+          '`checksPassed: true` and no open defect of any severity (`autoMerge` says what happened). Refused ' +
+          'while a worker is working or holds work that has not landed.',
         inputSchema: {
           scenario: z.string().min(1).describe('The title of the drive Test drive starts, e.g. "Checkout with a coupon".'),
+          checksPassed: z
+            .boolean()
+            .optional()
+            .describe('True only when your tests and checks passed on this commit. At "Nothing" there is no merge without it.'),
         },
       },
       async (args, extra) => {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
-        return ok(toolDeclareReady(rs.ctx, rs.session, args))
+        return ok(await toolDeclareReady(rs.ctx, rs.session, args))
       },
     )
   }
@@ -3393,11 +3369,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Start a worker',
         description:
-          'Start a worker on the human’s yes: an agent in its own sandbox and branch off this feature branch, with ' +
-          'one assignment. `with-you` is taste work the human iterates on and hands back when happy (never a design: that is yours); ' +
-          '`on-its-own` ' +
-          'hands back when done. Past the machine’s agent limit it waits queued. Nothing lands until land_worker. ' +
-          'Refused after the human presses Stop, until they reply.',
+          'Start a worker on this machine with one assignment. The first builds in your folder, on the feature branch; one ' +
+          'started while it works gets its own folder and branch. `with-you`: taste work the human iterates on (never a ' +
+          'design: that is yours); `on-its-own`: hands back when done. Past the agent limit it queues. Refused after Stop ' +
+          'until the human replies.',
         inputSchema: {
           label: z.string().min(1).max(60).describe('A short name for the worker, e.g. "Header".'),
           purpose: z.string().min(1).max(160).describe('One line on what it does, shown under its label.'),
@@ -3424,12 +3399,12 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Start the Review worker',
         description:
-          'Start the feature’s Review worker once the work is done. It writes no code: it runs the project’s checks, ' +
-          'then drives the app on this machine when it can (holding the one drive slot, waiting while the human ' +
-          'drives) or reads the diff (`gates`), and hands back a Review Package. After fixing defects you judged real, ' +
-          'start one with `verify`. Refused after the human presses Stop, until they reply.',
+          'Start the feature’s one Review worker when the work is done. `drive` if the change reaches what a user meets: ' +
+          'a screen, a command’s output or options, an API’s responses, a library’s public functions. ' +
+          'For a project with no screen, driving is running the command or calling the API as its user would. ' +
+          'Else `gates` (read the diff). `verify` only after a large fix set. Refused after Stop until a reply.',
         inputSchema: {
-          mode: z.enum(['drive', 'gates']).optional().describe('`gates` when there is nothing to drive; omit to drive whenever this machine can.'),
+          mode: z.enum(['drive', 'gates']).describe('`drive`: use what the change reaches as its user would. `gates`: read the diff.'),
           verify: z
             .object({
               findingIds: z.array(z.string().min(1)).min(1).describe('The findings you fixed.'),
@@ -3488,8 +3463,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Land a worker’s handback',
         description:
-          'Land a handed-back worker’s branch on the feature branch, through the landing queue. Then run the project’s ' +
-          'checks yourself. On a conflict nothing lands: resolve it and call this again.',
+          'Accept a handed-back worker. One in your folder: its commits are already on the branch, so this only settles it. ' +
+          'One in its own folder: run the project’s checks there first; this merges its branch through the landing queue ' +
+          'and removes its folder. On a conflict nothing lands: resolve it and call this again.',
         inputSchema: { workerId: z.string().min(1).describe('The worker’s id.') },
       },
       async (args, extra) => {
@@ -3526,7 +3502,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       'drop_worker',
       {
         title: 'Drop a worker',
-        description: 'Drop a worker and throw its work away: its sandbox and branch are removed. Nothing of it lands.',
+        description:
+          'Drop a worker. One in its own folder: its folder and branch are removed, nothing lands. One in your folder: it stops ' +
+          'and its commits stay on the branch; revert any you do not want.',
         inputSchema: { workerId: z.string().min(1).describe('The worker’s id.') },
       },
       async (args, extra) => {
@@ -3543,11 +3521,11 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Wait for the human',
         description:
-          'Tell the human you need them, in one short line saying what you need. It stays until the human ' +
-          'writes in your chat or you withdraw it ({ withdraw: true }); ending your turn never tells the human. ' +
-          'On autopilot it goes to your epic instead, as a handback does.',
+          'Flag that you need the human: marks this chat in the sidebar and pings their phone. Write the full ' +
+          'question, with your pick, in your reply first; the human reads that, never this label. Stays until they ' +
+          'write in your chat or you withdraw it ({ withdraw: true }); ending your turn never tells them.',
         inputSchema: {
-          why: z.string().optional().describe('One short line: what you need from the human.'),
+          why: z.string().optional().describe('A few-word label for the sidebar and phone, never the question itself.'),
           withdraw: z.literal(true).optional().describe('Take back your wait: you no longer need the human.'),
         },
       },
@@ -3578,6 +3556,24 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         return ok(toolReviewHandBack(rs.ctx, rs.session, args))
       },
     )
+  } else if (wants('hand_back') && audience === 'worker') {
+    server.registerTool(
+      'hand_back',
+      {
+        title: 'Hand back to your lead',
+        description:
+          'Hand back when your assignment is done (or cannot be): a short summary of what was done, what was not, where to look, and every ' +
+          'direction the human gave you here. Runcastle adds your commits and files and tells your lead. Commit first; end your turn after.',
+        inputSchema: {
+          summary: z.string().min(1).describe('What was done, what was not, where to look, and what the human told you.'),
+        },
+      },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolBuildWorkerHandBack(rs.ctx, rs.session, args))
+      },
+    )
   } else if (wants('hand_back') && (audience === 'fix-drive-worker' || audience === 'scenario-worker')) {
     server.registerTool(
       'hand_back',
@@ -3602,9 +3598,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Hand back to your epic',
         description:
-          'On autopilot only: report to the epic running this feature (questions, plans and designs for a yes, ready to test, ' +
-          'failures, merge conflicts). It answers or asks the human. Wakes it once with your summary and a line of the ' +
-          'feature’s state. Off autopilot the feature is the human’s: refused, ask them with wait_for_you.',
+          'Only for trouble that crosses features: a merge conflict you cannot settle, stuck after three tries, or a ' +
+          'stop for money, accounts or anything outside git that cannot be undone (for those, also call wait_for_you). ' +
+          'Wakes your epic once with your summary and a line of the feature’s state. Everything else goes to the ' +
+          'human in your reply. Refused for a feature with no epic.',
         inputSchema: {
           summary: z
             .string()
@@ -3683,26 +3680,6 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(toolShowDesign(rs.ctx, rs.session, args))
-      },
-    )
-  }
-
-  if (wants('show_plan')) {
-    server.registerTool(
-      'show_plan',
-      {
-        title: 'Show the human the plan',
-        description:
-          'Post the plan card (plan page, decisions, spec) in this chat and open the Plan tab when someone is ' +
-          'present (an orchestrator chat only posts the card); call it when asking for the yes and after every redraw.',
-        inputSchema: {
-          slug: z.string().optional().describe("The feature's slug. A feature's own chat leaves it out."),
-        },
-      },
-      async (args, extra) => {
-        const rs = await resolveCtxSession(extra)
-        if (!rs) return noSession()
-        return ok(toolShowPlan(rs.ctx, rs.session, args))
       },
     )
   }

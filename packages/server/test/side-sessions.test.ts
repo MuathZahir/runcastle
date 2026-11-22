@@ -207,7 +207,7 @@ describe('the tools a side session had', () => {
   it('is refused a lead tool at call time, pointed at the main chat', async () => {
     const f = seedFeature(ctx, project.id, { slug: 'no-rounds' })
     const side = createSessionRow(ctx, { featureId: f.id, kind: 'side', worktreePath: '/wt' })
-    expect(() => toolDeclareReady(ctx, side, { scenario: 'x' })).toThrow(/main chat/)
+    await expect(toolDeclareReady(ctx, side, { scenario: 'x' })).rejects.toThrow(/main chat/)
   })
 })
 
@@ -255,7 +255,9 @@ describe('the main chat’s quote in a kickoff', () => {
       expect(text).toContain('Assistant: the cache should expire hourly')
       expect(text).not.toContain(kickoffLineFor('chat', undefined, runtime).slice(0, 40))
       expect(text).toContain(path)
-      expect(text).toContain(join('docs', 'features', `excerpt-${runtime}`, 'decisions.md'))
+      // No decisions.md: a one-file feature keeps its decisions in brief.md.
+      expect(text).toContain(`the decisions, in brief.md: `)
+      expect(text).toContain(join('docs', 'features', `excerpt-${runtime}`, 'brief.md'))
     })
   }
 

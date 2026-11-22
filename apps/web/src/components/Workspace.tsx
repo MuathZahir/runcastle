@@ -7,7 +7,7 @@ import { useToast } from '../lib/toast'
 import { relTimeAgo } from '../lib/format'
 import { pathFor, type FeatureView } from '../lib/routes'
 import { useLandOnChat } from '../lib/land-on-chat'
-import { availableViews, hasPlan, PANEL_VIEW_LABEL, panelTabs, type PanelView } from '../lib/feature-ui/panel'
+import { availableViews, PANEL_VIEW_LABEL, panelTabs, type PanelView } from '../lib/feature-ui/panel'
 import { Button,
   DimLine,
   IconButton,
@@ -18,8 +18,9 @@ import { Button,
   type MetaItem,
 } from '../ui'
 import { IconPlay, IconX, ProgressIcon } from '../icons'
-import { autopilotCrumb, epicCrumb } from './SidebarEpics'
-import { AutopilotLock } from './autopilot/AutopilotLock'
+import { startPurposeFor, type Involvement } from '@runcastle/core'
+import { epicCrumb } from './SidebarEpics'
+import { FeatureInvolvement, featureInvolvement, involvementOpen, useSetInvolvement } from './involvement/InvolvementControls'
 import { epicNameOf } from '../lib/feature-ui/epics'
 import {
   isNewThreadHotkey,
@@ -29,7 +30,6 @@ import {
   type FeatureCommands,
 } from '../lib/feature-commands'
 import type { DriveState } from '../lib/workspace'
-import type { FeatureFull } from '../lib/api'
 import {
   activeSession,
   defaultBaseBranch,
@@ -60,11 +60,10 @@ import { DeleteFeatureDialog } from './DeleteFeatureDialog'
 import { FeatureActionsMenu, type FeatureAction } from './FeatureActionsMenu'
 import { MergeFeatureDialog } from './MergeFeatureDialog'
 import { DraftBody } from './bodies/DraftBody'
-import { PlanBody } from './bodies/PlanBody'
 import { HistoryView } from './bodies/history/HistoryView'
 import { DesignTab, PhoneDesignView } from './lazy'
 import { ThreadCardsContext, type ThreadCardsTarget } from './design/ThreadCards'
-import { useDesignRecord, useMarkSeen } from '../lib/use-designs'
+import { useDesignRecord } from '../lib/use-designs'
 import { newestDesign, oldestWaiting } from '../lib/feature-ui/designs'
 import { DocReader } from './DocReader'
 import { DetailsView } from './inspector/Inspector'
@@ -115,7 +114,7 @@ const FRAME = 'flex h-full min-h-0 min-w-0 flex-1 flex-col bg-surface'
  *   the chat — the feature's live session (`FeatureChat`), filling the page,
  *              with the page's notices atop it and its standing warnings on
  *              the composer's notice strip
- *   one panel — on the right when open, one view at a time: Plan, History
+ *   one panel — on the right when open, one view at a time: History
  *              (old tickets, read only), Details, and Design or Drive while
  *              they run (the-feature-s-right-panel decisions 14, 17)
  *
@@ -263,8 +262,8 @@ export function Workspace({
   // warns on the picker and says so on the disabled button.
   const draftBaseMissing: DraftBaseMissing | undefined =
     !isDraft || effectiveDraftBase ? undefined : branchesQ.data ? 'unpicked' : 'loading'
-  // The feature's design record: the dots on the panel toggle and the Plan and
-  // Design tabs (designs-and-the-plan-get-their-own-place decision 11), and the
+  // The feature's design record: the dots on the panel toggle and the Design
+  // tab (designs-and-the-plan-get-their-own-place decision 11), and the
   // designs the merge dialog names as still waiting (decision 21).
   const record = useDesignRecord(featureId, !!q.data && !isDraft)
 
@@ -283,7 +282,6 @@ export function Workspace({
   const views = q.data
     ? availableViews({
         isDraft,
-        hasPlan: hasPlan(q.data),
         hasTickets: q.data.tickets.length > 0,
         shipped,
         driveActive,
@@ -291,12 +289,8 @@ export function Workspace({
     : []
   const panel = usePanel(requested && views.includes(requested) ? requested : null, onViewChange)
   const tabs = panelTabs(views)
-  // What is new to the human: the plan shown since they last opened it, a
-  // design not opened since it was last shown (decision 11).
-  const fresh = tabs.filter((v) => (v === 'plan' && record.planIsNew) || (v === 'design' && !!record.designs?.some((d) => d.isNew)))
-  // The Plan view on screen is the plan seen (decision 10), from its card or its tab.
-  const { mutate: markPlanSeen } = trpc.design.planSeen.useMutation()
-  useMarkSeen(panel.state.view === 'plan' ? featureId : undefined, record.planIsNew, () => markPlanSeen({ featureId }))
+  // What is new to the human: a design not opened since it was last shown (decision 11).
+  const fresh = tabs.filter((v) => v === 'design' && !!record.designs?.some((d) => d.isNew))
   // The agent's `show_panel`, for a view this feature offers.
   usePanelShow(events, featureId, (request) => {
     const offered = views.includes(request.view)
@@ -309,17 +303,15 @@ export function Workspace({
   // streamed chunk (a-faster-web-app).
   const dispatchPanel = useRef(panel.dispatch)
   dispatchPanel.current = panel.dispatch
-  const oneLiner = q.data?.feature.oneLiner ?? ''
   const cardsTarget = useMemo<ThreadCardsTarget>(
     () => ({
       featureId,
-      oneLiner,
-      onOpenPlan: () => dispatchPanel.current({ type: 'open', view: 'plan', origin: 'human' }),
+      onOpenDetails: () => dispatchPanel.current({ type: 'open', view: 'details', origin: 'human' }),
       onOpenDesign: (path) => dispatchPanel.current({ type: 'open', view: 'design', path, origin: 'human' }),
       // The phone has no design list (decision 16): its cards open designs only.
       ...(phone ? {} : { onOpenDesignList: () => dispatchPanel.current({ type: 'designList' }) }),
     }),
-    [featureId, oneLiner, phone],
+    [featureId, phone],
   )
   // The chat column (chat-as-web-components decision 7): every thread of the
   // feature, one in front — the drive errand's scenario chat comes to the
@@ -507,12 +499,20 @@ export function Workspace({
     onSuccess: invalidate,
     onError: (e) => toast.push(e.message),
   })
+  // "Involve me in" (how-involved-am-i decision 3): the header's picker saves
+  // through it, quietly, since the picker itself shows the new level.
+  const involvement = useSetInvolvement()
   // A draft's Start launches its chat at once, landing on the running agent
   // (a-new-feature-waits-for-start decision 4). It holds the chat until the
   // feature reads the new session, so the waiting screen never shows between.
   // A refused launch leaves a started feature that never ran: its chat opens
   // on Start with the refusal under it (decision 11).
+  // One Start, and the lead launches as the feature's level says (`startPurposeFor`):
+  // at "Everything" it opens and asks first; below it, it plans and builds alone.
   const [launchRefusal, setLaunchRefusal] = useState<string | undefined>(undefined)
+  const level: Involvement | undefined = q.data?.feature.involvement
+  const startPurpose = level ? startPurposeFor(level) : undefined
+  const asLevel = startPurpose ? { purpose: startPurpose } : {}
   const launchStarted = trpc.feature.launchSession.useMutation({
     onSuccess: async () => {
       landOnChat()
@@ -527,26 +527,7 @@ export function Workspace({
     onSuccess: (_res, vars) => {
       invalidate()
       setLaunchRefusal(undefined)
-      launchStarted.mutate({ featureId: vars.featureId, kind: 'chat' })
-    },
-    onError: (e) => toast.push(e.message),
-  })
-  // Plan it yourself (features-plan-themselves decisions 5, 9): the same start
-  // and launch as above, but the session is unattended, so neither lands on
-  // the chat — the plan is watched from the body.
-  // It stays pending until the feature is refetched with the new run on it, so
-  // the row reads Planning by itself from the click on, never idle in between.
-  // A refusal is said by whoever pressed: a toast from the bar, a line under
-  // the waiting chat's buttons.
-  const launchSelfPlan = trpc.feature.launchSession.useMutation({
-    onSuccess: refresh,
-    onError: () => undefined,
-  })
-  const sayRefusal = { onError: (e: { message: string }) => toast.push(e.message) }
-  const startSelfPlan = trpc.feature.start.useMutation({
-    onSuccess: (_res, vars) => {
-      invalidate()
-      launchSelfPlan.mutate({ featureId: vars.featureId, kind: 'chat', purpose: 'self-plan' }, sayRefusal)
+      launchStarted.mutate({ featureId: vars.featureId, kind: 'chat', ...asLevel })
     },
     onError: (e) => toast.push(e.message),
   })
@@ -631,26 +612,8 @@ export function Workspace({
 
   const full = q.data
   const feature = full.feature
-  // Locked to its epic's autopilot (epics-on-autopilot decisions 3, 16): watched, not acted on.
-  // The server says so; when autopilot ends its event refetches this and the page is ordinary again.
-  const autopilot = full.autopilot
-  const locked = !!autopilot
-  const autopilotEpic = autopilot ? (projectThreads.data ?? []).find((t) => t.id === autopilot.epicId && t.role === 'project') : undefined
-  const lockNote = autopilot && (
-    <AutopilotLock
-      projectId={feature.projectId}
-      autopilot={autopilot}
-      color={autopilotEpic?.color}
-      working={autopilotEpic?.state === 'working'}
-      onOpenEpic={onOpenThread}
-    />
-  )
-  // Its epic first: "<epic> · Autopilot" while locked, else the plain epic crumb.
-  const epicHeaderCrumb = autopilot
-    ? autopilotCrumb(autopilot, projectThreads.data ?? [], onOpenThread)
-    : onOpenThread
-      ? epicCrumb(feature, projectThreads.data ?? [], onOpenThread)
-      : null
+  // Its epic first, when it has one to open.
+  const epicHeaderCrumb = onOpenThread ? epicCrumb(feature, projectThreads.data ?? [], onOpenThread) : null
   const threadCrumb = isDraft ? undefined : inFrontTitle
   const ns = nextStep(full, { ...(draftBaseMissing ? { draftBaseMissing } : {}) })
   // The terminal the resolve compound has to close on its way in — one read, so
@@ -661,8 +624,6 @@ export function Workspace({
     start.isPending ||
     launchStarted.isPending ||
     launch.isPending ||
-    startSelfPlan.isPending ||
-    launchSelfPlan.isPending ||
     testDrive.isPending ||
     merge.isPending ||
     fixDrive.isPending ||
@@ -757,12 +718,6 @@ export function Workspace({
         break
       case 'chat':
         openChat()
-        break
-      // Plan it yourself: a draft is started off the same base Start would send,
-      // then launched as a self-planning run; a started feature just launches.
-      case 'selfPlan':
-        if (isDraft) startSelfPlan.mutate({ featureId, baseBranch: effectiveDraftBase })
-        else launchSelfPlan.mutate({ featureId, kind: 'chat', purpose: 'self-plan' }, sayRefusal)
         break
       // Stop is ending the run: nobody is attending it (decision 9). Only the
       // self-planning run it was offered for — never a lead woken in its place.
@@ -895,10 +850,12 @@ export function Workspace({
         workersWorking,
         agentWorking: mainChatWorking(column.mainState, liveSession),
         driving: isDriving,
-        // A draft's start turns it into a planning feature before the run is
-        // even launched, so the start counts as planning by itself too.
+        // A start below "Everything" plans by itself from the click on, before
+        // the run is even launched, so the start counts as planning too.
         selfPlanning:
-          (!!liveSession && isSelfPlanRun(liveSession)) || startSelfPlan.isPending || launchSelfPlan.isPending,
+          (!!liveSession && isSelfPlanRun(liveSession)) ||
+          (!!startPurpose &&
+            (start.isPending || launchStarted.isPending || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
         declared,
       })
   const actionsBusy = busy || stopAgent.isPending
@@ -917,17 +874,15 @@ export function Workspace({
   const driveRefusal = agentDriveRefusal(driveQ.data, featureId)
   const refuseDrive = (a: NextAction | undefined): NextAction | undefined =>
     a && driveRefusal && a.kind === 'testDriveStart' ? { ...a, disabled: driveRefusal } : a
-  // Locked: no Stop, Test drive or Merge, nor anything else the row offers — the epic acts (decision 16).
-  const unrefused: HeaderActions = status && !locked ? headerActions(ns, status) : { overflow: [] }
+  const unrefused: HeaderActions = status ? headerActions(ns, status) : { overflow: [] }
   const headerRow: HeaderActions = {
     ...unrefused,
     ...(unrefused.action ? { action: refuseDrive(unrefused.action) } : {}),
     overflow: unrefused.overflow.map((a) => refuseDrive(a)!),
   }
 
-  // A parked draft keeps its next-step bar in its header, where its body is the page;
-  // a locked one (left for the human's grill) shows the lock note there instead.
-  const draftRow = isDraft && (lockNote || (
+  // A parked draft keeps its next-step bar in its header, where its body is the page.
+  const draftRow = isDraft && (
     <NextStepBar
       ns={ns}
       guidance={guidance}
@@ -942,7 +897,7 @@ export function Workspace({
         onPick: (base) => setDraftPick({ featureId, base }),
       }}
     />
-  ))
+  )
   const resumeAlert = resumeFailed.message && (
     <div className="flex items-start gap-3 rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-text" role="alert">
       <span className="min-w-0 flex-1">
@@ -994,17 +949,10 @@ export function Workspace({
   )
 
   // A view is a panel column, not a page (the-feature-s-right-panel decisions
-  // 2, 4): no repeated title, 24px sides. Plan lays itself out to the view's
-  // full height, its bar on top; the rest scroll with the panel.
+  // 2, 4): no repeated title, 24px sides; each scrolls with the panel.
   const documentView = (v: PanelView, content: ReactNode) => {
     // Rises in once per navigation — feature, view — never on a refetch.
     const routeKey = `${featureId}:${v}`
-    if (v === 'plan')
-      return (
-        <div key={routeKey} className="h-full min-h-0 animate-rise-in">
-          {content}
-        </div>
-      )
     return (
       <div key={routeKey} className="px-6 pt-5 pb-10 animate-rise-in">
         {content}
@@ -1037,8 +985,6 @@ export function Workspace({
         />
       )
     switch (v) {
-      case 'plan':
-        return documentView(v, <PlanBody full={full} />)
       case 'work':
         // The tickets the feature ran before workers, read only (burns-become-workers decision 19).
         return documentView(v, <HistoryView featureId={featureId} />)
@@ -1049,7 +995,6 @@ export function Workspace({
             {...(panel.state.path ? { path: panel.state.path } : {})}
             onOpen={(path) => panel.dispatch({ type: 'open', view: 'design', path, origin: 'human' })}
             onList={() => panel.dispatch({ type: 'designList' })}
-            locked={locked}
           />
         )
       // The drive is the page, not a panel (test-drive-looks-the-part decision 13).
@@ -1109,7 +1054,7 @@ export function Workspace({
     headerRow.merge,
     driveCommand,
   ].filter((a, i, all): a is NextAction => !!a && all.findIndex((b) => b?.kind === a.kind) === i)
-  const paletteCommands: FeatureCommands | null = threadable && !locked
+  const paletteCommands: FeatureCommands | null = threadable
     ? {
         title: feature.title,
         commands: paletteActions.map((a) => ({
@@ -1147,7 +1092,6 @@ export function Workspace({
           sub={feature.title}
           onOpen={(path) => panel.dispatch({ type: 'open', view: 'design', path, origin: 'human' })}
           onBack={() => panel.dispatch({ type: 'close' })}
-          locked={locked}
         />
       ) : phoneView && (
         <PhoneViewScreen title={labelOf(phoneView)} sub={feature.title} onBack={() => backInApp(() => panel.dispatch({ type: 'close' }))}>
@@ -1169,6 +1113,7 @@ export function Workspace({
             panel.dispatch({ type: 'open', view: v, origin: 'human', ...(design ? { path: design.path } : {}) })
           }}
           onBack={() => backInApp(() => onBackToList?.())}
+          {...(involvementOpen(feature) ? { involvement: featureInvolvement(feature, involvement) } : {})}
         />
       ) : (
       <PageTopbar
@@ -1196,8 +1141,7 @@ export function Workspace({
         actions={
           workerHeader ? (
             <>
-              {/* A locked feature's workers take no Stop either (decision 16). */}
-              {!locked && workerHeader.actions}
+              {workerHeader.actions}
               <PanelToggle
                 open={!!shown}
                 views={tabs}
@@ -1236,6 +1180,9 @@ export function Workspace({
                   )}
                 </span>
               )}
+              <span className="mr-1">
+                <FeatureInvolvement feature={feature} save={involvement} />
+              </span>
               <FeatureActionsMenu actions={[...overflowActions, ...menuActions]} size="md" />
               <PanelToggle
                 open={!!shown}
@@ -1271,20 +1218,21 @@ export function Workspace({
                   alerts={chatAlerts}
                   standing={standing}
                   hidden={chatHidden}
-                  holdStart={start.isPending || launchStarted.isPending || startSelfPlan.isPending || launchSelfPlan.isPending}
+                  holdStart={start.isPending || launchStarted.isPending}
                   start={async ({ holdOpening, pick }) => {
                     // Started by a message, the opening waits for it: one prompt, one answer.
-                    // Started by Start, it carries the composer's model pick (decision 10).
-                    const res = await startChat.mutateAsync({ featureId, kind: 'chat', holdOpening, ...pick })
+                    // Started by Start, the lead opens as the level says, on the
+                    // composer's model pick (decision 10).
+                    const res = await startChat.mutateAsync({ featureId, kind: 'chat', holdOpening, ...(holdOpening ? {} : asLevel), ...pick })
+                    // A run that plans by itself holds the press until the page reads it, so the row never reads idle between.
+                    if (!holdOpening && startPurpose) await refresh()
                     return res.sessionId
                   }}
-                  onPlanItYourself={(pick) => launchSelfPlan.mutateAsync({ featureId, kind: 'chat', purpose: 'self-plan', ...pick })}
                   refusal={launchRefusal}
                   onView={(target) => {
                     if (views.includes(target)) panel.dispatch({ type: 'open', view: target, origin: 'human' })
                   }}
-                  lock={lockNote || undefined}
-                  epicName={autopilot?.epicName ?? epicNameOf(feature, projectThreads.data ?? [])}
+                  epicName={epicNameOf(feature, projectThreads.data ?? [])}
                 />
               }
               panel={

@@ -15,6 +15,7 @@ import { recountAllSessions } from './services/usage'
 import type { AppCtx } from './db/types'
 import { reconcileStaleSessions, wakeCutOffChats } from './launcher/reconcile'
 import { holdUpgradeNotes } from './services/upgrade-note'
+import { upgradeAutopilotFeatures } from './services/autopilot-upgrade'
 import { runEpicNamingPassOnce } from './threads/epic-naming-pass'
 import { followConfigFile, setRuntimeCtx } from './launcher/runtime'
 import mcpApp from './mcp/server'
@@ -35,13 +36,16 @@ import { handBackDriveWorkers, handBackOrphanedDriveWorkers } from './workers/dr
 import { startModelDiscovery } from './services/model-discovery'
 import { startNeedPush } from './services/need-push'
 import { startNeedWatch } from './services/need-watch'
+import { startQuietWatch } from './services/quiet-watch'
 import { startOrchestratorNotifier } from './services/orchestrator-notify'
-import { warnLegacyGlobalImage } from './services/settings'
 import { getUpdateInfo } from './services/update-check'
 import { createShutdown } from './shutdown'
+import { serverUrlFor } from './launcher/artifacts'
+import { sweepLeftoverAgents } from './services/leftover-agents'
 import { agentHost } from './threads/types'
-import { resumeDriveReviewWaits, workerPreviews } from './workers/service'
-import { startHourlySweep, stopOwnWorkerContainers, sweepLeftovers } from './workers/sweep'
+import { resumeCaughtWorkers, resumeDriveReviewWaits, workerPreviews } from './workers/service'
+import { startHourlySweep, sweepLeftovers } from './workers/sweep'
+import { startContainerLeftovers } from './workers/container-leftovers'
 import { appRouter } from './trpc/router'
 import { runcastleVersion } from './version'
 import { freezeStaleRuns } from './services/runs'
@@ -144,12 +148,6 @@ export async function startServer(): Promise<void> {
   // showing up in the settings UI (which re-reads the file) and nowhere else.
   followConfigFile(ctx)
 
-  // An older runcastle wrote a project's built image into the MACHINE-WIDE
-  // config, where every project without an image of its own inherits it. Boot is
-  // where that gets named — the alternative is learning it from a round that dies
-  // inside a container built for somebody else's repo. Named, never deleted.
-  warnLegacyGlobalImage(ctx)
-
   // Boot reconciliation: sessions left `launching`/`live` by a previous server
   // process are dead by definition (the PTY registry is in-memory) — end them
   // so the live-session guard recovers. Sessions with a PTY still alive in the registry (`bun --hot` reload) are skipped.
@@ -199,17 +197,14 @@ export async function startServer(): Promise<void> {
     }
   })
 
-  // The leftover sweep (runcastle-cleans-up-after-itself decision 6): worker
-  // sandboxes the last server left running are stopped (their idle stops died
-  // with it), and whatever this install owns and no longer needs is removed;
-  // then once an hour. A copied database's workers and projects are the live
-  // install's, never this server's to sweep.
+  // The leftover sweep (runcastle-cleans-up-after-itself decision 6): whatever
+  // this install owns on the host and no longer needs is removed; then once an
+  // hour. A copied database's workers and projects are the live install's,
+  // never this server's to sweep.
   let stopHourlySweep = (): void => {}
   if (!isDatabaseCopy()) {
     void sweepLeftovers(ctx).then((s) => {
-      if (s.stopped + s.removed + s.failed > 0) {
-        console.log(`leftover sweep: stopped ${s.stopped} sandbox(es) left running, removed ${s.removed} leftover(s), ${s.failed} failed`)
-      }
+      if (s.removed + s.failed > 0) console.log(`leftover sweep: removed ${s.removed} leftover(s), ${s.failed} failed`)
     })
     stopHourlySweep = startHourlySweep(ctx)
   }
@@ -236,6 +231,16 @@ export async function startServer(): Promise<void> {
       `http://localhost:${config.serverPort} — data dir: ${dataDir()}`,
   )
 
+  // Agent processes an earlier run of this server never stopped are ended once
+  // (stopping-a-session-kills-its-process decisions 5, 6). After the listen: only
+  // one server holds the port, so anything still marked with its URL is a dead
+  // run's. Not awaited; the server's own agents are its descendants and skipped.
+  void sweepLeftoverAgents({ serverUrl: serverUrlFor(config), dataDir: dataDir(), selfPid: process.pid }).then(({ found, ended }) => {
+    if (found === 0) return
+    const survived = found - ended
+    console.log(`leftover agents: ended ${ended} process(es) an earlier server run left running${survived ? `; ${survived} survived its stop` : ''}`)
+  })
+
   // The phone's way to a feature's design server (routes/design-pass.ts), on its
   // own port so project code never shares runcastle's API origin.
   const designPass = serveDesignPass(
@@ -256,8 +261,8 @@ export async function startServer(): Promise<void> {
   // an unforeseen service-level rejection is logged, never allowed to delay boot.
   startModelDiscovery(ctx)
 
-  // Tell the epic running a feature on autopilot when something ends on it
-  // (`whole-cuts-plan-themselves` decision 11).
+  // Tell a feature's epic when the feature merges or a dependent of it could
+  // not start (`autopilot-retires` decisions 2, 9).
   startOrchestratorNotifier(ctx)
 
   // Say when a feature starts needing the human: pings hang off this one event
@@ -265,9 +270,27 @@ export async function startServer(): Promise<void> {
   startNeedWatch(ctx)
   // …and push each of those the human is pinged for to their phone (decision 12).
   startNeedPush(ctx)
+  // …and say once when a project has features open, nothing running and nothing waiting on the human
+  // (runcastle-says-when-nothing-is-running). A copied database's chats are the live install's, never this server's to flag.
+  const quietWatch = isDatabaseCopy() ? undefined : startQuietWatch(ctx)
 
   // Chats and workers a restart cut off mid-turn carry on, now that the server listens for the woken agent (agents-are-woken-only-when-it-matters decision 24).
-  void wakeCutOffChats(ctx, cutOffChats)
+  // Then a worker it caught before its turn began gets its message again (a-worker-never-shows-working-with-nothing-running decision 9).
+  // The upgrade step (sandboxes-are-removed decisions 3, 4) runs once per install: a worker still in a container is closed
+  // before anything could wake it, then what the containers left is removed or named. Never on a copied database.
+  const leftoversClosed = isDatabaseCopy() ? Promise.resolve() : startContainerLeftovers(ctx).closed
+  void leftoversClosed
+    .then(() => wakeCutOffChats(ctx, cutOffChats))
+    .catch((err) => console.error('could not wake the chats a restart cut off', err))
+    .then(() => resumeCaughtWorkers(ctx, new Set(cutOffChats.map((row) => row.id))))
+    .catch((err) => console.error('could not resume the workers a restart caught before their turn', err))
+  // …and every chat the usage limit holds gets its wake again, kept on its row (a-usage-limit-never-strands-work decision 5),
+  // once the upgrade step has closed any worker still in a container. A copied database's chats are the live install's, never this server's to wake.
+  if (!isDatabaseCopy()) {
+    void leftoversClosed
+      .then(() => agentHost(ctx).rearmLimitWakes())
+      .catch((err) => console.error('could not arm the usage-limit wakes again', err))
+  }
   // …a drive's workers are handed back when it stops; a restart already stopped every drive, so any left at work are handed back now.
   onDriveEnded((ended) => handBackDriveWorkers(ctx, ended))
   if (!isDatabaseCopy()) {
@@ -282,6 +305,12 @@ export async function startServer(): Promise<void> {
   }
   // …and each lead of a feature with unfinished tickets gets one held note, riding its next message (decision 20).
   void holdUpgradeNotes(ctx).catch((err) => console.error('could not hold the ticket upgrade notes', err))
+  // Once per feature, the open features of epics that were on autopilot move off it (autopilot-retires
+  // decision 13): "Everything" becomes "Result only", a question asked of the epic goes back to the lead's chat.
+  // A copied database's features are the live install's.
+  if (!isDatabaseCopy()) {
+    void upgradeAutopilotFeatures(ctx).catch((err) => console.error('could not move the autopilot features off autopilot', err))
+  }
   // Once per install, the orchestrator chats listed now get epic names (orchestrator-chats-become-epics
   // decision 13). Not awaited: one short model run per chat. A copied database's chats are the live install's.
   if (!isDatabaseCopy()) {
@@ -310,12 +339,10 @@ export async function startServer(): Promise<void> {
     const shutdown = createShutdown({
       // The PTYs, and every thread's ACP adapter process (ADR-0015).
       killAllTrees: async () => {
-        await Promise.all([ptyRegistry().killAllTrees(), agentHost(ctx).stopAll('shutdown')])
-      },
-      // Every running worker container this install owns, within the same budget (cleans-up decision 4).
-      stopWorkerContainers: async () => {
+        // Threads stopping for shutdown are not a stop of the work: the quiet watch looks away first.
+        quietWatch?.stop()
         stopHourlySweep()
-        await stopOwnWorkerContainers(ctx)
+        await Promise.all([ptyRegistry().killAllTrees(), agentHost(ctx).stopAll('shutdown')])
       },
       stop: () => {
         void designPass?.stop()

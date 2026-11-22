@@ -82,8 +82,6 @@ const worker = (id: string, label: string, over: Partial<WorkerListRow> = {}): W
   startedBy: 'lead',
   status: 'needs-you',
   failure: null,
-  engine: 'docker',
-  container: `rc-${id}`,
   branch: `runcastle/worker/${id}`,
   featureBranch: 'feature/demo',
   previewPort: null,
@@ -101,6 +99,9 @@ const worker = (id: string, label: string, over: Partial<WorkerListRow> = {}): W
   previewPath: null,
   passPort: 4514,
   heldBy: null,
+  queuePlace: null,
+  placement: 'own-folder',
+  folder: '/work/feat_1',
   // A worker needing you asked with its own line; a working one has a turn running.
   need: (over.status ?? 'needs-you') === 'needs-you' ? { why: `${label} asks`, since: at, threadId: id, by: 'agent' } : null,
   turnRunning: over.status === 'working',
@@ -207,7 +208,6 @@ function FeaturePage({ featureId = 'feat_1', driveSessionId, scenario, sessions 
           hidden={false}
           holdStart={false}
           start={async () => 'th_started'}
-          onPlanItYourself={async () => undefined}
           onView={() => {}}
         />
       </div>
@@ -381,7 +381,7 @@ describe('the open feature’s workers, nested under its row (workers-nest-under
     expect(api.inputs('thread.new')).toEqual([])
     const card = await within(column()).findByRole('region', { name: 'Assignment: New worker' })
     expect(card.textContent).toContain('Started by you')
-    expect(within(column()).getByText('Sandbox · its own branch off feature/demo')).toBeTruthy()
+    expect(within(column()).getByText('Own folder · its own branch off feature/demo')).toBeTruthy()
     expect(within(column()).queryByText(/Feature worktree/)).toBeNull()
   })
 
@@ -519,10 +519,15 @@ describe('the open feature’s workers, nested under its row (workers-nest-under
   })
 
   // No test renders the whole feature page, so its `start` is read from source:
-  // the launch holds its opening as the chat asks, on the pick Start carries (feature-chat-start.test.tsx).
-  it('starts the feature chat with its opening held as the chat asks', () => {
+  // the launch holds its opening as the chat asks, on the pick Start carries (feature-chat-start.test.tsx),
+  // and a Start launches the lead with its level's purpose while a first message never does.
+  it('starts the feature chat with its opening held as the chat asks, and Start by the level', () => {
     const source = readFileSync(join(import.meta.dirname, '../src/components/Workspace.tsx'), 'utf8')
-    expect(source).toMatch(/startChat\.mutateAsync\(\{ featureId, kind: 'chat', holdOpening, \.\.\.pick \}\)/)
+    expect(source).toMatch(
+      /startChat\.mutateAsync\(\{ featureId, kind: 'chat', holdOpening, \.\.\.\(holdOpening \? \{\} : asLevel\), \.\.\.pick \}\)/,
+    )
+    expect(source).toMatch(/const startPurpose = level \? startPurposeFor\(level\) : undefined/)
+    expect(source).toMatch(/launchStarted\.mutate\(\{ featureId: vars\.featureId, kind: 'chat', \.\.\.asLevel \}\)/)
   })
 })
 
@@ -604,7 +609,7 @@ describe('the Scenarios worker in the column (drive-chats-become-workers decisio
     goal: null,
     doneWhen: null,
     startedBy: 'human',
-    container: null,
+    folder: null,
     branch: null,
   })
 

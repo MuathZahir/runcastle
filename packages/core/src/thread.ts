@@ -264,15 +264,18 @@ const FeatureActionName = z.enum([
   'created',
   'parked',
   'started',
+  /** History only: the retired plan_feature and stop_feature_run tools (autopilot-retires decision 4); still read. */
   'planning',
   'planningStopped',
   'messaged',
   'brief',
   /** An older log's: the retired tool that took a feature into a chat (epics-on-autopilot decision 1); still read. */
   'taken',
+  /** History only: an older log's autopilot switch (epics-on-autopilot, retired by autopilot-retires); still read. */
   'autopilotOn',
   'autopilotOff',
   'merged',
+  /** History only: the orchestrator's retired drive tool (autopilot-retires decision 12); still read. */
   'driveStarted',
   'driveStopped',
 ])
@@ -326,6 +329,12 @@ export const PromptDisplay = z.union([
   }),
   /** A worker failed (interactive-workers decision 16): its container died, its setup failed or its agent crashed. */
   z.object({ workerFailed: z.object({ workerId: z.string(), label: z.string(), failure: z.string() }) }),
+  /**
+   * A worker stalled (a-worker-never-shows-working-with-nothing-running
+   * decisions 5, 6): its turn ended with no handback twice, the second time
+   * after runcastle nudged it.
+   */
+  z.object({ workerStalled: z.object({ workerId: z.string(), label: z.string() }) }),
   /** A Review worker handed back (burns-become-workers decision 4): its Review Package card, read by the worker's id. */
   z.object({ reviewPackage: z.object({ workerId: z.string(), label: z.string() }) }),
 ])
@@ -710,8 +719,6 @@ export interface ThreadEntry {
   icon?: EpicIconId
   /** The human picked the icon (decision 3): the orchestrator no longer changes it. */
   iconByHuman?: boolean
-  /** A project chat (an epic): whether it is on autopilot (epics-on-autopilot decision 1). Absent on other roles. */
-  autopilot?: boolean
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

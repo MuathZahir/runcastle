@@ -1,11 +1,11 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Feature, Project, ReviewFinding, TestNote, Ticket, WorkerRow } from '@runcastle/core'
+import { isOldShapeFeature, type Feature, type Project, type ReviewFinding, type TestNote, type Ticket, type WorkerRow } from '@runcastle/core'
 import { featureDocsRel } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { emit } from './events'
 import * as git from './git'
-import { listByFeature as listFindings } from './review-findings'
+import { leadReported, listByFeature as listFindings } from './review-findings'
 import { listByFeature as listNotes } from './test-notes'
 import { listByFeature as listTickets } from './tickets'
 import { keepFeatureConversations, listWorkers } from '../workers/service'
@@ -49,21 +49,41 @@ function noteResolution(note: TestNote): string {
 }
 
 /** One finding as the record keeps it: what it was, where it ended, and why when the lead said. */
-function findingRecordLine(finding: ReviewFinding): string {
+function findingRecordLine(finding: ReviewFinding, resolution: string = findingResolution(finding)): string {
   const why = finding.resolutionNote?.trim()
-  return `- **${finding.title}** (${finding.kind}, ${finding.severity}) — ${findingResolution(finding)}${why ? `: ${why}` : ''}`
+  return `- **${finding.title}** (${finding.kind}, ${finding.severity}) — ${resolution}${why ? `: ${why}` : ''}`
+}
+
+/**
+ * The review summary's line for a finding: a dismissed one reads "accepted, not
+ * fixed" (the lead judged it not worth fixing), and a fixed one carries the
+ * lead's note, which `resolve_finding` asks to name the fix commit.
+ */
+function summaryFindingLine(finding: ReviewFinding): string {
+  return findingRecordLine(finding, finding.status === 'dismissed' ? 'accepted, not fixed' : findingResolution(finding))
 }
 
 /** A Review worker's part of the review record: its mode, what it verified, and its findings. */
-function reviewWorkerRecord(review: WorkerRow, findings: ReviewFinding[]): string[] {
+function reviewWorkerRecord(
+  review: WorkerRow, findings: ReviewFinding[], line: (finding: ReviewFinding) => string = findingRecordLine,
+): string[] {
   const mode = `${review.reviewMode ?? 'unknown'} review${review.reviewVerify ? ', verify' : ''}`
   const facts = [`- Outcome: ${review.outcome ?? review.status}`]
   if (review.reviewVerify?.commits.length) facts.push(`- Verified fix commits: ${review.reviewVerify.commits.join(', ')}`)
   const own = findings.filter((finding) => finding.reviewWorkerId === review.id)
   return [
     `### ${review.label} · ${mode}\n\n${facts.join('\n')}`,
-    own.length ? own.map(findingRecordLine).join('\n') : '- No findings',
+    own.length ? own.map((finding) => line(finding)).join('\n') : '- No findings',
   ]
+}
+
+/**
+ * The findings the lead recorded from its own review (`autopilot-retires`
+ * decision 11), under their own heading; none when it recorded none.
+ */
+function leadReviewRecord(findings: ReviewFinding[], line: (finding: ReviewFinding) => string = findingRecordLine): string[] {
+  const own = findings.filter(leadReported)
+  return own.length ? ["### The lead's own review", own.map((finding) => line(finding)).join('\n')] : []
 }
 
 /** Pure synthesis of the permanent shipped record. */
@@ -102,7 +122,9 @@ export function composeOutcomeDoc(input: OutcomeInput): string {
   // each Review worker with every finding it reported, keyed to it.
   const reviews = workers.filter((w) => w.kind === 'review')
   for (const review of reviews) blocks.push(...reviewWorkerRecord(review, findings))
-  if (!completed.length && !reviews.length) blocks.push('- No completed review pass')
+  const leadRecord = leadReviewRecord(findings)
+  blocks.push(...leadRecord)
+  if (!completed.length && !reviews.length && !leadRecord.length) blocks.push('- No completed review pass')
 
   blocks.push('## Notes record', notes.length
     ? notes.map((note) => `- ${note.text} — ${noteResolution(note)}`).join('\n')
@@ -127,11 +149,67 @@ export function composeOutcomeDoc(input: OutcomeInput): string {
   return `${blocks.join('\n\n')}\n`
 }
 
-/** Write and commit the record in the main checkout after the merge commit. */
+/** What the short form needs: the shipped scale and the review workers with their findings. */
+export type ReviewSummaryInput = Pick<OutcomeInput, 'workers' | 'findings' | 'shippedAt' | 'delta'>
+
+/**
+ * The short form of the shipped record, stamped at the end of a one-file
+ * feature's `brief.md` at merge (one-file-per-feature decision 7): the ship
+ * date, the scale, and each review with its findings and what became of them.
+ * The worker list with token counts and the ticket digests stay out; the work
+ * record (runcastle's database) still has them.
+ */
+export function composeReviewSummary(input: ReviewSummaryInput): string {
+  const { workers = [], findings, shippedAt, delta } = input
+  const blocks = [
+    '## Review summary',
+    `- Shipped: ${new Date(shippedAt).toISOString().slice(0, 10)}\n- ${delta.commits} commits · ${delta.files} files`,
+  ]
+  const reviews = workers.filter((w) => w.kind === 'review')
+  for (const review of reviews) blocks.push(...reviewWorkerRecord(review, findings, summaryFindingLine))
+  const leadRecord = leadReviewRecord(findings, summaryFindingLine)
+  blocks.push(...leadRecord)
+  if (!reviews.length && !leadRecord.length) blocks.push('- No review ran')
+  return `${blocks.join('\n\n')}\n`
+}
+
+/** `text` with `section` added at its end, one blank line between them. */
+export function appendSection(text: string, section: string): string {
+  const body = text.trimEnd()
+  return body ? `${body}\n\n${section}` : section
+}
+
+/** `brief` ending in `summary`, replacing any `## Review summary` it already ends in (a second merge). */
+export function withReviewSummary(brief: string, summary: string): string {
+  const at = brief.search(/^## Review summary[ \t]*$/m)
+  return appendSection(at >= 0 ? brief.slice(0, at) : brief, summary)
+}
+
+/** What the merge's record left: the doc's path in the repo, and the review summary text. */
+export interface PromotedOutcome {
+  /** The doc's path in the repo; null when it could not be written. */
+  rel: string | null
+  /**
+   * The `## Review summary` text: what a one-file feature's brief.md ends in,
+   * and what the feature's epic hears of the merge (`autopilot-retires`
+   * decision 2). Composed for an old-shape feature too; null only when the
+   * record could not be read at all.
+   */
+  summary: string | null
+}
+
+/**
+ * Write and commit the record in the main checkout after the merge commit.
+ * An old-shape feature (it has `decisions.md` or `spec.md`) gets `outcome.md`;
+ * a one-file feature gets the short `## Review summary` appended to its
+ * `brief.md` (one-file-per-feature decisions 7, 8). Answers the doc's path in
+ * the repo (null when it could not be written) and the summary text.
+ */
 export async function promoteOutcomeDoc(
   ctx: AppCtx, project: Project, feature: Feature, target: string,
   delta: { commits?: number; files?: number },
-): Promise<void> {
+): Promise<PromotedOutcome> {
+  let summary: string | null = null
   try {
     const tickets = listTickets(ctx, feature.id)
     const artifacts: OutcomeArtifact[] = tickets.filter((ticket) => ticket.kind === 'review').map((ticket) => ({
@@ -143,26 +221,47 @@ export async function promoteOutcomeDoc(
       ).length,
     }))
     await keepFeatureConversations(ctx, feature.id)
-    const doc = composeOutcomeDoc({
+    const outcomeInput: OutcomeInput = {
       feature, tickets, workers: listWorkers(ctx, feature.id), findings: listFindings(ctx, feature.id), notes: listNotes(ctx, feature.id), artifacts,
       shippedAt: Date.now(), delta: { commits: delta.commits ?? 0, files: delta.files ?? 0 },
-    })
-    await git.onBranch(project.repoPath, target, async () => {
-      const docsDir = join(project.repoPath, ...featureDocsRel(feature.slug).split('/'))
+    }
+    const composed = composeReviewSummary(outcomeInput)
+    summary = composed
+    const rel = await git.onBranch(project.repoPath, target, async () => {
+      const docsRel = featureDocsRel(feature.slug)
+      const docsDir = join(project.repoPath, ...docsRel.split('/'))
       mkdirSync(docsDir, { recursive: true })
-      writeFileSync(join(docsDir, 'outcome.md'), doc, 'utf8')
+      const oldShape = isOldShapeFeature(readdirSync(docsDir))
+      const name = oldShape ? 'outcome.md' : 'brief.md'
+      const file = join(docsDir, name)
+      let keepUncommitted: string | null = null
+      if (oldShape) {
+        writeFileSync(file, composeOutcomeDoc(outcomeInput), 'utf8')
+      } else {
+        // The commit holds the brief as committed plus the summary, never the
+        // human's uncommitted edits to it; those stay uncommitted, on top of
+        // the summary, once the commit is made.
+        const committed = (await git.readCommitted(project.repoPath, `${docsRel}/${name}`)) ?? ''
+        const working = existsSync(file) ? readFileSync(file, 'utf8') : null
+        writeFileSync(file, withReviewSummary(committed, composed), 'utf8')
+        if (working !== null && working !== committed) keepUncommitted = withReviewSummary(working, composed)
+      }
       // Only the outcome itself: a merge goes ahead past the human's unrelated
       // uncommitted files (docs included), and they must stay uncommitted.
       await git.commitDocs(
         project.repoPath,
         git.docsCommitMessage(`outcome for ${feature.slug}`, project.docsCommitPrefix),
-        `${featureDocsRel(feature.slug)}/outcome.md`,
+        `${docsRel}/${name}`,
       )
+      if (keepUncommitted !== null) writeFileSync(file, keepUncommitted, 'utf8')
+      return `${docsRel}/${name}`
     })
+    return { rel, summary }
   } catch (error) {
     emit(ctx, feature.id, {
       type: 'docs.outcome_failed',
-      message: `outcome.md not promoted on ${target}: ${error instanceof Error ? error.message : String(error)}`,
+      message: `outcome not promoted on ${target}: ${error instanceof Error ? error.message : String(error)}`,
     })
+    return { rel: null, summary }
   }
 }

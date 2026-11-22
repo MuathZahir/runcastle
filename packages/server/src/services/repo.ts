@@ -44,6 +44,7 @@ export function rowToFeature(row: FeatureSelect): Feature {
     stoppedAt: row.stoppedAt,
     lastHumanMessageAt: row.lastHumanMessageAt,
     lastDispatchAt: row.lastDispatchAt,
+    involvement: row.involvement,
   })
 }
 
@@ -55,7 +56,6 @@ export function rowToProject(row: ProjectSelect): Project {
     sessionBranch: row.sessionBranch ?? undefined,
     devCommand: row.devCommand ?? undefined,
     model: row.model ?? undefined,
-    sandboxImage: row.sandboxImage ?? undefined,
     setupCommand: row.setupCommand ?? undefined,
     verifyCommands: row.verifyCommands ?? undefined,
     knownFailures: row.knownFailures ?? undefined,
@@ -108,7 +108,6 @@ export function rowToSession(row: SessionSelect): SessionRow {
     epicColor: isEpicColor(row.epicColor) ? row.epicColor : undefined,
     epicIcon: isEpicIconId(row.epicIcon) ? row.epicIcon : undefined,
     epicIconByHuman: row.epicIconByHuman || undefined,
-    autopilot: row.autopilot || undefined,
   })
 }
 

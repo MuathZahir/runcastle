@@ -778,6 +778,21 @@ async function addWorktree(
   }
 }
 
+/**
+ * A worker's own folder (workers-build-in-the-feature-s-folder decision 3): a
+ * new worktree at `path` on a new `branch` cut from `from`'s tip.
+ */
+export async function addWorkerWorktree(repoPath: string, path: string, branch: string, from: string): Promise<void> {
+  const parent = dirname(path)
+  mkdirSync(parent, { recursive: true })
+  try {
+    await git(repoPath).raw(['worktree', 'add', '-b', branch, path, from])
+  } catch (e) {
+    removeIfEmpty(parent)
+    throw new InvalidInputError(`could not create the worker's folder at ${path}: ${errMsg(e)}`)
+  }
+}
+
 /** `rmdir`, which refuses a non-empty dir — so a sibling worktree is never at risk. */
 function removeIfEmpty(dir: string): void {
   try {
@@ -1468,6 +1483,18 @@ export async function headSha(repoPath: string, ref: string): Promise<string | u
 }
 
 /**
+ * A file's text as `ref` holds it (`git show <ref>:<path>`, `path` repo-relative
+ * with forward slashes); null when the ref or the file does not exist there.
+ */
+export async function fileAtRef(repoPath: string, ref: string, path: string): Promise<string | null> {
+  try {
+    return await git(repoPath).show([`${ref}:${path}`])
+  } catch {
+    return null
+  }
+}
+
+/**
  * How many commits `branch` has gained since `sha` — the staleness distance for
  * a prepared finding. `undefined` (unknown) rather than `0` whenever the answer
  * cannot be trusted: the sha may have been rewritten out of history by a rebase
@@ -1865,6 +1892,15 @@ export function docsCommitMessage(
   prefix: string | undefined = DEFAULT_DOCS_COMMIT_PREFIX,
 ): string {
   return `${prefix} ${summary}`
+}
+
+/** A file's text as `HEAD` holds it in `repoPath` (a repo-relative, `/`-separated path), or null when HEAD has no such file. */
+export async function readCommitted(repoPath: string, rel: string): Promise<string | null> {
+  try {
+    return await git(repoPath).show([`HEAD:${rel}`])
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -3701,6 +3737,19 @@ async function runDriveHookStep(
       timedOut: result.timedOut,
       output: result.output,
     },
+  }
+}
+
+/**
+ * The paths uncommitted in a worktree (tracked or not), or `[]` when there are
+ * none or the folder cannot be read. Best effort: never throws.
+ */
+export async function uncommittedPaths(worktreePath: string): Promise<string[]> {
+  try {
+    return await dirtyPaths(git(worktreePath))
+  } catch {
+    // simple-git refuses a folder that does not exist.
+    return []
   }
 }
 
