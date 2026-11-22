@@ -32,3 +32,12 @@ A planning run stopped by a shutdown is no longer closed at the stop, so the nex
 Tested in the restart carry-on test file, through the real agent host and lifecycle: a turn stopped by a shutdown is woken at the next boot (once, across two boots) and reads the restart line with its files; an archived turn and a human Stop are not woken and still read "Stopped by you"; a planning run stopped by a shutdown is woken as one.
 
 Review: no runcastle workers (the brief asks for none). I build it myself and review it with my own subagents, recording what they find as findings.
+
+## Review summary
+
+- Shipped: 2026-11-22
+- 5 commits · 6 files
+
+### The lead's own review
+
+- **A worker waiting for a free slot is woken with "carry on" and loses its kickoff** (defect, high) — fixed: Fixed in "fix(restart): leave a turn still waiting for its slot unmarked at shutdown": the stop marks a turn only when it is not still waiting for its slot, so the boot's resend step sends its message again. New test "does not mark a turn still waiting for its slot" covers it.
