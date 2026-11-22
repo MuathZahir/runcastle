@@ -15,3 +15,20 @@ The cause: on a graceful stop, the agent host's stop (`stop()` in `packages/serv
 Build it yourself; use subagents if useful but start no runcastle workers, not even a Review worker (the machine runs short of memory and disk). Review with your own subagents and record what they find as findings. Add a test that a shutdown-stopped turn is woken at the next boot and a human Stop is not. Merge main in, then run `bun run typecheck` and the full suite (unset every `RUNCASTLE_*` env var first) before you declare ready.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. The cut-off turn keeps its "what changed" card
+**Decision:** A turn a normal restart cut off reads "Interrupted — runcastle restarted" (the same line a crash leaves) and keeps the card listing the files it changed by then, which a crash cannot show.
+**Why:** The worker that prompted this had 9 changed files; seeing them next to the restart line tells the human what the woken agent is carrying on from. Chosen over making a normal stop look exactly like a crash, which drops the card.
+**Decided without you.**
+
+## Build notes
+
+A normal server stop that cuts a running turn now leaves a mark in the chat's log: the turn ends as interrupted by the restart (with its files), and the stop's "process stopped" line carries a shutdown mark. At boot, the step that finds cut-off chats (`reconcileStaleSessions`) also counts a log whose last process line carries that mark, writes the usual restart line over it (so a later boot never wakes it twice), and hands it to the existing wake step, which applies `carriesOn` and the wake messages unchanged. A crash still works as before. Stops for any other reason (archive, idle, stall, crash) and the human's Stop (which cancels the turn, never stops the process) are untouched.
+
+A planning run stopped by a shutdown is no longer closed at the stop, so the next boot wakes it as a planning run; if it is not woken, the wake step closes it as today. Workers already keep "working" through a shutdown, and the woken ones are already skipped by the step that resends a worker's unstarted message.
+
+Tested in the restart carry-on test file, through the real agent host and lifecycle: a turn stopped by a shutdown is woken at the next boot (once, across two boots) and reads the restart line with its files; an archived turn and a human Stop are not woken and still read "Stopped by you"; a planning run stopped by a shutdown is woken as one.
+
+Review: no runcastle workers (the brief asks for none). I build it myself and review it with my own subagents, recording what they find as findings.
