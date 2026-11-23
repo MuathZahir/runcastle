@@ -64,6 +64,7 @@ const features = [
   feature('Themes', { status: 'shipped', chatId: 'dark' }),
   feature('Old', { status: 'archived', chatId: 'pay' }),
   feature('Moving', { working: true, chatId: 'pay' }),
+  feature('Queued', { status: 'draft', upNext: true, chatId: 'pay' }),
 ]
 
 /** The page with the shell's part played by state, as ProjectShell keeps the address. */
@@ -97,7 +98,7 @@ afterEach(() => {
 })
 
 describe('AllFeaturesPage', () => {
-  it('switches shelves, leaving features in motion out', () => {
+  it('switches shelves, leaving features in motion and up-next drafts out', () => {
     const onOpen = vi.fn()
     render(<Harness start={{ shelf: 'backlog', epicId: null }} onOpen={onOpen} />)
     expect(rowTitles().sort()).toEqual(['Idea loose', 'Idea pay'])

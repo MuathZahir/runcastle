@@ -12,8 +12,8 @@
  *   with `wait_for_you`, so its card carries the amber dot.
  * - **Dark Mode**, **Search** and **Release Tooling** are idle: slim rows,
  *   having shipped a few features each (Release Tooling none, and no icon yet).
- * - Parked drafts (epics-hold-their-own-work): Notes Sync holds two in its
- *   tray's parked drawer, Search one, plus an archived feature. Two features
+ * - Parked drafts (epics-hold-their-own-work): Notes Sync holds seven, so its
+ *   tray's parked drawer shows five and "2 more in All features"; Search one, plus an archived feature. Two features
  *   have no epic, a parked draft and an archived one, reached only from the
  *   All features page (`/p/<id>/features`, its Backlog and Archived shelves).
  *
@@ -137,6 +137,11 @@ const EPICS: EpicSeed[] = [
       { title: 'Offline edits', as: 'up-next' },
       { title: 'Sync over Bluetooth', as: 'parked' },
       { title: 'Share a note by link', as: 'parked' },
+      { title: 'Sync history view', as: 'parked' },
+      { title: 'Pause sync on metered data', as: 'parked' },
+      { title: 'Sync status in the menu bar', as: 'parked' },
+      { title: 'Encrypt notes end to end', as: 'parked' },
+      { title: 'Sync a single folder', as: 'parked' },
     ],
   },
   {

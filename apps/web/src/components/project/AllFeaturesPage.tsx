@@ -7,6 +7,7 @@ import type { ThreadEntry } from '../../lib/chat-thread'
 import { relTime } from '../../lib/format'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { EpicGlyph } from '../SidebarEpics'
+import { isParked } from '../../lib/feature-ui/epics'
 import { featureStateWords, openRowMenu, SidebarBackdrop } from '../SidebarParts'
 import { conversationGroup } from './ConversationsPage'
 
@@ -30,9 +31,13 @@ const SHELVES: { value: FeatureShelf; label: string; icon: ReactNode; noun: stri
   { value: 'archived', label: 'Archived', icon: <IconArchive />, noun: 'archived', ofEpic: 'has nothing archived' },
 ]
 
-/** Which shelf a feature sits on, or null while it is in motion (the sidebar's). */
-export function shelfOf(f: Pick<FeatureListItem, 'status'>): FeatureShelf | null {
-  if (f.status === 'draft') return 'backlog'
+/**
+ * Which shelf a feature sits on, or null while it is in motion (the sidebar's).
+ * Backlog holds only parked drafts, by the same rule as an epic's parked drawer:
+ * an up-next or waiting draft is in the sidebar already.
+ */
+export function shelfOf(f: FeatureListItem): FeatureShelf | null {
+  if (f.status === 'draft') return isParked(f) ? 'backlog' : null
   if (f.status === 'shipped') return 'shipped'
   if (f.status === 'archived') return 'archived'
   return null
