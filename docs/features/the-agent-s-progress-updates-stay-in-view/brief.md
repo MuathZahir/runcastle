@@ -41,3 +41,45 @@ Evidence the orchestrator gathered:
 Nothing must merge first, and nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 3, 4, 5
+
+### 1. Progress updates show as the agent's words, reasoning stays folded
+**Decision:** The agent's progress updates, questions included, show in the chat as the agent's own words, in order, before the tool call they precede. Real reasoning stays folded as thinking, as today.
+**Why:** The human's framing: Anthropic's documented handling, not "show thinking as normal text".
+
+### 2. Everywhere runcastle reads what the agent said
+**Decision:** Every chat (orchestrator, lead, worker) and the Markdown export, plus anything that picks up an agent's words: handback and needs-you summaries and the last words of a turn.
+**Why:** From the brief, in the human's words.
+
+### 3. Told apart by the mark Claude Code itself reads
+**Decision:** A thought counts as a progress update only when the API marked its block as one. Every thinking block carries a signature, and the signature names the block's kind: "narration" for a progress update, "thinking" for reasoning. Claude Code's own terminal uses exactly this mark to show narration as text. Runcastle asks the Claude adapter to also forward each finished reply, reads the mark there, and logs which thought was an update.
+**Why:** It is exact per block, so it holds whatever display mode is set, including a human who turned on thinking summaries (where updates and reasoning arrive mixed). The rule "on Opus 5.5 and later, every non-empty thought is an update" is simpler but would show reasoning summaries as words for anyone with summaries on. The mark is not in Anthropic's public docs, only in Claude Code's own code; if it ever changes, updates fold away again (today's behaviour), nothing worse.
+**Decided without you.** Alternative: the model rule alone.
+
+### 4. Old chats show their updates too, by the model they ran on
+**Decision:** Chats logged before this change have no marks. There, a non-empty thought counts as an update when the turn ran on a model that returns updates as thinking (Opus 5.5, Sonnet 5.5, Fable 5 and later, Mythos 5 and later); on any other model it stays folded.
+**Why:** The brief asks for old chats to show correctly. On this machine all 517 stored non-empty thoughts were updates; Claude Code hides reasoning unless thinking summaries are turned on. The cost if wrong: someone who had summaries on sees old reasoning summaries as words in old chats only.
+**Decided without you.** Alternative: leave old chats folded as they are.
+
+### 5. Codex and other runtimes keep thoughts folded
+**Decision:** Only Claude chats get the mark. A Codex chat's thoughts are reasoning summaries and stay folded, as today.
+**Why:** The brief: real reasoning from any setup stays folded.
+**Decided without you.** Alternative: none worth weighing.
+
+### 6. The cut-off placeholder stays folded
+**Decision:** When a reply is cut off mid-work, the API can put the fixed line "This part of the response was interrupted before it finished." in an update block. That line stays folded, not shown as the agent's words.
+**Why:** The agent did not write it.
+**Decided without you.** Alternative: show it as words.
+
+## Build notes
+
+The chat stays built from the same log. The thought events stay as they are; one new event sits beside them. The Claude adapter is asked to also forward each finished reply block (Claude Code's own "assistant" messages). For each thinking block the host reads the kind its signature names, and logs which text of that thought was a progress update (or that none was). When the chat is laid out, a thought with updates becomes the agent's words at its place in the turn. Any reasoning in it stays a folded thought just above. A thought with no such record falls back on the turn's model (decision 4). Everything that reads the agent's words from the laid-out chat (every chat, Copy, the Markdown export, a branch's preface) follows by itself. The few readers that read the log directly also get the updates: the "is the agent asking" check behind the needs-you state, and a drive worker's hand-back.
+
+Accepted quirk: with thinking summaries turned on, a reasoning summary shows as words for the few seconds it streams. It folds away once its block ends and its kind is known. With Claude Code's default (summaries off), reasoning never reaches runcastle at all.
+
+Tests: the fold's unit tests (marked, unmarked by model, mixed, Codex, the cut-off line), the signature reader on real signatures, and the host's raw-message path. The "Words between work" scenario gains progress updates, including a question written just before a tool call, for the review's drive.
+
+Left out: the fork point (which reply a branch starts from) and the usage-limit check keep reading text only; neither is about what the human reads.
