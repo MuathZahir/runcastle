@@ -93,6 +93,8 @@ interface DesignServer {
    */
   startedBy?: string
   lastHeartbeat: number
+  /** Its pane died on a taken port and another attempt is starting; `ready` carries over to it. */
+  retrying?: boolean
   /** Settles once: the URL arrives, the timeout lapses, the process dies, or it is stopped. */
   ready: Promise<DesignServerInfo>
   /** Fail a start still waiting on its URL; a no-op once it has settled. */
@@ -236,7 +238,7 @@ export async function startDesignServer(
 
   const existing = servers.get(featureId)
   if (existing) {
-    if (existing.command === resolved && devPaneLive(existing.paneId)) {
+    if (existing.command === resolved && (devPaneLive(existing.paneId) || existing.retrying)) {
       existing.lastHeartbeat = now()
       // The web asking for it takes it over; another session's start leaves the owner be.
       if (opts.sessionId === undefined) existing.startedBy = undefined
@@ -389,6 +391,7 @@ async function spawnDesignServer(
         // between): before it ever served, try the next free port instead of failing.
         if (!settled && saysPortInUse(tail) && avoid.size + 1 < PORT_ATTEMPTS) {
           settled = true
+          server.retrying = true
           clearTimeout(timer)
           void retryOnAnotherPort()
           return

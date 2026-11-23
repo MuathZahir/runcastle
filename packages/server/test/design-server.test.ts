@@ -388,6 +388,34 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     expect(designServerStatus(ctx, feature.id)).toMatchObject({ running: true, port: info.port })
   }, 15000)
 
+  it('a second start during the retry waits on it rather than restarting', async () => {
+    const takenOnce =
+      `node -e "const fs=require('fs'); const p=process.env.RUNCASTLE_DESIGN_PORT; ` +
+      `if (fs.existsSync('tried.txt')) { setTimeout(()=>{ console.log('Local: http://localhost:'+p+'/') },300); setInterval(()=>{},1000) } ` +
+      `else { fs.writeFileSync('tried.txt', p); console.log('Error: Port '+p+' is already in use'); process.exit(1) }"`
+    const first = startDesignServer(ctx, feature.id, takenOnce)
+    await waitFor(() => existsSync(join(worktree, 'tried.txt')))
+    await new Promise((r) => setTimeout(r, 150))
+    const second = await startDesignServer(ctx, feature.id)
+    expect(await first).toEqual(second)
+    expect(stoppedReasons()).toEqual([])
+  }, 15000)
+
+  it('a stop between attempts wins: the start rejects and nothing is left running', async () => {
+    const takenOnce =
+      `node -e "const fs=require('fs'); const p=process.env.RUNCASTLE_DESIGN_PORT; ` +
+      `if (fs.existsSync('tried.txt')) { setTimeout(()=>{ console.log('Local: http://localhost:'+p+'/') },2000); setInterval(()=>{},1000) } ` +
+      `else { fs.writeFileSync('tried.txt', p); console.log('Error: Port '+p+' is already in use'); process.exit(1) }"`
+    const start = startDesignServer(ctx, feature.id, takenOnce)
+    const settled = start.catch((err: unknown) => err)
+    await waitFor(() => existsSync(join(worktree, 'tried.txt')))
+    await stopDesignServer(ctx, feature.id, 'stopped')
+    expect(await settled).toBeInstanceOf(Error)
+    await new Promise((r) => setTimeout(r, 500))
+    expect(designServerStatus(ctx, feature.id).running).toBe(false)
+    expect(ptyRegistry().has(designPaneId(feature.id))).toBe(false)
+  }, 15000)
+
   it('gives up after three ports all said to be taken, with the output tail', async () => {
     const alwaysTaken = `node -e "console.log('Error: Port '+process.env.RUNCASTLE_DESIGN_PORT+' is already in use'); process.exit(1)"`
     await expect(startDesignServer(ctx, feature.id, alwaysTaken)).rejects.toThrow(/exited[\s\S]*already in use/)
