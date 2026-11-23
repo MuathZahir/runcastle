@@ -86,7 +86,7 @@ describe('the orchestrator’s gate', () => {
 
   it('create_feature from an orchestrator stamps every event of every shape as the orchestrator’s', async () => {
     const session = projectSession()
-    const ordinary = await toolCreateFeature(ctx, session, { title: 'Login form', oneLiner: 'log in' })
+    const ordinary = await toolCreateFeature(ctx, session, { title: 'Login form', oneLiner: 'log in' }, { spawn: false })
     const draft = await toolCreateFeature(ctx, session, {
       title: 'Later thing',
       oneLiner: 'parked',
@@ -102,11 +102,11 @@ describe('the orchestrator’s gate', () => {
 
   it('logs a feature_acted in the calling chat for each feature it creates or acts on, and none for a refused call', async () => {
     const session = projectSession()
-    const made = await toolCreateFeature(ctx, session, { title: 'Login form', oneLiner: 'log in' })
+    const made = await toolCreateFeature(ctx, session, { title: 'Login form', oneLiner: 'log in' }, { spawn: false })
     const parked = await toolCreateFeature(ctx, session, { title: 'Later thing', oneLiner: 'parked', draft: true })
     seedFeature(ctx, projectId, { slug: 'humans' })
     toolAddToBrief(ctx, session, { slug: parked.slug, text: 'Dark too.' })
-    await expect(toolCreateFeature(ctx, session, { title: 'No line', oneLiner: ' ' })).rejects.toThrow()
+    await expect(toolCreateFeature(ctx, session, { title: 'No line', oneLiner: ' ' }, { spawn: false })).rejects.toThrow()
     expect(() => toolAddToBrief(ctx, session, { slug: 'humans', text: 'x' })).toThrow(GateError)
 
     const acted = readThreadEvents(session.id).filter((e) => e.type === 'feature_acted')
