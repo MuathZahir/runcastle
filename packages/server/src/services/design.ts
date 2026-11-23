@@ -93,6 +93,8 @@ interface DesignServer {
    */
   startedBy?: string
   lastHeartbeat: number
+  /** Its pane died on a taken port and another attempt is starting; `ready` carries over to it. */
+  retrying?: boolean
   /** Settles once: the URL arrives, the timeout lapses, the process dies, or it is stopped. */
   ready: Promise<DesignServerInfo>
   /** Fail a start still waiting on its URL; a no-op once it has settled. */
@@ -146,29 +148,59 @@ function recordCommand(worktree: string, command: string): void {
   writeFileSync(file, `${JSON.stringify({ command }, null, 2)}\n`)
 }
 
-/** Free-port probe. Bind rather than scan: nothing else answers truthfully. */
-function isFree(port: number): Promise<boolean> {
+/**
+ * Every address a dev server may listen on. Vite's `localhost` is `::1` on most
+ * Windows machines, and Windows lets a 127.0.0.1 bind succeed over a server on
+ * the wildcard, so probing 127.0.0.1 alone hands out ports already held.
+ */
+const PROBE_HOSTS = ['127.0.0.1', '::1', '0.0.0.0', '::']
+
+/** Errors that mean the machine lacks the address (no IPv6), not that the port is held. */
+const NO_SUCH_ADDRESS = new Set(['EADDRNOTAVAIL', 'EAFNOSUPPORT', 'EPROTONOSUPPORT', 'EINVAL'])
+
+/** One bind probe on one address: true when free, or when the machine has no such address. */
+function isFreeOn(port: number, host: string): Promise<boolean> {
   return new Promise((resolveP) => {
     const server = createServer()
-    server.once('error', () => resolveP(false))
+    server.once('error', (err: NodeJS.ErrnoException) => resolveP(NO_SUCH_ADDRESS.has(err.code ?? '')))
     server.once('listening', () => server.close(() => resolveP(true)))
-    server.listen(port, '127.0.0.1')
+    server.listen(port, host)
   })
+}
+
+/** Free-port probe. Bind rather than scan: nothing else answers truthfully. Free only on every address. */
+async function isFree(port: number): Promise<boolean> {
+  for (const host of PROBE_HOSTS) {
+    if (!(await isFreeOn(port, host))) return false
+  }
+  return true
 }
 
 /**
  * A port derived from the feature, so its design URL stays put across restarts,
  * probed upward past anything already bound — including a sibling design server
- * still booting, which has its port but has not bound it yet.
+ * still booting, which has its port but has not bound it yet — and past `avoid`,
+ * the ports an earlier attempt of this start found taken.
  */
-async function pickPort(featureId: string): Promise<number> {
+async function pickPort(featureId: string, avoid: ReadonlySet<number> = new Set()): Promise<number> {
   const digest = createHash('sha1').update(featureId).digest()
   const base = PORT_BASE + (digest.readUInt32BE(0) % PORT_SPAN)
   const taken = new Set([...servers.values()].map((s) => s.port))
   for (let port = base; port < base + PORT_PROBES; port++) {
-    if (!taken.has(port) && (await isFree(port))) return port
+    if (!taken.has(port) && !avoid.has(port) && (await isFree(port))) return port
   }
   throw new GateError(`no free design port in ${base}..${base + PORT_PROBES}`)
+}
+
+/** How many ports one start tries when the dev server reports its port taken. */
+const PORT_ATTEMPTS = 3
+
+/** Output a dev server prints when its port is held: Vite, Node's EADDRINUSE, and the generic wording. */
+const PORT_IN_USE = /already in use|EADDRINUSE|address in use/i
+
+/** Whether a dev server's last output says its port was taken. Exported for tests. */
+export function saysPortInUse(tail: string): boolean {
+  return PORT_IN_USE.test(tail)
 }
 
 /** The pane's output so far, as the readable tail a refusal carries. */
@@ -206,7 +238,7 @@ export async function startDesignServer(
 
   const existing = servers.get(featureId)
   if (existing) {
-    if (existing.command === resolved && devPaneLive(existing.paneId)) {
+    if (existing.command === resolved && (devPaneLive(existing.paneId) || existing.retrying)) {
       existing.lastHeartbeat = now()
       // The web asking for it takes it over; another session's start leaves the owner be.
       if (opts.sessionId === undefined) existing.startedBy = undefined
@@ -265,8 +297,14 @@ async function spawnDesignServer(
   worktree: string,
   command: string,
   startedBy?: string,
+  retry?: { avoid: Set<number>; replacing: DesignServer },
 ): Promise<DesignServerInfo> {
-  const port = await pickPort(featureId)
+  const avoid = retry?.avoid ?? new Set<number>()
+  const port = await pickPort(featureId, avoid)
+  // A stop that landed while this retry picked its port wins: it no longer holds the slot.
+  if (retry && servers.get(featureId) !== retry.replacing) {
+    throw new GateError('the design server was stopped before it started')
+  }
   const paneId = designPaneId(featureId)
 
   let settle!: { resolve: (info: DesignServerInfo) => void; reject: (err: Error) => void }
@@ -304,6 +342,27 @@ async function spawnDesignServer(
     fail(`the design server printed no localhost URL within ${Math.round(urlTimeoutMs / 1000)}s`, paneTail(paneId))
   }, urlTimeoutMs)
 
+  // The old server stays in the map while its pane is cleared, so a stop in the
+  // meantime still finds it — and the new attempt, seeing it gone, does not start.
+  const retryOnAnotherPort = async () => {
+    try {
+      await stopDevPane(paneId)
+      settle.resolve(
+        await spawnDesignServer(ctx, featureId, worktree, command, server.startedBy, {
+          avoid: new Set([...avoid, port]),
+          replacing: server,
+        }),
+      )
+    } catch (err) {
+      // No attempt took the slot over (no free port left, or the spawn itself threw): stop it as failed.
+      if (servers.get(featureId) === server) {
+        lastErrors.set(featureId, err instanceof Error ? err.message : String(err))
+        void stopDesignServer(ctx, featureId, 'failed')
+      }
+      settle.reject(err instanceof Error ? err : new Error(String(err)))
+    }
+  }
+
   try {
     spawnDevPane({
       paneId,
@@ -316,9 +375,10 @@ async function spawnDesignServer(
         clearTimeout(timer)
         const url = withPort(sniffed, port)
         server.url = url
+        const skipped = avoid.size > 0 ? ` (port ${[...avoid].join(', ')} was taken)` : ''
         emit(ctx, featureId, {
           type: 'design.server_started',
-          message: `design server at ${url}`,
+          message: `design server at ${url}${skipped}`,
           data: { url, port, command },
         })
         settle.resolve({ url, port, command })
@@ -326,7 +386,17 @@ async function spawnDesignServer(
       onExit: () => {
         // A server that dies on its own is a failure; one we stopped is already gone from the map.
         if (servers.get(featureId) !== server) return
-        fail('the design server exited', paneTail(paneId))
+        const tail = paneTail(paneId)
+        // Its port was taken after all (held where the probe cannot see, or bound in
+        // between): before it ever served, try the next free port instead of failing.
+        if (!settled && saysPortInUse(tail) && avoid.size + 1 < PORT_ATTEMPTS) {
+          settled = true
+          server.retrying = true
+          clearTimeout(timer)
+          void retryOnAnotherPort()
+          return
+        }
+        fail('the design server exited', tail)
       },
     })
   } catch (err) {

@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
@@ -25,6 +26,7 @@ import {
   sessionEndStopsServer,
   startDesignServer,
   stopDesignServer,
+  saysPortInUse,
   substituteDesignPort,
   sweepIdleDesignServers,
   withPort,
@@ -105,6 +107,15 @@ function processStopped(sessionId: string, reason: StopReason = 'crashed'): void
   threadLifecycle(ctx).stopped?.(markSessionEnded(ctx, sessionId)!, reason, 'human')
 }
 
+/** Hold a port on one address, as a leftover dev server would; undefined when the machine lacks it. */
+function listenOn(port: number, host: string): Promise<Server | undefined> {
+  return new Promise((resolveP) => {
+    const server = createServer()
+    server.once('error', () => resolveP(undefined))
+    server.listen(port, host, () => resolveP(server))
+  })
+}
+
 async function waitFor(fn: () => boolean, ms = 5000): Promise<void> {
   const end = Date.now() + ms
   while (!fn()) {
@@ -121,6 +132,12 @@ describe('design port helpers', () => {
     expect(substituteDesignPort('vite --port ${RUNCASTLE_DESIGN_PORT}', 31000)).toBe('vite --port 31000')
     expect(substituteDesignPort('vite --port %RUNCASTLE_DESIGN_PORT%', 31000)).toBe('vite --port 31000')
     expect(substituteDesignPort('vite --port 5173', 31000)).toBe('vite --port 5173')
+  })
+
+  it('knows a dev server’s “port in use” output', () => {
+    expect(saysPortInUse('error when starting dev server:\nError: Port 32076 is already in use')).toBe(true)
+    expect(saysPortInUse('Error: listen EADDRINUSE: address already in use :::3000')).toBe(true)
+    expect(saysPortInUse('Module not found: talkinghead')).toBe(false)
   })
 
   it('gives a port-less sniffed URL the server’s own port', () => {
@@ -335,6 +352,73 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     await expect(startDesignServer(ctx, feature.id, 'echo "compiling the world"; sleep 30')).rejects.toThrow(
       /no localhost URL[\s\S]*compiling the world/,
     )
+    await waitFor(() => stoppedReasons().length > 0)
+    expect(stoppedReasons()).toEqual(['failed'])
+    expect(designServerStatus(ctx, feature.id).running).toBe(false)
+  }, 15000)
+
+  it('skips a port held on another address than 127.0.0.1, as Vite on Windows holds ::1', async () => {
+    const first = await startDesignServer(ctx, feature.id, FAKE_DEV)
+    await stopDesignServer(ctx, feature.id, 'stopped')
+    const holder = await listenOn(first.port, '::1')
+    if (!holder) return // no IPv6 on this machine
+    try {
+      const next = await startDesignServer(ctx, feature.id)
+      expect(next.port).not.toBe(first.port)
+    } finally {
+      await new Promise((r) => holder.close(r))
+    }
+  }, 15000)
+
+  it('starts again on another port when the dev server says its port is taken', async () => {
+    // Says its port is in use and exits the first time; serves the second.
+    const takenOnce =
+      `node -e "const fs=require('fs'); const p=process.env.RUNCASTLE_DESIGN_PORT; ` +
+      `if (fs.existsSync('tried.txt')) { console.log('Local: http://localhost:'+p+'/'); setInterval(()=>{},1000) } ` +
+      `else { fs.writeFileSync('tried.txt', p); console.log('Error: Port '+p+' is already in use'); process.exit(1) }"`
+    const info = await startDesignServer(ctx, feature.id, takenOnce)
+
+    const tried = Number(readFileSync(join(worktree, 'tried.txt'), 'utf8'))
+    expect(info.port).not.toBe(tried)
+    expect(info.url).toBe(`http://localhost:${info.port}/`)
+    expect(stoppedReasons()).toEqual([])
+    const started = listAfter(ctx, feature.id, 0).filter((e) => e.type === 'design.server_started')
+    expect(started).toHaveLength(1)
+    expect(started[0]!.message).toContain(`port ${tried} was taken`)
+    expect(designServerStatus(ctx, feature.id)).toMatchObject({ running: true, port: info.port })
+  }, 15000)
+
+  it('a second start during the retry waits on it rather than restarting', async () => {
+    const takenOnce =
+      `node -e "const fs=require('fs'); const p=process.env.RUNCASTLE_DESIGN_PORT; ` +
+      `if (fs.existsSync('tried.txt')) { setTimeout(()=>{ console.log('Local: http://localhost:'+p+'/') },300); setInterval(()=>{},1000) } ` +
+      `else { fs.writeFileSync('tried.txt', p); console.log('Error: Port '+p+' is already in use'); process.exit(1) }"`
+    const first = startDesignServer(ctx, feature.id, takenOnce)
+    await waitFor(() => existsSync(join(worktree, 'tried.txt')))
+    await new Promise((r) => setTimeout(r, 150))
+    const second = await startDesignServer(ctx, feature.id)
+    expect(await first).toEqual(second)
+    expect(stoppedReasons()).toEqual([])
+  }, 15000)
+
+  it('a stop between attempts wins: the start rejects and nothing is left running', async () => {
+    const takenOnce =
+      `node -e "const fs=require('fs'); const p=process.env.RUNCASTLE_DESIGN_PORT; ` +
+      `if (fs.existsSync('tried.txt')) { setTimeout(()=>{ console.log('Local: http://localhost:'+p+'/') },2000); setInterval(()=>{},1000) } ` +
+      `else { fs.writeFileSync('tried.txt', p); console.log('Error: Port '+p+' is already in use'); process.exit(1) }"`
+    const start = startDesignServer(ctx, feature.id, takenOnce)
+    const settled = start.catch((err: unknown) => err)
+    await waitFor(() => existsSync(join(worktree, 'tried.txt')))
+    await stopDesignServer(ctx, feature.id, 'stopped')
+    expect(await settled).toBeInstanceOf(Error)
+    await new Promise((r) => setTimeout(r, 500))
+    expect(designServerStatus(ctx, feature.id).running).toBe(false)
+    expect(ptyRegistry().has(designPaneId(feature.id))).toBe(false)
+  }, 15000)
+
+  it('gives up after three ports all said to be taken, with the output tail', async () => {
+    const alwaysTaken = `node -e "console.log('Error: Port '+process.env.RUNCASTLE_DESIGN_PORT+' is already in use'); process.exit(1)"`
+    await expect(startDesignServer(ctx, feature.id, alwaysTaken)).rejects.toThrow(/exited[\s\S]*already in use/)
     await waitFor(() => stoppedReasons().length > 0)
     expect(stoppedReasons()).toEqual(['failed'])
     expect(designServerStatus(ctx, feature.id).running).toBe(false)
