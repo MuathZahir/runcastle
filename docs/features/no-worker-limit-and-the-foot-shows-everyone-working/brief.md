@@ -85,3 +85,16 @@ The foot keeps its place and its button-and-popover shape, redrawn from the exis
 The feature skill gains its one line on starting workers, in its workers page (read before a worker starts), since the skill's main page is at its size limit. The MCP tool text that says a worker "queues past the agent limit" is corrected. The charter's mention of the number is left for the orchestrator after merge.
 
 Built by the lead alone; one review in `drive` mode at the end.
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 6 commits · 61 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **The foot's list freezes each agent's age while it stays open** (defect, low) — fixed: d3b031a9: while the list is open (and no fixed clock is given), it re-reads the clock every second, so each age keeps counting; a fake-timer test opens the list and sees 12s become 37s.
+- **The workers scenario still seeds a queued worker with no hold, a state that can no longer happen** (observation, low) — open
+- **Worker, review and orchestrator rows in the foot were not driven live; tests cover them** (observation, low) — open
