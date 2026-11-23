@@ -36,3 +36,50 @@ The human was told the cost: they lose the at-a-glance Backlog count and gain a 
 Nothing must merge before it. "Close and delete epics" and "New work finds its own home" both wait on it and start by themselves when it merges.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 3, 4, 5, 6
+
+### 1. Each epic holds its own work
+**Decision:** Opening an epic in the sidebar shows its features in progress and its parked drafts. Its shipped count opens the list of what it shipped.
+**Why:** The human's own call (2026-11-22): the sidebar mixed epics with shelves that hold every epic's features.
+
+### 2. The three shelves become one "All features" row
+**Decision:** Backlog, Shipped and Archived leave the sidebar. One "All features" row opens a page with those three as filters. Drafts that belong to no epic show there.
+**Why:** The human's own call, knowing they lose the at-a-glance Backlog count.
+
+### 3. An epic's parked drafts fold behind their own line
+**Decision:** Inside an epic, parked drafts sit behind one quiet line, "2 parked", closed by default and remembered per epic. Opened, it lists up to five drafts as rows, then "N more in All features", which opens the page on Backlog for that epic. Up-next drafts stay where they are today, with the work in motion.
+**Why:** Keeps an epic with many drafts calm, and keeps parked work apart from work in motion. Chosen over listing the drafts open, or folding them into the "3 working · 1 idle" line with the rest.
+**Decided without you.** Alternative: fold drafts into the existing in-motion line (it is on the sidebar page's Tweaks menu).
+
+### 4. Where an epic shows its parked and shipped counts
+**Decision:** A busy epic's card ends in a quiet foot line, "2 parked · 3 shipped". An idle epic's slim row keeps its right-hand facts, "2 parked · 3 shipped · 2h", and each count there is clickable. On hover the "…" menu takes only the time's place, so the counts stay clickable. An epic with neither shows no foot line.
+**Why:** The counts sit where the slim row already shows "3 shipped", and busy cards gain the same words. Chosen over showing counts only on idle rows.
+**Decided without you.** Alternative: the counts live only on the epic's chat page, not in the sidebar.
+
+### 5. "3 shipped" opens All features, narrowed to that epic
+**Decision:** Clicking an epic's shipped count opens the All features page on Shipped, narrowed to that epic. The narrowing shows as a chip with the epic's glyph and name, with an × to clear it.
+**Why:** One page for every list of features, instead of a second page per epic.
+**Decided without you.** Alternative: the shipped list unfolds inside the sidebar under the epic.
+
+### 6. Parked drafts do not change which epics are listed or how they look
+**Decision:** An epic whose only work is parked drafts stays an idle slim row, listed by today's rules. Drafts of an epic the sidebar does not list are reached from All features.
+**Why:** Keeps the sidebar for work in motion, as the human accepted. Chosen over turning every epic with drafts into a full card.
+**Decided without you.** Alternative: an epic with parked drafts always shows as a card.
+
+### 7. The All features page reuses the All epics page's layout
+**Decision:** Same ledger as the All epics page: a header with a title filter, a Backlog · Shipped · Archived switch with counts, rows grouped by when they last moved with the dates in a left rail on wide screens. Each row shows its title, its epic's glyph and name ("No epic" for loose drafts) and when it moved, and keeps the "…" menu the shelf rows had (archive, restore, delete). It opens on Backlog. The filter also matches epic names.
+**Why:** The human has 245 shipped features; the ledger already handles about 90 epics with a filter and date groups. Chosen over a new sortable table.
+**Decided without you.** Alternative: group Backlog by epic instead of by date.
+
+### 8. The "All features" row sits where the shelves were
+**Decision:** One row under the epic list, below "All N epics", with the old shelf look (icon, name, arrow) and no count.
+**Why:** The human accepted losing the count; the row stays where they are used to finding finished work.
+**Decided without you.** Alternative: a quiet "All features" line beside "All N epics".
+
+### 9. "Other features" keeps only work in motion
+**Decision:** The Other features group keeps showing only features in motion with no epic. Drafts with no epic show only on the All features page.
+**Why:** The brief keeps loose features' rows to "New work finds its own home"; this only keeps today's group working.
+**Decided without you.** Alternative: a "N parked" line in Other features too.
