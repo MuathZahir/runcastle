@@ -25,6 +25,11 @@ export interface Epic {
   icon?: EpicIconId | null
   /** How many of its features shipped (decision 4): the slim row's "3 shipped". */
   shipped?: number
+  /**
+   * Its parked drafts, newest moved first (epics-hold-their-own-work decision 3):
+   * behind the "2 parked" line. Up-next drafts are in `features`, with the work in motion.
+   */
+  parked?: FeatureListItem[]
 }
 
 /** One group of the list, in display order: an epic, or the features with no epic (decision 7). */
@@ -38,6 +43,11 @@ const EPIC_LANES: readonly TriageKey[] = ['needsYou', 'working', 'idle', 'upNext
 /** Whether a feature sits under its epic: in motion or up next. Parked, shipped and archived ones are on the shelves. */
 export function inEpic(f: FeatureListItem): boolean {
   return EPIC_LANES.includes(triageOf(f))
+}
+
+/** A parked draft: not started and not up next. It sits behind its epic's "N parked" line (epics-hold-their-own-work decision 3). */
+export function isParked(f: FeatureListItem): boolean {
+  return triageOf(f) === 'drafts'
 }
 
 /** A feature needs the human: its own row wears the amber dot. */
@@ -132,9 +142,11 @@ export function epicsFrom(
   const epicChats = chats.filter((t) => t.role === 'project' && listed(t))
   const ids = new Set(epicChats.map((t) => t.id))
   const moving = features.filter(inEpic)
+  const parked = features.filter(isParked).sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   const epics = epicChats.map((chat) => ({
     chat,
     features: moving.filter((f) => f.chatId === chat.id).map((feature) => ({ feature })),
+    parked: parked.filter((f) => f.chatId === chat.id),
     color: chat.color ?? null,
     icon: chat.icon ?? null,
     // The list carries shipped features for the Shipped shelf, so the count needs no server read.
