@@ -1042,6 +1042,7 @@ describe('claudeRuntime.acpLaunch', () => {
         emitRawSDKMessages: [
           { type: 'system', subtype: 'background_tasks_changed' },
           { type: 'system', subtype: 'session_state_changed' },
+          { type: 'assistant' },
         ],
         options: {
           model: 'claude-sonnet-5',

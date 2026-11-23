@@ -201,13 +201,34 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
       .map((l) => JSON.parse(l) as ThreadEvent)
     const view = foldThread(log)
     expect(view.items.map((x) => x.kind)).toEqual([
-      'user', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'shown', 'agent', 'changes',
+      // Its thoughts are Opus 5.5's progress updates: words, the second one joining the words around it.
+      'user', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'shown', 'agent', 'changes',
       'user', 'agent',
       'user', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'changes',
     ])
     const shown = view.items.find((x) => x.kind === 'shown')
     const file = shown?.kind === 'shown' ? shown.files[0] : undefined
     expect(readFileSync(join(dataDir, 'sessions', chat.id, 'shown', file!.src.split('/').pop()!), 'utf8')).toContain('<svg')
+  })
+
+  // `.runcastle/scenarios/chat/progress-updates.ts` (the-agent-s-progress-updates-stay-in-view).
+  it('seeds a chat whose progress updates read as words and whose reasoning stays folded, and prints its page', async () => {
+    const out = runScenario({ RUNCASTLE_DATA_DIR: dataDir, RUNCASTLE_SCENARIO_RUN: 'abc123' }, join('.runcastle', 'scenarios', 'chat', 'progress-updates.ts'))
+    expect(out.stderr).not.toMatch(/\[progress-updates\]/)
+    expect(out.status).toBe(0)
+    const { ctx } = await openDbFile(join(dataDir, 'runcastle.db'))
+    const chat = ctx.db.select().from(sessions).where(eq(sessions.projectId, projectId)).all().find((s) => s.kind === 'project')!
+    expect(out.stdout.split(/\r?\n/).filter((l) => l.startsWith('ENTRY_URL='))).toEqual([`ENTRY_URL=/p/${projectId}/chat?thread=${chat.id}`])
+    const log = readFileSync(join(dataDir, 'sessions', chat.id, 'thread.jsonl'), 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l) as ThreadEvent)
+    const view = foldThread(log)
+    expect(view.items.map((x) => (x.kind === 'work' ? `work: ${x.steps.map((s) => s.kind).join(' ')}` : x.kind))).toEqual([
+      'user', 'agent', 'work: tools thought', 'agent', 'work: tools thought', 'agent', 'work: tools', 'agent', 'changes',
+      'user', 'agent', 'work: tools', 'agent', 'work: tools', 'agent', 'changes',
+    ])
+    expect(view.items.find((x) => x.kind === 'agent' && x.text.includes('One thing is yours'))).toBeDefined()
   })
 
   // `.runcastle/scenarios/workers/feature-with-drive-workers.ts` (drive-chats-become-workers): the drive lands on its page.
