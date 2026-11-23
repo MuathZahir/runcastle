@@ -95,3 +95,15 @@ Seams to test: the pure sidebar grouping (which drafts an epic holds, which go o
 Left out, as the brief says: closing or deleting epics, loose features as their own rows, how new work is routed, the top bar, the New screen, and the ticket progress ring.
 
 Who builds: the lead alone, as the wiring is small once the designs are approved; then one review that drives the app.
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 12 commits · 28 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **All features' Backlog also lists up-next drafts, which the sidebar already shows as work in motion** (defect, low) — fixed: d38b6fe7: shelfOf() puts a draft on Backlog only when isParked(), the parked drawer's rule. The page test gains an up-next draft and fails without the fix.
+- **No scenario reaches an epic with more than five parked drafts** (observation, low) — open
