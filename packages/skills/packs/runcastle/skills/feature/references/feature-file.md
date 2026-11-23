@@ -74,14 +74,21 @@ state and prints `ENTRY_URL=<where>`, so a drive starts where the feature is
 instead of redoing signup. `get_feature_context`'s `scenarios.setUp` says
 whether the project has them (a runner recorded, the folder on the base branch).
 
-- **A state is slow to reach** when someone driving would build it by hand
-  first: signing in, onboarding, data that takes several steps. Copy changes,
-  settings toggles and the opening screen get none.
-- **When `setUp` is true**, the work that builds a slow state ships a scenario,
+- **Hand the human scenarios by default:** a bug fix gets one landing where it
+  used to fail, a visible change one on the changed screen, each state worth
+  checking alone (empty cart, full cart) its own. Skip one only for a trivial change
+  (copy, a settings toggle, a change nobody can see, the opening screen) and
+  say so in one line with where to look. Rare scenarios are as wrong as
+  trivial ones.
+- **Reuse first.** An existing scenario that reaches the state, with a new line
+  on what to check, costs nothing; write a new one only when none reaches it.
+- **A state you cannot seed** (the human's own account): say so and how to
+  reach it by hand.
+- **When `setUp` is true**, the work that builds such a state ships its scenario,
   named after where it lands (`checkout/expired-coupon-at-payment.ts`), on the
   `_fixtures` ladder (`./scenario-setup.md`). An API change also ships a
   sibling `.http` request, printing `TOKEN=` when authenticated.
-- **When `setUp` is false and there is a slow state**, set scenarios up
+- **When `setUp` is false and a state needs one**, set scenarios up
   yourself before the review (`./scenario-setup.md`), and say so in your
   playback. Never hand setup to a worker: it needs a drive.
 - **Prove each new scenario** before any review: run it on `feature_drive` and
@@ -92,7 +99,11 @@ whether the project has them (a runner recorded, the folder on the base branch).
 - **When the drive cannot carry scenarios** (it will not start, or `drive.env`
   lacks the database to seed), say so once (`wait_for_you`), recommend the orchestrator's project preparation, and go on.
   Never edit the drive setup yourself.
-- Pass the scenario that fits as `declare_ready`'s `scenario`.
+- **At ready**, pass them as `declare_ready`'s `scenarios`, most important
+  first (Test drive opens it), each with `check`: one short line on what to
+  look at. Several things to check in one state go in that line, or become
+  separate scenarios. When the human asks for another, write it, prove it and
+  declare ready again with the longer list. At "Nothing" nobody drives: pass none.
 - Drive data copies live in `scenarios.dataDir`, outside git, read through
   `RUNCASTLE_SCENARIO_DATA`; copy only from this feature's own drives.
 - A feature's scenarios leave with it, except the setup and base signed-in
