@@ -615,7 +615,8 @@ export type ThreadItem =
   /** The files a turn showed. It stays in view when the turn's work folds. */
   | { kind: 'shown'; id: string; files: ShownFile[] }
   /** A review pass's package: one attachment that opens everything the pass left. */
-  | { kind: 'review_package'; id: string; ticketId: string; featureId?: string }
+  /** `older`: the same package was posted again further down, so this copy is one line. */
+  | { kind: 'review_package'; id: string; ticketId: string; featureId?: string; older?: boolean }
   /**
    * The plan, shown as a card; `older` when a later plan card of the same feature follows it
    * (it still opens the current plan). `featureId`: the feature, when an orchestrator chat showed it.

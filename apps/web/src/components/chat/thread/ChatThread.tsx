@@ -317,7 +317,7 @@ function Item({
     case 'shown':
       return <ShownFiles files={item.files} />
     case 'review_package':
-      return <ReviewPackageItem ticketId={item.ticketId} />
+      return <ReviewPackageItem ticketId={item.ticketId} older={item.older} />
     case 'plan_card':
       return <PlanCardItem {...(item.older ? { older: true } : {})} {...(item.featureId ? { featureId: item.featureId } : {})} />
     case 'design_cards':

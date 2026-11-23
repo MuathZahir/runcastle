@@ -47,6 +47,10 @@ export interface PackageGroup {
   id: string
   /** The scenario, "Other checks", or null for a pass that ran no scenario. */
   name: string | null
+  /** The scenario's file, which "Drive this" starts; absent for "Other checks". */
+  file?: string
+  /** The lead's "what to check" line, when it handed this scenario to the human at ready. */
+  check?: string
   /** Why the scenario did not land. */
   failure?: string
   shots: PackageShot[]
@@ -116,7 +120,7 @@ export function packageGroups(ticketId: string, entries: readonly SawEntry[]): P
   const groupOf = (file: string, name = file): PackageGroup => {
     const found = groups.get(file)
     if (found) return found
-    const group: PackageGroup = { id: file, name, shots: [], calls: [] }
+    const group: PackageGroup = { id: file, name, file, shots: [], calls: [] }
     groups.set(file, group)
     return group
   }

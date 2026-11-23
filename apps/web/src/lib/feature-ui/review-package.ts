@@ -1,6 +1,6 @@
-import type { PackageCall, PackageFinding, PackageShot, ReviewPackage } from '@runcastle/core'
+import type { PackageCall, PackageFinding, PackageGroup, PackageShot, ReviewPackage } from '@runcastle/core'
 
-/** One thing a package's page can put on its stage, in the order the arrows step through. */
+/** One thing a package's page can put on its stage, in the order the arrows step through; `group` is its group's id. */
 export type PackageStop =
   | { id: 'video'; kind: 'video'; group: null; title: string }
   | { id: 'findings'; kind: 'findings'; group: null; title: string; findings: PackageFinding[] }
@@ -24,23 +24,18 @@ export function findingsWords(findings: readonly PackageFinding[]): string {
     .join(', ')
 }
 
-/** What the package holds, for the card's last line. */
-export function packageHolds(pack: ReviewPackage): string {
-  return [
-    count(packageShots(pack).length, 'screenshot'),
-    pack.hasWalkthrough ? 'walkthrough' : null,
-    count(pack.groups.flatMap((group) => group.calls).length, 'call'),
-    count(pack.findings.filter((f) => f.kind === 'defect').length, 'defect'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+/**
+ * When the branch has moved on since the pictures were taken, the sentence that
+ * says so beside them; null when they show this build or that cannot be known.
+ */
+export function packageStale(pack: ReviewPackage): string | null {
+  if (!pack.commitsSince) return null
+  return `${count(pack.commitsSince, 'commit')} since these pictures. They may be out of date.`
 }
 
-/** How the pass relates to the branch now, or null when that cannot be known. */
-export function packageBuild(pack: ReviewPackage): string | null {
-  if (pack.commitsSince === null) return null
-  if (pack.commitsSince === 0) return 'This build'
-  return `${count(pack.commitsSince, 'commit')} behind`
+/** The scenarios a human can drive from the package, handed ones first as the server orders them. */
+export function packageScenarios(pack: ReviewPackage): (PackageGroup & { file: string })[] {
+  return pack.groups.filter((group): group is PackageGroup & { file: string } => !!group.file)
 }
 
 /** The page's list, in order: the walkthrough, the findings, then each group. */
@@ -51,8 +46,8 @@ export function packageStops(pack: ReviewPackage): PackageStop[] {
     stops.push({ id: 'findings', kind: 'findings', group: null, title: 'Findings', findings: pack.findings })
   }
   for (const group of pack.groups) {
-    for (const shot of group.shots) stops.push({ id: shot.id, kind: 'shot', group: group.name, title: shot.caption, shot })
-    for (const call of group.calls) stops.push({ id: call.id, kind: 'call', group: group.name, title: `${call.method} ${call.url}`, call })
+    for (const shot of group.shots) stops.push({ id: shot.id, kind: 'shot', group: group.id, title: shot.caption, shot })
+    for (const call of group.calls) stops.push({ id: call.id, kind: 'call', group: group.id, title: `${call.method} ${call.url}`, call })
   }
   return stops
 }
