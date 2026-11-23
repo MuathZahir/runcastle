@@ -35,3 +35,54 @@ They agreed ("all five", of which these three are this feature's) to:
 Waits on "Epics hold their own work" and starts by itself when that merges. "New work finds its own home" also waits on that one and touches the sidebar; if both are in progress together, keep to the epic's menu and the "All epics" page.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 6, 7, 8, 9
+
+### 1. One "Close" state
+**Decision:** A closed epic leaves the sidebar and stops being a target for new work. It stays reachable from the full list, and writing in it reopens it. When an epic's last feature merges, its chat offers to close it. No separate "complete" and "archive".
+**Why:** For the human they mean the same thing.
+
+### 2. Delete, with a rule for its features
+**Decision:** Delete is refused while one of the epic's features is being built. Otherwise it asks once, saying how many parked drafts go with it. Shipped features stay in the project's history, with no epic. The chat itself is gone for good, and the confirmation says so.
+**Why:** Deleting a chat cannot be undone, so the confirmation is asked at every level.
+
+### 3. Select several epics at once on the "All epics" page
+**Decision:** The "All epics" page can select several epics for close and delete.
+**Why:** Mostly for the one-time cleanup of about 90 epics.
+
+### 4. Close and Delete live in the epic's "…" menu, on the sidebar and on the All epics page
+**Decision:** The epic's "…" menu in the sidebar gains "Close epic" and "Delete epic…". The All epics page's rows, which have no menu today, gain the same "…" on hover (Rename, Colour and icon, Export, Close, Delete). On a closed epic, "Close epic" reads "Reopen epic".
+**Why:** The menu is where Rename and Export already are. The alternative was a button in the epic chat's header, which would be a third place for the same actions.
+**Decided without you.**
+
+### 5. The All epics page gets an "Open · Closed" switch
+**Decision:** The page opens on Open epics. A switch beside the title, "Open 15 · Closed 90", shows the closed ones, grouped by when they were closed and dimmed, each row saying "Closed 3d ago". The filter works on both.
+**Why:** It is the same switch the All features page uses for Backlog, Shipped and Archived, so the two pages read alike, and 90 closed epics stay out of the way. The alternative was a folded "Closed (90)" group at the foot of the one list.
+**Decided without you.**
+
+### 6. A closed epic's parked drafts stay where they are
+**Decision:** Closing leaves an epic's parked drafts untouched. They stay on All features → Backlog under the epic's name. Starting one of them reopens the epic, since it has work in motion again.
+**Why:** Closing is undoable and drafts are ideas the human may still want; archiving them would hide them twice. The alternative was to archive an epic's drafts when it closes (and restore them when it reopens).
+**Decided without you.**
+
+### 7. Close, like Delete, waits until nothing of the epic is in progress
+**Decision:** "Close epic" and "Delete epic…" are greyed out while one of the epic's features is in progress, or while the epic's own agent is working, with the reason on hover ("2 features still in progress", "Working — wait for it or stop it"). An epic that only waits on you can be closed; that clears the wait.
+**Why:** A closed epic leaves the sidebar, so its features in progress would lose their place there; and a chat working away out of sight is a surprise. The alternative was to allow Close any time and move the epic's features in progress to "Other features".
+**Decided without you.**
+
+### 8. The close offer is a card at the end of the epic's chat, drawn by runcastle
+**Decision:** After the merge that leaves nothing of the epic in progress, the end of its chat shows a card: "Everything this epic started has merged." with "Close epic" and "Not now". If drafts are parked it adds "2 parked drafts stay in All features." The card stays at the end of the chat until it is answered or new work starts; "Not now" hides it until the next merge.
+**Why:** Runcastle draws it from the epic's state, so it costs no agent turn and always says the same thing. The alternative was to have the epic's agent ask in its own words after the merge news.
+**Decided without you.**
+
+### 9. Deleting several asks once, with the totals, and no typing
+**Decision:** Delete from the selection bar opens one dialog: "Delete 12 epics?", then "Their chats are gone for good. 5 parked drafts go with them. 40 shipped features stay in the project's history." and a red "Delete 12 epics" button. Epics that cannot be closed or deleted right now (decision 7) cannot be ticked; their box is greyed with the reason on hover. A single delete uses the same dialog for one epic.
+**Why:** The human said it "asks once". Deleting a feature asks you to type its name, but typing for a batch of 90 adds a step to a cleanup that is already confirmed with the totals in front of them. The alternative was a type-"delete"-to-arm field.
+**Decided without you.**
+
+### 10. A closed epic's chat says it is closed
+**Decision:** Opening a closed epic shows its chat as usual, with a quiet line above the composer: "Closed 3 days ago · Writing here opens it again" and a "Reopen" button. Sending a message reopens it and the line goes.
+**Why:** The human decided writing reopens it; the line tells them so before they write. The alternative was no line, the epic reopening silently.
+**Decided without you.**
