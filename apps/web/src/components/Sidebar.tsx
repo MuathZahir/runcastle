@@ -1,13 +1,13 @@
 import { useState } from 'react'
-import type { ReactNode, RefObject } from 'react'
+import type { ReactNode } from 'react'
 import { trpc } from '../trpc'
 import { cx, IconButton, Kbd, Skeleton, SkeletonBar } from '../ui'
 import type { StatusTone } from '../ui'
 import { useToast } from '../lib/toast'
 import type { FeatureListItem } from '../lib/api'
-import { needsMe, sidebarLanes } from '../lib/feature-ui'
+import { needsMe } from '../lib/feature-ui'
 import type { WorkspaceView } from '../lib/project-workspace'
-import { pathFor } from '../lib/routes'
+import type { FeatureShelf } from '../lib/routes'
 import { useLivePoll, useLiveStatus } from '../lib/live'
 import { clampSidebarWidth } from '../lib/sidebar-width'
 import { shortcut } from '../lib/platform'
@@ -20,14 +20,12 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicNameOf, epicsFrom, shelfFeatureWords } from '../lib/feature-ui/epics'
+import { epicsFrom } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import {
-  IconArchive,
   IconBranch,
   IconDoc,
-  IconGitMerge,
   IconList,
   IconPencil,
   IconSearch,
@@ -42,17 +40,15 @@ import {
 import { copyText } from './workspace/copy-text'
 import { RailResizeHandle } from './RailResizeHandle'
 import type { FeatureAction } from './FeatureActionsMenu'
-import { DeleteFeatureDialog } from './DeleteFeatureDialog'
+import { useFeatureRowActions } from './feature-row-actions'
 import { useOpenGlossary } from './GlossaryDialog'
 import { CollapseSidebarButton } from './Frame'
 import { ComputerUnreachable, PhoneListHead } from './phone/PhoneListHead'
 import { PhoneNotificationsRow } from './phone/PhoneNotificationsRow'
 import {
+  AllFeaturesRow,
   DriveCard,
   FeatureDriveSlot,
-  featureStateWords,
-  Shelf,
-  SidebarFeatureRow,
   SidebarBackdrop,
   SidebarHead,
   SidebarStatusLine,
@@ -63,20 +59,6 @@ import {
 import { SidebarEpics } from './SidebarEpics'
 import { EpicLookPopover } from './EpicLookPopover'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
-
-/**
- * localStorage key for whether the Archived shelf starts open — the old
- * show-archived toggle (decision #8), kept so the choice carries over.
- */
-const SHOW_ARCHIVED_KEY = 'runcastle.sidebar.showArchived'
-
-function readShowArchived(): boolean {
-  try {
-    return localStorage.getItem(SHOW_ARCHIVED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
 
 export interface SidebarProps {
   projectId: string
@@ -93,6 +75,12 @@ export interface SidebarProps {
   onOpenChat?: (threadId: string) => void
   /** "All N epics": the page every epic lives on. */
   onOpenConversations?: () => void
+  /**
+   * The All features page (epics-hold-their-own-work decisions 2, 5): its row
+   * opens it on Backlog; an epic's "3 shipped" on Shipped and its "N more in All
+   * features" on Backlog, each narrowed to that epic.
+   */
+  onOpenAllFeatures?: (page?: { shelf?: FeatureShelf; epicId?: string }) => void
   /** Draft — open the overlay that parks an idea without cutting anything. */
   onDraft: () => void
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
@@ -115,14 +103,6 @@ export interface SidebarProps {
   queue?: ReactNode
 }
 
-/**
- * Settled shelves (Shipped, Archived) read most recently moved first, so the
- * ages their rows show run in order — the server's list order is not that.
- */
-function byLastMoved(features: FeatureListItem[]): FeatureListItem[] {
-  return [...features].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-}
-
 /** The project's live workers, by the feature that owns each. */
 function groupByFeature<W extends { featureId: string | null }>(workers: readonly W[]): Map<string, W[]> {
   const out = new Map<string, W[]>()
@@ -139,10 +119,11 @@ function groupByFeature<W extends { featureId: string | null }>(workers: readonl
  * - the epics (docs/features/orchestrator-chats-become-epics): the dotted New
  *   epic slot (epics-that-look-alive decision 5), then each listed
  *   orchestrator chat with the features it cut that are in motion or up next
- *   nested under it, then "Other features", then "All N epics" — on every
- *   page and on the phone;
- * - the shelves: folded Backlog, Shipped (five, then "Show N more"), Archived,
- *   each row naming its epic quietly;
+ *   nested under it, each holding its parked drafts and its shipped count
+ *   (epics-hold-their-own-work), then "Other features", then "All N epics" — on
+ *   every page and on the phone;
+ * - the "All features" row, where the Backlog, Shipped and Archived shelves
+ *   were: it opens the page that lists them;
  * - foot — live drives as cards, then the icon-only status line.
  *
  * Every feature row is two lines; its menu is a hover "…" or a right-click.
@@ -161,6 +142,7 @@ export function Sidebar(props: SidebarProps) {
     onNewChat,
     onOpenChat,
     onOpenConversations,
+    onOpenAllFeatures,
     onDraft,
     onOpenNote,
     onOpenCmdk,
@@ -170,11 +152,6 @@ export function Sidebar(props: SidebarProps) {
   const toast = useToast()
   // On a phone this is the list (phone decision 1): no search, no foot, no hover controls.
   const phone = useIsPhone()
-  const [archivedOpen, setArchivedOpen] = useState(readShowArchived)
-  const [pendingDelete, setPendingDelete] = useState<{
-    feature: FeatureListItem
-    returnFocusRef: RefObject<HTMLButtonElement | null>
-  } | null>(null)
 
   const poll = useLivePoll()
   const list = trpc.feature.list.useQuery({ projectId }, { refetchInterval: poll })
@@ -183,84 +160,17 @@ export function Sidebar(props: SidebarProps) {
   // key the chat page polls.
   const threadList = trpc.thread.list.useQuery({ projectId }, { refetchInterval: poll }).data
   const features = list.data ?? []
-  const { lanes } = sidebarLanes(features)
-  const lane = (key: string) => lanes.find((g) => g.key === key)?.features ?? []
-  // The Archived shelf counts its features while folded, so they are read
-  // whether or not it is open — `sidebarLanes` leaves them out.
-  const archived = features.filter((f) => f.status === 'archived')
-
-  const invalidate = () => void utils.feature.list.invalidate()
-  const archive = trpc.feature.archive.useMutation({
-    onSuccess: invalidate,
-    onError: (e) => toast.push(e.message),
-  })
-  const unarchive = trpc.feature.unarchive.useMutation({
-    onSuccess: invalidate,
-    onError: (e) => toast.push(e.message),
-  })
-  const del = trpc.feature.delete.useMutation({
-    onSuccess: (_res, vars) => {
-      invalidate()
-      // If the deleted feature was open, clear its persisted selection before
-      // opening the project home. Keeping either reference strands this render
-      // (or the next reload) on a feature that no longer exists.
-      if (vars.featureId === selectedFeatureId) {
-        onSelect(null)
-        onSelectProject()
-      }
-      setPendingDelete(null)
+  // If the deleted feature was open, clear its persisted selection before
+  // opening the project home. Keeping either reference strands this render
+  // (or the next reload) on a feature that no longer exists.
+  const { actionsFor, dialog: deleteDialog } = useFeatureRowActions({
+    projectId,
+    onDeleted: (featureId) => {
+      if (featureId !== selectedFeatureId) return
+      onSelect(null)
+      onSelectProject()
     },
-    onError: (e) => toast.push(e.message),
   })
-
-  const onArchivedOpenChange = (open: boolean) => {
-    setArchivedOpen(open)
-    try {
-      localStorage.setItem(SHOW_ARCHIVED_KEY, open ? '1' : '0')
-    } catch {
-      // localStorage unavailable (private mode) — the shelf still opens in-session
-    }
-  }
-
-  const actionsFor = (f: FeatureListItem): FeatureAction[] => {
-    const actions: FeatureAction[] = [
-      {
-        key: 'copy-link',
-        label: 'Copy link',
-        onSelect: () =>
-          copyText(
-            window.location.origin + pathFor({ kind: 'feature', projectId, featureSlug: f.slug }),
-            toast,
-          ),
-      },
-    ]
-    // A draft is never offered Archive (decision 8): the server refuses it, and
-    // a draft IS the shelf — Delete below covers the ideas that die on it.
-    if (f.status === 'archived') {
-      actions.push({
-        key: 'unarchive',
-        label: 'Unarchive',
-        onSelect: () => unarchive.mutate({ featureId: f.id }),
-      })
-    } else if (f.status !== 'draft') {
-      actions.push({
-        key: 'archive',
-        label: 'Archive',
-        onSelect: () => archive.mutate({ featureId: f.id }),
-      })
-    }
-    // Delete is non-shipped only (shipped features are merged — archive covers
-    // them; the server refuses them too). Opens a destructive confirm dialog.
-    if (f.status !== 'shipped') {
-      actions.push({
-        key: 'delete',
-        label: 'Delete…',
-        danger: true,
-        onSelect: (returnFocusRef) => setPendingDelete({ feature: f, returnFocusRef }),
-      })
-    }
-    return actions
-  }
 
   // What the open page publishes (threads-in-the-sidebar): the open feature's
   // lead chat for its row's menu, and on the chats page the chat in front, its
@@ -303,7 +213,6 @@ export function Sidebar(props: SidebarProps) {
   // On the chats page its own pick, which leaves the Epics page for the chat; elsewhere the shell's door.
   const openEpic = (id: string) => (projectThreads ? projectThreads.pick(id) : onOpenChat?.(id))
   const allConversations = projectThreads?.allConversations ?? onOpenConversations
-  const epicName = (f: FeatureListItem) => epicNameOf(f, chats)
 
   // The open feature's lead chat, renamed or exported from its row's "…": the
   // row is the lead's door (clicking-a-feature-opens-its-lead), and its
@@ -398,23 +307,6 @@ export function Sidebar(props: SidebarProps) {
       startWorker.mutate({ featureId: f.id })
     }
   }
-  // A shelf row: its epic named quietly in its second line (decision 21).
-  const shelfRow = (f: FeatureListItem) => {
-    const workers = workersFor(f)
-    const onNewThread = newWorkerFor(f)
-    return (
-      <SidebarFeatureRow
-        key={f.id}
-        f={f}
-        active={isOpen(f)}
-        onSelect={selectFeature}
-        actions={featureActions(f)}
-        words={(g) => shelfFeatureWords(g, featureStateWords(g), epicName(g))}
-        {...(workers ? { workers } : {})}
-        {...(onNewThread ? { onNewThread } : {})}
-      />
-    )
-  }
   // The project's own workers (a project drive's Scenarios worker) and an open
   // errand's scenario chat: not epics, listed above them while the chats page
   // publishes them (drive-chats-become-workers decision 2).
@@ -487,6 +379,13 @@ export function Sidebar(props: SidebarProps) {
               {...(phone ? {} : { epicActions: threadActionsFor })}
               onNewEpic={newEpic}
               newEpicOpen={!phone && !!projectThreads?.newEpicOpen}
+              {...(onOpenAllFeatures
+                ? {
+                    onShipped: (epicId: string) => onOpenAllFeatures({ shelf: 'shipped', epicId }),
+                    onMoreParked: (epicId: string) => onOpenAllFeatures({ epicId }),
+                  }
+                : {})}
+              now={now}
             />
           )}
           {list.data && list.data.length === 0 && epics.length === 0 && (
@@ -494,38 +393,17 @@ export function Sidebar(props: SidebarProps) {
               No features yet. Start an epic to cut the first one.
             </div>
           )}
-          <div className="flex flex-col divide-y divide-border-subtle">
-            <Shelf icon={<IconList />} label="Backlog" features={lane('drafts')} renderRow={shelfRow} />
-            <Shelf
-              icon={<IconGitMerge />}
-              label="Shipped"
-              features={byLastMoved(lane('shipped'))}
-              renderRow={shelfRow}
-              cap={5}
-            />
-            <Shelf
-              icon={<IconArchive />}
-              label="Archived"
-              features={byLastMoved(archived)}
-              renderRow={shelfRow}
-              open={archivedOpen}
-              onOpenChange={onArchivedOpenChange}
-            />
-          </div>
+          {/* Where the Backlog, Shipped and Archived shelves were (epics-hold-their-own-work decision 8). */}
+          {onOpenAllFeatures && (
+            <div className="flex flex-col">
+              <AllFeaturesRow icon={<IconList />} current={view === 'features'} onOpen={() => onOpenAllFeatures()} />
+            </div>
+          )}
         </div>
 
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 
-      {pendingDelete && (
-        <DeleteFeatureDialog
-          title={pendingDelete.feature.title}
-          slug={pendingDelete.feature.slug}
-          busy={del.isPending}
-          onConfirm={() => del.mutate({ featureId: pendingDelete.feature.id })}
-          onCancel={() => setPendingDelete(null)}
-          returnFocusRef={pendingDelete.returnFocusRef}
-        />
-      )}
+      {deleteDialog}
       {lookOf && <EpicLookPopover key={lookOf.id} chat={lookOf} onClose={() => setLookOf(null)} />}
       {renaming && (
         <RenameThreadDialog
