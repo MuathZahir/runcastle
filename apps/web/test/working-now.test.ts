@@ -97,6 +97,22 @@ describe('the list', () => {
     await act(async () => fireEvent.click(screen.getByText('Plan the blog')))
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'c', projectId: 'p2', role: 'orchestrator' }))
   })
+
+  it('keeps each age counting while the list stays open, with nothing refetched', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+    try {
+      vi.setSystemTime(NOW)
+      const { now: _fixed, ...live } = base
+      render(createElement(WorkingNow, { ...live, agents: [agent('a', { name: 'Coupons', since: NOW - 12_000 })] }))
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: /show who/ })))
+      const panel = await screen.findByLabelText('Agents working on this machine')
+      expect(panel.textContent).toContain('12s')
+      await act(async () => vi.advanceTimersByTime(25_000))
+      expect(panel.textContent).toContain('37s')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('the server entry', () => {

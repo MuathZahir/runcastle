@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { cx, Spinner, StatusDot } from '../ui'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { FLOATING_ITEM, FLOATING_ITEM_DEFAULT, FLOATING_LABEL } from '../ui/floating'
@@ -65,8 +65,9 @@ export function workingWhere(e: WorkingEntry, currentProjectId: string | undefin
 }
 
 /** Hidden while nothing works (decision 6). */
-export function WorkingNow({ agents, currentProjectId, onOpen, now = Date.now() }: WorkingNowProps) {
+export function WorkingNow({ agents, currentProjectId, onOpen, now: fixedNow }: WorkingNowProps) {
   const [open, setOpen] = useState(false)
+  const now = useOpenClock(open && fixedNow === undefined) ?? fixedNow ?? Date.now()
   if (agents.length === 0) return null
   const words = workingWords(agents.length)
   const pick = (e: WorkingEntry) => {
@@ -114,6 +115,21 @@ export function WorkingNow({ agents, currentProjectId, onOpen, now = Date.now() 
       </PopoverContent>
     </Popover>
   )
+}
+
+/**
+ * The clock the open list's ages read: ticks each second while `running`, so a
+ * quiet long turn's age keeps counting without a refetch. Undefined otherwise.
+ */
+function useOpenClock(running: boolean): number | undefined {
+  const [tick, setTick] = useState<number | undefined>(undefined)
+  useEffect(() => {
+    if (!running) return setTick(undefined)
+    setTick(Date.now())
+    const id = setInterval(() => setTick(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [running])
+  return running ? tick : undefined
 }
 
 /** One agent: a spinner, its name and how long its turn has run, then what it is and where. */
