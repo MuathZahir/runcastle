@@ -140,3 +140,14 @@ Supersedes: 1
 **Testing.** Server: the ready call's validation and stored list, the listing's join, the package merge and stored commit, the repost event. Core: the thread fold (last in turn, older copies). Web: the card and page (rows, Drive this, warning), the scenario menu's default, the drive strip. One scenario of our own that lands a feature declared ready with handed scenarios and a review package, so the human can drive the new card. Driving it needs this branch's server hand-started, since a normal drive runs the installed runcastle.
 
 **Who builds.** Design is approved first. Then one "on its own" worker (Opus, since it reaches the UI) builds the server, core and web wiring against the approved components and design page; I write the skill text and the scenario myself, then run one drive review.
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 14 commits · 55 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Drive toolbar cuts the scenario name to "A …" when the Notes panel is open** (observation, low) — open
