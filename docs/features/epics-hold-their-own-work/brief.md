@@ -83,3 +83,15 @@ Check first: 3, 4, 5, 6
 **Decision:** The Other features group keeps showing only features in motion with no epic. Drafts with no epic show only on the All features page.
 **Why:** The brief keeps loose features' rows to "New work finds its own home"; this only keeps today's group working.
 **Decided without you.** Alternative: a "N parked" line in Other features too.
+
+## Build notes
+
+The designed pieces are the real components: the epic card's foot line and parked list, the slim row's counts, the "All features" row, and the All features page. They wait uncommitted for the human's yes; the build wires them and never restyles them. Each design page's states are the states the build must reach.
+
+Wiring: an epic's parked drafts come from the same feature list the sidebar already polls, so no server change. The page gets its own address in the app's route list (`/p/<id>/features`, with the filter and the epic in the address so Back and a reload keep them), and the sidebar opens it the way it opens All epics. The page's rows keep the shelf rows' menu (archive, restore, delete). The Backlog, Shipped and Archived shelves and the remembered "Archived open" setting go.
+
+Seams to test: the pure sidebar grouping (which drafts an epic holds, which go only to the page), the route round trip, and tier-2 render tests of the sidebar and the page. The shelf tests change to match. The "Epics in all states" scenario gains parked drafts, a loose draft and archived features, so a drive reaches every state.
+
+Left out, as the brief says: closing or deleting epics, loose features as their own rows, how new work is routed, the top bar, the New screen, and the ticket progress ring.
+
+Who builds: the lead alone, as the wiring is small once the designs are approved; then one review that drives the app.
