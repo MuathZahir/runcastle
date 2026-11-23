@@ -258,7 +258,7 @@ describe('with a real repo', () => {
         oneLiner: 'export the table',
         brief: '# Export CSV\n\nThe table as a file.',
         involvement: 'resultOnly',
-      })
+      }, { spawn: false })
 
       expect(getFeatureRow(ctx, out.id).involvement).toBe('resultOnly')
       const brief = await g.show([`feature/${out.slug}:docs/features/${out.slug}/brief.md`])
@@ -270,14 +270,14 @@ describe('with a real repo', () => {
         oneLiner: 'import a file',
         brief: '# Import CSV\n\nInvolve me in: Nothing',
         involvement: 'nothing',
-      })
+      }, { spawn: false })
       const briefAgain = await g.show([`feature/${again.slug}:docs/features/${again.slug}/brief.md`])
       expect(briefAgain.match(/^Involve me in:/gm)).toHaveLength(1)
     })
 
     it('create_feature leaves a feature at Everything when no level is passed', async () => {
       const orchestrator = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
-      const out = await toolCreateFeature(ctx, orchestrator, { title: 'Dark mode', oneLiner: 'dark' })
+      const out = await toolCreateFeature(ctx, orchestrator, { title: 'Dark mode', oneLiner: 'dark' }, { spawn: false })
       expect(getFeatureRow(ctx, out.id).involvement).toBe('everything')
     })
 

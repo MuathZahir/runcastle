@@ -56,6 +56,7 @@ import {
   isAgentDigestDoc,
   isDriveWorkerKind,
   isProjectSessionKind,
+  startPurposeFor,
   unstartedState,
   SAW_MAX_SHOTS,
   maskedCall,
@@ -80,6 +81,7 @@ import { showReviewPackage } from '../threads/review-package'
 import { reviewShots, type ReviewShots } from '../services/review-package'
 import { appendSaw, readSaw } from '../services/review-saw'
 import { captureReviewShot } from '../services/review-capture'
+import type { LaunchSessionOptions } from '../launcher/launcher'
 import { getRuntimeCtx } from '../launcher/runtime'
 import { getSessionRow, landProjectBranchNow, mostRecentLiveSession } from '../launcher/sessions'
 import {
@@ -94,6 +96,7 @@ import {
 import { needOf } from '../services/feature-need'
 import { clearWait, setWait, waitOf } from '../services/waits'
 import { humanTypedAt } from '../services/lead-status'
+import { launchLeadByLevel } from '../services/lead-start'
 import {
   blocksOf,
   dependsOnOf,
@@ -1774,6 +1777,10 @@ export interface CreateFeatureResult {
   dependsOn?: string[]
   /** True when the draft was created up next. */
   upNext?: boolean
+  /** A started feature's lead chat, launched by the create — absent for a draft. */
+  sessionId?: string
+  /** How that lead started: `asksFirst` at "Everything", `plansAlone` below it. */
+  lead?: 'asksFirst' | 'plansAlone'
 }
 
 /** The feature-scoped talk kinds that may park a draft (draft-features decision 6). */
@@ -1826,25 +1833,62 @@ function createFeatureProject(
  * human clicks Start. Never tickets: the feature's own agent reads the brief and
  * judges the work (decision 10).
  *
- * It launches nothing: the orchestrator sets a feature working with its acting
- * tools when it judges it ready. From an orchestrator — the orchestrator — it
- * runs as the orchestrator, so every event it emits carries `actor:
- * 'orchestrator'`, and the calling thread holds what it created
- * (`threads-hold-features` decision 13).
+ * Creating starts it or parks it, nothing in between
+ * (`creating-a-feature-starts-it-or-parks-it`): a non-draft create from an
+ * orchestrator also launches the feature's lead by its level, as
+ * `start_feature` does — after the orchestrator's own commits land on the base
+ * branch, so the feature is cut from a base that has them. A landing that
+ * refuses refuses the whole create, and nothing is made. A draft launches
+ * nothing. From an orchestrator it runs as the orchestrator, so every event it
+ * emits carries `actor: 'orchestrator'`, and the calling thread holds what it
+ * created (`threads-hold-features` decision 13). `launch` is the start's test
+ * hook, as on `toolStartFeature`.
  */
 export async function toolCreateFeature(
   ctx: AppCtx,
   session: SessionRow,
   input: CreateFeatureInput,
+  launch: LaunchSessionOptions = {},
 ): Promise<CreateFeatureResult> {
-  const created =
-    session.kind !== 'project'
-      ? await createFeatureFor(ctx, session, input)
-      : await runAsActor('orchestrator', () =>
-          createFeatureFor(ctx, session, { ...input, brief: briefWithInvolvement(input) }, { threadId: session.id }),
+  if (session.kind !== 'project') {
+    const created = await createFeatureFor(ctx, session, input)
+    recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
+    return created
+  }
+  return runAsActor('orchestrator', async () => {
+    if (!input.draft) {
+      const landing = await landProjectBranchNow(ctx, requireProject(ctx, session), session.id)
+      if (!landing.ok) {
+        throw new GateError(
+          `the orchestrator's commits could not land first, so \`${input.title}\` was not created: ` +
+            `${landing.reason} To keep it meanwhile, create it with \`draft: true\`.`,
         )
-  recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
-  return created
+      }
+    }
+    const created = await createFeatureFor(
+      ctx,
+      session,
+      { ...input, brief: briefWithInvolvement(input) },
+      { threadId: session.id },
+    )
+    recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
+    if (input.draft) return created
+    const feature = getFeatureRow(ctx, created.id)
+    let sessionId: string
+    try {
+      ;({ sessionId } = await launchLeadByLevel(ctx, feature, launch))
+    } catch (e) {
+      throw new GateError(
+        `\`${created.slug}\` was created and started, but its lead did not launch: ` +
+          `${e instanceof Error ? e.message : String(e)}. Do not create it again; start_feature launches its lead.`,
+      )
+    }
+    return {
+      ...created,
+      sessionId,
+      lead: startPurposeFor(feature.involvement) ? 'plansAlone' : 'asksFirst',
+    }
+  })
 }
 
 /**
@@ -3013,8 +3057,11 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Create a feature',
         description:
-          'Create a feature from a title, one-liner and brief, started or parked (`draft: true`). ' +
-          'Opens no terminal; feature sessions may only park drafts. It is your epic’s feature.',
+          'Create a feature from a title, one-liner and brief, and start it: its branch is cut after ' +
+          'your commits land, and its lead launches and acts by its level (at Everything it asks the ' +
+          'human first). With `draft: true` it is parked instead (up next or backlog) and nothing ' +
+          'launches. Never create a started feature the human did not agree to start now. It is your ' +
+          'epic’s feature.',
         inputSchema: {
           title: z.string().min(1).describe('The feature’s name; its slug and branch derive from this.'),
           oneLiner: z.string().min(1).describe('One line saying what this feature is.'),
@@ -3023,7 +3070,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
             .optional()
             .describe('Branch to cut from; pass it explicitly (not for drafts).'),
           brief: z.string().optional().describe('Why it exists and what it must not swallow; becomes brief.md.'),
-          draft: z.boolean().optional().describe('Park it as a draft instead of starting it.'),
+          draft: z
+            .boolean()
+            .optional()
+            .describe('Park it as a draft instead of starting it and launching its lead.'),
           dependsOn: DEPENDS_ON_SCHEMA,
           upNext: z.boolean().optional().describe('With `draft` and `dependsOn`: start by itself once they ship.'),
           involvement: InvolvementSchema.optional().describe(

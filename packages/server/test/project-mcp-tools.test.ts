@@ -29,6 +29,7 @@ import mcpApp, {
 } from '../src/mcp/server'
 import { MCP_READ_CEILING_CHARS, serializedLength } from '../src/mcp/read-ceiling'
 import { emit, listByProject } from '../src/services/events'
+import { list as listFeatures } from '../src/services/features'
 import { openProject } from '../src/services/projects'
 import {
   addNote as addProjectNote,
@@ -232,7 +233,7 @@ describe('project-session MCP tools', () => {
 
   // --- create_feature --------------------------------------------------------
 
-  it('create_feature writes the passed brief verbatim, starts at ideation, and launches nothing', async () => {
+  it('create_feature writes the passed brief verbatim and launches the lead by its level', async () => {
     const brief = [
       '# Promotion at merge',
       '',
@@ -244,13 +245,15 @@ describe('project-session MCP tools', () => {
       title: 'Promotion at merge',
       oneLiner: 'promote nominated decisions into ADRs when a feature merges',
       brief,
-    })
+    }, { spawn: false })
 
     expect(out).toEqual({
       id: expect.any(String),
       slug: 'promotion-at-merge',
       branch: 'feature/promotion-at-merge',
       status: 'active',
+      sessionId: expect.any(String),
+      lead: 'asksFirst',
     })
     expect(listByFeature(ctx, out.id)).toHaveLength(0)
 
@@ -261,16 +264,59 @@ describe('project-session MCP tools', () => {
     ])
     expect(onBranch.trim()).toBe(brief.trim())
 
-    // It creates; it does not open a terminal on what it created — the new card
-    // appearing in the rail is the feedback, and the human picks what is next.
-    expect(listSessionsByFeature(ctx, out.id)).toEqual([])
+    // Creating starts it or parks it, nothing in between
+    // (creating-a-feature-starts-it-or-parks-it): a started feature's lead is
+    // launched by the create itself, so no feature is active with nobody on it.
+    expect(listSessionsByFeature(ctx, out.id).map((s) => [s.id, s.kind])).toEqual([[out.sessionId, 'chat']])
+  })
+
+  it('create_feature below Everything launches a lead that plans alone', async () => {
+    const out = await toolCreateFeature(
+      ctx,
+      session,
+      { title: 'Quiet export', oneLiner: 'export quietly', involvement: 'resultOnly' },
+      { spawn: false },
+    )
+    expect(out.lead).toBe('plansAlone')
+    expect(listSessionsByFeature(ctx, out.id).map((s) => s.id)).toEqual([out.sessionId])
+  })
+
+  it('create_feature lands the orchestrator’s commits first and cuts the feature from a base that has them', async () => {
+    const wt = join(tmpRepo(), 'wt')
+    await simpleGit(repoPath).raw(['worktree', 'add', '-b', 'runcastle/project', wt, 'main'])
+    writeFileSync(join(wt, 'drive-setup.ts'), '// prepared\n')
+    await simpleGit(wt).add(['drive-setup.ts']).commit('orchestrator: drive-setup.ts')
+
+    const out = await toolCreateFeature(ctx, session, { title: 'Prepared', oneLiner: 'p', baseBranch: 'main' }, { spawn: false })
+
+    expect(await simpleGit(repoPath).raw(['show', `${out.branch}:drive-setup.ts`])).toBe('// prepared\n')
+    rmTemp(join(wt, '..'))
+  })
+
+  it('create_feature makes nothing when the orchestrator’s commits cannot land, and says to park it instead', async () => {
+    const g = simpleGit(repoPath)
+    const wt = join(tmpRepo(), 'wt')
+    await g.raw(['worktree', 'add', '-b', 'runcastle/project', wt, 'main'])
+    writeFileSync(join(wt, 'drive-setup.ts'), '// prepared\n')
+    await simpleGit(wt).add(['drive-setup.ts']).commit('orchestrator: drive-setup.ts')
+    await g.checkoutLocalBranch('elsewhere')
+
+    const thrown = await toolCreateFeature(ctx, session, { title: 'Blocked', oneLiner: 'b', baseBranch: 'main' }, { spawn: false }).catch(
+      (e: unknown) => e,
+    )
+
+    expect(thrown).toBeInstanceOf(GateError)
+    expect((thrown as Error).message).toMatch(/could not land first.*was not created.*is on elsewhere.*draft: true/s)
+    expect(listFeatures(ctx, projectId).map((f) => f.slug)).not.toContain('blocked')
+    expect((await g.branchLocal()).all).not.toContain('feature/blocked')
+    rmTemp(join(wt, '..'))
   })
 
   it('create_feature falls back to the generated brief stub when none is passed', async () => {
     const out = await toolCreateFeature(ctx, session, {
       title: 'Fork door',
       oneLiner: 'branch-from prefilled from the parent feature',
-    })
+    }, { spawn: false })
     const body = await simpleGit(repoPath).show([
       `feature/${out.slug}:docs/features/${out.slug}/brief.md`,
     ])
@@ -295,7 +341,7 @@ describe('project-session MCP tools', () => {
       expect(tool?.inputSchema.required, audience).toEqual(expect.arrayContaining(['title', 'oneLiner']))
     }
 
-    const out = await toolCreateFeature(ctx, session, { title: 'Darker empty state', oneLiner: 'darker' })
+    const out = await toolCreateFeature(ctx, session, { title: 'Darker empty state', oneLiner: 'darker' }, { spawn: false })
     expect(listByFeature(ctx, out.id)).toEqual([])
   })
 
