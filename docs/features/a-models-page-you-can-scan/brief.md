@@ -83,7 +83,7 @@ Check first: 9, 12, 13, 17, 18
 **Decided without you.**
 
 ### 10. An unset cell shows what it follows
-**Decision:** Model, effort and fast mode each follow the Default row on their own until set. An unset cell shows the value it follows in grey ("Default · Opus 5.5"); a set one shows in full with a reset button on hover. If the effort it follows is one the row's model does not offer, the model's own default level is used.
+**Decision:** Model, effort and fast mode each follow the Default row on their own until set. An unset cell shows the value it follows in grey ("Default · Opus 5.5"); a set one shows in full with a reset button on hover. The fast switch shows the value the row ends up with, set or followed. If the effort it follows is one the row's model does not offer, the model's own default level is used.
 **Why:** A reader sees what will actually run without reading the Default row. Chosen over setting a row's model, effort and fast mode as one bundle.
 **Decided without you.**
 
@@ -126,3 +126,15 @@ Check first: 9, 12, 13, 17, 18
 **Decision:** When any chat or worker starts (feature, epic, worker, review, drive), runcastle applies its row's effort and fast mode. A pick in the composer wins after that, for that chat only.
 **Why:** Today only a hand-picked effort ever reaches a chat; workers and epics always run on the model's own default.
 **Decided without you.**
+
+## Build notes
+
+The table and the folded list are designed as two components with no data of their own (`ModelTable`, `ModelList`), shown on two design pages (`preview/models-page.html`, `preview/project-models.html`). The build wires them to real data and never restyles them; the pages' states are the states the real screens must reach. The old roster table, step table and "Default model" row are deleted.
+
+Settings: the step keys become feature chat, epic chat, worker, review and drive chats. "Implement" becomes the worker row and "Smoke" goes, with a one-time upgrade that copies the feature chat's model to the worker row. The Default row and each kind of chat gain an effort and a fast-mode setting. A project stores the same table as its own overrides, absorbing today's single project model. One resolver in core returns model, effort and fast for a kind of chat in a project, in the order of decision 13. Everything that starts a chat or worker uses it and applies effort and fast through the existing config-option path, where a human's pick in the composer still wins. The effort type widens to the levels models report, `xhigh` included. Readable names come from the server's existing id-to-name helper, moved to core so the web can use it.
+
+The epic's pick: features gain a model and an effort. `create_feature` takes them and accepts only noted models. The epic's context lists the noted models. The feature chat launches on the feature's pick before the Feature chat row, and its picker starts there. The features card shows the pick beside "Involve me in". The orchestrator skill gains one line beside its level rule, kept separate from the routing line "New work finds its own home" edits.
+
+Tests sit at the resolver (precedence, inheritance, a model without the inherited effort), the settings router (writes and the upgrade), `create_feature` (unnoted model refused), and the two components at the web's component-test tier. Left out: the composer's picker and model discovery, except what the folded list shows.
+
+Workers once the designs are approved: "Models settings" (on its own, Opus: config, resolver, launch defaults, both settings pages) and "Epic picks the model" (on its own, Sonnet: the feature columns, `create_feature`, the epic's context, the launch pick, the card text and the skill line). Then one review, driving the settings pages.
