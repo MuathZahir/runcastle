@@ -68,3 +68,12 @@ Involve me in: Everything
 ### 6. A lone feature's New chat is kept, hidden, behind a link
 **Decision:** When the New chat settles a small feature and creates it, that chat stays out of the sidebar and the epics list. The feature's Details page links to it ("Where this started").
 **Why:** The human took this pick ("Alright this is fine", 2026-11-23) over throwing the chat away, which would lose the conversation for good.
+
+### 7. Quick features get their own section under the epics
+**Decision:** Features with no epic are listed in their own section, "Quick features", below the epics, as plain feature rows. Epics get an "Epics" heading over them when that section shows. Every epic is the same card, busy or idle: the one-line idle row is gone.
+**Why:** The human rejected mixing lone rows among epics ("I don't think we can mix epics and features in the same section") and the one-line idle row ("messy and inconsistent"). From a design with three layouts (two sections, an Epics | Features switch, no lone features) they took two sections: "This is fine. But call the new section "Quick Features" so the user knows there are also features above but these are the small ones."
+**Supersedes:** 2
+
+### 8. "New" replaces "New epic"
+**Decision:** The slot at the top of the list says "New", not "New epic", and sits above both sections, since its first reply can make a quick feature, an epic, or send the work to an open epic. Its look is chosen from designs.
+**Why:** The human: "maybe we have to change how the "New epic" button looks since it's a router now".
