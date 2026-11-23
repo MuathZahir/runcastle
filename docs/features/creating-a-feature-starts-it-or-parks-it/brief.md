@@ -74,3 +74,18 @@ Tests live in the server's MCP tool tests: the existing "launches nothing" creat
 Wording: the create tool's description, the orchestrator skill's rules 6 and 7, and the code comments that said creating launches nothing.
 
 Left out: the stale refusal message that lists the orchestrator's tools and says "tell the human to open its terminal" (offered as backlog, not fixed here).
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 6 commits · 7 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Orchestrator skill rule 3 still says a yes to a cut covers nothing inside it, contradicting decision 2** (defect, low) — fixed: Rule 3 now says a yes to a cut or message covers nothing inside it but each feature's start (db6f13fe, after 4976f045).
+- **Create's land-and-launch tail copies start_feature instead of sharing it** (observation, low) — open
+- **No test covers "created but the lead failed to launch", whose message tells the orchestrator not to re-create** (observation, low) — open
+- **A non-draft create lands the orchestrator's commits before checking its input** (observation, low) — open
+- **The size-budget trim cut unrelated skill guidance: level ids and the "never guess a link" warning** (observation, low) — open
