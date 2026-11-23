@@ -37,6 +37,7 @@ import {
   dependencyCandidates,
   freshness,
   humanDriving,
+  packageDriveAction,
   agentDriveRefusal,
   isSelfPlanRun,
   lastTestDriveAt,
@@ -304,6 +305,8 @@ export function Workspace({
   // streamed chunk (a-faster-web-app).
   const dispatchPanel = useRef(panel.dispatch)
   dispatchPanel.current = panel.dispatch
+  // "Drive this" on a review package in the chat; set once the drive's start is known, below.
+  const driveScenarioRef = useRef<(file: string) => void>(() => {})
   const cardsTarget = useMemo<ThreadCardsTarget>(
     () => ({
       featureId,
@@ -311,6 +314,7 @@ export function Workspace({
       onOpenDesign: (path) => dispatchPanel.current({ type: 'open', view: 'design', path, origin: 'human' }),
       // The phone has no design list (decision 16): its cards open designs only.
       ...(phone ? {} : { onOpenDesignList: () => dispatchPanel.current({ type: 'designList' }) }),
+      onDriveScenario: (file) => driveScenarioRef.current(file),
     }),
     [featureId, phone],
   )
@@ -417,6 +421,8 @@ export function Workspace({
     },
     onError: (e) => toast.push(e.message),
   })
+  // Switches this feature's running drive to another scenario: "Drive this" on a package.
+  const switchScenario = trpc.feature.runScenario.useMutation({ onError: (e) => toast.push(e.message) })
   const testDrive = trpc.feature.testDrive.useMutation({
     onSuccess: (res, vars) => {
       // A drive takes and releases the branch and stamps the timeline; the bar
@@ -683,6 +689,36 @@ export function Workspace({
       },
     )
   }
+
+  /**
+   * "Drive this" on a review package (ready-hands-you-what-to-test decision
+   * 12): the same start-or-switch as the drive's own picker. With this
+   * feature's drive running it switches the drive to `file`; with none it
+   * starts one there. Either way the drive view opens. An agent's drive that
+   * holds the slot refuses it, as it refuses the Test drive button.
+   */
+  const driveScenario = (file: string) => {
+    const action = packageDriveAction({ refusal: driveRefusal, driving: isDriving && !!projectId })
+    if (action.kind === 'refuse') {
+      toast.push(action.reason)
+      return
+    }
+    if (action.kind === 'start' || !projectId) {
+      startDrive(file)
+      return
+    }
+    panel.dispatch({ type: 'open', view: 'drive', origin: 'human' })
+    switchScenario.mutate(
+      { projectId, file },
+      {
+        onSuccess: (res) => {
+          void utils.feature.driveInfo.invalidate()
+          if (!res.ok) toast.push(res.denied)
+        },
+      },
+    )
+  }
+  driveScenarioRef.current = driveScenario
 
   /**
    * Stop this feature's drive. Rejects when the stop fails, which the mutation

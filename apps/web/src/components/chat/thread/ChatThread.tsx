@@ -18,7 +18,7 @@ import { Button, Checkbox, EmptyState, IconButton, Spinner, cx } from '../../../
 import { useIsPhone } from '../../../lib/use-phone'
 import { Markdown } from '../../Markdown'
 import { ShownFiles } from './ShownFiles'
-import { ReviewPackageItem } from '../../review/ReviewPackageItem'
+import { ThreadReviewPackage } from '../../review/ThreadReviewPackage'
 import { DesignCardsItem, PlanCardItem } from '../../design/ThreadCards'
 import { FeaturesCardItem, RuncastleDisplay, WorkersCardItem } from './FeatureCardItems'
 import { SteeredNote } from './FeatureCards'
@@ -301,6 +301,7 @@ function Item({
             agentText={untagRuncastle(item.text)}
             {...(item.at !== undefined ? { at: item.at } : {})}
             {...(item.steered ? { steered: true } : {})}
+            {...(item.older ? { older: true } : {})}
           />
         ) : (
           <RuncastleLine text={item.text} />
@@ -317,7 +318,7 @@ function Item({
     case 'shown':
       return <ShownFiles files={item.files} />
     case 'review_package':
-      return <ReviewPackageItem ticketId={item.ticketId} older={item.older} />
+      return <ThreadReviewPackage ticketId={item.ticketId} {...(item.featureId ? { featureId: item.featureId } : {})} {...(item.older ? { older: true } : {})} />
     case 'plan_card':
       return <PlanCardItem {...(item.older ? { older: true } : {})} {...(item.featureId ? { featureId: item.featureId } : {})} />
     case 'design_cards':
