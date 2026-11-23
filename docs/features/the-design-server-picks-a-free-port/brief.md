@@ -51,3 +51,18 @@ All in the design server service. The free-port check opens a throwaway listener
 Tested in the existing design server tests: a test that holds the feature's port on `::1`/all addresses and checks the server lands elsewhere, and one with a fake dev server that prints "Port N is already in use" and exits on its first port, checking the start succeeds on another port. The test drive's own dev-server port is untouched (brief: must not swallow).
 
 I build it myself; one review in `gates` mode (no screen changes, the user-visible part is the design server starting, which the tests drive).
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 4 commits · 3 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **A second start that lands between retry attempts cancels the first caller's start and posts a "stopped" event** (defect, low) — fixed: 5860ad6c: the server is marked retrying between attempts, and a start with the same command returns its carried-over ready promise instead of restarting. The added test passes, but the gap is a few milliseconds and the test does not reliably land in it, so it doesn't prove this case.
+- **No test covers "a stop between attempts wins", the retry's cancellation guard** (defect, low) — fixed: 5860ad6c adds "a stop between attempts wins": the start rejects and no design pane is left running, whichever side of the gap the stop lands on.
+- **"Port in use" output from any other server in the command also triggers the design-port retries** (observation, low) — open
+- **The ::1 test passes without checking anything on a machine with no IPv6** (observation, low) — open
+- **The retry's failure handling repeats the existing fail helper inside an already long spawn function** (observation, low) — open
