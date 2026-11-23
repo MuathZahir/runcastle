@@ -12,6 +12,10 @@
  *   with `wait_for_you`, so its card carries the amber dot.
  * - **Dark Mode**, **Search** and **Release Tooling** are idle: slim rows,
  *   having shipped a few features each (Release Tooling none, and no icon yet).
+ * - Parked drafts (epics-hold-their-own-work): Notes Sync holds seven, so its
+ *   tray's parked drawer shows five and "2 more in All features"; Search one, plus an archived feature. Two features
+ *   have no epic, a parked draft and an archived one, reached only from the
+ *   All features page (`/p/<id>/features`, its Backlog and Archived shelves).
  *
  * Nothing runs (a scenario starts no agent), so the chats read at rest and the
  * in-motion features read Idle rather than Working.
@@ -95,6 +99,9 @@ type FeatureSeed =
       waiting?: string
     }
   | { title: string; as: 'up-next' }
+  /** A draft not up next: it waits in its epic's parked drawer (epics-hold-their-own-work). */
+  | { title: string; as: 'parked' }
+  | { title: string; as: 'archived' }
 
 interface EpicSeed {
   name: string
@@ -128,6 +135,13 @@ const EPICS: EpicSeed[] = [
       { title: 'Sync engine', as: 'active' },
       { title: 'Conflict handling', as: 'active', waiting: 'Plan ready for your yes' },
       { title: 'Offline edits', as: 'up-next' },
+      { title: 'Sync over Bluetooth', as: 'parked' },
+      { title: 'Share a note by link', as: 'parked' },
+      { title: 'Sync history view', as: 'parked' },
+      { title: 'Pause sync on metered data', as: 'parked' },
+      { title: 'Sync status in the menu bar', as: 'parked' },
+      { title: 'Encrypt notes end to end', as: 'parked' },
+      { title: 'Sync a single folder', as: 'parked' },
     ],
   },
   {
@@ -153,6 +167,8 @@ const EPICS: EpicSeed[] = [
       { title: 'Full-text search', as: 'shipped' },
       { title: 'Highlight matches', as: 'shipped' },
       { title: 'Search as you type', as: 'shipped' },
+      { title: 'Search inside attachments', as: 'parked' },
+      { title: 'Regex search', as: 'archived' },
     ],
   },
   {
@@ -170,6 +186,24 @@ const EPICS: EpicSeed[] = [
     features: [],
   },
 ]
+
+/** Features no epic cut: a parked draft and an archived one, reached only from the All features page. */
+const LOOSE: { title: string; as: 'parked' | 'archived' }[] = [
+  { title: 'Keyboard shortcuts sheet', as: 'parked' },
+  { title: 'Markdown tables', as: 'archived' },
+]
+
+async function seedLoose(ctx: AppCtx, project: Project, now: number): Promise<void> {
+  for (const seed of LOOSE) {
+    const feature = await createFeature(ctx, {
+      projectId: project.id,
+      title: seed.title,
+      oneLiner: 'Seeded by the Epics in all states scenario (no epic).',
+      draft: true,
+    })
+    exec(ctx, 'UPDATE features SET status = ?, created_at = ? WHERE id = ?', seed.as === 'archived' ? 'archived' : feature.status, now - 4 * 24 * HOUR, feature.id)
+  }
+}
 
 /** A log from `[seconds after at, body]` pairs. */
 function log(at: number, bodies: [number, ThreadEventBody][]): ThreadEvent[] {
@@ -227,7 +261,7 @@ async function seedEpic(ctx: AppCtx, project: Project, epic: EpicSeed, now: numb
       ctx,
       'UPDATE features SET chat_id = ?, status = ?, up_next = ?, created_at = ? WHERE id = ?',
       row.id,
-      seed.as === 'shipped' ? 'shipped' : feature.status,
+      seed.as === 'shipped' || seed.as === 'archived' ? seed.as : feature.status,
       seed.as === 'up-next' ? 1 : 0,
       now - epic.startedAgo + MINUTE,
       feature.id,
@@ -253,6 +287,7 @@ async function main(): Promise<void> {
     if (!seeded) {
       const now = Date.now()
       for (const epic of EPICS) await seedEpic(ctx, project, epic, now)
+      await seedLoose(ctx, project, now)
     }
     const slug = one<{ slug: string }>(ctx, 'SELECT slug FROM features WHERE project_id = ? AND title = ?', project.id, ENTRY)?.slug
     if (!slug) throw new Error(`${ENTRY} is missing from a project seeded before`)

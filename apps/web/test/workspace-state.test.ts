@@ -138,3 +138,41 @@ describe('useWorkspace — per-feature view memory', () => {
     expect(result.current.featureView).toBe('work')
   })
 })
+
+/**
+ * epics-hold-their-own-work decisions 2, 5 — the All features page is shell
+ * state like the Conversations page: a shelf and an epic the address names.
+ */
+describe('useWorkspace — the All features page', () => {
+  afterEach(cleanup)
+
+  it('opens on Backlog over every epic unless told otherwise', () => {
+    const { result } = renderHook(() => useWorkspace('proj_1'))
+    expect(result.current.allFeatures).toBeNull()
+    act(() => result.current.openAllFeatures())
+    expect(result.current.allFeatures).toEqual({ shelf: 'backlog', epicId: null })
+    act(() => result.current.openAllFeatures({ shelf: 'shipped', epicId: 'th_1' }))
+    expect(result.current.allFeatures).toEqual({ shelf: 'shipped', epicId: 'th_1' })
+  })
+
+  it('leaves the project row for the page, and the page for a feature or the project', () => {
+    const { result } = renderHook(() => useWorkspace('proj_1'))
+    act(() => result.current.openConversations())
+    act(() => result.current.openAllFeatures())
+    expect(result.current.projectSelected).toBe(false)
+    expect(result.current.conversations).toBe(false)
+    act(() => result.current.select('f1'))
+    expect(result.current.allFeatures).toBeNull()
+    act(() => result.current.openAllFeatures())
+    act(() => result.current.selectProject())
+    expect(result.current.allFeatures).toBeNull()
+  })
+
+  it('keeps the page under the Draft overlay, so cancelling goes back to it', () => {
+    const { result } = renderHook(() => useWorkspace('proj_1'))
+    act(() => result.current.openAllFeatures({ shelf: 'archived' }))
+    act(() => result.current.startDraft())
+    act(() => result.current.cancelCreate())
+    expect(result.current.allFeatures).toEqual({ shelf: 'archived', epicId: null })
+  })
+})

@@ -40,7 +40,14 @@ describe('workspaceView', () => {
     expect(workspaceView(state())).toBe('project')
   })
 
-  it('lets a creation form own the body outright', () => {
+  // epics-hold-their-own-work decision 2: the page fills the body over the project row and the feature.
+  it('gives the body to the All features page when it is open', () => {
+    const page = { shelf: 'backlog', epicId: null }
+    expect(workspaceView(state({ allFeatures: page, projectSelected: true, selectedFeatureId: 'f1' }))).toBe('features')
+    expect(workspaceView(state({ allFeatures: page, creating: true }))).toBe('create')
+  })
+
+    it('lets a creation form own the body outright', () => {
     expect(
       workspaceView(state({ creating: true, projectSelected: true, selectedFeatureId: 'f1' })),
     ).toBe('create')

@@ -9,8 +9,8 @@ import { openMenu } from './floating'
 
 /**
  * The project sidebar rendered whole, over faked tRPC (DESIGN.md §Frame, the
- * project sidebar): the epic list, Other features,
- * the folded shelves and the foot's drive cards. The grouping
+ * project sidebar): the epic list with each epic's tray, Other features, the
+ * All features row and the foot's drive cards. The grouping
  * comes from the feature list the sidebar polls, which a static string cannot
  * show; the row-level words and dots are pinned in sidebar-row.test.ts.
  */
@@ -86,12 +86,13 @@ const nav = {
 
 function rail(
   over: {
-    view?: 'feature' | 'project'
+    view?: 'feature' | 'project' | 'features'
     driving?: DriveState | null
     onOpenCmdk?: () => void
     onOpenChat?: (threadId: string) => void
     onOpenConversations?: () => void
     onOpenWorkerChat?: (featureId: string, threadId: string) => void
+    onOpenAllFeatures?: (page?: { shelf?: 'backlog' | 'shipped' | 'archived'; epicId?: string }) => void
   } = {},
 ) {
   return render(
@@ -110,6 +111,7 @@ function rail(
         {...(over.onOpenChat ? { onOpenChat: over.onOpenChat } : {})}
         {...(over.onOpenConversations ? { onOpenConversations: over.onOpenConversations } : {})}
         {...(over.onOpenWorkerChat ? { onOpenWorkerChat: over.onOpenWorkerChat } : {})}
+        {...(over.onOpenAllFeatures ? { onOpenAllFeatures: over.onOpenAllFeatures } : {})}
       />
     </ToastProvider>,
   )
@@ -172,10 +174,10 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     data.features = [titled('Retry policy', { chatId: 'pay' })]
     rail({ view: 'feature', onOpenChat })
     expect(within(epics()).getByText('Payment System')).toBeTruthy()
-    // An idle feature folds away; its fold line opens it (a-calmer-sidebar decision 3).
+    // An idle feature folds away; the tray's work token opens it (epics-hold-their-own-work decision 3).
     const group = screen.getByRole('group', { name: 'Payment System' })
     expect(within(group).queryByText('Retry policy')).toBeNull()
-    fireEvent.click(within(group).getByRole('button', { name: 'Payment System: 1 more feature' }))
+    fireEvent.click(within(group).getByRole('button', { name: 'Payment System: 1 idle' }))
     expect(within(group).getByText('Retry policy')).toBeTruthy()
     for (const gone of ['Needs you', 'Working', 'Up next'])
       expect(screen.queryByRole('region', { name: gone })).toBeNull()
@@ -226,19 +228,20 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(onOpenConversations).toHaveBeenCalledOnce()
   })
 
-  it('keeps an idle epic’s shipped count at the default width, folding only the time away (epics-that-look-alive decision 10)', () => {
+  it('gives an idle epic’s slim row a shipped token that opens All features on Shipped, the time hiding when narrow', () => {
+    const onOpenAllFeatures = vi.fn()
     data.threads = [epic('dark', 'Dark Mode', { lastHumanAt: Date.now() })]
     data.features = [
       titled('Theme tokens', { chatId: 'dark', status: 'shipped' }),
       titled('Contrast pass', { chatId: 'dark', status: 'shipped' }),
     ]
-    rail()
-    const facts = epicRow('Dark Mode').lastElementChild as HTMLElement
-    expect(facts.textContent).toMatch(/^2 shipped · /)
-    // The narrow rule hides the time, never the count.
-    const folds = facts.querySelector('.\\@max-\\[300px\\]\\/slim\\:hidden') as HTMLElement
-    expect(folds.textContent).toMatch(/^ · /)
-    expect(folds.textContent).not.toContain('shipped')
+    rail({ onOpenAllFeatures })
+    const token = screen.getByRole('button', { name: 'Dark Mode: 2 shipped, open the list' })
+    expect(token.textContent).toBe('2')
+    // Narrow, the tokens take the time's place, never the other way round.
+    expect(document.querySelector('[data-epic="dark"] .\\@max-\\[300px\\]\\/slim\\:hidden')).toBeTruthy()
+    fireEvent.click(token)
+    expect(onOpenAllFeatures).toHaveBeenCalledWith({ shelf: 'shipped', epicId: 'dark' })
   })
 
   it('keeps no lane headings, Project or Preparation rows, or runs elsewhere', () => {
@@ -254,72 +257,94 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
   })
 })
 
-describe('the folded shelves', () => {
-  it('name each row’s epic quietly (decision 21)', () => {
-    localStorage.setItem('runcastle.sidebar.showArchived', '1')
-    data.threads = [epic('pay', 'Payment System')]
-    data.features = [titled('Receipts', { status: 'archived', chatId: 'pay' })]
-    rail()
-    expect(within(screen.getByRole('region', { name: 'Archived' })).getByText('Payment System')).toBeTruthy()
-  })
-
-  const shipped = Array.from({ length: 7 }, (_, i) => titled(`Shipped ${i}`, { status: 'shipped' }))
-
-  it('count Backlog, Shipped and Archived while folded — archived included', () => {
+describe('each epic’s tray and the All features row (epics-hold-their-own-work)', () => {
+  it('shows a busy epic’s work, parked and shipped tokens on its tray', () => {
+    data.threads = [epic('pay', 'Payment System', { state: 'working' })]
     data.features = [
-      titled('Idea', { status: 'draft' }),
-      ...shipped,
-      titled('Old', { status: 'archived' }),
-      titled('Older', { status: 'archived' }),
+      titled('Billing emails', { chatId: 'pay', working: true }),
+      titled('Idea one', { chatId: 'pay', status: 'draft', upNext: false }),
+      titled('Idea two', { chatId: 'pay', status: 'draft', upNext: false }),
+      titled('Receipts', { chatId: 'pay', status: 'shipped' }),
     ]
     rail()
-    for (const [name, n] of [['Backlog', '1'], ['Shipped', '7'], ['Archived', '2']] as const) {
-      const shelf = screen.getByRole('region', { name })
-      const head = within(shelf).getByRole('button', { expanded: false })
-      expect(head.textContent).toBe(`${name}${n}`)
-      expect(titles(shelf)).toEqual([])
-    }
+    const tray = screen.getByRole('toolbar', { name: 'Payment System · work' })
+    expect(within(tray).getByRole('button', { name: 'Payment System: 1 working' })).toBeTruthy()
+    expect(within(tray).getByRole('button', { name: 'Payment System: 2 parked' })).toBeTruthy()
+    expect(within(tray).getByRole('button', { name: 'Payment System: 1 shipped, open the list' })).toBeTruthy()
+    // Parked drafts stay in their drawer until asked for.
+    expect(screen.queryByText('Idea one')).toBeNull()
   })
 
-  it('open Shipped on five rows, then "Show N more"', () => {
-    data.features = shipped
-    rail()
-    const shelf = screen.getByRole('region', { name: 'Shipped' })
-    fireEvent.click(within(shelf).getByRole('button', { expanded: false }))
-    expect(titles(shelf)).toHaveLength(5)
-    fireEvent.click(within(shelf).getByText('Show 2 more'))
-    expect(titles(shelf)).toHaveLength(7)
+  it('opens the parked drawer, remembers it, and sends the rest to All features narrowed to the epic', () => {
+    const onOpenAllFeatures = vi.fn()
+    data.threads = [epic('pay', 'Payment System', { state: 'working' })]
+    data.features = [
+      titled('Billing emails', { chatId: 'pay', working: true }),
+      ...Array.from({ length: 7 }, (_, i) =>
+        titled(`Idea ${i}`, { chatId: 'pay', status: 'draft', upNext: false, lastActivityAt: i }),
+      ),
+    ]
+    rail({ onOpenAllFeatures })
+    const token = screen.getByRole('button', { name: 'Payment System: 7 parked' })
+    expect(token.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(token)
+    expect(token.getAttribute('aria-pressed')).toBe('true')
+    expect(localStorage.getItem('runcastle.sidebar.epicDrawer:pay')).toBe('parked')
+    const drawer = screen.getByRole('group', { name: 'Payment System · parked' })
+    // Five rows, newest moved first.
+    expect(titles(drawer).filter((t) => t.startsWith('Idea'))).toHaveLength(5)
+    expect(within(drawer).getByText('Idea 6')).toBeTruthy()
+    expect(within(drawer).queryByText('Idea 0')).toBeNull()
+    fireEvent.click(within(drawer).getByText('2 more in All features'))
+    expect(onOpenAllFeatures).toHaveBeenCalledWith({ epicId: 'pay' })
   })
 
-  it('start Archived open when it was left open', () => {
-    localStorage.setItem('runcastle.sidebar.showArchived', '1')
-    data.features = [titled('Old', { status: 'archived' })]
+  it('opens an idle epic’s parked drafts under its slim row', () => {
+    data.threads = [epic('dark', 'Dark Mode', { lastHumanAt: Date.now() })]
+    data.features = [titled('Contrast idea', { chatId: 'dark', status: 'draft', upNext: false })]
     rail()
-    expect(titles(screen.getByRole('region', { name: 'Archived' }))).toEqual(['Old'])
+    expect(screen.queryByText('Contrast idea')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dark Mode: 1 parked' }))
+    expect(within(screen.getByRole('group', { name: 'Dark Mode · parked' })).getByText('Contrast idea')).toBeTruthy()
   })
 
-  it('remember the Archived shelf being opened', () => {
-    data.features = [titled('Old', { status: 'archived' })]
-    rail()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Archived' })).getByRole('button', { expanded: false }))
-    expect(localStorage.getItem('runcastle.sidebar.showArchived')).toBe('1')
+  it('keeps no Backlog, Shipped or Archived shelf, and no parked draft of no epic in Other features', () => {
+    data.features = [
+      titled('Loose idea', { status: 'draft', upNext: false }),
+      titled('Moving', { working: true }),
+      titled('Done', { status: 'shipped' }),
+      titled('Old', { status: 'archived' }),
+    ]
+    rail({ onOpenAllFeatures: vi.fn() })
+    for (const gone of ['Backlog', 'Shipped', 'Archived'])
+      expect(screen.queryByRole('region', { name: gone })).toBeNull()
+    const other = screen.getByRole('group', { name: 'Other features' })
+    expect(within(other).queryByText('Loose idea')).toBeNull()
+    for (const gone of ['Loose idea', 'Done', 'Old']) expect(screen.queryByText(gone)).toBeNull()
+  })
+
+  it('has an All features row under the epics that opens the page, current on it', () => {
+    const onOpenAllFeatures = vi.fn()
+    rail({ onOpenAllFeatures })
+    const row = screen.getByRole('button', { name: /All features/ })
+    expect(row.getAttribute('aria-current')).toBeNull()
+    fireEvent.click(row)
+    expect(onOpenAllFeatures).toHaveBeenCalledWith()
+    cleanup()
+    rail({ onOpenAllFeatures, view: 'features' })
+    expect(screen.getByRole('button', { name: /All features/ }).getAttribute('aria-current')).toBe('page')
   })
 })
 
 describe('the row menus', () => {
-  it('archive a feature and unarchive an archived one', () => {
-    localStorage.setItem('runcastle.sidebar.showArchived', '1')
+  it('archive a feature from its row', () => {
     // Other features' fold left open, so its idle row shows.
     localStorage.setItem('runcastle.sidebar.epicOpen:other', '1')
-    data.features = [titled('Coupons', { id: 'f1' }), titled('Old', { id: 'f2', status: 'archived' })]
+    data.features = [titled('Coupons', { id: 'f1' })]
     rail()
-    const [first, second] = screen.getAllByRole('button', { name: 'Feature actions' })
-    openMenu(first!)
+    openMenu(screen.getByRole('button', { name: 'Feature actions' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
     expect(data.archive).toHaveBeenCalledWith({ featureId: 'f1' })
-    openMenu(second!)
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Unarchive' }))
-    expect(data.unarchive).toHaveBeenCalledWith({ featureId: 'f2' })
   })
 })
 

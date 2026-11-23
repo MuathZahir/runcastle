@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { parseFeatureView, type FeatureView } from './routes'
+import { parseFeatureView, type FeatureShelf, type FeatureView } from './routes'
 import type { SettingsLocation } from './settings'
 
 /**
@@ -96,6 +96,12 @@ function removeLS(key: string): void {
   }
 }
 
+/** The All features page as it stands: its shelf, and the epic it is narrowed to (epics-hold-their-own-work decision 5). */
+export interface AllFeaturesState {
+  shelf: FeatureShelf
+  epicId: string | null
+}
+
 export interface WorkspaceApi {
   /** The feature whose pipeline fills the workspace, or null (empty state). */
   selectedFeatureId: string | null
@@ -108,6 +114,11 @@ export interface WorkspaceApi {
   projectSelected: boolean
   /** With `projectSelected`: its Conversations page is open, not its chat. */
   conversations: boolean
+  /**
+   * The All features page fills the body (epics-hold-their-own-work decision 2),
+   * or null. Like the project row it leaves `selectedFeatureId` alone.
+   */
+  allFeatures: AllFeaturesState | null
   /**
    * The selected feature's view — the panel view beside its chat, or the chat
    * alone. Shell state rather than the page's, so the address bar can name it
@@ -139,6 +150,8 @@ export interface WorkspaceApi {
   /** The project workspace, on whichever of its pages is up: a door that opens something over it. */
   showProject: () => void
   openConversations: () => void
+  /** The All features page: on Backlog over every epic unless told otherwise. */
+  openAllFeatures: (page?: { shelf?: FeatureShelf | undefined; epicId?: string | null | undefined }) => void
   /** Open the Draft door's overlay in the workspace. */
   startDraft: () => void
   /** Close the Draft overlay without creating anything. */
@@ -164,6 +177,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
   // reload landing back on your feature is the right resting state.
   const [projectSelected, setProjectSelected] = useState(false)
   const [conversations, setConversations] = useState(false)
+  const [allFeatures, setAllFeatures] = useState<AllFeaturesState | null>(null)
   const [cmdkOpen, setCmdk] = useState(false)
   const [settings, setSettings] = useState<SettingsLocation | null>(null)
   const [guidance, setGuidance] = useState(() => readLS(GUIDANCE_KEY) !== '0')
@@ -189,6 +203,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setCreating(false)
     setProjectSelected(false)
     setConversations(false)
+    setAllFeatures(null)
     setCmdk(false)
   }, [])
 
@@ -197,12 +212,14 @@ export function useWorkspace(projectId: string): WorkspaceApi {
   const selectProject = useCallback(() => {
     setProjectSelected(true)
     setConversations(false)
+    setAllFeatures(null)
     setCreating(false)
     setCmdk(false)
   }, [])
 
   const showProject = useCallback(() => {
     setProjectSelected(true)
+    setAllFeatures(null)
     setCreating(false)
     setCmdk(false)
   }, [])
@@ -210,9 +227,21 @@ export function useWorkspace(projectId: string): WorkspaceApi {
   const openConversations = useCallback(() => {
     setProjectSelected(true)
     setConversations(true)
+    setAllFeatures(null)
     setCreating(false)
     setCmdk(false)
   }, [])
+
+  const openAllFeatures = useCallback(
+    (page: { shelf?: FeatureShelf | undefined; epicId?: string | null | undefined } = {}) => {
+      setAllFeatures({ shelf: page.shelf ?? 'backlog', epicId: page.epicId ?? null })
+      setProjectSelected(false)
+      setConversations(false)
+      setCreating(false)
+      setCmdk(false)
+    },
+    [],
+  )
 
   const selectView = useCallback(
     (view: FeatureView) => {
@@ -222,6 +251,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     [selectedFeatureId],
   )
 
+  // The All features page stays under the Draft overlay: cancelling it goes back there.
   const startDraft = useCallback(() => {
     setCreating(true)
     setProjectSelected(false)
@@ -241,6 +271,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     selectedFeatureId,
     projectSelected,
     conversations,
+    allFeatures,
     featureView,
     creating,
     cmdkOpen,
@@ -251,6 +282,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     selectProject,
     showProject,
     openConversations,
+    openAllFeatures,
     startDraft,
     cancelCreate,
     setCmdk,

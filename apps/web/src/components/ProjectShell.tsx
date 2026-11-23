@@ -31,6 +31,7 @@ import { Frame, useFrame } from './Frame'
 import { FeatureCrash, Workspace } from './Workspace'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ProjectWorkspace } from './ProjectWorkspace'
+import { AllFeaturesView } from './project/AllFeaturesView'
 import { QuickForm } from './QuickForm'
 import { CommandPalette } from './lazy'
 import { NoteCapture } from './NoteCapture'
@@ -71,6 +72,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     selectProject,
     showProject,
     openConversations,
+    openAllFeatures,
     setCmdk,
   } = ws
   const [startedDrive, setDriving] = useState<DriveState | null>(null)
@@ -221,6 +223,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
 
     if (addressed?.kind === 'chat') selectProject()
     else if (addressed?.kind === 'conversations') openConversations()
+    else if (addressed?.kind === 'features') openAllFeatures(addressed)
     else if (addressed) {
       // A view in the address wins, Work included when the address names it; a
       // bare feature path restores the remembered one — which, after a reload,
@@ -256,6 +259,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     selectView,
     selectProject,
     openConversations,
+    openAllFeatures,
   ])
 
   // A worker's chat asked for from another project's line (pending-worker.ts):
@@ -290,7 +294,14 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   const featureView = selectedFeature?.status === 'draft' ? 'work' : ws.featureView
   const location: AppLocation | null =
     landed && !ws.creating
-      ? locationFor({ projectId, projectSelected, conversations: ws.conversations, featureSlug: selectedSlug, featureView })
+      ? locationFor({
+          projectId,
+          projectSelected,
+          conversations: ws.conversations,
+          allFeatures: ws.allFeatures,
+          featureSlug: selectedSlug,
+          featureView,
+        })
       : null
 
   useHistorySync(location, (popped) => {
@@ -302,6 +313,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     if (!inside) select(null) // a bare `/p/<id>`: the project home
     else if (inside.kind === 'chat') selectProject()
     else if (inside.kind === 'conversations') openConversations()
+    else if (inside.kind === 'features') openAllFeatures(inside)
     else {
       // The popped path says exactly which view — a bare one is Work, not
       // "whatever was remembered", or Back from a tab could never reach it.
@@ -356,6 +368,21 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
       <section className="relative flex min-h-0 min-w-0 flex-col">
         <QuickForm projectId={projectId} onCancel={ws.cancelCreate} onCreated={openFeature} />
       </section>
+    ) : view === 'features' && ws.allFeatures ? (
+      <AllFeaturesView
+        projectId={projectId}
+        shelf={ws.allFeatures.shelf}
+        epicId={ws.allFeatures.epicId}
+        onChange={openAllFeatures}
+        onOpen={(featureId) => openChosen(featureId)}
+        // The open feature deleted from here: drop the stale selection, stay on the page.
+        onDeleted={(featureId) => {
+          if (featureId !== selectedFeatureId) return
+          select(null)
+          openAllFeatures(ws.allFeatures ?? {})
+        }}
+        onBackToList={backToList}
+      />
     ) : view === 'project' ? (
       <ProjectWorkspace
         projectId={projectId}
@@ -415,7 +442,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // address, which on a desktop is the project home. Before the landing it
   // trusts the address rather than a stored selection the landing will drop.
   const nothingOpen = landed
-    ? !ws.creating && !projectSelected && !selectedFeatureId
+    ? !ws.creating && !projectSelected && !ws.allFeatures && !selectedFeatureId
     : !insideProject(urlAtMount, projectId)
 
   const shell = (
@@ -436,6 +463,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
               ws.selectProject()
             }}
             onOpenConversations={ws.openConversations}
+            onOpenAllFeatures={openAllFeatures}
             onDraft={ws.startDraft}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}

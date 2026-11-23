@@ -65,7 +65,7 @@ describe('membership (decisions 6, 7)', () => {
     expect(epics.map((e) => e.chat.id)).toEqual(['pay'])
   })
 
-  it('leaves parked, shipped and archived features to the shelves (decision 9)', () => {
+  it('leaves parked, shipped and archived features out of an epic’s work in motion (decision 9)', () => {
     const features = [
       feature('parked', 'pay', { status: 'draft', upNext: false }),
       feature('next', 'pay', { status: 'draft', upNext: true }),
@@ -75,6 +75,26 @@ describe('membership (decisions 6, 7)', () => {
     const { epics, other } = epicsFrom([pay], features, everyone)
     expect(epics[0]!.features.map((x) => x.feature.id)).toEqual(['next'])
     expect(other).toEqual([])
+  })
+
+  // epics-hold-their-own-work decisions 3, 9: an epic holds its parked drafts;
+  // a draft of no epic shows only on the All features page.
+  it('holds each epic’s parked drafts in `parked`, newest moved first, and no loose draft in Other features', () => {
+    const features = [
+      feature('old idea', 'pay', { status: 'draft', upNext: false, lastActivityAt: 1 }),
+      feature('new idea', 'pay', { status: 'draft', upNext: false, lastActivityAt: 5 }),
+      feature('next', 'pay', { status: 'draft', upNext: true }),
+      feature('their idea', 'ship', { status: 'draft', upNext: false }),
+      feature('loose idea', null, { status: 'draft', upNext: false }),
+      feature('unlisted idea', 'quiet', { status: 'draft', upNext: false }),
+      feature('loose and moving', null),
+    ]
+    const { epics, other } = epicsFrom([pay, ship], features, everyone)
+    const of = (id: string) => epics.find((e) => e.chat.id === id)!
+    expect(of('pay').parked?.map((f) => f.id)).toEqual(['new idea', 'old idea'])
+    expect(of('pay').features.map((x) => x.feature.id)).toEqual(['next'])
+    expect(of('ship').parked?.map((f) => f.id)).toEqual(['their idea'])
+    expect(other.map((f) => f.id)).toEqual(['loose and moving'])
   })
 
   it('counts what each epic shipped from the list the shelves read (epics-that-look-alive decision 4)', () => {
@@ -229,7 +249,9 @@ describe('the list (SidebarEpics, static markup)', () => {
     const { epics, other } = epicsFrom([pay, ship], features, everyone)
     const html = render(epics, other)
     expect(html).toContain('role="group" aria-label="Payment System"')
-    expect(html).toContain('>1 working · 1 idle<')
+    // The tray's work token: the first kind and how many more, the hover with them all (epics-hold-their-own-work decision 3).
+    expect(html).toContain('aria-label="Payment System: 1 working · 1 idle"')
+    expect(html).toContain('>1 working<span class="text-text-tertiary"> +1</span>')
     expect(html).not.toContain('>Retry policy<')
     expect(html).not.toContain('Yours ·')
     expect(html).not.toContain('With Shipping')
