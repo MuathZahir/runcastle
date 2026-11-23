@@ -149,6 +149,32 @@ export function packageGroups(ticketId: string, entries: readonly SawEntry[]): P
   return [...scenarios, { id: 'others', name: scenarios.length > 0 ? 'Other checks' : null, shots: others, calls: [] }]
 }
 
+/**
+ * The groups at ready (ready-hands-you-what-to-test decision 11): the
+ * scenarios the lead handed the human first, in its order, each with its line
+ * on what to check and whatever the review left for it (an empty row when the
+ * review never ran it); then the scenarios the review ran that were not handed
+ * over; then "Other checks". `nameOf` names a scenario from its file.
+ */
+export function handedGroups(
+  groups: readonly PackageGroup[],
+  handed: readonly { file: string; check: string }[],
+  nameOf: (file: string) => string,
+): PackageGroup[] {
+  const named = (group: PackageGroup): PackageGroup =>
+    group.file && (group.name === null || group.name === group.file) ? { ...group, name: nameOf(group.file) } : group
+  const byFile = new Map(groups.filter((g) => g.file).map((g) => [g.file, g]))
+  const first = handed.map(({ file, check }): PackageGroup => {
+    const ran = byFile.get(file)
+    return ran ? { ...named(ran), check } : { id: file, name: nameOf(file), file, check, shots: [], calls: [] }
+  })
+  const handedFiles = new Set(handed.map((h) => h.file))
+  const rest = groups.filter((g) => g.file && !handedFiles.has(g.file)).map(named)
+  const others = groups.find((g) => !g.file)
+  const before = first.length + rest.length
+  return [...first, ...rest, ...(others ? [before > 0 && others.name === null ? { ...others, name: 'Other checks' } : others] : [])]
+}
+
 /** Defects first, then by severity: the order they are read in. */
 export function orderedFindings<T extends Pick<ReviewFinding, 'kind' | 'severity'>>(findings: readonly T[]): T[] {
   const rank = { high: 0, medium: 1, low: 2 } as const
