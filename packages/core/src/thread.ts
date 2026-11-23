@@ -590,6 +590,8 @@ export type ThreadItem =
       held?: boolean
       /** When the line arrived; carried with `display`, for a news block's "6m ago". */
       at?: number
+      /** A review package `display` whose package was posted again further down: it shows as one line. */
+      older?: boolean
     }
   /**
    * One run of a turn's work, between two stretches of its words. While it is
@@ -946,6 +948,12 @@ interface Turn {
   started: boolean
   /** The workers this part of the turn started: one card, laid out after everything else in the part. */
   workers?: Extract<ThreadItem, { kind: 'workers_card' }>
+  /**
+   * The review packages this part of the turn posted, laid out last, after the
+   * workers card, so a ready message ends with its package
+   * (ready-hands-you-what-to-test decision 6).
+   */
+  packages?: Extract<ThreadItem, { kind: 'review_package' }>[]
 }
 
 const BLANK_CALL: Omit<ToolCall, 'id'> = { kind: 'other', title: '', status: 'pending' }
@@ -1008,17 +1016,24 @@ export function lastAnsweredModel(log: readonly ThreadEvent[]): Extract<ThreadEv
 }
 
 /**
- * Mark every plan card a later plan card follows, and every design a later card
- * for the same design follows (decision 19): walked newest first, so the newest
- * card for each stays unmarked.
+ * Mark every plan card a later plan card follows, every design a later card
+ * for the same design follows (decision 19), and every review package the same
+ * pass's package follows further down, whether it came as a package item or a
+ * Review worker's handback (ready-hands-you-what-to-test decision 6): walked
+ * newest first, so the newest card for each stays unmarked.
  */
 function markOlderCards(items: ThreadItem[]): void {
   // Per feature: an orchestrator chat can show several features' plans.
   const plansSeen = new Set<string>()
   const designsSeen = new Set<string>()
+  const packagesSeen = new Set<string>()
   for (let n = items.length - 1; n >= 0; n--) {
     const item = items[n]
-    if (item.kind === 'plan_card') {
+    const pass = item.kind === 'review_package' ? item.ticketId : item.kind === 'user' && item.display && 'reviewPackage' in item.display ? item.display.reviewPackage.workerId : undefined
+    if (pass !== undefined && (item.kind === 'review_package' || item.kind === 'user')) {
+      if (packagesSeen.has(pass)) item.older = true
+      packagesSeen.add(pass)
+    } else if (item.kind === 'plan_card') {
       const key = item.featureId ?? ''
       if (plansSeen.has(key)) item.older = true
       plansSeen.add(key)
@@ -1268,6 +1283,8 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     flushRun(live ? undefined : (endedAt ?? t.startedAt))
     // The workers card closes the part: the lead's words about its workers sit above it, and no run of work holds it.
     if (t.workers) out.push(t.workers)
+    // A package closes it after that: the lead's words lead up to it, whenever in the turn it was posted.
+    if (t.packages) out.push(...t.packages)
     items.splice(t.regionStart, items.length - t.regionStart, ...out)
   }
 
@@ -1373,6 +1390,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     turn.segments = []
     turn.regionStart = -1
     turn.workers = undefined
+    turn.packages = undefined
   }
 
   /** A call first seen: under its subagent, else in the turn's run of tool calls. */
@@ -1646,9 +1664,18 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         } else add({ kind: 'shown', id: `shown:${e.i}`, files: [e.file] }, e.at)
         break
       }
-      case 'review_package':
-        add({ kind: 'review_package', id: `review_package:${e.i}`, ticketId: e.ticketId, ...(e.featureId ? { featureId: e.featureId } : {}) }, e.at)
+      case 'review_package': {
+        const item: Extract<ThreadItem, { kind: 'review_package' }> = { kind: 'review_package', id: `review_package:${e.i}`, ticketId: e.ticketId, ...(e.featureId ? { featureId: e.featureId } : {}) }
+        const open = turn as Turn | null
+        if (open) {
+          open.packages = [...(open.packages ?? []), item]
+          render(true)
+        } else {
+          sync()
+          items.push(item)
+        }
         break
+      }
       case 'plan_shown':
         add({ kind: 'plan_card', id: `plan_card:${e.i}`, ...(e.featureId ? { featureId: e.featureId } : {}) }, e.at)
         break
