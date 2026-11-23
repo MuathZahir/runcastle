@@ -80,6 +80,6 @@ The chat stays built from the same log. The thought events stay as they are; one
 
 Accepted quirk: with thinking summaries turned on, a reasoning summary shows as words for the few seconds it streams. It folds away once its block ends and its kind is known. With Claude Code's default (summaries off), reasoning never reaches runcastle at all.
 
-Tests: the fold's unit tests (marked, unmarked by model, mixed, Codex, the cut-off line), the signature reader on real signatures, and the host's raw-message path. The "Words between work" scenario gains progress updates, including a question written just before a tool call, for the review's drive.
+Tests: the fold's unit tests (marked, unmarked by model, mixed, Codex, the cut-off line), the signature reader on real signatures, and the host's raw-message path. A new "Progress updates" scenario (`.runcastle/scenarios/chat/progress-updates.ts`) seeds an Opus 5.5 chat with marked updates, a question written just before a tool call, folded reasoning, and a second turn logged the old way with no marks. The older "Words between work" scenario now shows its thoughts as words too.
 
 Left out: the fork point (which reply a branch starts from) and the usage-limit check keep reading text only; neither is about what the human reads.
