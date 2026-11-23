@@ -37,3 +37,51 @@ The human was told the risk: on a small machine, several features could each sta
 Waits on "Epics hold their own work" and starts by itself when that merges.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 5, 7
+
+### 1. The limit and its queue are removed
+**Decision:** The "Workers and reviews at once" number leaves Settings, and the queue goes with it. A worker or review starts when its lead starts it.
+**Why:** Agreed with the human (2026-11-23): leads already edit files and run commands with no limit, so a limit on workers alone protects little.
+
+### 2. The foot counts and lists every agent that is working
+**Decision:** The sidebar's foot shows how many agents are working, leads and workers together, and opens a list of them.
+**Why:** Agreed with the human (2026-11-23): "1 of 3 working" while five leads worked did not tell the truth.
+
+### 3. The lead's rule replaces the mechanism
+**Decision:** The feature skill tells the lead, in one short line, to start only as many workers at once as the work needs, usually one.
+**Why:** Agreed with the human (2026-11-23), with the risk named: on a small machine several features could start workers and reviews at once and run out of memory, with nothing to stop it. A limit that counts everything comes back only with evidence.
+
+### 4. "Working" means a turn is running now, on any project
+**Decision:** An agent counts while its turn runs, or its background work does: the same fact that puts a spinner on its row in the sidebar. That covers feature leads' chats, the orchestrator's and epics' chats, workers and reviews, on every project on this machine. A chat waiting for you, or idle between turns, does not count.
+**Why:** The foot then agrees with the rows above it, and counts what uses the machine. Counted across projects because the machine is shared, as the old line was.
+**Decided without you.** Alternative: count every agent whose process is open, idle ones included.
+
+### 5. What each agent's row says
+**Decision:** Each row has a small mark for what it is, its name (the feature's title for a lead, the chat's name for the orchestrator or an epic, the label for a worker or review), how long its current turn has run, and a second line saying what it is and where: "Lead", "Orchestrator", "Worker · <feature>", "Review · <feature>", with the project's name added when it is another project's. The longest-running is first. Clicking a row opens that agent's chat. The old footer ("Limit: 2 at once · Change in Settings") is gone.
+**Why:** The brief left open what each row lists. Name, kind and age answer "who is busy, on what, for how long" in one glance, and opening the chat is what you do next.
+**Decided without you.** Alternative: show how long the agent has existed, not how long its current turn has run.
+
+### 6. With nothing working, the line hides
+**Decision:** When no agent is working, the foot shows no line at all, only its usual icons.
+**Why:** As the old line did, and as the design rules ask ("remove before adding"). The rows above already say when everything is waiting on you.
+**Decided without you.** Alternative: a quiet "Nothing working" line that never moves.
+
+### 7. The usage-limit hold and the drive wait stay
+**Decision:** Two waits that are not the limit stay as they are: a worker on an account that hit its usage limit still waits and says "held: <why>" until you next write, and a drive review still waits for the project's one drive. Neither is in the foot's list, since neither is working. The "2nd in line" place goes, since there is no line.
+**Why:** The brief leaves usage limits to their own feature and keeps the one drive slot. Only the count is removed.
+**Decided without you.** Alternative: list held and drive-waiting workers in the foot too, under "Waiting".
+
+## Build notes
+
+The server's shared gate for worker turns keeps only the account hold: no count, no order, no line-up snapshot. The machine-wide "worker queue" read is replaced by one that lists every working agent across projects, built from the agent host's running chats filtered by the same "is a turn running" check the sidebar rows use, joined to each chat's feature, project and kind; its age is the time of the chat's last turn start. It is pushed live on the same signal the old queue used, plus whenever a turn starts or ends.
+
+The setting leaves the config schema, the settings service, the env var map, the move/unpack list and the Settings page. A value someone saved in a config file or the environment is ignored without error (the config schema drops unknown keys). Work that was in the in-memory queue when the upgrade lands needs nothing new: no queue survives a restart, and the boot already resends each cut-off turn, which now starts at once. A test proves it.
+
+The foot keeps its place and its button-and-popover shape, redrawn from the existing work-queue component and its design page, which is updated to the new states. Tests at the existing seams: the gate's unit tests, the server's queue tests rewritten for the new read, the restart tests, and the foot's component tests.
+
+The feature skill gains its one line on starting workers. The MCP tool text that says a worker "queues past the agent limit" is corrected. The charter's mention of the number is left for the orchestrator after merge.
+
+Built by the lead alone; one review in `drive` mode at the end.
