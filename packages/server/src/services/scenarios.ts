@@ -1,6 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import type { Feature, Project, ScenarioEntry, ScenarioFailure } from '@runcastle/core'
+import type { Feature, Project, ReadyScenario, ScenarioEntry, ScenarioFailure } from '@runcastle/core'
+import { desc, eq } from 'drizzle-orm'
 import { simpleGit } from 'simple-git'
+import { readyDeclarations } from '../db/schema'
+import type { AppCtx } from '../db/types'
 import { runDriveHook, tailLines } from './drive-hooks'
 import { driveProcessEnv } from './drive-env'
 
@@ -144,6 +147,40 @@ export async function listFeatureScenarios(
       ref: feature.branch,
       ...(feature.baseBranch ? { baseBranch: feature.baseBranch } : {}),
     }),
+  }
+}
+
+/** The scenarios the feature's latest ready declaration handed over; null with no declaration or one made before lists. */
+export function latestReadyScenarios(ctx: AppCtx, featureId: string): ReadyScenario[] | null {
+  const latest = ctx.db
+    .select({ scenarios: readyDeclarations.scenarios })
+    .from(readyDeclarations)
+    .where(eq(readyDeclarations.featureId, featureId))
+    .orderBy(desc(readyDeclarations.createdAt), desc(readyDeclarations.id))
+    .limit(1)
+    .get()
+  return latest?.scenarios ?? null
+}
+
+/**
+ * A feature's scenario listing with its latest ready declaration joined on
+ * (ready-hands-you-what-to-test decisions 2, 9): each scenario the lead handed
+ * over carries its place in the lead's list and its line on what to check.
+ * `handedAtReady` says the declaration lists its scenarios at all, so an empty
+ * list (the opening page) reads apart from a declaration made before lists.
+ */
+export function withHanded(
+  scenarios: readonly ScenarioEntry[],
+  handed: readonly ReadyScenario[] | null | undefined,
+): { scenarios: ScenarioEntry[]; handedAtReady: boolean } {
+  if (!handed) return { scenarios: [...scenarios], handedAtReady: false }
+  const order = new Map(handed.map((h, i) => [h.file, { order: i, check: h.check }]))
+  return {
+    scenarios: scenarios.map((entry) => {
+      const h = order.get(entry.file)
+      return h ? { ...entry, handed: h } : entry
+    }),
+    handedAtReady: true,
   }
 }
 

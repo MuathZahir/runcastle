@@ -35,13 +35,35 @@ const SCENARIOS: ScenarioEntry[] = [
 const names = (list: ScenarioEntry[]) => list.map((s) => s.name)
 
 describe('scenarioMenu', () => {
-  it('puts the feature’s own first in path order, then the others by group with the ungrouped last', () => {
+  it('before any ready lists its scenarios: the feature’s own first in path order, then the others by group, the first own the default', () => {
     const menu = scenarioMenu(SCENARIOS, { withOwnSection: true, runnerConfigured: true })
 
     expect(names(menu.own)).toEqual(['Expired coupon', 'Full cart'])
     expect(names(menu.others)).toEqual(['Signed out', 'Feature at review', 'Smoke'])
     expect(menu.othersLabel).toBe('Other scenarios')
     expect(menu.defaultScenario?.name).toBe('Expired coupon')
+  })
+
+  it('leads with the scenarios the latest ready handed over, in the lead’s order, and starts on the first', () => {
+    const handed = SCENARIOS.map((s) =>
+      s.name === 'Full cart'
+        ? { ...s, handed: { order: 0, check: 'The total includes shipping.' } }
+        : s.name === 'Signed out'
+          ? { ...s, handed: { order: 1, check: 'Checkout asks you to sign in.' } }
+          : s,
+    )
+    const menu = scenarioMenu(handed, { withOwnSection: true, runnerConfigured: true, handedAtReady: true })
+
+    // A handed scenario the branch did not add (Signed out) still joins This feature.
+    expect(names(menu.own)).toEqual(['Full cart', 'Signed out', 'Expired coupon'])
+    expect(names(menu.others)).toEqual(['Feature at review', 'Smoke'])
+    expect(menu.defaultScenario?.name).toBe('Full cart')
+  })
+
+  it('starts on the opening page when the latest ready handed none, even with own scenarios', () => {
+    const menu = scenarioMenu(SCENARIOS, { withOwnSection: true, runnerConfigured: true, handedAtReady: true })
+    expect(menu.defaultScenario).toBeNull()
+    expect(names(menu.own)).toEqual(['Expired coupon', 'Full cart'])
   })
 
   it('defaults to Blank app when the feature owns no scenario', () => {

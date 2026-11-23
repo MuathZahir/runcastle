@@ -17,6 +17,7 @@ import type {
   TestNoteAuthor,
   TestNoteStatus,
   ProjectNoteStatus,
+  ReadyScenario,
   ReviewVerify,
   ReviewWorkerMode,
   TicketKind,
@@ -227,6 +228,8 @@ export const readyDeclarations = sqliteTable('ready_declarations', {
   featureId: text('feature_id').notNull(),
   runId: text('run_id'),
   scenario: text('scenario').notNull(),
+  /** The scenarios handed over, in order (ready-hands-you-what-to-test decision 8); null on a declaration made before lists. */
+  scenarios: text('scenarios', { mode: 'json' }).$type<ReadyScenario[]>(),
   createdAt: integer('created_at').notNull(),
 })
 
@@ -447,6 +450,8 @@ export const workers = sqliteTable(
     reviewMode: text('review_mode').$type<ReviewWorkerMode>(),
     /** A verify review's findings and fix commits; null otherwise. */
     reviewVerify: text('review_verify', { mode: 'json' }).$type<ReviewVerify>(),
+    /** The commit a Review worker reviewed: the feature branch's head when it started; null for every other kind. */
+    reviewedCommit: text('reviewed_commit'),
     createdAt: integer('created_at').notNull(),
     updatedAt: integer('updated_at').notNull(),
   },

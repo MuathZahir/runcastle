@@ -37,7 +37,7 @@ import { createSessionRow, getLimitHold, getSessionRow, newestThread, setSession
 import { type AgentErrorClass, classifyAgentError, retryDelayMs } from '../services/agent-errors'
 import { accountHolds } from '../services/account-holds'
 import { emit, emitProject, listAfter } from '../services/events'
-import { activeTestDriveFeatureId, addWorkerWorktree, branchChangesAhead, deleteTempBranch, discardWorktree, mergeTempBranch, type TempBranchMergeResult } from '../services/git'
+import { activeTestDriveFeatureId, addWorkerWorktree, branchChangesAhead, deleteTempBranch, discardWorktree, headSha, mergeTempBranch, type TempBranchMergeResult } from '../services/git'
 import { featureLandingQueue } from '../services/landing-queue'
 import { deliverToLead } from '../services/lead-delivery'
 import { clearWait, setWait } from '../services/waits'
@@ -588,6 +588,7 @@ export async function startReviewWorker(ctx: AppCtx, feature: Feature, input: St
       startedBy: input.startedBy,
       review: { verify, assignment },
     })
+    await recordReviewedCommit(ctx, started.workerId, project.repoPath, feature.branch)
     return { workerId: started.workerId, mode, status: requireWorker(ctx, started.workerId).status }
   }
   const model = workerModel(ctx, feature, input.model, 'review')
@@ -637,6 +638,16 @@ export async function startReviewWorker(ctx: AppCtx, feature: Feature, input: St
   return { workerId: session.id, mode, status: requireWorker(ctx, session.id).status }
 }
 
+/**
+ * Keep the commit a Review worker reviews: the feature branch's head as it
+ * starts (ready-hands-you-what-to-test decision 13), so its package can say how
+ * many commits came after its pictures. Left as it was when the head cannot be read.
+ */
+async function recordReviewedCommit(ctx: AppCtx, workerId: string, repoPath: string, branch: string): Promise<void> {
+  const sha = await headSha(repoPath, branch)
+  if (sha) ctx.db.update(workers).set({ reviewedCommit: sha }).where(eq(workers.id, workerId)).run()
+}
+
 /** How long a drive review waits before asking for the drive slot again. */
 let driveRetryMs = 15_000
 
@@ -672,6 +683,8 @@ async function driveThenPrompt(ctx: AppCtx, id: string, text: string): Promise<v
   const taken = await reviewDriveHost().take(ctx, projectForFeature(ctx, feature), feature)
   if (taken.ok) {
     forgetDriveWait(id)
+    // The drive holds the branch now: its head is what this review looks at.
+    await recordReviewedCommit(ctx, id, projectForFeature(ctx, feature).repoPath, feature.branch)
     setStatus(ctx, requireWorker(ctx, id), 'working')
     await agentHost(ctx).prompt(id, { text }, { source: 'runcastle' })
     return

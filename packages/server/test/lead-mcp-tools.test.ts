@@ -81,14 +81,19 @@ describe('the lead’s MCP tools', () => {
     return Object.keys(tool?.inputSchema.properties ?? {})
   }
 
-  it('declare_ready takes a scenario and whether the checks passed, needs no Go, and puts the feature under Needs you', async () => {
-    expect(await inputProperties('declare_ready')).toEqual(['scenario', 'checksPassed'])
-    const out = await call('declare_ready', { scenario: 'Checkout' })
+  it('declare_ready takes the scenarios to hand over and whether the checks passed, needs no Go, and puts the feature under Needs you', async () => {
+    expect(await inputProperties('declare_ready')).toEqual(['scenarios', 'checksPassed'])
+    const out = await call('declare_ready', { scenarios: [] })
     expect(out.isError).toBe(false)
-    expect(JSON.parse(out.text)).toMatchObject({ ok: true, need: { why: 'Ready to test · Checkout', threadId: sessionId, by: 'agent' } })
+    expect(JSON.parse(out.text)).toMatchObject({ ok: true, need: { why: 'Ready to test', threadId: sessionId, by: 'agent' } })
     expect(getFeatureRow(ctx, featureId)).toMatchObject({ status: 'active' })
-    expect(featureContext(ctx, { featureId }).need).toMatchObject({ why: 'Ready to test · Checkout' })
-    expect(featureContext(ctx, { featureId }).latestReady).toMatchObject({ scenario: 'Checkout' })
+    expect(featureContext(ctx, { featureId }).need).toMatchObject({ why: 'Ready to test' })
+    expect(featureContext(ctx, { featureId }).latestReady).toMatchObject({ scenario: '', scenarios: [] })
+  })
+
+  it('declare_ready refuses a check longer than one short line', async () => {
+    const out = await call('declare_ready', { scenarios: [{ file: '.runcastle/scenarios/a.ts', check: 'x'.repeat(161) }] })
+    expect(out.isError).toBe(true)
   })
 
   it('show_panel accepts its four views and refuses the plan and a design, naming the tools that show them', async () => {
