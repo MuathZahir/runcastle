@@ -42,3 +42,25 @@ Also agreed: an epic's agent that sees a request does not fit gives a one-click 
 Waits on "Epics hold their own work" and starts by itself when that merges.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. Routing is the first turn of every new chat
+**Decision:** What the human types on the New screen is answered by an agent that reads the open epics and does one of three things: suggests sending it to an open epic it fits (never silently), settles a small feature's brief and creates it as a lone feature (the chat never becomes an epic), or becomes an epic as today.
+**Why:** The human kept making epics for small features. Chosen over a standing single orchestrator, which would fill one conversation with every request and add a level above epics.
+
+### 2. Lone features sit in the list beside epics
+**Decision:** No "small tasks" group. A lone feature is its own row at the same level as the epics. Designs of this go to the human for their own yes before it is built.
+**Why:** The human dislikes a group for small tasks, but is "not fully convinced" lone rows won't confuse: "We can test it".
+
+### 3. Work that doesn't fit an epic goes out by link
+**Decision:** An epic's agent that sees a request does not fit gives a one-click link that opens a new chat with the text filled in. It gets no tool to create epics.
+**Why:** Agreed with the brief; keeps epic creation on the New screen.
+
+### 4. A draft parked by a feature's lead joins that feature's epic
+**Decision:** Today such a draft belongs to no epic; it will belong to the parking feature's epic.
+**Why:** Agreed with the brief.
+
+### 5. "Send it to that epic" delivers
+**Decision:** One click on the routing agent's suggestion delivers the human's own words into that epic's chat as their message, opens that epic, and its agent starts on it. The short New chat that only did the routing is thrown away.
+**Why:** The human chose "Deliver" (2026-11-23) over opening the epic with the text prefilled for a second click to send.
