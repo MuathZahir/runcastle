@@ -52,6 +52,8 @@ const done = (id: string, kind: ToolCall['kind'], title: string, extra: Partial<
 })
 const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
 const think = (thoughtId: string, text: string): ThreadEventBody => ({ type: 'thought', thoughtId, text })
+/** Marks a thought as reasoning, so it stays folded on Opus 5.5 (the-agent-s-progress-updates-stay-in-view). */
+const reasoning = (thoughtId: string): ThreadEventBody => ({ type: 'thought_marked', thoughtId, updates: [] })
 const swap = (from: string, to: string): DiffLine[] => [
   { op: '-', text: from },
   { op: '+', text: to },
@@ -73,6 +75,7 @@ function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
     [1, { type: 'prompt', id: 'p_1', text: 'Can notes keep their headings and code blocks in the PDF? Right now everything comes out as one paragraph.', source: 'human' }],
     [2, { type: 'turn_started' }],
     [3, think('th_1', 'The body probably goes straight into one Text node. Check NoteDocument and how the web app renders Markdown.')],
+    [3, reasoning('th_1')],
     [9, done('c_1', 'read', 'Read src/server/export.ts')],
     [12, done('c_2', 'read', 'Read src/server/note-document.tsx')],
     [20, done('c_3', 'search', 'react-markdown')],
@@ -86,6 +89,7 @@ function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
     [158, done('c_9', 'execute', 'bun test')],
     [164, say('m_3', 'One test failed, and the test was wrong rather than the code: it expected a long note to take exactly 3 pages, but code blocks no longer break across a page, so it now takes 4. I changed it to count the pages from the note itself. The whole suite passes now.')],
     [166, think('th_2', 'Render the sample note so the human can see a heading and a code block on a real page.')],
+    [166, reasoning('th_2')],
     [171, say('m_4', 'Here is the sample note exported, with its heading and a code block:')],
     [172, done('c_10', 'other', 'mcp__runcastle__show_file')],
     [172, { type: 'file_shown', file: picture }],

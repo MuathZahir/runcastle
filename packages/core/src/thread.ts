@@ -397,6 +397,14 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
   z.object({ type: z.literal('agent_text'), messageId: z.string(), text: z.string() }),
   /** A chunk of the agent's thinking; consecutive chunks with one `thoughtId` join. */
   z.object({ type: z.literal('thought'), thoughtId: z.string(), text: z.string() }),
+  /**
+   * What kind the thinking in thought `thoughtId` was, as its blocks' signatures
+   * name it (Claude only): `updates` are the parts that were the agent's
+   * progress updates, written for the human, which the chat shows as its words;
+   * the rest was reasoning. One per finished block; a thought's add up. A
+   * thought with none falls back on its turn's model ({@link splitThought}).
+   */
+  z.object({ type: z.literal('thought_marked'), thoughtId: z.string(), updates: z.array(z.string()) }),
   /** A tool call, first seen or updated: fields present replace, `id` matches. */
   z.object({
     type: z.literal('tool'),
@@ -826,6 +834,52 @@ function sameSubagent(cardId: string, listedId: string): boolean {
   return cardId === listedId || cardId.startsWith(`${listedId}:generation:`)
 }
 
+/**
+ * What the API puts in a progress update cut off mid-reply. The agent never
+ * wrote it, so it stays a folded thought.
+ */
+export const CUT_OFF_UPDATE = 'This part of the response was interrupted before it finished.'
+
+const isCutOff = (text: string): boolean => text.trim() === CUT_OFF_UPDATE
+
+/**
+ * Whether a model returns the agent's progress updates (what it writes between
+ * tool calls) as thinking rather than text: Opus and Sonnet from 5.5, Fable and
+ * Mythos from 5. Read off the model's label ("Opus 5.5 (1M)"); a Codex model,
+ * or none known, does not.
+ */
+export function writesUpdatesAsThinking(label: string | undefined): boolean {
+  if (!label) return false
+  const { family, version } = modelFamily(label)
+  const [major = 0, minor = 0] = version
+  if (family === 'Opus' || family === 'Sonnet') return major > 5 || (major === 5 && minor >= 5)
+  if (family === 'Fable' || family === 'Mythos') return major >= 5
+  return false
+}
+
+/**
+ * A thought split into what stays folded as thinking and what the chat shows
+ * as the agent's own words. `updates` are the parts its signatures marked as
+ * progress updates (`thought_marked`); with no mark at all (an older log, or a
+ * signature runcastle cannot read), the whole thought is an update when the
+ * turn's `model` returns updates as thinking, and reasoning otherwise.
+ */
+export function splitThought(text: string, updates: readonly string[] | undefined, model: string | undefined): { thought: string; said: string } {
+  if (!updates) return writesUpdatesAsThinking(model) && text.trim() && !isCutOff(text) ? { thought: '', said: text } : { thought: text, said: '' }
+  let thought = text
+  const said: string[] = []
+  for (const update of updates) {
+    const words = update.trim()
+    if (!words || isCutOff(words)) continue
+    // The marked words as they streamed in: a mark whose words never did shows nothing.
+    const at = thought.lastIndexOf(words)
+    if (at < 0) continue
+    said.push(words)
+    thought = thought.slice(0, at) + thought.slice(at + words.length)
+  }
+  return { thought: thought.trim() ? thought : '', said: said.join('\n\n') }
+}
+
 /** A message that ends on a question, closing marks after it aside, in any script's question mark. */
 const ENDS_ASKING = /[?？؟][\s*_`'"”’)\]]*$/
 
@@ -872,8 +926,10 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
   let commands = 0
   let subagents = 0
   let endedAt = 0
-  let lastSaid = ''
-  let lastMessage: string | undefined
+  /** What the agent said in the turn, in order: its words, and thoughts that may be progress updates. */
+  let said: Array<{ id: string; text: string; thought?: { model?: string } }> = []
+  const marks = new Map<string, string[]>()
+  let model: string | undefined
   for (const e of outsideCompactions(liveEvents(events))) {
     if (e.type === 'prompt') {
       // A held line rides the next prompt: it answers nothing the agent said.
@@ -884,15 +940,20 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       if (e.source === 'agent') answering = true
       replied = false
       inTurn = true
-      lastSaid = ''
-      lastMessage = undefined
+      said = []
     } else if (e.type === 'turn_ended') {
       replied = answering && e.reason !== 'cancelled'
       inTurn = false
       endedAt = e.at
-    } else if (e.type === 'agent_text') {
-      lastSaid = e.messageId === lastMessage ? lastSaid + e.text : e.text
-      lastMessage = e.messageId
+    } else if (e.type === 'agent_text' || e.type === 'thought') {
+      const id = e.type === 'agent_text' ? e.messageId : e.thoughtId
+      const last = said.at(-1)
+      if (last && last.id === id && (last.thought !== undefined) === (e.type === 'thought')) last.text += e.text
+      else said.push({ id, text: e.text, ...(e.type === 'thought' ? { thought: { model } } : {}) })
+    } else if (e.type === 'thought_marked') {
+      marks.set(e.thoughtId, [...(marks.get(e.thoughtId) ?? []), ...e.updates])
+    } else if (e.type === 'model') {
+      model = e.label
     } else if (e.type === 'tasks') {
       commands = e.tasks.length
       subagents = runningSubagents(e).length
@@ -908,6 +969,11 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       subagents = 0
     }
   }
+  // The last thing it said: its last words, or its last progress update after them.
+  const lastSaid =
+    said
+      .map((p) => (p.thought ? splitThought(p.text, marks.get(p.id), p.thought.model).said : p.text))
+      .findLast((words) => words.trim()) ?? ''
   if (running && asking) return 'asking'
   if (inTurn) return running && subagents > 0 && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'turn'
   if (!replied) return 'idle'
@@ -1166,6 +1232,8 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
   let carriedCost = 0
   let processCost: number | undefined
   let restartedSinceCost = false
+  /** The progress updates each marked thought holds (`thought_marked`), by thought id. */
+  const marks = new Map<string, string[]>()
 
   const isWords = (s: Segment): s is Extract<Segment, { kind: 'text' }> => s.kind === 'text' && !!s.text.trim()
 
@@ -1247,7 +1315,15 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
       run = []
       after = []
     }
-    for (const seg of t.segments) {
+    // A thought's progress updates are the agent's words, at its place in the turn; its reasoning stays a thought, above them.
+    const segments = t.segments.flatMap((seg): Segment[] => {
+      if (seg.kind !== 'thought') return [seg]
+      const { thought, said } = splitThought(seg.text, marks.get(seg.id), t.model)
+      if (!said) return [seg]
+      const words: Segment = { kind: 'text', id: seg.id, text: said, at: thought ? seg.to : seg.at }
+      return thought ? [{ ...seg, text: thought }, words] : [words]
+    })
+    for (const seg of segments) {
       if (seg.kind === 'text') {
         if (!seg.text.trim()) continue
         flushRun(seg.at)
@@ -1480,6 +1556,10 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         render(true)
         break
       }
+      case 'thought_marked':
+        marks.set(e.thoughtId, [...(marks.get(e.thoughtId) ?? []), ...e.updates])
+        if (turn) render(true)
+        break
       case 'tool': {
         // A call of a subagent an earlier turn left running sits under its card, not in a turn of its own.
         const heldCall = heldCalls.get(e.call.id)

@@ -342,12 +342,14 @@ describe('foldThread: a chat stored before every word stayed in view', () => {
 
   it('shows every message the agent wrote, in order, with each run of work folded between them', () => {
     const v = foldThread(stored)
-    expect(kinds(v.items)).toEqual(['user', 'work', 'agent', 'work', 'agent', 'changes'])
+    // The thought is Opus 5.5's progress update, unmarked in a stored chat: the agent's words (the-agent-s-progress-updates-stay-in-view).
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'work', 'agent', 'work', 'agent', 'changes'])
     expect(v.items.filter((x) => x.kind === 'agent').map((x) => (x.kind === 'agent' ? x.text : ''))).toEqual([
+      'Look at the export first.',
       'The export calls the old name in two places. Fixing both.',
       'Tests pass. Should I also rename the route?\n\nWaiting on your answer.',
     ])
-    expect(work(v, 0).steps.map((s) => s.kind)).toEqual(['thought', 'tools'])
+    expect(work(v, 0).steps.map((s) => s.kind)).toEqual(['tools'])
     expect(work(v, 1).steps.flatMap((s) => (s.kind === 'tools' ? s.calls.map((c) => [c.title, c.status]) : []))).toEqual([
       ['sed -i s/old/new/ src/a.ts', 'completed'],
       ['bun test', 'completed'],

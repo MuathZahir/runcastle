@@ -194,12 +194,14 @@ describe('a turn', () => {
     const id = thread()
     await host.prompt(id, { text: 'Fix a' }, { source: 'human' })
     const view = foldThread(await logUntil(id, turnsEnded(1)))
-    expect(view.items.map((i) => i.kind)).toEqual(['user', 'work', 'agent', 'changes'])
-    const work = view.items[1] as Extract<ThreadItem, { kind: 'work' }>
-    expect(work.steps.map((s) => s.kind)).toEqual(['thought', 'tools'])
-    expect(work.steps[1]).toMatchObject({ calls: [{ id: 'r1', status: 'completed' }, { id: 'e1', kind: 'edit', status: 'completed' }] })
-    expect(view.items[2]).toMatchObject({ kind: 'agent', text: 'All done.', model: 'Opus 5.5' })
-    expect(view.items[3]).toMatchObject({ kind: 'changes', files: [{ path: 'src/a.ts', added: 1, removed: 1 }] })
+    // On Opus 5.5 a thought nothing marked is the agent's progress update: its words, before the work.
+    expect(view.items.map((i) => i.kind)).toEqual(['user', 'agent', 'work', 'agent', 'changes'])
+    expect(view.items[1]).toMatchObject({ kind: 'agent', text: 'Let me look.' })
+    const work = view.items[2] as Extract<ThreadItem, { kind: 'work' }>
+    expect(work.steps.map((s) => s.kind)).toEqual(['tools'])
+    expect(work.steps[0]).toMatchObject({ calls: [{ id: 'r1', status: 'completed' }, { id: 'e1', kind: 'edit', status: 'completed' }] })
+    expect(view.items[3]).toMatchObject({ kind: 'agent', text: 'All done.', model: 'Opus 5.5' })
+    expect(view.items[4]).toMatchObject({ kind: 'changes', files: [{ path: 'src/a.ts', added: 1, removed: 1 }] })
     expect(view.context).toEqual({ used: 12000, size: 200000, costUsd: 0.5 })
     expect(view.state).toBe('idle')
     expect(view.process).toBe('running')
@@ -226,7 +228,7 @@ describe('a turn', () => {
         await t.say('Green.')
       },
     })
-    const id = thread()
+    const id = createSessionRow(ctx, { featureId, kind: 'chat', worktreePath: '/wt', model: { id: 'gpt-5.6-sol', runtime: 'codex' } }).id
     await host.prompt(id, { text: 'Run the tests' }, { source: 'human' })
     const events = await logUntil(id, turnsEnded(1))
     expect(events.filter((e) => e.type === 'tool').map((e) => (e.type === 'tool' ? e.outputAppend ?? '' : '')).join('')).toBe(' ✓ a.test.ts\n ✓ b.test.ts\n')

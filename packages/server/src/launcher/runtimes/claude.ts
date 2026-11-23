@@ -326,10 +326,14 @@ export const claudeRuntime: AgentRuntimeAdapter = {
           // Forwarded as `_claude/sdkMessage`: the live background task set, which
           // the strip over the composer lists (see threads/acp-map.ts), and the
           // session going idle, which ends a turn Claude Code started by itself
-          // (see threads/host.ts) — ACP has no notification for either.
+          // (see threads/host.ts) — ACP has no notification for either. And each
+          // finished reply block, whose thinking signatures say which thoughts
+          // were progress updates (`thoughtMark` in threads/acp-map.ts); ACP's
+          // thought chunks carry no signature.
           emitRawSDKMessages: [
             { type: 'system', subtype: 'background_tasks_changed' },
             { type: 'system', subtype: 'session_state_changed' },
+            { type: 'assistant' },
           ],
           options: {
             model: input.model,

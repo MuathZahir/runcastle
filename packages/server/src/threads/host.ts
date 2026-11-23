@@ -83,6 +83,7 @@ import {
   modelEvent,
   rfdSubagentMessage,
   toolCallOf,
+  thoughtMark,
   toolDiffs,
   wentIdle,
   type ToolDiff,
@@ -2348,6 +2349,8 @@ class Host implements AgentHost {
    */
   private onSdkMessage(t: Thread, message: unknown): void {
     if (t.state === 'stopped') return
+    const mark = thoughtMark(message)
+    if (mark) return void appendThreadEvent(t.id, mark)
     if (t.turn?.self && wentIdle(message)) return void this.endSelfTurn(t, t.turn, 'end_turn')
     const now = Date.now()
     const agents = backgroundAgents(message, t.agents, now)
