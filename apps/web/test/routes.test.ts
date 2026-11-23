@@ -6,6 +6,7 @@ import {
   parsePath,
   pathFor,
   projectIdOf,
+  samePage,
   type AppLocation,
 } from '../src/lib/routes'
 
@@ -21,6 +22,11 @@ const LOCATIONS: AppLocation[] = [
   { kind: 'project', projectId: 'proj_a' },
   { kind: 'chat', projectId: 'proj_a' },
   { kind: 'conversations', projectId: 'proj_a' },
+  { kind: 'features', projectId: 'proj_a' },
+  { kind: 'features', projectId: 'proj_a', shelf: 'shipped' },
+  { kind: 'features', projectId: 'proj_a', shelf: 'archived' },
+  { kind: 'features', projectId: 'proj_a', epicId: 'th_9' },
+  { kind: 'features', projectId: 'proj_a', shelf: 'shipped', epicId: 'th_9' },
   { kind: 'feature', projectId: 'proj_a', featureSlug: 'flow-redesign-shell' },
   { kind: 'feature', projectId: 'proj_a', featureSlug: 'flow-redesign-shell', view: 'chat' },
   { kind: 'feature', projectId: 'proj_a', featureSlug: 'flow-redesign-shell', view: 'details' },
@@ -33,6 +39,11 @@ describe('pathFor', () => {
       '/p/proj_a',
       '/p/proj_a/chat',
       '/p/proj_a/conversations',
+      '/p/proj_a/features',
+      '/p/proj_a/features/shipped',
+      '/p/proj_a/features/archived',
+      '/p/proj_a/features/backlog/th_9',
+      '/p/proj_a/features/shipped/th_9',
       '/p/proj_a/f/flow-redesign-shell',
       '/p/proj_a/f/flow-redesign-shell/chat',
       '/p/proj_a/f/flow-redesign-shell/details',
@@ -75,6 +86,33 @@ describe('parsePath', () => {
       featureSlug: 'flow-redesign-shell',
       namesWork: true,
     })
+  })
+
+  // epics-hold-their-own-work decisions 2, 5: Back and a reload keep the shelf and the epic.
+  it('reads the All features page with its shelf and epic, Backlog being the bare path', () => {
+    expect(parsePath('/p/proj_a/features/backlog')).toEqual({ kind: 'features', projectId: 'proj_a' })
+    expect(pathFor({ kind: 'features', projectId: 'proj_a', shelf: 'backlog' })).toBe('/p/proj_a/features')
+    expect(parsePath('/p/proj_a/features/shipped/th%2F9')).toEqual({
+      kind: 'features',
+      projectId: 'proj_a',
+      shelf: 'shipped',
+      epicId: 'th/9',
+    })
+    expect(pathFor({ kind: 'features', projectId: 'proj_a', shelf: 'shipped', epicId: 'th/9' })).toBe(
+      '/p/proj_a/features/shipped/th%2F9',
+    )
+  })
+
+  it('knows no other shelf and no deeper path under All features', () => {
+    expect(parsePath('/p/proj_a/features/drafts')).toBeNull()
+    expect(parsePath('/p/proj_a/features/shipped/th_9/more')).toBeNull()
+  })
+
+  it('takes one shelf to another as the same page', () => {
+    expect(
+      samePage({ kind: 'features', projectId: 'p1' }, { kind: 'features', projectId: 'p1', shelf: 'archived' }),
+    ).toBe(true)
+    expect(samePage({ kind: 'features', projectId: 'p1' }, { kind: 'conversations', projectId: 'p1' })).toBe(false)
   })
 
   // A bare path restores the remembered view on landing; these must not.
@@ -168,6 +206,11 @@ describe('insideProject', () => {
     expect(
       insideProject({ kind: 'feature', projectId: 'p1', featureSlug: 'a' }, 'p1')?.kind,
     ).toBe('feature')
+    expect(insideProject({ kind: 'features', projectId: 'p1', shelf: 'shipped' }, 'p1')).toEqual({
+      kind: 'features',
+      projectId: 'p1',
+      shelf: 'shipped',
+    })
   })
 
   it('has nothing to say about a bare project path — where to land is undecided', () => {
@@ -202,6 +245,19 @@ describe('locationFor', () => {
       projectId: 'proj_a',
     })
     expect(locationFor({ ...base, conversations: true, featureSlug: 'x' }).kind).toBe('feature')
+  })
+
+  it('names the All features page over everything else, its shelf and epic with it', () => {
+    expect(
+      locationFor({ ...base, projectSelected: true, featureSlug: 'x', allFeatures: { shelf: 'backlog', epicId: null } }),
+    ).toEqual({ kind: 'features', projectId: 'proj_a' })
+    expect(locationFor({ ...base, allFeatures: { shelf: 'shipped', epicId: 'th_9' } })).toEqual({
+      kind: 'features',
+      projectId: 'proj_a',
+      shelf: 'shipped',
+      epicId: 'th_9',
+    })
+    expect(locationFor({ ...base, featureSlug: 'x', allFeatures: null }).kind).toBe('feature')
   })
 
   it("carries the selected feature's view, and none for Work", () => {

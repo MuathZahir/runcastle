@@ -161,17 +161,18 @@ describe('the calmer epic block (a-calmer-sidebar)', () => {
     const closed = list(features, { workersFor: () => failing })
     expect(closed).toContain('aria-label="Failed"')
     const open = withFoldsOpen(() => list(features, { workersFor: () => failing }))
-    // Its row and the worker's own row both wear it; the open fold line drops its mark.
-    expect(open.match(/aria-label="Failed"/g)).toHaveLength(2)
+    // Its row, the worker's own row and the tray's work token all wear it
+    // (epics-hold-their-own-work: the token stands where the fold line stood).
+    expect(open.match(/aria-label="Failed"/g)).toHaveLength(3)
     expect(open).toContain('title="Checkout coupons — a worker failed')
     expect(list(features, { workersFor: () => workers({ entries: [worker('Data', 'working', 1)] }) })).not.toContain('aria-label="Failed"')
   })
 
-  it('leaves out the fold line when the feature in front is the only one behind it', () => {
+  it('counts every feature in motion on the tray’s work token, the one in front included', () => {
     const html = list([f({ chatId: epic.id, working: true })], { currentFeature: 'feat_1' })
     expect(html).toContain('aria-label="Checkout coupons"')
     expect(html).not.toContain('more feature')
     const two = list([f({ chatId: epic.id, working: true }), f({ id: 'feat_2', title: 'Refunds', chatId: epic.id })], { currentFeature: 'feat_1' })
-    expect(two).toContain('aria-label="Checkout flow: 1 more feature"')
+    expect(two).toContain('aria-label="Checkout flow: 1 working · 1 idle"')
   })
 })
