@@ -9,6 +9,7 @@ import {
   type SessionRow,
   type WorkerRow,
   DEFAULT_RUNTIME,
+  foldThread,
   isDriveWorkerKind,
   resolveModelEntry,
 } from '@runcastle/core'
@@ -495,20 +496,11 @@ export function driveWorkerBetweenDrives(ctx: AppCtx, row: Pick<SessionRow, 'id'
   return `This worker starts with your next drive's ${DRIVE_WORKER[w.kind].button} button.`
 }
 
-/** The words of a thread's last agent message, or none. */
+/** The thread's last words, as its chat shows them (progress updates included), or none. */
 function lastAgentMessage(threadId: string): string {
   if (!hasThreadLog(threadId)) return ''
-  let id: string | undefined
-  let text = ''
-  for (const e of readThreadEvents(threadId)) {
-    if (e.type !== 'agent_text') continue
-    if (e.messageId !== id) {
-      id = e.messageId
-      text = ''
-    }
-    text += e.text
-  }
-  return text.trim()
+  const last = foldThread(readThreadEvents(threadId)).items.findLast((x) => x.kind === 'agent')
+  return last?.kind === 'agent' ? last.text.trim() : ''
 }
 
 /** Whether a drive worker's guard lets it write `path` in the checkout (decision 9). */

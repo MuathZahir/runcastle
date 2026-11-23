@@ -16,6 +16,8 @@ import {
   reroutedTo,
   rfdSubagentMessage,
   relativeToWorktree,
+  thinkingKind,
+  thoughtMark,
   toolCallOf,
   withRelativePaths,
 } from '../src/threads/acp-map'
@@ -477,5 +479,36 @@ describe('paths as the thread shows them', () => {
     expect(relativeToWorktree(wt, 'Read c:\\Users\\me\\wt\\src\\a.ts')).toBe('Read src\\a.ts')
     expect(relativeToWorktree(wt, 'cat C:/Users/me/wt/b.md')).toBe('cat b.md')
     expect(relativeToWorktree('/wt', 'ls /other/wt/x /wtx/y /wt/z')).toBe('ls /other/wt/x /wtx/y z')
+  })
+})
+
+describe('thoughtMark: which thoughts were progress updates', () => {
+  // A signature shaped as the API's: other fields around field 2, whose field 1 holds the kind in field 8.
+  const len = (tag: number, bytes: number[]) => [tag, bytes.length, ...bytes]
+  const sig = (kind: string) =>
+    Buffer.from([0x08, 0x01, ...len(0x12, [...len(0x0a, [0x18, 0x96, 0x01, ...len(0x42, [...Buffer.from(kind)])]), 0x20, 0x02]), 0x2a, 0x00]).toString('base64')
+  const reply = (content: unknown[], extra: Record<string, unknown> = {}) => ({ type: 'assistant', parent_tool_use_id: null, message: { id: 'msg_1', content }, ...extra })
+
+  it('reads the kind a signature names', () => {
+    expect(thinkingKind(sig('narration'))).toBe('narration')
+    expect(thinkingKind(sig('thinking'))).toBe('thinking')
+    expect(thinkingKind('bm90IGEgcHJvdG9idWY=')).toBeUndefined()
+  })
+
+  it('marks a narration block as an update and a reasoning one as none', () => {
+    expect(thoughtMark(reply([{ type: 'thinking', thinking: 'Reading a.ts.', signature: sig('narration') }]))).toEqual({
+      type: 'thought_marked',
+      thoughtId: 'msg_1',
+      updates: ['Reading a.ts.'],
+    })
+    expect(thoughtMark(reply([{ type: 'thinking', thinking: 'Weighing it.', signature: sig('thinking') }]))).toEqual({ type: 'thought_marked', thoughtId: 'msg_1', updates: [] })
+  })
+
+  it('marks nothing it cannot read, shows nothing of, or a subagent wrote', () => {
+    expect(thoughtMark(reply([{ type: 'thinking', thinking: '', signature: sig('thinking') }]))).toBeNull()
+    expect(thoughtMark(reply([{ type: 'text', text: 'Done.' }]))).toBeNull()
+    expect(thoughtMark(reply([{ type: 'thinking', thinking: 'Reading a.ts.', signature: 'bm9wZQ==' }]))).toBeNull()
+    expect(thoughtMark(reply([{ type: 'thinking', thinking: 'Reading a.ts.', signature: sig('narration') }], { parent_tool_use_id: 'toolu_1' }))).toBeNull()
+    expect(thoughtMark({ type: 'system', subtype: 'session_state_changed' })).toBeNull()
   })
 })

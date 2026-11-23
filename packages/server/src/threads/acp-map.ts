@@ -403,6 +403,78 @@ export function createUpdateMapper(newId: (prefix: string) => string): (update: 
  */
 export const CLAUDE_SDK_MESSAGE_METHOD = '_claude/sdkMessage'
 
+/**
+ * A length-delimited field of a protobuf message: the bytes of the first field
+ * numbered `field`; undefined when there is none or the bytes do not parse.
+ */
+function protoField(bytes: Uint8Array, field: number): Uint8Array | undefined {
+  let at = 0
+  const varint = (): number => {
+    let value = 0
+    let shift = 0
+    let byte: number
+    do {
+      if (at >= bytes.length) throw new RangeError('truncated')
+      byte = bytes[at++]!
+      value += (byte & 0x7f) * 2 ** shift
+      shift += 7
+    } while (byte & 0x80)
+    return value
+  }
+  try {
+    while (at < bytes.length) {
+      const key = varint()
+      const wire = key & 7
+      if (wire === 0) varint()
+      else if (wire === 1) at += 8
+      else if (wire === 5) at += 4
+      else if (wire === 2) {
+        const length = varint()
+        const value = bytes.subarray(at, at + length)
+        at += length
+        if (Math.floor(key / 8) === field) return value
+      } else return undefined
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+/**
+ * The kind a thinking block's signature names: "narration" for a progress
+ * update, "thinking" for reasoning. The same read Claude Code's own terminal
+ * makes to show narration as text (fields 2, 1, 8 of the signature); not in
+ * Anthropic's docs, so undefined when it no longer parses.
+ */
+export function thinkingKind(signature: string): string | undefined {
+  const bytes = Buffer.from(signature, 'base64')
+  const kind = protoField(bytes, 2)
+  const inner = kind && protoField(kind, 1)
+  const name = inner && protoField(inner, 8)
+  return name ? new TextDecoder().decode(name) : undefined
+}
+
+/**
+ * The `thought_marked` event for a finished reply the Agent SDK forwarded
+ * (`assistant`), for each thinking block runcastle shows as a thought: which of
+ * its words were progress updates. Null for a subagent's reply (its thoughts are
+ * not shown), a reply with no shown thinking, or one whose kind cannot be read:
+ * the thought then falls back on its model.
+ */
+export function thoughtMark(message: unknown): Extract<ThreadEventBody, { type: 'thought_marked' }> | null {
+  const m = message as { type?: unknown; parent_tool_use_id?: unknown; message?: { id?: unknown; content?: unknown } } | null
+  if (m?.type !== 'assistant' || m.parent_tool_use_id || typeof m.message?.id !== 'string' || !Array.isArray(m.message.content)) return null
+  const shown = (m.message.content as Array<{ type?: unknown; thinking?: unknown; signature?: unknown }>).filter(
+    (b): b is { type: 'thinking'; thinking: string; signature: string } =>
+      b.type === 'thinking' && typeof b.thinking === 'string' && !!b.thinking.trim() && typeof b.signature === 'string',
+  )
+  if (!shown.length) return null
+  const kinds = shown.map((b) => thinkingKind(b.signature))
+  if (kinds.some((k) => k === undefined)) return null
+  return { type: 'thought_marked', thoughtId: m.message.id, updates: shown.filter((_, n) => kinds[n] === 'narration').map((b) => b.thinking) }
+}
+
 /** Background work the strip does not list: subagents (their own rows), monitors (output for the model only), housekeeping. */
 function isBackgroundCommand(task: SDKBackgroundTasksChangedMessage['tasks'][number] & { subagent_type?: string }): boolean {
   return task.task_type !== 'local_agent' && task.subagent_type === undefined && task.task_type !== 'local_monitor' && task.ambient !== true
