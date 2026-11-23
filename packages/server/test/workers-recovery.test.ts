@@ -7,7 +7,7 @@ import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } fr
 import { toolStartWorker } from '../src/mcp/server'
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
-import { resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listAfter } from '../src/services/events'
 import { createAgentHost, setAgentHostForTests, type StallBounds } from '../src/threads/host'
 import { threadLifecycle } from '../src/threads/lifecycle'
@@ -53,7 +53,7 @@ beforeEach(async () => {
   lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repo }).id
   markSessionLive(ctx, lead, { ccSessionId: `cc-${lead}` })
   markSessionEnded(ctx, lead)
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   setWorkerRetryDelayForTests(() => 5)
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'test-token')
 })
@@ -180,29 +180,23 @@ describe('the usage limit', () => {
 })
 
 describe('an account error', () => {
-  it('holds every queued worker on its runtime, says why, tells the lead once, and lifts at the human’s next message', async () => {
-    ctx.config = { ...ctx.config, burnConcurrency: 1 }
-    let failA!: () => void
+  it('holds every later worker on its runtime, says why, tells the lead once, and lifts at the human’s next message', async () => {
     const fake = createFakeAcp({
       turn: async (t) => {
-        if (text(t).includes('Build the Header')) {
-          await new Promise<void>((resolve) => (failA = resolve))
-          throw new Error('Invalid API key · Please run /login')
-        }
+        if (text(t).includes('Build the Header')) throw new Error('Invalid API key · Please run /login')
         await t.say('Done.')
       },
     })
     realHost(fake)
     const a = await startWorker('Header')
-    await until(() => failA !== undefined)
-    const b = await startWorker('Footer')
-    await until(() => status(b) === 'queued')
-
-    failA()
     await until(() => status(a) === 'failed')
     await until(() => leadWakes().length === 1)
+
+    const b = await startWorker('Footer')
+    await until(() => status(b) === 'queued')
     await new Promise((r) => setTimeout(r, 50))
     expect(status(b)).toBe('queued')
+    expect(turnDone(b)).toBe(false)
     expect(leadWakes()[0]?.text).toContain('no queued worker on claude-code starts until the human next writes')
     const list = await createCallerFactory(appRouter)(ctx).worker.list({ featureId: feature.id })
     expect(list.find((w) => w.id === b)?.heldBy).toBe('Invalid API key · Please run /login')

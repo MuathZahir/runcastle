@@ -35,7 +35,7 @@ import { GateError, NotFoundError } from '../errors'
 import { chatKickoffHeader, ensureFeatureWorktree } from '../launcher/launcher'
 import { createSessionRow, getLimitHold, getSessionRow, newestThread, setSessionTitle } from '../launcher/sessions'
 import { type AgentErrorClass, classifyAgentError, retryDelayMs } from '../services/agent-errors'
-import { agentSlots } from '../services/agent-slots'
+import { accountHolds } from '../services/account-holds'
 import { emit, emitProject, listAfter } from '../services/events'
 import { activeTestDriveFeatureId, addWorkerWorktree, branchChangesAhead, deleteTempBranch, discardWorktree, mergeTempBranch, type TempBranchMergeResult } from '../services/git'
 import { featureLandingQueue } from '../services/landing-queue'
@@ -1160,7 +1160,7 @@ async function retryTurn(ctx: AppCtx, id: string, line: string): Promise<void> {
  * worker's lead is told of it.
  */
 function holdQueue(ctx: AppCtx, w: WorkerRow, reason: string): string {
-  agentSlots(ctx.config.burnConcurrency).hold(w.runtime, reason)
+  accountHolds().hold(w.runtime, reason)
   const held = ctx.db.select().from(workers).all().filter((q) => q.status === 'queued' && q.runtime === w.runtime)
   for (const q of [w, ...held]) {
     emitWorker(ctx, q, 'worker.queue_held', `no queued worker on ${w.runtime} starts until the human next writes: ${reason}`, {
@@ -1174,130 +1174,48 @@ function holdQueue(ctx: AppCtx, w: WorkerRow, reason: string): string {
 /** Why a queued worker is held (decision 21), or null when it is not; never a drive worker, which no hold holds. */
 export function queueHoldOf(ctx: AppCtx, w: WorkerRow): string | null {
   if (w.status !== 'queued' || isDriveWorkerKind(w.kind)) return null
-  return agentSlots(ctx.config.burnConcurrency).holdOf(w.runtime) ?? null
-}
-
-/** One worker in the machine's line-up for a place (one-number-for-how-many-build-at-once decision 3). */
-export interface QueueEntry {
-  workerId: string
-  label: string
-  kind: WorkerRow['kind']
-  featureId: string | null
-  /** For opening its feature from another project's sidebar. */
-  featureSlug: string | null
-  featureTitle: string | null
-  projectId: string
-  projectName: string
-  /** Since when it works (admitted) or waits (asked), epoch ms. */
-  since: number
-  /** Why its runtime's account hold keeps it from starting; it keeps its place meanwhile. */
-  heldBy: string | null
-}
-
-/** Who works and who waits for a place under the machine's one limit, across every project. */
-export interface WorkQueue {
-  limit: number
-  /** In order of admission. */
-  working: QueueEntry[]
-  /** In queue order, first come first served (decision 9). */
-  waiting: QueueEntry[]
-}
-
-/**
- * The machine's line-up: the shared slots' snapshot joined to each worker's
- * feature and project. A slot whose holder is not a worker this server knows
- * (a ticket agent, or a row since deleted) is left out of the lists, though it
- * still counts against the limit.
- */
-export function workQueue(ctx: AppCtx): WorkQueue {
-  const snap = agentSlots(ctx.config.burnConcurrency).snapshot()
-  const ids = [...snap.holding, ...snap.waiting].flatMap((e) => (e.holder === undefined ? [] : [e.holder]))
-  const rows =
-    ids.length === 0
-      ? []
-      : ctx.db
-          .select({ w: workers, featureSlug: features.slug, featureTitle: features.title, projectName: projects.name })
-          .from(workers)
-          .leftJoin(features, eq(features.id, workers.featureId))
-          .innerJoin(projects, eq(projects.id, workers.projectId))
-          .where(inArray(workers.id, ids))
-          .all()
-  const byId = new Map(rows.map((r) => [r.w.id, r]))
-  const entry = (e: { holder?: string; since: number; heldBy?: string }): QueueEntry[] => {
-    const r = e.holder === undefined ? undefined : byId.get(e.holder)
-    if (!r) return []
-    return [
-      {
-        workerId: r.w.id,
-        label: r.w.label,
-        kind: r.w.kind,
-        featureId: r.w.featureId,
-        featureSlug: r.featureSlug,
-        featureTitle: r.featureTitle,
-        projectId: r.w.projectId,
-        projectName: r.projectName,
-        since: e.since,
-        heldBy: e.heldBy ?? null,
-      },
-    ]
-  }
-  return { limit: snap.limit, working: snap.holding.flatMap(entry), waiting: snap.waiting.flatMap(entry) }
-}
-
-/**
- * A waiting worker's 1-based place in line among the waiters no account hold
- * keeps back (decision 8: "waiting · 2nd in line"), or null when it does not
- * wait or its runtime is held.
- */
-export function queuePlaceOf(ctx: AppCtx, workerId: string): number | null {
-  const startable = agentSlots(ctx.config.burnConcurrency)
-    .snapshot()
-    .waiting.filter((e) => e.heldBy === undefined)
-  const i = startable.findIndex((e) => e.holder === workerId)
-  return i === -1 ? null : i + 1
+  return accountHolds().holdOf(w.runtime) ?? null
 }
 
 /** The human sent a message to a thread: an account hold lifts (decision 21), and a worker they wrote to starts its retries over. */
 export function humanWrote(ctx: AppCtx, row: Pick<SessionRow, 'id' | 'kind'>): void {
-  agentSlots(ctx.config.burnConcurrency).lift()
+  accountHolds().lift()
   if (row.kind === 'worker') forgetRetries(row.id)
 }
 
 /**
- * The slot a worker's turn holds under the machine's limit of agents working
- * at once (decision 14), for the agent host's `turnSlot`: none for any other
- * thread. A worker that has to wait — for a free slot, or for its runtime's
- * account hold to lift — is `queued` until its slot comes, then working again;
- * one waiting on the human or stopped holds none, since only a running turn asks.
- * A drive worker holds none either: the drive slot is its limit, and the human
- * sits beside the drive waiting for it (drive-chats-become-workers decision 7),
- * so it is never queued nor held by an account hold.
+ * What a worker's turn waits for before its agent hears the prompt, for the
+ * agent host's `turnSlot`: its runtime's account hold (decision 21), and
+ * nothing else — there is no limit of agents working at once any more
+ * (no-worker-limit-and-the-foot-shows-everyone-working decision 1). A worker
+ * whose runtime is held is `queued`, saying why, until the hold lifts, then
+ * working again. No other thread waits, and nor does a drive worker: the drive
+ * slot is its limit, and the human sits beside the drive waiting for it
+ * (drive-chats-become-workers decision 7).
  */
 export function workerTurnSlot(ctx: AppCtx): (row: SessionRow, withdraw: AbortSignal) => Promise<() => void> | undefined {
   return (row, withdraw) => {
     if (row.kind !== 'worker') return undefined
     const w = getWorker(ctx, row.id)
-    return w && isDriveWorkerKind(w.kind) ? undefined : takeWorkerSlot(ctx, row.id, withdraw)
+    if (!w || isDriveWorkerKind(w.kind)) return undefined
+    if (accountHolds().holdOf(w.runtime) !== undefined) return waitOutHold(ctx, w, withdraw)
+    // Its turn starts now, so it waits for nothing: a worker an older server left
+    // waiting in its line reads working again (decision 3).
+    if (w.status === 'queued') setStatus(ctx, w, 'working')
+    return undefined
   }
 }
 
-/** A worker turn's slot; a turn withdrawn while it waits leaves the line, holding nothing. */
-async function takeWorkerSlot(ctx: AppCtx, id: string, withdraw: AbortSignal): Promise<() => void> {
-  const slots = agentSlots(ctx.config.burnConcurrency)
-  const w = getWorker(ctx, id)
-  const now = slots.tryTake(w?.runtime, id)
-  if (now) return now
+/** A held worker's turn: queued until its runtime's hold lifts, or the turn is withdrawn. */
+async function waitOutHold(ctx: AppCtx, w: WorkerRow, withdraw: AbortSignal): Promise<() => void> {
+  const holds = accountHolds()
   // A worker that needs the human keeps saying so while its turn waits (needs-you decision 18).
-  if (w?.status === 'working') setStatus(ctx, w, 'queued')
-  let release = await slots.take(w?.runtime, id, withdraw)
-  // Admitted by a slot freed by a turn whose failure then held this runtime: wait again.
-  while (w && !withdraw.aborted && slots.holdOf(w.runtime) !== undefined) {
-    release()
-    release = await slots.take(w.runtime, id, withdraw)
-  }
-  const after = getWorker(ctx, id)
+  if (w.status === 'working') setStatus(ctx, w, 'queued')
+  // Lifted, then held again by another turn's failure before this one woke: wait again.
+  while (!withdraw.aborted && holds.holdOf(w.runtime) !== undefined) await holds.clear(w.runtime, withdraw)
+  const after = getWorker(ctx, w.id)
   if (after?.status === 'queued') setStatus(ctx, after, 'working')
-  return release
+  return () => {}
 }
 
 /**

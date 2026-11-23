@@ -159,11 +159,12 @@ export interface AgentHostDeps {
   /** How long background work counts after a turn ends; {@link BACKGROUND_WINDOW_MS} by default. */
   backgroundWindowMs?: number
   /**
-   * The slot a thread's turn must hold to run, under the machine's limit of
-   * agents working at once (interactive-workers decision 14): resolves, maybe
-   * later, with the slot's release, which the host calls as the turn ends.
-   * Undefined for a thread that needs none. `withdraw` aborts when the turn
-   * ends before its slot comes (a cancel, a stop): it leaves the line then.
+   * What a thread's turn must wait for before it runs: today only a worker on
+   * an account whose usage limit holds it (there is no limit on agents working
+   * at once: no-worker-limit-and-the-foot-shows-everyone-working decision 1).
+   * Resolves, maybe later, with a release the host calls as the turn ends.
+   * Undefined for a thread that waits for nothing. `withdraw` aborts when the
+   * turn ends before it may start (a cancel, a stop).
    */
   turnSlot?: (row: SessionRow, withdraw: AbortSignal) => Promise<() => void> | undefined
   /**
@@ -537,9 +538,9 @@ interface Turn {
   compaction?: { trigger: CompactTrigger; before?: number }
   /** Gives back the turn's slot ({@link AgentHostDeps.turnSlot}); called once, as the turn ends or the process stops. */
   release?: () => void
-  /** The prompt of a turn still waiting for its slot: the agent has not heard it yet. */
+  /** The prompt of a turn still waiting to start ({@link AgentHostDeps.turnSlot}): the agent has not heard it yet. */
   waiting?: Queued
-  /** Takes a turn still waiting for its slot out of the line. */
+  /** Stops a turn still waiting to start from waiting. */
   withdraw?: AbortController
   /** The stall watch on a prompted turn ({@link AgentHostDeps.stallBounds}). */
   watch?: StallWatch
@@ -873,7 +874,7 @@ class Host implements AgentHost {
 
   async cancel(threadId: string): Promise<void> {
     const t = this.threads.get(threadId)
-    // A turn still waiting for its slot never reached the agent: it ends here.
+    // A turn still waiting to start never reached the agent: it ends here.
     if (t?.turn?.waiting) return this.endWaitingTurn(t, t.turn, t.turn.waiting)
     if (!t?.turn || !t.conn || !t.sessionId) return
     // ACP: a cancelled turn's open permission request is answered `cancelled`.
@@ -976,7 +977,7 @@ class Host implements AgentHost {
     this.detach(t)
     await this.endProcess(t, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
     // A shutdown cut the turn off: the next boot wakes the chat to carry on (a-restart-wakes-the-chats-it-cut-off).
-    // A turn still waiting for its slot never reached the agent: the boot resends its message instead.
+    // A turn still waiting to start never reached the agent: the boot resends its message instead.
     const cutOff = turn !== null && !turn.waiting && reason === 'shutdown'
     if (turn) {
       // The turn is over, and says so: "Stopped by you" (or the restart, for a shutdown), with what it changed by then.
@@ -1001,6 +1002,10 @@ class Host implements AgentHost {
 
   isRunning(threadId: string): boolean {
     return this.threads.has(threadId)
+  }
+
+  runningIds(): string[] {
+    return [...this.threads.keys()]
   }
 
   // ---- controls ----
@@ -1974,7 +1979,7 @@ class Host implements AgentHost {
       turn.compaction = { trigger: item.compaction, ...(before !== undefined ? { before } : {}) }
     }
     t.turn = turn
-    // A turn over the limit of agents working at once waits here for a slot, its prompt logged.
+    // A turn held by its account's usage limit waits here, its prompt logged.
     const slotRow = getSessionRow(this.ctx, t.id)
     turn.withdraw = new AbortController()
     const slot = slotRow ? this.turnSlot(slotRow, turn.withdraw.signal) : undefined

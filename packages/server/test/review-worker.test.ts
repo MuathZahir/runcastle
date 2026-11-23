@@ -6,7 +6,7 @@ import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { sessionAudience, toolReportFinding, toolReviewDrive, toolsForAudience, toolResolveFinding, toolReviewHandBack, toolStartReview } from '../src/mcp/server'
-import { resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listByFeature as listFindings, reportFinding } from '../src/services/review-findings'
 import { reviewPackage, workerPass } from '../src/services/review-package'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
@@ -91,7 +91,7 @@ beforeEach(async () => {
   drive = fakeDrive()
   setReviewDriveHostForTests(drive)
   setReviewDriveRetryForTests(5)
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'test-token')
 })
 

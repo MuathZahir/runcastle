@@ -99,8 +99,8 @@ export interface SidebarProps {
   /** The feature test drive this shell started, or null. */
   driving?: DriveState | null
   onDriveChange?: (d: DriveState | null) => void
-  /** The machine's line of workers (a `WorkQueue`), in the foot under the drives; nothing while none work or wait. */
-  queue?: ReactNode
+  /** Who is working on this machine (a `WorkingNow`), in the foot under the drives; nothing while no one is. */
+  workingNow?: ReactNode
 }
 
 /** The project's live workers, by the feature that owns each. */
@@ -563,8 +563,8 @@ export interface SidebarFootState {
   onOpenPhoneSetup?: () => void
   /** Rows above the status line (live drives). */
   rows?: ReactNode
-  /** The machine's line of workers (a `WorkQueue`), between the rows and the status line. */
-  queue?: ReactNode
+  /** Who is working on this machine (a `WorkingNow`), between the rows and the status line. */
+  workingNow?: ReactNode
 }
 
 /**
@@ -583,7 +583,7 @@ export function SidebarFootChrome({
   onOpenGlossary,
   onOpenPhoneSetup,
   rows,
-  queue,
+  workingNow,
 }: SidebarFootState) {
   const healthTip =
     health === 'ok'
@@ -596,7 +596,7 @@ export function SidebarFootChrome({
   return (
     <div className="flex shrink-0 flex-col gap-2 pt-2">
       {rows}
-      {queue}
+      {workingNow}
       <SidebarStatusLine
         healthTone={HEALTH_TONE[health]}
         healthTip={healthTip}
@@ -627,7 +627,7 @@ function SidebarFoot({
   onOpenWorkerChat,
   driving = null,
   onDriveChange,
-  queue,
+  workingNow,
 }: SidebarProps) {
   const toast = useToast()
   const openGlossary = useOpenGlossary()
@@ -688,7 +688,7 @@ function SidebarFoot({
       onOpenGlossary={openGlossary ? () => openGlossary() : undefined}
       onOpenPhoneSetup={onOpenPhoneSetup}
       rows={rows}
-      queue={queue}
+      workingNow={workingNow}
     />
   )
 }

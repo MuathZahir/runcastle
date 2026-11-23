@@ -14,12 +14,9 @@ import {
   DEFAULT_DOCS_COMMIT_PREFIX,
   RuncastleConfig as RuncastleConfigSchema,
   foldLegacyModelConfig,
-  memoryGb,
-  resolveDefaultWorkersAtOnce,
-  WORKERS_AT_ONCE_MAX,
   stepDefaultModel,
 } from '@runcastle/core'
-import { hostTotalMemory, migrateCollapsedModelSteps } from '@runcastle/core/config-load'
+import { migrateCollapsedModelSteps } from '@runcastle/core/config-load'
 import { configPath } from '@runcastle/core/paths'
 import * as z from 'zod'
 import { eq } from 'drizzle-orm'
@@ -140,14 +137,6 @@ const DESCRIPTORS: FieldDescriptor[] = [
     valueSchema: z.enum(['on', 'off']),
     parseEnv: idEnv,
   },
-  {
-    key: 'burnConcurrency',
-    configKey: 'burnConcurrency',
-    envVar: 'RUNCASTLE_BURN_CONCURRENCY',
-    restartRequired: false,
-    valueSchema: z.number().int().min(1).max(WORKERS_AT_ONCE_MAX),
-    parseEnv: (raw) => Number(raw),
-  },
   // The three prepared burn fields. Each keeps its global config twin (an
   // operator who set one machine-wide keeps it as the inherited fallback) and
   // gains a per-project override, because every one of them describes a REPO,
@@ -261,24 +250,11 @@ const DESCRIPTORS: FieldDescriptor[] = [
 
 const DEFAULTS = RuncastleConfigSchema.parse({})
 
-/**
- * The defaults an operator who set nothing gets on THIS machine: the schema's,
- * with `burnConcurrency` resolved from the host's memory exactly as
- * `loadConfig` resolves it. The settings view is where that number is read out,
- * so it has to be the number a run would really use rather than the schema's
- * host-blind floor.
- */
-function hostDefaults(totalMemBytes: number): RuncastleConfig {
-  return { ...DEFAULTS, burnConcurrency: resolveDefaultWorkersAtOnce(totalMemBytes) }
-}
-
 export interface SettingsIO {
   /** Env source (default `process.env`); tests inject a fake map. */
   env?: Record<string, string | undefined>
   /** Config-file path (default `~/.runcastle/config.json`); tests inject a temp file. */
   configFile?: string
-  /** Host memory in bytes behind the `burnConcurrency` default; tests inject a fixed one. */
-  totalMemBytes?: number
 }
 
 /**
@@ -412,8 +388,7 @@ export function getSettings(ctx: AppCtx, projectId?: string, io: SettingsIO = {}
   const fileRaw = readRawConfig(io.configFile ?? configPath())
   const overrides = projectId !== undefined ? projectOverrides(ctx, projectId) : null
 
-  const totalMemBytes = io.totalMemBytes ?? hostTotalMemory()
-  const defaults = hostDefaults(totalMemBytes)
+  const defaults = DEFAULTS
 
   const visible = DESCRIPTORS.filter((d) => projectId !== undefined || d.configKey !== undefined)
   const fields = visible.map((d) => resolveField(d, { env, fileRaw, overrides, defaults }))
@@ -423,7 +398,6 @@ export function getSettings(ctx: AppCtx, projectId?: string, io: SettingsIO = {}
     projectId,
     fields: [...fields, ...stepModelFields(fileRaw, rosterConfig(ctx))],
     discovery: discoverySnapshot(ctx),
-    hostMemoryGb: memoryGb(totalMemBytes),
   }
 }
 

@@ -9,7 +9,7 @@ import { toolDeclareReady, toolDropWorker, toolLandWorker, toolMessageWorker, to
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
 import { designPassFetch } from '../src/routes/design-pass'
-import { agentSlots, resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listAfter } from '../src/services/events'
 import { needOf } from '../src/services/feature-need'
 import { archiveFeature, deleteFeature, markHumanMessage, stopFeature } from '../src/services/features'
@@ -22,7 +22,9 @@ import { writeHostHandback } from '../src/workers/review'
 import { sweepLeftovers } from '../src/workers/sweep'
 import {
   getWorker,
+  resumeCaughtWorkers,
   shownStatusOf,
+  updateWorker,
   workerPrompted,
   startUnassignedWorker,
   workerPreviews,
@@ -62,7 +64,7 @@ beforeEach(async () => {
   lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: '/wt' }).id
   markSessionLive(ctx, lead, { ccSessionId: `cc-${lead}` })
   markSessionEnded(ctx, lead)
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'test-token')
 })
 
@@ -140,85 +142,41 @@ function heldTurns(): { fake: FakeAcp; release: () => void; waiting: () => numbe
   return { fake, release: () => gates.shift()?.(), waiting: () => gates.length }
 }
 
-describe('one limit for agents working at once', () => {
-  beforeEach(() => {
-    ctx.config = { ...ctx.config, burnConcurrency: 1 }
-  })
-
-  it('queues a second worker behind one mid-turn, and starts it by itself when the slot frees', async () => {
+describe('no limit on agents working at once (no-worker-limit-and-the-foot-shows-everyone-working decision 1)', () => {
+  it('starts every worker it is given at once, none waiting in a line', async () => {
     const turns = heldTurns()
     const host = realHost(turns.fake)
-    const a = await startWorker('Header')
-    await until(() => turns.waiting() === 1)
-    const b = await startWorker('Thread list')
-    await until(() => status(b) === 'queued')
-    expect(status(a)).toBe('working')
-    expect(turns.waiting()).toBe(1)
-
-    turns.release()
-    await until(() => turnEnded(a))
-    await until(() => turns.waiting() === 1)
-    expect(status(b)).toBe('working')
-    expect(listAfter(ctx, feature.id, 0).filter((e) => e.type === 'worker.status' && (e.data as { workerId: string }).workerId === b).map((e) => (e.data as { status: string }).status)).toEqual(['queued', 'working'])
-
-    // A worker with no turn running holds no slot: a third starts at once.
-    turns.release()
-    await until(() => turnEnded(b))
-    const c = await startWorker('Footer')
-    await until(() => turns.waiting() === 1)
-    expect(status(c)).toBe('working')
-    turns.release()
+    const ids = [await startWorker('Header'), await startWorker('Thread list'), await startWorker('Footer')]
+    await until(() => turns.waiting() === 3)
+    for (const id of ids) expect(status(id)).toBe('working')
+    const statuses = listAfter(ctx, feature.id, 0).filter((e) => e.type === 'worker.status').map((e) => (e.data as { status: string }).status)
+    expect(statuses).not.toContain('queued')
+    for (let i = 0; i < 3; i++) turns.release()
     await host.stopAll('shutdown')
   })
 
-  it('takes a waiting turn cancelled before its slot comes out of the line at once (one-number decision 5)', async () => {
-    const turns = heldTurns()
-    const host = realHost(turns.fake)
-    const slots = agentSlots(ctx.config.burnConcurrency)
+  // Decision 3: a worker the old server left waiting in its line must start, not be lost.
+  it('starts a worker the old server left waiting in its line, once the new one boots', async () => {
+    const before = fakeHost()
+    setAgentHostForTests(before.host)
     const a = await startWorker('Header')
-    await until(() => turns.waiting() === 1)
-    const b = await startWorker('Thread list')
-    await until(() => status(b) === 'queued')
-    expect(slots.snapshot().waiting.map((e) => e.holder)).toEqual([b])
+    // The old server's state at shutdown: queued, its message written but never sent to the agent.
+    updateWorker(ctx, a, { status: 'queued' })
+    appendThreadEvent(a, { type: 'prompt', id: 'p-old', text: 'Build the header', source: 'runcastle' })
 
-    await host.cancel(b)
-    // Out of the line while the slot it waited for is still held, and idle, not queued.
-    expect(slots.snapshot().waiting).toEqual([])
-    expect(slots.snapshot().holding.map((e) => e.holder)).toEqual([a])
-    await until(() => status(b) === 'working')
-
-    turns.release()
-    await until(() => turnEnded(a))
-    expect(slots.held()).toBe(0)
-    expect(turns.waiting()).toBe(0)
-    await host.stopAll('shutdown')
-  })
-
-  it('counts a ticket agent mid-run, and a stopped worker holds no slot', async () => {
     const turns = heldTurns()
     const host = realHost(turns.fake)
-    const ticketAgent = agentSlots(ctx.config.burnConcurrency).occupy()
-    const a = await startWorker()
-    await until(() => status(a) === 'queued')
-    expect(turns.waiting()).toBe(0)
-
-    ticketAgent()
+    expect(await resumeCaughtWorkers(ctx)).toBe(1)
     await until(() => turns.waiting() === 1)
     expect(status(a)).toBe('working')
-
-    // Stopping the worker mid-turn gives its slot back.
-    await host.stop(a, 'archived')
-    expect(agentSlots(ctx.config.burnConcurrency).held()).toBe(0)
+    turns.release()
+    await until(() => turnEnded(a))
     await host.stopAll('shutdown')
   })
 })
 
 describe("the feature's Stop (burns-become-workers decision 15)", () => {
-  beforeEach(() => {
-    ctx.config = { ...ctx.config, burnConcurrency: 1 }
-  })
-
-  it('cancels the working and the queued worker, leaves both enterable, and starts nothing until the human replies', async () => {
+  it('cancels every working worker, leaves them enterable, and starts nothing until the human replies', async () => {
     const started: string[] = []
     const fake = createFakeAcp({
       turn: async (t) => {
@@ -231,7 +189,7 @@ describe("the feature's Stop (burns-become-workers decision 15)", () => {
     const a = await startWorker('Header')
     await until(() => started.length === 1)
     const b = await startWorker('Thread list')
-    await until(() => status(b) === 'queued')
+    await until(() => started.length === 2)
 
     await stopFeature(ctx, feature.id)
 
@@ -239,13 +197,10 @@ describe("the feature's Stop (burns-become-workers decision 15)", () => {
     expect(status(a)).toBe('working')
     expect(status(b)).toBe('working')
     expect(needOf(ctx, feature)).toBeNull()
-    await until(() => agentSlots(ctx.config.burnConcurrency).held() === 0)
-    // The queued turn never reached its agent, even once the slot it waited for freed.
     await new Promise((r) => setTimeout(r, 30))
-    expect(started).toHaveLength(1)
-    const logB = readThreadEvents(b)
-    expect(logB.some((e) => e.type === 'turn_started')).toBe(false)
-    expect(logB.find((e) => e.type === 'turn_ended')).toMatchObject({ reason: 'cancelled' })
+    expect(started).toHaveLength(2)
+    const cancelled = (id: string) => readThreadEvents(id).some((e) => e.type === 'turn_ended' && e.reason === 'cancelled')
+    await until(() => cancelled(a) && cancelled(b))
     // Both stay enterable: their threads and folders are where they were.
     expect(getWorker(ctx, a)?.status).not.toBe('failed')
 
@@ -255,7 +210,7 @@ describe("the feature's Stop (burns-become-workers decision 15)", () => {
     await new Promise((r) => setTimeout(r, 2))
     markHumanMessage(ctx, feature.id)
     await toolMessageWorker(ctx, leadSession(), { workerId: a, text: 'go on' })
-    await until(() => started.length === 2)
+    await until(() => started.length === 3)
     await host.stopAll('shutdown')
   })
 })

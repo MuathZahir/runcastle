@@ -158,10 +158,10 @@ describe.skipIf(!bun)('runcastle move, end to end', () => {
     }
   })
 
-  it("keeps the destination's .env, install id and worker limit, and takes the other settings", () => {
+  it("keeps the destination's .env and install id, and takes the settings", () => {
     expect(f.env).toBe('NEW_MACHINE_SECRET=1\n')
     expect(f.installId).toBe('new-install\n')
-    expect(f.config).toEqual({ model: 'kept-model', burnConcurrency: 5 })
+    expect(f.config).toEqual({ model: 'kept-model' })
   })
 
   it('sets the old data aside rather than deleting it, and removes the pack', () => {

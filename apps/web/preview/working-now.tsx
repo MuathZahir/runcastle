@@ -11,7 +11,7 @@ import { ToastProvider } from '../src/lib/toast'
 import { IconButton } from '../src/ui'
 import { Sidebar } from '../src/components/Sidebar'
 import { SidebarBackdrop, SidebarBackdropDrawn } from '../src/components/SidebarParts'
-import { WorkQueue } from '../src/components/WorkQueue'
+import { WorkingNow } from '../src/components/WorkingNow'
 import { DesktopRail, ProjectRailContext, type ProjectRailApi } from '../src/components/ProjectRail'
 import { IconMore, IconPanelRight } from '../src/icons'
 import { SidebarThreadsProvider, usePublishSidebarThreads } from '../src/lib/sidebar-threads'
@@ -23,15 +23,15 @@ import { useDesignReport } from '../../../.runcastle/preview/design-report'
 import { PROJECT_ID, project, withShell } from '../../../.runcastle/preview/shell-fakes'
 import { DesignPanel, makeDeadEnd } from './design-panel-kit'
 import { RAIL_TILES } from './rail-tiles-data'
-import { HERE, LIMIT, STATES, type Sample, type StateKey } from './work-queue-data'
+import { HERE, STATES, type Sample, type StateKey } from './working-now-data'
 
 /**
- * The machine's line of workers (docs/features/one-number-for-how-many-build-
- * at-once, decision 8): the real `Sidebar`, its queries answered at the network
- * edge from sample data, with the foot's `WorkQueue` handed in through the
- * sidebar's `queue` prop as the shell will hand it. A waiting worker's own row
- * reads its place from the `queuePlace` its listed row carries. Pick the state
- * with `?state=` or the "Design · states" card. Links and writes go nowhere.
+ * Who is working on this machine
+ * (docs/features/no-worker-limit-and-the-foot-shows-everyone-working,
+ * decisions 2, 4–7): the real `Sidebar`, its queries answered at the network
+ * edge from sample data, with the foot's `WorkingNow` handed in through the
+ * sidebar's `workingNow` prop as the shell hands it. Pick the state with
+ * `?state=` or the "Design · states" card. Links and writes go nowhere.
  */
 
 applyStoredTheme()
@@ -40,7 +40,7 @@ makeDeadEnd()
 
 const noop = () => {}
 const params = new URLSearchParams(location.search)
-const pickState = (): StateKey => STATES.find((x) => x.key === params.get('state'))?.key ?? 'waiting'
+const pickState = (): StateKey => STATES.find((x) => x.key === params.get('state'))?.key ?? 'busy'
 
 /** A realistic sidebar: a little past the 248 default, as most people drag it. */
 const SIDEBAR_W = 288
@@ -64,7 +64,7 @@ function OpenFeaturePage({ s }: { s: Sample }) {
 
 /**
  * The browser's remembered folds, as this state has them: Other features open,
- * and every feature with live workers showing them, so a waiting row is in view.
+ * and every feature with live workers showing them, so a held row is in view.
  */
 function seedFolds(s: Sample): void {
   for (const key of Object.keys(localStorage)) if (key.startsWith('runcastle.sidebar.')) localStorage.removeItem(key)
@@ -99,13 +99,13 @@ function Panel() {
   )
 }
 
-/** The "Line open" state: click the foot line once it renders, as a person would. */
+/** The "List open" state: click the foot line once it renders, as a person would. */
 function useOpenLine(on: boolean) {
   useEffect(() => {
     if (!on) return
     let tries = 0
     const timer = window.setInterval(() => {
-      const line = document.querySelector<HTMLButtonElement>('[data-work-queue]')
+      const line = document.querySelector<HTMLButtonElement>('[data-working-now]')
       if (line || ++tries > 50) window.clearInterval(timer)
       if (line && line.getAttribute('data-state') !== 'open') line.click()
     }, 100)
@@ -144,16 +144,7 @@ function Frame({ s, openLine }: { s: Sample; openLine: boolean }) {
                       onDraft={noop}
                       onOpenSettings={noop}
                       onOpenWorkerChat={noop}
-                      queue={
-                        <WorkQueue
-                          limit={LIMIT}
-                          working={s.working}
-                          waiting={s.waiting}
-                          currentProjectId={HERE.id}
-                          onOpen={noop}
-                          onOpenSettings={noop}
-                        />
-                      }
+                      workingNow={<WorkingNow agents={s.agents} currentProjectId={HERE.id} onOpen={noop} />}
                     />
                   </div>
                 </SidebarBackdropDrawn.Provider>

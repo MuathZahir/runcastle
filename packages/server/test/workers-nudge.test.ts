@@ -3,7 +3,7 @@ import { type Feature, type WorkerKind, shownWorkerStatus } from '@runcastle/cor
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive, setLimitHold } from '../src/launcher/sessions'
 import { featureStatusView, toolMessageWorker, toolStartWorker } from '../src/mcp/server'
-import { resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listAfter } from '../src/services/events'
 import { handbackStateLine } from '../src/services/lead-handback'
 import { setAgentHostForTests } from '../src/threads/host'
@@ -52,7 +52,7 @@ beforeEach(async () => {
   lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: '/wt' }).id
   markSessionLive(ctx, lead, { ccSessionId: `cc-${lead}` })
   markSessionEnded(ctx, lead)
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'test-token')
   host = fakeHost()
   setAgentHostForTests(host.host)

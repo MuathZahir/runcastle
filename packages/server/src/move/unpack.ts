@@ -43,9 +43,6 @@ import type {
  * during the renames undoes the ones already made.
  */
 
-/** Settings that describe the machine, not the human: the destination keeps its own. */
-const MACHINE_SETTINGS = ['burnConcurrency'] as const
-
 /** Data-dir files that belong to this machine and survive a replace. */
 const KEPT_FILES = ['.env', 'install-id'] as const
 
@@ -264,22 +261,6 @@ function verifyRowCounts(sql: MoveSql, manifest: MoveManifest): void {
       throw new Error(`the database table ${table} has ${counts[table]} rows, the pack says ${count}`)
     }
   }
-}
-
-function mergeSettings(staged: string, current: string): void {
-  if (!existsSync(staged)) return
-  const incoming = JSON.parse(readFileSync(staged, 'utf8')) as Record<string, unknown>
-  let own: Record<string, unknown> = {}
-  try {
-    own = JSON.parse(readFileSync(current, 'utf8')) as Record<string, unknown>
-  } catch {
-    // no settings of its own yet: the machine-tuned ones go back to their defaults
-  }
-  for (const key of MACHINE_SETTINGS) {
-    if (key in own) incoming[key] = own[key]
-    else delete incoming[key]
-  }
-  writeFileSync(staged, `${JSON.stringify(incoming, null, 2)}\n`)
 }
 
 /** Renames made so far, undone in reverse if a later one fails. */
@@ -532,7 +513,6 @@ export async function moveIn(input: MoveInInput): Promise<MoveInResult> {
     const data = join(staging, 'data')
     mkdirSync(data, { recursive: true })
     renameSync(join(staging, 'db', 'runcastle.db'), join(data, 'runcastle.db'))
-    mergeSettings(join(data, 'config.json'), join(env.dataDir, 'config.json'))
     for (const file of KEPT_FILES) {
       if (existsSync(join(env.dataDir, file))) copyFileSync(join(env.dataDir, file), join(data, file))
     }

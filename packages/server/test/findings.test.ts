@@ -61,7 +61,7 @@ describe('isPreparedKey', () => {
     expect(isPreparedKey('verifyCommands')).toBe(true)
     expect(isPreparedKey('dbResetCommand')).toBe(true)
     expect(isPreparedKey('model')).toBe(false)
-    expect(isPreparedKey('burnConcurrency')).toBe(false)
+    expect(isPreparedKey('serverPort')).toBe(false)
   })
 })
 
@@ -70,7 +70,7 @@ describe('isProvenanceKey', () => {
   it('covers every prepared key, and still nothing else', () => {
     for (const key of PREPARED_KEYS) expect(isProvenanceKey(key)).toBe(true)
     expect(isProvenanceKey('model')).toBe(false)
-    expect(isProvenanceKey('burnConcurrency')).toBe(false)
+    expect(isProvenanceKey('serverPort')).toBe(false)
   })
 })
 

@@ -1,6 +1,6 @@
 {
-  // Typechecks the one-number-for-how-many-build-at-once design page: apps/web's own
-  // tsconfig covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.work-queue.json
+  // Typechecks the no-worker-limit-and-the-foot-shows-everyone-working design page: apps/web's own
+  // tsconfig covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.working-now.json
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
@@ -14,5 +14,5 @@
       "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
-  "include": ["./work-queue.tsx", "./work-queue-data.ts"]
+  "include": ["./working-now.tsx", "./working-now-data.ts"]
 }

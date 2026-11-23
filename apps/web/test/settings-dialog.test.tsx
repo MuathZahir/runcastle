@@ -100,7 +100,7 @@ const field = (over: Partial<SettingField>): SettingField =>
 const view = (fields: SettingField[]): SettingsView => ({ fields }) as SettingsView
 
 /**
- * General's three fields, plus the retired sandbox keys an older server still
+ * General's two fields, plus the retired sandbox keys an older server still
  * sends — which no page may render.
  */
 const globalFields = (over: Partial<SettingField> = {}): SettingField[] => [
@@ -109,7 +109,6 @@ const globalFields = (over: Partial<SettingField> = {}): SettingField[] => [
   field({ key: 'sandboxImage', value: '' }),
   field({ key: 'burnCpus', value: null }),
   field({ key: 'sessionMcp', value: 'inherit' }),
-  field({ key: 'burnConcurrency', value: 3, source: 'default' }),
 ]
 
 const projectFields: SettingField[] = [
@@ -254,24 +253,17 @@ describe('SettingsDialog', () => {
 
     // The explanation is the row's description: one quiet line under the
     // label, and the control's accessible description — no hover to find it.
-    const about = screen.getByText(/How many workers and reviews may work at the same time/)
+    const about = screen.getByText(/The port the runcastle server listens on/)
     expect(about.className).toContain('text-text-tertiary')
-    expect(
-      screen.getByLabelText('Workers and reviews at once').getAttribute('aria-describedby'),
-    ).toContain(about.id)
+    expect(screen.getByLabelText('Server port').getAttribute('aria-describedby')).toContain(about.id)
   })
 
-  // The one worker number moved here from the retired Sandboxes page, under a
-  // Workers heading of its own.
-  it('shows how many workers run at once on General, under Workers', () => {
+  // The workers-at-once number is gone (no-worker-limit-and-the-foot-shows-everyone-working decision 1).
+  it('has no Workers and reviews at once number, and no Workers group', () => {
     open()
 
-    const width = screen.getByLabelText('Workers and reviews at once') as HTMLInputElement
-    // Unset, so the default shows as a ghost to type over.
-    expect(width.value).toBe('')
-    expect(width.getAttribute('placeholder')).toBe('3')
-    expect(screen.getByText('Workers')).toBeTruthy()
-    expect(screen.getByText(/^at once/)).toBeTruthy()
+    expect(screen.queryByLabelText('Workers and reviews at once')).toBeNull()
+    expect(screen.queryByText('Workers')).toBeNull()
   })
 
   it('locks a field the environment owns and names the variable that set it', () => {
@@ -287,28 +279,28 @@ describe('SettingsDialog', () => {
   it('commits a change and says so beside the label', () => {
     open()
 
-    const width = screen.getByLabelText('Workers and reviews at once')
-    fireEvent.change(width, { target: { value: '4' } })
-    fireEvent.blur(width)
+    const port = screen.getByLabelText('Server port')
+    fireEvent.change(port, { target: { value: '4600' } })
+    fireEvent.blur(port)
 
-    expect(server.updates).toEqual([{ key: 'burnConcurrency', value: 4 }])
+    expect(server.updates).toEqual([{ key: 'serverPort', value: 4600 }])
     expect(screen.getByText('Saved')).toBeTruthy()
   })
 
   it('shows the server’s refusal beside the field and snaps the draft back', () => {
-    server.reject = 'burnConcurrency must be 1–8'
+    server.reject = 'serverPort must be 1–65535'
     open()
 
-    const width = screen.getByLabelText('Workers and reviews at once') as HTMLInputElement
-    fireEvent.change(width, { target: { value: '99' } })
-    fireEvent.blur(width)
+    const port = screen.getByLabelText('Server port') as HTMLInputElement
+    fireEvent.change(port, { target: { value: '99999' } })
+    fireEvent.blur(port)
 
-    expect(screen.getByRole('alert').textContent).toBe('burnConcurrency must be 1–8')
-    expect(width.value).toBe('')
+    expect(screen.getByRole('alert').textContent).toBe('serverPort must be 1–65535')
+    expect(port.value).toBe('4512')
     expect(screen.queryByText('Saved')).toBeNull()
 
     // It stays until the next edit — which is the answer to it.
-    fireEvent.change(width, { target: { value: '4' } })
+    fireEvent.change(port, { target: { value: '4600' } })
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -327,12 +319,12 @@ describe('SettingsDialog', () => {
   it('filters every page at once, counting the hits beside each page name', () => {
     open()
 
-    fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: 'concurrency' } })
+    fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: 'listens' } })
 
-    expect(screen.getByLabelText('Workers and reviews at once')).toBeTruthy()
-    expect(screen.queryByLabelText('Server port')).toBeNull()
+    expect(screen.getByLabelText('Server port')).toBeTruthy()
+    expect(screen.queryByLabelText('MCP servers in chats')).toBeNull()
     // The group heading goes with its rows rather than standing over nothing.
-    expect(screen.queryByText('Server')).toBeNull()
+    expect(screen.queryByText('Chats')).toBeNull()
     expect(screen.getByRole('button', { name: /General/ }).textContent).toContain('1')
   })
 
@@ -343,7 +335,7 @@ describe('SettingsDialog', () => {
     fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: 'tailscale' } })
     expect(screen.getByText('On your phone')).toBeTruthy()
 
-    fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: 'concurrency' } })
+    fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: 'listens' } })
     expect(screen.queryByText('On your phone')).toBeNull()
   })
 
@@ -374,14 +366,14 @@ describe('SettingsDialog', () => {
 
     fireEvent.change(screen.getByLabelText('Filter settings'), { target: { value: query } })
     expect(screen.getByRole('switch', { name: 'Usage ping' })).toBeTruthy()
-    expect(screen.queryByLabelText('Workers and reviews at once')).toBeNull()
+    expect(screen.queryByLabelText('Server port')).toBeNull()
   })
 
   it('moves to the first page with hits when the open one has none', () => {
     open({ page: 'models' })
 
     fireEvent.change(screen.getByLabelText('Filter settings'), {
-      target: { value: 'queue' },
+      target: { value: 'listens' },
     })
 
     expect(screen.getByRole('button', { name: /General/ }).getAttribute('aria-current')).toBe(
@@ -417,10 +409,10 @@ describe('SettingsDialog', () => {
   it('scrolls to and flashes the field a deep link named', () => {
     const scrollIntoView = vi.fn()
     Element.prototype.scrollIntoView = scrollIntoView
-    open({ page: 'general', field: 'burnConcurrency' })
+    open({ page: 'general', field: 'sessionMcp' })
 
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })
-    const row = screen.getByLabelText('Workers and reviews at once').closest('div.border-b')
+    const row = screen.getByLabelText('MCP servers in chats').closest('div.border-b')
     expect(row?.className).toContain('outline-accent')
     // The rows the link did not name are left alone.
     expect(screen.getByLabelText('Server port').closest('div.border-b')?.className).not.toContain(

@@ -23,7 +23,7 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, threadEvents, threadRow, threadView } from '../../threads/read'
+import { listThreads, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -57,6 +57,13 @@ export const threadRouter = router({
    * `readOnlyTranscript` until they are continued.
    */
   list: publicProcedure.input(scope).query(({ ctx, input }): ThreadEntry[] => listThreads(ctx, input)),
+
+  /**
+   * Every agent working now on this machine, leads and workers together,
+   * across every project, longest-running first: the sidebar foot's count and
+   * list (no-worker-limit-and-the-foot-shows-everyone-working decisions 2, 4, 5).
+   */
+  working: publicProcedure.query(({ ctx }) => workingAgents(ctx)),
 
   /** A thread folded to what the column renders: the first paint, before `events` catches up. */
   view: publicProcedure.input(threadId).query(({ ctx, input }): ThreadView => threadView(ctx, input.threadId)),

@@ -9,8 +9,8 @@ import { showsSetting, type SettingsPageProps } from './types'
 
 /**
  * General: how the app looks, and the machine-wide settings that are not about
- * models — the port the server listens on, what tools a launched session can
- * see, and how many workers run at once.
+ * models — the port the server listens on and what tools a launched session
+ * can see.
  */
 
 /** The theme row's filter id. It is a browser preference, not a setting key. */
@@ -52,7 +52,7 @@ export function GeneralPage({ globals, projectId, filter, highlightField }: Sett
   if (!globals.data) return <>{standalone}</>
 
   const rows = pageRows(globals.data, 'general')
-  const group = (name: 'server' | 'sessions' | 'workers') => rows.filter((row) => row.group === name)
+  const group = (name: 'server' | 'sessions') => rows.filter((row) => row.group === name)
 
   return (
     <>
@@ -69,21 +69,14 @@ export function GeneralPage({ globals, projectId, filter, highlightField }: Sett
         filter={filter}
         highlightField={highlightField}
       />
-      <SettingGroup
-        title="Workers"
-        rows={group('workers')}
-        filter={filter}
-        highlightField={highlightField}
-      />
     </>
   )
 }
 
-/** Label widths for the placeholder rows of the three groups: Server · Chats · Workers. */
+/** Label widths for the placeholder rows of the two groups: Server · Chats. */
 export const GENERAL_SKELETON = [
   ['w-20', 'w-28'],
   ['w-24', 'w-32', 'w-20'],
-  ['w-32'],
 ] as const
 
 /**

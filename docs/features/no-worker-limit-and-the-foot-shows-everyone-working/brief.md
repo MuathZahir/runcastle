@@ -60,7 +60,7 @@ Check first: 5, 7
 **Decided without you.** Alternative: count every agent whose process is open, idle ones included.
 
 ### 5. What each agent's row says
-**Decision:** Each row has a small mark for what it is, its name (the feature's title for a lead, the chat's name for the orchestrator or an epic, the label for a worker or review), how long its current turn has run, and a second line saying what it is and where: "Lead", "Orchestrator", "Worker · <feature>", "Review · <feature>", with the project's name added when it is another project's. The longest-running is first. Clicking a row opens that agent's chat. The old footer ("Limit: 2 at once · Change in Settings") is gone.
+**Decision:** Each row has a spinner, its name (the feature's title for a lead, the chat's name for the orchestrator or an epic, the label for a worker or review), how long its current turn has run, and a second line saying what it is and where: "Lead", "Orchestrator", "Worker · <feature>", "Review · <feature>", with the project's name added when it is another project's. The longest-running is first. Clicking a row opens that agent's chat. The old footer ("Limit: 2 at once · Change in Settings") is gone.
 **Why:** The brief left open what each row lists. Name, kind and age answer "who is busy, on what, for how long" in one glance, and opening the chat is what you do next.
 **Decided without you.** Alternative: show how long the agent has existed, not how long its current turn has run.
 
@@ -80,8 +80,8 @@ The server's shared gate for worker turns keeps only the account hold: no count,
 
 The setting leaves the config schema, the settings service, the env var map, the move/unpack list and the Settings page. A value someone saved in a config file or the environment is ignored without error (the config schema drops unknown keys). Work that was in the in-memory queue when the upgrade lands needs nothing new: no queue survives a restart, and the boot already resends each cut-off turn, which now starts at once. A test proves it.
 
-The foot keeps its place and its button-and-popover shape, redrawn from the existing work-queue component and its design page, which is updated to the new states. Tests at the existing seams: the gate's unit tests, the server's queue tests rewritten for the new read, the restart tests, and the foot's component tests.
+The foot keeps its place and its button-and-popover shape, redrawn from the existing work-queue component; its design page is now `apps/web/preview/working-now.html`. Tests at the existing seams: the gate's unit tests, the server's queue tests rewritten for the new read, the restart tests, and the foot's component tests.
 
-The feature skill gains its one line on starting workers. The MCP tool text that says a worker "queues past the agent limit" is corrected. The charter's mention of the number is left for the orchestrator after merge.
+The feature skill gains its one line on starting workers, in its workers page (read before a worker starts), since the skill's main page is at its size limit. The MCP tool text that says a worker "queues past the agent limit" is corrected. The charter's mention of the number is left for the orchestrator after merge.
 
 Built by the lead alone; one review in `drive` mode at the end.

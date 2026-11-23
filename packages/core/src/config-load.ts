@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { totalmem } from 'node:os'
-import { RuncastleConfig, resolveDefaultWorkersAtOnce } from './config'
+import { RuncastleConfig } from './config'
 import { configPath } from './paths'
 
 /**
@@ -43,15 +42,11 @@ export const migrateCollapsedModelSteps = (raw: unknown): unknown => {
  * `loadConfig` merges `~/.runcastle/config.json` (if present) with a handful of
  * env overrides. The file read is lazy (inside the function) so that importing
  * this module performs no IO — only calling `loadConfig()` touches disk. A
- * missing/invalid file falls back to schema defaults, except for the one
- * default that depends on the machine: `burnConcurrency`, resolved here from
- * {@link hostTotalMemory} because core's schema may not read the host.
+ * missing/invalid file falls back to schema defaults. A key the schema no
+ * longer knows (`burnConcurrency`, the retired number of workers at once) is
+ * dropped by the parse, so a file that still has one loads as before.
  */
-export function loadConfig(
-  env: Record<string, string | undefined> = process.env,
-  /** Host memory in bytes behind the `burnConcurrency` default; injected by tests. */
-  totalMemBytes: number = hostTotalMemory(),
-): RuncastleConfig {
+export function loadConfig(env: Record<string, string | undefined> = process.env): RuncastleConfig {
   let fileConfig: unknown = {}
   const path = configPath()
   if (existsSync(path)) {
@@ -65,7 +60,7 @@ export function loadConfig(
   const overrides: Record<string, unknown> = {}
   /**
    * Set a numeric override from an env var. An UNSET variable and an
-   * exported-but-EMPTY one (`export RUNCASTLE_BURN_CONCURRENCY=`, or a CI matrix that
+   * exported-but-EMPTY one (`export RUNCASTLE_SERVER_PORT=`, or a CI matrix that
    * declares a variable without giving it a value) both mean "no override":
    * `Number('')` is `0`, which is a meaningful setting for some of these keys
    * and would otherwise land silently.
@@ -87,23 +82,12 @@ export function loadConfig(
   if (env.RUNCASTLE_SESSION_MCP) overrides.sessionMcp = env.RUNCASTLE_SESSION_MCP
   if (env.RUNCASTLE_USAGE_SIGNAL) overrides.usageSignal = env.RUNCASTLE_USAGE_SIGNAL
   if (env.RUNCASTLE_CARRY_ON_AFTER_LIMIT) overrides.carryOnAfterLimit = env.RUNCASTLE_CARRY_ON_AFTER_LIMIT
-  num('burnConcurrency', env.RUNCASTLE_BURN_CONCURRENCY)
   if (env.RUNCASTLE_SETUP_COMMAND) overrides.setupCommand = env.RUNCASTLE_SETUP_COMMAND
   if (env.RUNCASTLE_VERIFY_COMMANDS) overrides.verifyCommands = env.RUNCASTLE_VERIFY_COMMANDS
   if (env.RUNCASTLE_KNOWN_FAILURES) overrides.knownFailures = env.RUNCASTLE_KNOWN_FAILURES
 
   const base = typeof fileConfig === 'object' && fileConfig !== null ? fileConfig : {}
   const merged: Record<string, unknown> = { ...base, ...overrides }
-  // The one default that depends on the machine. The schema cannot read memory,
-  // so a number nobody chose is resolved here instead; a file or env value is
-  // already in `merged` and therefore wins untouched.
-  if (merged.burnConcurrency === undefined) {
-    merged.burnConcurrency = resolveDefaultWorkersAtOnce(totalMemBytes)
-  }
   return RuncastleConfig.parse(merged)
 }
 
-/** This host's total memory in bytes, behind the default number of workers at once. */
-export function hostTotalMemory(): number {
-  return totalmem()
-}
