@@ -201,8 +201,7 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
       .map((l) => JSON.parse(l) as ThreadEvent)
     const view = foldThread(log)
     expect(view.items.map((x) => x.kind)).toEqual([
-      // Its thoughts are Opus 5.5's progress updates: words, the second one joining the words around it.
-      'user', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'shown', 'agent', 'changes',
+      'user', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'shown', 'agent', 'changes',
       'user', 'agent',
       'user', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'work', 'agent', 'changes',
     ])
