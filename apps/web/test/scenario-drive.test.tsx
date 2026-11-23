@@ -182,6 +182,33 @@ describe('landing', () => {
   })
 })
 
+describe('the line on what to check', () => {
+  afterEach(() => {
+    cleanup()
+    listed = SCENARIOS
+  })
+
+  const handed = (file: string, check: string) => listed.map((s) => (s.file === file ? { ...s, handed: { order: 0, check } } : s))
+
+  it('shows the running scenario’s line above the app, and switches with the scenario', () => {
+    listed = handed(SCENARIOS[0]!.file, 'The coupon is refused with a line saying why.')
+    const { rerender } = mount(landed('l1'))
+    expect(screen.getByText('Check:').parentElement!.textContent).toBe('Check: The coupon is refused with a line saying why.')
+
+    rerender({ file: SCENARIOS[1]!.file, name: 'Signed out', status: 'landed', entryUrl: DEV, landingId: 'l2' })
+    expect(screen.queryByText('Check:')).toBeNull()
+  })
+
+  it('shows nothing on a scenario handed with no line, or on the plain app', () => {
+    mount(landed('l1'))
+    expect(screen.queryByText('Check:')).toBeNull()
+    cleanup()
+    listed = handed(SCENARIOS[0]!.file, 'x')
+    mount()
+    expect(screen.queryByText('Check:')).toBeNull()
+  })
+})
+
 describe('a failed scenario', () => {
   afterEach(() => {
     cleanup()

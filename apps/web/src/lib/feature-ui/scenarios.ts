@@ -7,13 +7,22 @@ import type { DriveScenario, ScenarioEntry } from '@runcastle/core'
  * then Blank app — which is not a section here, because it is always there.
  */
 export interface ScenarioMenu {
-  /** "This feature": the files the feature's branch added or changed, in path order. */
+  /**
+   * "This feature": the scenarios the latest ready handed the human, in the
+   * lead's order, then the other files the feature's branch added or changed,
+   * in path order.
+   */
   own: ScenarioEntry[]
   /** Everything else, ordered by group with the ungrouped last, then by path. */
   others: ScenarioEntry[]
   /** The heading over {@link others}: "Other scenarios" beside an own section, else "Scenarios". */
   othersLabel: string
-  /** What the main click starts with: the first own scenario, or null for Blank app. */
+  /**
+   * What the main click starts with: the first scenario the latest ready
+   * handed over, or null (the opening page) when it handed none
+   * (ready-hands-you-what-to-test decision 9). Before any ready that lists its
+   * scenarios, the first own scenario, or null for Blank app.
+   */
   defaultScenario: ScenarioEntry | null
 }
 
@@ -23,16 +32,21 @@ const byPath = (a: ScenarioEntry, b: ScenarioEntry): number => (a.file < b.file 
  * Sections from the server's list. `withOwnSection` is false on a project drive,
  * which has no feature to own anything — its scenarios are all one list and it
  * defaults to Blank app. With no runner configured nothing can run, so only
- * Blank app is offered (spec "Discovery").
+ * Blank app is offered (spec "Discovery"). `handedAtReady`: the feature's
+ * latest ready listed its scenarios, so the handed ones lead and the default
+ * is the first of them, or none.
  */
 export function scenarioMenu(
   scenarios: readonly ScenarioEntry[],
-  { withOwnSection, runnerConfigured }: { withOwnSection: boolean; runnerConfigured: boolean },
+  { withOwnSection, runnerConfigured, handedAtReady = false }: { withOwnSection: boolean; runnerConfigured: boolean; handedAtReady?: boolean },
 ): ScenarioMenu {
   if (!runnerConfigured) {
     return { own: [], others: [], othersLabel: 'Scenarios', defaultScenario: null }
   }
-  const own = withOwnSection ? scenarios.filter((s) => s.own).sort(byPath) : []
+  const handed = withOwnSection
+    ? scenarios.filter((s) => s.handed).sort((a, b) => (a.handed?.order ?? 0) - (b.handed?.order ?? 0))
+    : []
+  const own = withOwnSection ? [...handed, ...scenarios.filter((s) => s.own && !s.handed).sort(byPath)] : []
   const others = scenarios
     .filter((s) => !own.includes(s))
     .sort((a, b) => {
@@ -45,7 +59,7 @@ export function scenarioMenu(
     own,
     others,
     othersLabel: withOwnSection ? 'Other scenarios' : 'Scenarios',
-    defaultScenario: own[0] ?? null,
+    defaultScenario: withOwnSection && handedAtReady ? (handed[0] ?? null) : (own[0] ?? null),
   }
 }
 

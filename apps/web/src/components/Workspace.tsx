@@ -228,6 +228,7 @@ export function Workspace({
   const startMenu = scenarioMenu(scenariosQ.data?.scenarios ?? [], {
     withOwnSection: true,
     runnerConfigured: scenariosQ.data?.runnerConfigured ?? false,
+    handedAtReady: scenariosQ.data?.handedAtReady ?? false,
   })
   // What this host is missing to record a drive's walkthrough — said where a
   // drive starts, and only then (decision 24). The server caches the probe.
