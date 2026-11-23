@@ -61,13 +61,15 @@ export function ScenarioPickerContent({
             {g.entries.map((s) => (
               <ComboboxItem
                 key={s.file}
-                value={`${s.name} ${s.group ?? ''} ${s.file}`}
+                value={`${s.name} ${s.group ?? ''} ${s.file} ${s.handed?.check ?? ''}`}
                 title={s.file}
                 current={current === s.file}
                 onSelect={() => onPick(s.file)}
               >
                 {s.name}
                 {s.hasCall && <span className="ml-2 text-xs text-text-tertiary">API</span>}
+                {/* What the lead asked the human to check there (ready-hands-you-what-to-test decision 9). */}
+                {s.handed && <span className="mt-0.5 block text-xs whitespace-normal text-text-secondary">{s.handed.check}</span>}
               </ComboboxItem>
             ))}
           </ComboboxGroup>

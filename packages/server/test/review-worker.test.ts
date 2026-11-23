@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -33,7 +34,7 @@ import { useDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, seedProject, tmpRepo } from './helpers/fixtures'
 import { createFakeAcp, FAKE_LAUNCH, type FakeAcp, type FakeTurn } from './support/fake-acp-agent'
-import { initRepo } from './support/fake-workers'
+import { commitOn, initRepo } from './support/fake-workers'
 import { promptsOf } from './support/thread-launch'
 
 /**
@@ -209,6 +210,9 @@ describe('a drive review', () => {
     const pack = await reviewPackage(ctx, workerPass(w), feature, repo)
     expect(pack).toMatchObject({ ticketId: w.id, seq: null, verdict: 'Drive review: the theme picker works but forgets · 1 defect' })
     expect(pack.findings.map((f) => f.id)).toEqual([finding!.id])
+    // It keeps the commit it drove, so its pictures can say when the branch moved on.
+    expect(w.reviewedCommit).toBe(execFileSync('git', ['rev-parse', 'feature/work'], { cwd: repo, encoding: 'utf8' }).trim())
+    expect(pack.commitsSince).toBe(0)
 
     // The lead closes it as it closes any finding.
     toolResolveFinding(ctx, leadSession(), { findingId: finding!.id, disposition: 'addressed', note: 'Fixed in abc1234.' })
@@ -323,6 +327,10 @@ describe('a gates review', () => {
     expect(leadPackages()).toHaveLength(1)
     expect(leadPackages()[0]?.text).toContain('The typecheck fails')
     expect(drive.asks).toBe(0)
+    // The commit it read, and how far the branch has moved since.
+    expect(w.reviewedCommit).toBe(execFileSync('git', ['rev-parse', 'feature/work'], { cwd: repo, encoding: 'utf8' }).trim())
+    commitOn(repo, 'feature/work', 'later.txt', 'x', 'a later commit')
+    expect((await reviewPackage(ctx, workerPass(w), feature, repo)).commitsSince).toBe(1)
   })
 
   it('is offered report_finding and hand_back, and review_drive is refused to it when called', async () => {

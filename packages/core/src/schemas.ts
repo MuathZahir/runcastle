@@ -589,15 +589,36 @@ export const Feature = z.object({
 })
 export type Feature = z.infer<typeof Feature>
 
+/** The most scenarios one ready call hands the human. */
+export const READY_SCENARIOS_MAX = 6
+/** How long a scenario's "what to check" line may be. */
+export const READY_CHECK_MAX = 160
+
+/**
+ * A scenario the lead hands the human at ready (ready-hands-you-what-to-test
+ * decision 8): its repo-relative file under `.runcastle/scenarios/`, as the
+ * scenario listing names it, and one line on what to check there.
+ */
+export const ReadyScenario = z.object({
+  file: z.string(),
+  check: z.string(),
+})
+export type ReadyScenario = z.infer<typeof ReadyScenario>
+
 /**
  * One "Ready for you" declaration (decision 9): the scenario the human is asked
- * to drive, and the round it follows (null before any).
+ * to drive, and the round it follows (null before any). `scenarios` is the
+ * ordered list the lead handed over (ready-hands-you-what-to-test decision 8),
+ * empty when the state is on the opening page; null on a declaration made
+ * before lists, whose `scenario` is a free-text title. On a new one `scenario`
+ * is the first listed scenario's readable name, or "" when none is.
  */
 export const ReadyDeclaration = z.object({
   id: z.string(),
   featureId: z.string(),
   runId: z.string().nullable(),
   scenario: z.string(),
+  scenarios: z.array(ReadyScenario).nullable().optional(),
   createdAt: z.number(),
 })
 export type ReadyDeclaration = z.infer<typeof ReadyDeclaration>
@@ -897,6 +918,12 @@ export const ScenarioEntry = z.object({
   own: z.boolean(),
   /** A same-path `.http` sibling exists, so the scenario is an API call too. */
   hasCall: z.boolean(),
+  /**
+   * Set when the feature's latest ready declaration handed this scenario to the
+   * human (ready-hands-you-what-to-test decisions 2, 9): its place in the
+   * lead's list (0 first) and its one line on what to check.
+   */
+  handed: z.object({ order: z.number(), check: z.string() }).optional(),
 })
 export type ScenarioEntry = z.infer<typeof ScenarioEntry>
 
@@ -1147,6 +1174,8 @@ export const WorkerRow = z.object({
   reviewMode: ReviewWorkerMode.nullable(),
   /** A verify review's findings and fix commits; null for a first review and every other kind. */
   reviewVerify: ReviewVerify.nullable(),
+  /** The commit a Review worker reviewed (ready-hands-you-what-to-test decision 13); null when unknown and for every other kind. */
+  reviewedCommit: z.string().nullable().optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 })

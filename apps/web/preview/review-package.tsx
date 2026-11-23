@@ -11,87 +11,114 @@ import { PageTopbar } from '../src/ui/page'
 import { applyStoredTheme } from '../src/lib/theme'
 import { ChatThread } from '../src/components/chat/thread/ChatThread'
 import { Composer } from '../src/components/chat/thread/Composer'
-import { IconOrchestrator } from '../src/icons'
+import { IconCube } from '../src/icons'
 import type { ThreadItem } from '../src/lib/chat-thread'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
+import { useDesignReport } from '../../../.runcastle/preview/design-report'
+import { DesignPanel, makeDeadEnd } from './design-panel-kit'
 import { STATES, type StateKey } from './review-package-data'
 
 /**
- * A review package in the orchestrator's chat, and the page it opens. The thread,
- * card, page and call rows are the real components, reading a made-up pass from a
- * faked route. One state per `?state=`; `?open=1` opens the page, `?stop=findings`
- * goes to the findings. A dead end on purpose: there is no video behind the
- * walkthrough, and links and downloads do nothing here.
+ * A review package in a feature lead's chat, and the page it opens
+ * (ready-hands-you-what-to-test). The thread, card, page and call rows are the
+ * real components, reading a made-up pass from a faked route. One state per
+ * `?state=`. A dead end on purpose: there is no video behind the walkthrough,
+ * and "Drive this", links and downloads do nothing here.
  */
 
 applyStoredTheme()
 installSilentEventSource()
-document.addEventListener(
-  'click',
-  (e) => {
-    if ((e.target as Element | null)?.closest?.('a[href]')) e.preventDefault()
-  },
-  true,
-)
+makeDeadEnd()
 
-const params = new URLSearchParams(location.search)
 const keys = Object.keys(STATES) as StateKey[]
-const key = keys.find((k) => k === params.get('state')) ?? 'driven'
-const { pack } = STATES[key]
+const initial = keys.find((k) => k === new URLSearchParams(location.search).get('state')) ?? 'ready'
 
+let current = STATES[initial].pack
 const realFetch = window.fetch.bind(window)
 window.fetch = (input, init) => {
   const url = String(input)
-  if (url.includes('/package.json')) return Promise.resolve(Response.json(pack))
+  if (url.includes('/package.json')) return Promise.resolve(Response.json(current))
   if (url.includes('/api/reviews/')) return Promise.resolve(Response.json([]))
   return realFetch(input, init)
 }
 
-const THREAD: ThreadItem[] = [
-  { kind: 'user', id: 'u1', text: 'Is Export notes as PDF finished? Show me.' },
-  {
-    kind: 'work',
-    id: 'w1',
-    seconds: 41,
-    steps: [{ kind: 'tools', id: 't1', calls: [{ id: 'c1', kind: 'other', title: 'show_review_package', status: 'completed' }] }],
-  },
-  { kind: 'review_package', id: 'p1', ticketId: pack.ticketId },
-  { kind: 'agent', id: 'a1', text: 'Export notes as PDF is finished and the review looked at this build. It found one defect, on A5 paper. Merge it?', model: 'Opus 5.5' },
-]
+/** The lead's chat around the package: the review's handback, the fix, and the ready message the package now ends. */
+function thread(ready: boolean, ticketId: string): ThreadItem[] {
+  const handback: ThreadItem[] = [
+    { kind: 'user', id: 'u1', text: 'Go ahead and build it.' },
+    {
+      kind: 'work',
+      id: 'w1',
+      seconds: 1260,
+      steps: [{ kind: 'tools', id: 't1', calls: [{ id: 'c1', kind: 'other', title: 'start_review', status: 'completed' }] }],
+    },
+    { kind: 'review_package', id: 'p1', ticketId, older: ready },
+  ]
+  if (!ready) {
+    return [
+      ...handback,
+      { kind: 'agent', id: 'a1', text: 'The review found one defect: a long table runs past the page edge at A5. Fixing it now.', model: 'Opus 5.5' },
+    ]
+  }
+  return [
+    ...handback,
+    { kind: 'agent', id: 'a1', text: 'The review found one defect: a long table runs past the page edge at A5. Fixing it now.', model: 'Opus 5.5' },
+    {
+      kind: 'work',
+      id: 'w2',
+      seconds: 340,
+      steps: [{ kind: 'tools', id: 't2', calls: [{ id: 'c2', kind: 'other', title: 'declare_ready', status: 'completed' }] }],
+    },
+    {
+      kind: 'agent',
+      id: 'a2',
+      text: 'Export notes as PDF is ready to test, with the A5 fix in. I prepared four scenarios, one per state worth checking; Test drive opens the first. Exporting from the notes list is one click from the opening screen, so it has none.',
+      model: 'Opus 5.5',
+    },
+    { kind: 'review_package', id: 'p2', ticketId },
+  ]
+}
 
 const client = new QueryClient()
 
 function Page() {
+  const [state, setState] = useState<StateKey>(initial)
   const [draft, setDraft] = useState('')
+  const view = STATES[state]
+  current = view.pack
+  useDesignReport(state)
 
-  // A state behind clicks is reached the way a person reaches it.
+  const pick = (k: StateKey) => {
+    current = STATES[k].pack
+    client.clear()
+    history.replaceState(null, '', `${location.pathname}?state=${k}`)
+    setState(k)
+  }
+
+  // An opened state is reached the way a person reaches it: a click on the newest card.
   useEffect(() => {
-    if (!params.get('open')) return
+    if (!view.open) return
     const timer = setTimeout(() => {
-      document.querySelector<HTMLElement>('[aria-label="Open the review package"]')?.click()
-      const stop = params.get('stop')
-      if (stop) {
-        setTimeout(() => {
-          const row = [...document.querySelectorAll('aside button')].find((b) => b.textContent?.toLowerCase().startsWith(stop))
-          ;(row as HTMLElement | undefined)?.click()
-        }, 150)
-      }
-    }, 150)
+      const cards = document.querySelectorAll<HTMLElement>('[aria-label="Open the review package"]')
+      cards[cards.length - 1]?.click()
+    }, 200)
     return () => clearTimeout(timer)
-  }, [])
+  }, [state, view.open])
 
   return (
     <div className="flex h-dvh flex-col bg-canvas p-2">
-      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label="Orchestrator">
-        <PageTopbar crumbs={[{ label: 'Orchestrator', icon: <IconOrchestrator /> }, { label: 'Export notes as PDF' }]} trail />
+      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label="Feature chat">
+        <PageTopbar crumbs={[{ label: 'Notes app', icon: <IconCube /> }, { label: 'Export notes as PDF' }]} trail />
         <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
           <ChatThread
-            items={THREAD}
+            key={state}
+            items={thread(view.ready, view.pack.ticketId)}
             state="idle"
-            footer={<Composer value={draft} onChange={setDraft} commands={[]} files={[]} state="idle" onSend={() => setDraft('')} attachments={[]} placeholder="Reply to the orchestrator" />}
+            footer={<Composer value={draft} onChange={setDraft} commands={[]} files={[]} state="idle" onSend={() => setDraft('')} attachments={[]} placeholder="Reply to the lead" />}
           />
         </div>
       </section>
+      <DesignPanel states={keys.map((key) => ({ key, label: STATES[key].label, hint: STATES[key].hint }))} state={state} onPick={pick} />
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { type Feature, type Need, readyToTestWhy, type ShownWorkerStatus } from '@runcastle/core'
+import { type Feature, type Need, isReadyToTestWhy, type ShownWorkerStatus } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { agentHost } from '../threads/types'
@@ -19,7 +19,7 @@ export const LEAD_HANDED_BACK = 'lead.handed_back'
  * orchestrator needs no fetch.
  */
 export function handbackStateLine(wait: Pick<Need, 'why'> | null, shown: readonly ShownWorkerStatus[]): string {
-  const ready = !!wait?.why.startsWith(readyToTestWhy(''))
+  const ready = !!wait && isReadyToTestWhy(wait.why)
   const parts = [ready ? 'Ready to test' : 'Not declared ready']
   if (wait && !ready) parts.push(`waits on the human: ${wait.why}`)
   // As shown: a worker with no turn running is not at work (a-worker-never-shows-working-with-nothing-running decision 1).

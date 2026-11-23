@@ -170,7 +170,7 @@ async function main(): Promise<void> {
 
     // The lead's own last word before the human drives: the declaration sets
     // the waiting reason to "ready to test", which is what puts it under Needs you.
-    declareReady(ctx, feature.id, { scenario: 'review/feature-at-review.ts' })
+    await declareReady(ctx, feature.id, { scenarios: [] })
 
     console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`)
   } finally {

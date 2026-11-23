@@ -65,6 +65,7 @@ export function ScenarioDrive({
   const menu = scenarioMenu(scenariosQ.data?.scenarios ?? [], {
     withOwnSection: !!featureId,
     runnerConfigured: scenariosQ.data?.runnerConfigured ?? false,
+    handedAtReady: scenariosQ.data?.handedAtReady ?? false,
   })
   const refresh = () => void utils.feature.driveInfo.invalidate()
   const run = trpc.feature.runScenario.useMutation({
@@ -124,6 +125,9 @@ export function ScenarioDrive({
       <ScenarioFailed scenario={scenario} fixing={openChat.isPending} onFix={() => fix(scenario)} />
     ) : null
 
+  // The line the lead handed with this scenario at ready (ready-hands-you-what-to-test decision 10).
+  const check = !blank && scenario ? scenariosQ.data?.scenarios.find((s) => s.file === scenario.file)?.handed?.check : undefined
+
   const viewToggle = withCalls && (
     <SegmentedControl
       size="sm"
@@ -155,6 +159,7 @@ export function ScenarioDrive({
           <DriveButtonRefusal reason={openChat.error.message} />
         </div>
       )}
+      {check && <ScenarioCheck check={check} />}
       {!api && strip}
       {nudge && (
         <p className="m-0 flex shrink-0 items-center gap-2 border-b border-border-subtle py-1 pr-1.5 pl-4 text-xs text-text-tertiary">
@@ -188,6 +193,15 @@ export function ScenarioDrive({
         )
       }
     />
+  )
+}
+
+/** What to check in the scenario the drive is on: the lead's one line from ready. */
+export function ScenarioCheck({ check }: { check: string }) {
+  return (
+    <p className="m-0 shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-text-secondary">
+      <span className="font-medium text-text">Check:</span> {check}
+    </p>
   )
 }
 
