@@ -2,6 +2,7 @@ import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
 import { IconArchive, IconGitMerge, IconList, IconSearch, IconX } from '../../icons'
 import { Button, EmptyState, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
 import type { FeatureListItem } from '../../lib/api'
+import type { FeatureShelf } from '../../lib/routes'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { relTime } from '../../lib/format'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
@@ -20,8 +21,8 @@ import { conversationGroup } from './ConversationsPage'
  * caller fetches and says what each row's menu holds.
  */
 
-/** The page's three filters: the shelves it replaces. */
-export type FeatureShelf = 'backlog' | 'shipped' | 'archived'
+/** The page's three filters: the shelves it replaces. Named in the address, so the type lives with the routes. */
+export type { FeatureShelf }
 
 const SHELVES: { value: FeatureShelf; label: string; icon: ReactNode; noun: string; ofEpic: string }[] = [
   { value: 'backlog', label: 'Backlog', icon: <IconList />, noun: 'in the backlog', ofEpic: 'has no drafts parked' },

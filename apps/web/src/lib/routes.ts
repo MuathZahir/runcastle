@@ -51,6 +51,18 @@ export function parseFeatureView(value: string | null): FeatureView | null {
   return value === 'chat' ? value : panelViewOf(value)
 }
 
+/**
+ * The All features page's filters (epics-hold-their-own-work decision 2): the
+ * three shelves the sidebar used to hold. Backlog is the page's default.
+ */
+export type FeatureShelf = 'backlog' | 'shipped' | 'archived'
+
+const FEATURE_SHELVES: readonly FeatureShelf[] = ['backlog', 'shipped', 'archived']
+
+function isFeatureShelf(segment: string): segment is FeatureShelf {
+  return (FEATURE_SHELVES as readonly string[]).includes(segment)
+}
+
 /** Everywhere the app can be, in a form that survives a reload. */
 export type AppLocation =
   /** The portfolio home — every open project as a card. */
@@ -68,6 +80,11 @@ export type AppLocation =
   | { kind: 'chat'; projectId: string }
   /** Every conversation the project has had. */
   | { kind: 'conversations'; projectId: string }
+  /**
+   * Every feature not in motion (epics-hold-their-own-work decisions 2, 5): on
+   * one shelf (Backlog when omitted), and narrowed to one epic when `epicId` is set.
+   */
+  | { kind: 'features'; projectId: string; shelf?: FeatureShelf; epicId?: string }
 
 /** The view a feature location names — its segment, or Work for none. */
 export function featureViewOf(location: { view?: FeatureSegment }): FeatureView {
@@ -87,7 +104,11 @@ export function addressedView(location: { view?: FeatureSegment; namesWork?: tru
   return location.namesWork ? 'work' : location.view
 }
 
-/** Whether two locations are one page, whatever view of it each names: a feature's views share its chat column. */
+/**
+ * Whether two locations are one page, whatever view of it each names: a
+ * feature's views share its chat column, and the All features page's shelves
+ * and epics are filters over one list.
+ */
 export function samePage(a: AppLocation | null, b: AppLocation): boolean {
   if (!a || a.kind !== b.kind || projectIdOf(a) !== projectIdOf(b)) return false
   return a.kind !== 'feature' || (b.kind === 'feature' && a.featureSlug === b.featureSlug)
@@ -104,6 +125,12 @@ export function pathFor(location: AppLocation): string {
       return `${project}/chat`
     case 'conversations':
       return `${project}/conversations`
+    case 'features': {
+      const shelf = location.shelf ?? 'backlog'
+      // Backlog is the page's bare path; another shelf, or an epic, names the shelf.
+      if (location.epicId) return `${project}/features/${shelf}/${encodeURIComponent(location.epicId)}`
+      return shelf === 'backlog' ? `${project}/features` : `${project}/features/${shelf}`
+    }
     case 'feature': {
       const feature = `${project}/f/${encodeURIComponent(location.featureSlug)}`
       return location.view ? `${feature}/${location.view}` : feature
@@ -141,6 +168,18 @@ export function parsePath(path: string): AppLocation | null {
   if (parts.length === 2 || (parts.length === 3 && parts[2] === 'prepare')) return { kind: 'project', projectId }
   if (parts.length === 3 && parts[2] === 'chat') return { kind: 'chat', projectId }
   if (parts.length === 3 && parts[2] === 'conversations') return { kind: 'conversations', projectId }
+  if (parts[2] === 'features' && parts.length <= 5) {
+    const shelf = parts[3]
+    const epicId = parts[4]
+    if (parts.length === 3) return { kind: 'features', projectId }
+    if (!shelf || !isFeatureShelf(shelf)) return null
+    return {
+      kind: 'features',
+      projectId,
+      ...(shelf === 'backlog' ? {} : { shelf }),
+      ...(epicId ? { epicId } : {}),
+    }
+  }
   if (parts.length === 4 && parts[2] === 'f' && parts[3]) {
     return { kind: 'feature', projectId, featureSlug: parts[3] }
   }
@@ -164,7 +203,7 @@ export function parsePath(path: string): AppLocation | null {
  */
 export type InProjectLocation = Extract<
   AppLocation,
-  { kind: 'feature' | 'chat' | 'conversations' }
+  { kind: 'feature' | 'chat' | 'conversations' | 'features' }
 >
 
 /**
@@ -190,16 +229,32 @@ export function locationFor(state: {
   projectSelected: boolean
   /** The Orchestrator's Conversations page, rather than its chat. */
   conversations?: boolean
+  /** The All features page, on a shelf and maybe narrowed to an epic; it wins over the rest. */
+  allFeatures?: { shelf: FeatureShelf; epicId: string | null } | null
   /** The selected feature's slug, or null when none is selected. */
   featureSlug: string | null
   /** The selected feature's view; Work when omitted. */
   featureView?: FeatureView
 }): AppLocation {
   const { projectId, featureView = 'work' } = state
+  if (state.allFeatures) return featuresLocation(projectId, state.allFeatures)
   if (state.projectSelected) return { kind: state.conversations ? 'conversations' : 'chat', projectId }
   if (state.featureSlug) {
     const feature = { kind: 'feature', projectId, featureSlug: state.featureSlug } as const
     return featureView === 'work' ? feature : { ...feature, view: featureView }
   }
   return { kind: 'project', projectId }
+}
+
+/** The All features page's location, with Backlog and "every epic" left out as the defaults. */
+export function featuresLocation(
+  projectId: string,
+  page: { shelf?: FeatureShelf | undefined; epicId?: string | null | undefined },
+): Extract<AppLocation, { kind: 'features' }> {
+  return {
+    kind: 'features',
+    projectId,
+    ...(page.shelf && page.shelf !== 'backlog' ? { shelf: page.shelf } : {}),
+    ...(page.epicId ? { epicId: page.epicId } : {}),
+  }
 }
