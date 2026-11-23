@@ -3345,12 +3345,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Declare the feature ready for the human',
         description:
-          'Put a test drive in front of the human and mark the feature ready to test: it waits on the human ' +
-          'until they write, and the review package is posted again under your message. `scenarios` hands them ' +
-          'what to drive, in order: Start test drive opens the first; [] opens the app\'s opening page. Each file ' +
-          'must be committed on the branch. At "Involve me in: Nothing" the scenarios are ignored and runcastle ' +
-          'merges it instead when the review is clean: `checksPassed: true` and no open defect of any severity ' +
-          '(`autoMerge` says what happened). Refused while a worker is working or holds work that has not landed.',
+          'Mark the feature ready: it waits on the human, and the review package is posted again under your ' +
+          'message. Start test drive opens the first of `scenarios` (committed files). At "Involve me in: Nothing" ' +
+          'runcastle merges instead when `checksPassed` and no defect is open (`autoMerge` says). Refused while a ' +
+          'worker has work not landed.',
         inputSchema: {
           scenarios: z
             .array(
