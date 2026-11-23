@@ -40,3 +40,89 @@ The human was told two costs: a little more to read in each proposed cut, and an
 Nothing must merge before it. "New work finds its own home" changes the orchestrator's skill too (its routing rule); if both are in progress together, keep to separate lines of the skill.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 9, 12, 13, 17, 18
+
+### 1. One table replaces the three sections
+**Decision:** A row for each kind of chat (feature chat, epic chat, worker, review, drive chats), each with a model and an effort picker, under a "Default" row that covers anything not set. The separate "Default model" block goes.
+**Why:** The page had three overlapping sections and was hard to scan.
+
+### 2. Default effort and fast mode per row
+**Decision:** Each row sets a default effort, from the levels the model itself offers, and fast mode as a toggle wherever the model supports it. The composer keeps its per-chat override.
+**Why:** Default effort could not be set anywhere.
+
+### 3. The model list folds away
+**Decision:** The model list folds behind one line such as "13 models available · Refresh". Add model lives inside it. Names show readably ("Opus 5.5 · 1M"), not raw ids.
+**Why:** The list is reference, not something read on every visit.
+
+### 4. A note is what puts a model in front of the agents
+**Decision:** A model with a note is offered to agents (epics choosing for features, leads choosing for workers), and the note says when to use it. A model without a note is never picked by an agent; it runs only where the human set it in the table. One line under the list states this. No checkbox: writing a note is the opt-in.
+**Why:** The human: "So the user can just add these notes so the agent knows when to use each." Offering every model would be too much.
+
+### 5. Runtime errors only where they matter
+**Decision:** A runtime's error shows in orange only when something the human set uses that runtime. Otherwise it is one grey line inside the folded list.
+**Why:** Today a Codex login error shouts on a page that uses no Codex model.
+
+### 6. "This project" gets the same table
+**Decision:** Each row can be set for the project or left to follow the global setting.
+**Why:** Today a project can only override the single default model.
+
+### 7. Dead rows go
+**Decision:** Rows for steps nothing runs go, and so does wording about retired machinery (tickets, burns, rounds).
+**Why:** The human asked to check for leftovers such as "Smoke".
+
+### 8. The epic picks each feature's model
+**Decision:** The epic proposes a model and effort for each feature beside its level when it proposes a cut, from the noted models. The human approves it with the cut and can change it in the feature's chat with the model picker. A feature whose epic picked none uses the "Feature chat" row.
+**Why:** The human: "no reason for it to only be for workers". They accepted the costs: a little more to read per cut, and an epic may pick too low.
+
+### 9. Which chats each row runs
+**Decision:** Feature chat runs feature leads and their side chats. Epic chat runs epics. Worker runs the workers a lead starts, unless the lead picks a noted model for one. Review runs review workers. Drive chats runs drive workers, scenario setup and drive fixes. "Smoke" and "Implement" go: nothing launches either today. The Worker row starts as whatever Feature chat was set to, so no worker changes model on the day this ships.
+**Why:** Today workers silently run on the feature chat's model and the "Implement" row does nothing. Chosen over keeping workers on the Feature chat row with no Worker row of their own.
+**Decided without you.**
+
+### 10. An unset cell shows what it follows
+**Decision:** Model, effort and fast mode each follow the Default row on their own until set. An unset cell shows the value it follows in grey ("Default · Opus 5.5"); a set one shows in full with a reset button on hover. If the effort it follows is one the row's model does not offer, the model's own default level is used.
+**Why:** A reader sees what will actually run without reading the Default row. Chosen over setting a row's model, effort and fast mode as one bundle.
+**Decided without you.**
+
+### 11. A model with no effort or fast mode
+**Decision:** Its effort cell shows a grey dash, with a tooltip "This model has no effort levels". Its fast cell is empty. The Default row's effort starts at "Model's default".
+**Why:** The brief left this open. A dash keeps the columns lined up; an empty select would look broken.
+**Decided without you.**
+
+### 12. Fast mode shows only for models known to have it
+**Decision:** The fast toggle appears on a row only when runcastle knows that model has fast mode: from a chat that ran it, or from a short built-in list of models known to offer it. Elsewhere the cell stays empty.
+**Why:** Runcastle learns a model's levels from its chats; before any chat runs a model, a toggle could promise something the model will refuse. Chosen over showing the toggle everywhere and ignoring it where unsupported.
+**Decided without you.**
+
+### 13. Which setting wins in a project
+**Decision:** The project's own row wins, then the project's Default row, then the global row, then the global Default. So a project that sets only its Default runs everything on it, as today. The project table shows each row's resulting value in grey, so nothing is hidden.
+**Why:** It keeps today's meaning of a project's model. Chosen over letting a global row (say Review = Opus) beat the project's Default.
+**Decided without you.**
+
+### 14. What the folded list holds
+**Decision:** Each model shows its readable name, its runtime's icon, its note (typed in place) and, for models added by hand, a remove button. "New" and "retires on …" labels stay. The "Used for" and "Make default" columns go: the table says both. The fold's line reads "13 models available · 3 offered to agents · Refresh". Removing a model a row uses is refused, naming the row.
+**Why:** The table above it is now where a model gets used.
+**Decided without you.**
+
+### 15. The model picker in a row
+**Decision:** Readable names grouped by runtime. A noted model shows its note in grey beside its name.
+**Why:** The note is the reason to pick it.
+**Decided without you.**
+
+### 16. Effort levels come from the model
+**Decision:** The effort picker lists the levels the model reports, including "Extra high" where a model offers it.
+**Why:** The brief says the model's own levels decide; today runcastle drops `xhigh`.
+**Decided without you.**
+
+### 17. The epic's pick on the feature cards
+**Decision:** In the epic's chat, each created feature's row shows its model and effort as quiet text beside "Involve me in", for example "Opus 5.5 · High". It is not a control: the human changes it in the feature's chat with the model picker, which starts on the epic's pick.
+**Why:** The brief left this open and says the change happens in the feature's chat. Chosen over a dropdown on the card, which would be a second place to change it.
+**Decided without you.**
+
+### 18. Default effort and fast mode reach every kind of chat
+**Decision:** When any chat or worker starts (feature, epic, worker, review, drive), runcastle applies its row's effort and fast mode. A pick in the composer wins after that, for that chat only.
+**Why:** Today only a hand-picked effort ever reaches a chat; workers and epics always run on the model's own default.
+**Decided without you.**
