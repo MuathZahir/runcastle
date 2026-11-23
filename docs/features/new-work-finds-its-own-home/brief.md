@@ -64,3 +64,7 @@ Involve me in: Everything
 ### 5. "Send it to that epic" delivers
 **Decision:** One click on the routing agent's suggestion delivers the human's own words into that epic's chat as their message, opens that epic, and its agent starts on it. The short New chat that only did the routing is thrown away.
 **Why:** The human chose "Deliver" (2026-11-23) over opening the epic with the text prefilled for a second click to send.
+
+### 6. A lone feature's New chat is kept, hidden, behind a link
+**Decision:** When the New chat settles a small feature and creates it, that chat stays out of the sidebar and the epics list. The feature's Details page links to it ("Where this started").
+**Why:** The human took this pick ("Alright this is fine", 2026-11-23) over throwing the chat away, which would lose the conversation for good.
