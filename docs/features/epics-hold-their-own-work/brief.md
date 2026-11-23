@@ -49,15 +49,15 @@ Check first: 3, 4, 5, 6
 **Decision:** Backlog, Shipped and Archived leave the sidebar. One "All features" row opens a page with those three as filters. Drafts that belong to no epic show there.
 **Why:** The human's own call, knowing they lose the at-a-glance Backlog count.
 
-### 3. An epic's parked drafts fold behind their own line
-**Decision:** Inside an epic, parked drafts sit behind one quiet line, "2 parked", closed by default and remembered per epic. Opened, it lists up to five drafts as rows, then "N more in All features", which opens the page on Backlog for that epic. Up-next drafts stay where they are today, with the work in motion.
-**Why:** Keeps an epic with many drafts calm, and keeps parked work apart from work in motion. Chosen over listing the drafts open, or folding them into the "3 working · 1 idle" line with the rest.
-**Decided without you.** Alternative: fold drafts into the existing in-motion line (it is on the sidebar page's Tweaks menu).
+### 3. An epic card ends in a tray of what it holds
+**Decision:** Every busy epic card ends in one tray line of tokens, each a mark and a count: "◌ 2 working +1", "⋯ 9 parked" (a dotted ring), and at the far end "⑂ 30 shipped" (the merge mark, in the epic's colour). Pressing "working" or "parked" opens that drawer above the tray, one at a time, remembered per epic; the rows inside wear the same mark as their token. The parked drawer lists up to five drafts, then "N more in All features". What needs you stays on top, always open, as today. This replaces the old "3 working · 1 idle" fold line. At the default sidebar width the tokens keep only mark and count.
+**Why:** The human found the first design (a "2 parked · 3 shipped" foot under the fold line) a weird way to do it. One vocabulary of marks and counts reads at a glance, costs no extra line per card, and makes parked drafts look different from work in motion.
+**Decided without you.** Alternative: three stacked lines per card (working, parked, shipped), each a row like the old fold line.
 
-### 4. Where an epic shows its parked and shipped counts
-**Decision:** A busy epic's card ends in a quiet foot line, "2 parked · 3 shipped". An idle epic's slim row keeps its right-hand facts, "2 parked · 3 shipped · 2h", and each count there is clickable. On hover the "…" menu takes only the time's place, so the counts stay clickable. An epic with neither shows no foot line.
-**Why:** The counts sit where the slim row already shows "3 shipped", and busy cards gain the same words. Chosen over showing counts only on idle rows.
-**Decided without you.** Alternative: the counts live only on the epic's chat page, not in the sidebar.
+### 4. An idle epic's row carries the same tokens, counts only
+**Decision:** An idle epic's slim row shows "⋯ 2  ⑂ 45" before its time. The parked token opens the drafts under the row, in the same card; the shipped token opens All features. At the default width the time gives way to the tokens.
+**Why:** The same marks as the busy cards, small enough for the slim row.
+**Decided without you.** Alternative: the counts live only on the epic's chat page.
 
 ### 5. "3 shipped" opens All features, narrowed to that epic
 **Decision:** Clicking an epic's shipped count opens the All features page on Shipped, narrowed to that epic. The narrowing shows as a chip with the epic's glyph and name, with an × to clear it.
