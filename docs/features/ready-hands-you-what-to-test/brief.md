@@ -49,3 +49,89 @@ On the review package, the human said: "maybe we can add a way for the scenarios
 Nothing must merge before it. "A simpler feature top bar" links its status to the package this feature reposts; it is parked and reads whatever exists when it starts.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 8, 10, 11, 13, 15
+
+### 1. The lead prepares the scenarios the human needs at ready
+**Decision:** Automatic, with the lead judging the size. A bug fix gets a scenario that puts the human where it used to fail. A visible change gets one that lands on the changed screen. Each state worth checking separately gets its own; normally one to four in total. Nothing extra when the state is one click from the opening screen, and the lead says so in a line.
+**Why:** The human's words (2026-11-22), agreed with "Yes this is good".
+
+### 2. Each scenario carries one line saying what to check
+**Decision:** The drive panel shows it, and Start test drive opens the scenario the lead named at ready, not the first one by path order.
+**Why:** Agreed with the human (2026-11-22).
+
+### 3. Asking for more, states that cannot be seeded, and "Nothing"
+**Decision:** The human can ask for another scenario in the chat at any time. When a state cannot be seeded (the model picker depends on the human's CLI account), the lead says what it could not set up and how to reach it by hand. At the "Nothing" level nobody drives, so the hand-off scenarios are skipped.
+**Why:** Agreed with the human (2026-11-22).
+
+### 4. The package shows each scenario's check line and a "Drive this" button
+**Decision:** Under each scenario's name, its "what to check" line; beside it, a "Drive this" button.
+**Why:** The human: "the user just looks at the screenshots, etc.. and can choose to test drive himself". Agreed with "Alright this is fine".
+
+### 5. The package says when its pictures may be out of date
+**Decision:** When commits came after the review, the package says so clearly, next to the pictures.
+**Why:** Agreed with the human (2026-11-22).
+
+### 6. Runcastle posts the package again at ready
+**Decision:** When the feature is declared ready, runcastle itself posts the package again so the ready message ends with it. The earlier copy shrinks to one line, so there are never two full ones.
+**Why:** The human had to "scroll all the way to look for the package". Agreed with "Alright this is fine".
+
+### 7. A wording pass over the review package
+**Decision:** Any label or sentence that does not help the human act is cut.
+**Why:** The human: "remove all the extra text that serves no purpose".
+
+### 8. The "what to check" lines live in the ready declaration
+**Decision:** The lead's ready call names the scenario files, in order, each with its one line. Runcastle refuses a file that is not committed on the branch. Nothing is added to the scenario files themselves.
+**Why:** Runcastle never reads scenario contents and must stay language-agnostic, and the line is about this hand-off, not the scenario forever. Chosen over a line inside each scenario file (runcastle would have to parse every language) or a small file beside each one (one more file per scenario to keep in step).
+**Decided without you.**
+
+### 9. Start test drive opens the first scenario the lead listed
+**Decision:** The first one listed at ready is what Start test drive opens. The others sit in the picker's "This feature" group, each with its line under its name. When the lead lists none (the state is one click from the opening screen), Start test drive opens the app's opening page.
+**Why:** The lead knows which state matters most. Chosen over asking the human to pick on every first click.
+**Decided without you.**
+
+### 10. Several things to check means several scenarios, not a checklist
+**Decision:** Each scenario keeps exactly one short line. The drive panel shows the running scenario's line in a strip above the app, and switching scenario switches the line. When a state has several things to check, the lead writes them into that one line or splits the state into scenarios.
+**Why:** One line reads at a glance and matches the human's "a line on what to check". Chosen over a checklist the human ticks off, which is new machinery for little gain.
+**Decided without you.**
+
+### 11. Scenarios the review never ran still appear in the package
+**Decision:** The package lists the scenarios handed to the human first, in the lead's order, each with its line and "Drive this", with pictures under it when the review took some. A handed scenario the review never ran gets its row with no pictures. Scenarios the review ran but the lead did not hand over follow, with "Drive this" but no line.
+**Why:** The package is where the human chooses what to drive, so every handed scenario must be there. Chosen over showing only what the review ran.
+**Decided without you.**
+
+### 12. "Drive this" starts or switches the drive
+**Decision:** With no drive running it starts a test drive at that scenario. With this feature's drive running it switches the drive to that scenario. Either way it opens the drive view.
+**Why:** Same as picking it in the drive's own scenario picker, so nothing new to learn.
+**Decided without you.**
+
+### 13. How the out-of-date warning reads
+**Decision:** Runcastle records the commit each review ran on. When the branch has moved on, the card and the page say "3 commits since these pictures. They may be out of date." in the warning colour, right above the pictures. When it has not, nothing shows: the grey "This build" label goes.
+**Why:** Today the "N commits behind" label never appears for a review, because the reviewed commit is not stored. Chosen over keeping a small grey label in the header, which is easy to miss.
+**Decided without you.**
+
+### 14. The package is posted again only when the human will drive
+**Decision:** Runcastle reposts it when the feature waits on the human as ready. Not when "Nothing" merges it on its own, and not when no review ran. Each new ready (say, after the human asks for one more scenario) posts it again, and the earlier copy shrinks.
+**Why:** The repost exists to put the drive choice in front of the human; with nobody driving it is noise.
+**Decided without you.**
+
+### 15. What the wording pass cuts
+**Decision:** The card loses its "4 screenshots · walkthrough · 2 calls · 1 defect" line and the "This build" label; the verdict and pictures already say it. The page header loses "Round 2" and "Ticket #7". "The review's full account" becomes "Full account". A scenario that failed reads "Could not set this up: it exited 1" under its own name, not in a separate list. The shrunken earlier copy reads "Review package · shown again below".
+**Why:** Each cut line repeats something already on screen or names machinery the human does not act on. Chosen over keeping the counts line, which some may like as a summary.
+**Decided without you.**
+
+## Build notes
+
+**The ready call.** `declare_ready` swaps its free-text title for an ordered list of scenarios, each a repo-relative file under `.runcastle/scenarios/` and a one-line check (capped short). Runcastle refuses a file the branch's scenario listing does not hold, so the lead must commit first. The list may be empty; at "Nothing" it is ignored. The declaration row keeps the list (a new column); the old title column stays filled with the first scenario's name for older readers and the wait label. Old rows with no list keep today's Start test drive behaviour.
+
+**Where the lines show.** The drive scenario listing joins the latest declaration onto its entries, so the picker's "This feature" group shows each line under its name in the lead's order, Start test drive opens the first listed file (or the opening page when the list is empty), and the drive's strip above the app shows the running scenario's line. The package builder merges the same list into its groups (decision 11), and stores the commit a Review worker ran on so `commitsSince` finally works.
+
+**The repost.** On a declaration that waits on the human and has a review behind it, runcastle appends a `review_package` event to the lead's thread. The thread fold renders a package added during a turn last in that turn (as the workers card already is), so it ends the ready message, and marks every earlier copy of the feature's package `older`, whether it came as a review handback or a `review_package` item. "Drive this" calls the same start-or-switch path as the drive's picker and opens the drive view.
+
+**The lead's rule.** The feature skill's scenarios section (`feature-file.md`) and rule 8 get the agreed rules in place of "slow to reach": decisions 1 to 3, plus pass every scenario with its line to the ready call, and declare ready again after adding one the human asked for.
+
+**Testing.** Server: the ready call's validation and stored list, the listing's join, the package merge and stored commit, the repost event. Core: the thread fold (last in turn, older copies). Web: the card and page (rows, Drive this, warning), the scenario menu's default, the drive strip. One scenario of our own that lands a feature declared ready with handed scenarios and a review package, so the human can drive the new card. Driving it needs this branch's server hand-started, since a normal drive runs the installed runcastle.
+
+**Who builds.** Design is approved first. Then one "on its own" worker (Opus, since it reaches the UI) builds the server, core and web wiring against the approved components and design page; I write the skill text and the scenario myself, then run one drive review.
