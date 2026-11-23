@@ -176,7 +176,7 @@ async function tellLead(ctx: AppCtx, feature: Feature, to: Involvement, by: Chan
       reason: 'question',
       text:
         `${who} changed "${INVOLVEMENT_NAME}" to ${label} while the feature waits as Ready to test. ` +
-        'Call declare_ready again with the same scenario and checksPassed: true once your checks pass, and runcastle merges it when no defect is open.',
+        'Call declare_ready again with the same scenarios and checksPassed: true once your checks pass, and runcastle merges it when no defect is open.',
       background: true,
     })
     return

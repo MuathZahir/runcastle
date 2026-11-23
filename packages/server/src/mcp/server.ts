@@ -58,6 +58,8 @@ import {
   isProjectSessionKind,
   unstartedState,
   SAW_MAX_SHOTS,
+  READY_CHECK_MAX,
+  READY_SCENARIOS_MAX,
   maskedCall,
   workerFeatureId,
 } from '@runcastle/core'
@@ -85,6 +87,7 @@ import { getSessionRow, landProjectBranchNow, mostRecentLiveSession } from '../l
 import {
   createFeature,
   declareReady,
+  type DeclareReadyInput,
   type FeatureListItem,
   list as listFeatures,
   listReadyDeclarations,
@@ -878,7 +881,7 @@ export async function toolDropWorker(ctx: AppCtx, session: SessionRow, input: { 
 export async function toolDeclareReady(
   ctx: AppCtx,
   session: SessionRow,
-  input: { scenario: string; checksPassed?: boolean },
+  input: DeclareReadyInput,
 ): Promise<{ ok: true; need: Need | null; autoMerge?: ReadyAutoMerge }> {
   const featureId = requireLeadFeatureId(session)
   const { autoMerge } = await declareReady(ctx, featureId, input, session.id)
@@ -3343,11 +3346,28 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Declare the feature ready for the human',
         description:
           'Put a test drive in front of the human and mark the feature ready to test: it waits on the human ' +
-          'until they write. At "Involve me in: Nothing" runcastle merges it instead when the review is clean: ' +
-          '`checksPassed: true` and no open defect of any severity (`autoMerge` says what happened). Refused ' +
-          'while a worker is working or holds work that has not landed.',
+          'until they write, and the review package is posted again under your message. `scenarios` hands them ' +
+          'what to drive, in order: Start test drive opens the first; [] opens the app\'s opening page. Each file ' +
+          'must be committed on the branch. At "Involve me in: Nothing" the scenarios are ignored and runcastle ' +
+          'merges it instead when the review is clean: `checksPassed: true` and no open defect of any severity ' +
+          '(`autoMerge` says what happened). Refused while a worker is working or holds work that has not landed.',
         inputSchema: {
-          scenario: z.string().min(1).describe('The title of the drive Test drive starts, e.g. "Checkout with a coupon".'),
+          scenarios: z
+            .array(
+              z.object({
+                file: z
+                  .string()
+                  .min(1)
+                  .describe('The scenario file as get_feature_context lists it, e.g. ".runcastle/scenarios/checkout/expired-coupon.ts".'),
+                check: z
+                  .string()
+                  .min(1)
+                  .max(READY_CHECK_MAX)
+                  .describe('One line on what the human should check there, e.g. "The coupon is refused with a line saying why."'),
+              }),
+            )
+            .max(READY_SCENARIOS_MAX)
+            .describe('The scenarios to hand the human, most important first; [] when the state is on the opening page.'),
           checksPassed: z
             .boolean()
             .optional()

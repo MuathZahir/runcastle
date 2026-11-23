@@ -44,10 +44,12 @@ import {
   callFileOf,
   isScenarioPath,
   isScenarioRunnerSet,
+  latestReadyScenarios,
   listFeatureScenarios,
   listScenarios,
   runScenario,
   scenarioName,
+  withHanded,
 } from './scenarios'
 
 /**
@@ -3583,27 +3585,30 @@ export function attachScenarioSession(projectId: string, sessionId: string | und
 
 /**
  * The scenarios a drive can land on: a feature's (`feature/<slug>`, own ones
- * against its base) or, with no feature, the project's checked-out `HEAD`.
- * `runnerConfigured` says whether any of them can run at all.
+ * against its base, with what its latest ready handed over joined on) or, with
+ * no feature, the project's checked-out `HEAD`. `runnerConfigured` says whether
+ * any of them can run at all.
  */
 export async function listDriveScenarios(
   ctx: AppCtx,
   projectId: string,
   featureId?: string,
-): Promise<{ runnerConfigured: boolean; scenarios: ScenarioEntry[] }> {
+): Promise<{ runnerConfigured: boolean; scenarios: ScenarioEntry[]; handedAtReady: boolean }> {
   const project = getProjectById(ctx, projectId)
   if (!project) throw new InvalidInputError(`unknown project ${projectId}`)
   if (featureId === undefined) {
     return {
       runnerConfigured: isScenarioRunnerSet(project.scenarioRunner),
       scenarios: await listScenarios(project.repoPath, { ref: 'HEAD' }),
+      handedAtReady: false,
     }
   }
   const feature = tryGetFeature(ctx, featureId)
   if (!feature || feature.projectId !== projectId) {
     throw new InvalidInputError(`unknown feature ${featureId}`)
   }
-  return listFeatureScenarios(project, feature)
+  const { runnerConfigured, scenarios } = await listFeatureScenarios(project, feature)
+  return { runnerConfigured, ...withHanded(scenarios, latestReadyScenarios(ctx, featureId)) }
 }
 
 /**

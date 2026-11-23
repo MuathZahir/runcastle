@@ -122,7 +122,7 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     const leadLog = readFileSync(join(dataDir, 'sessions', lead.id, 'thread.jsonl'), 'utf8')
     expect(leadLog).toContain(`"reviewPackage":{"workerId":"${review!.id}","label":"Review"}`)
     const declared = ctx.db.select().from(readyDeclarations).where(eq(readyDeclarations.featureId, feature!.id)).all()
-    expect(declared).toEqual([expect.objectContaining({ scenario: 'review/feature-at-review.ts' })])
+    expect(declared).toEqual([expect.objectContaining({ scenario: '', scenarios: [] })])
 
     const branches = await simpleGit(repoPath).branchLocal()
     expect(branches.all).toContain('feature/scenario-feature-abc123')
