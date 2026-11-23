@@ -122,6 +122,11 @@ Check first: 8, 10, 11, 13, 15
 **Why:** Each cut line repeats something already on screen or names machinery the human does not act on. Chosen over keeping the counts line, which some may like as a summary.
 **Decided without you.**
 
+### 16. Scenarios for anything but trivial changes, reusing first
+**Decision:** The lead's default is to hand a scenario. It skips one only for trivial changes: copy, a settings toggle, an internal change you cannot see, or a state on the opening screen. It says so in one line with where to look. It reuses an existing scenario with a new "what to check" line whenever one reaches the state, and writes a new one when none does. A bug fix still gets one that puts you where it failed, and each state worth checking separately still gets its own.
+**Why:** The human (2026-11-23): scenarios take time, so not for every feature, "But make sure it doesn't go the other extreme of only creating scenarios rarely. I do still want them but not for trivial things". Chosen over writing one only for "important" features, which is hard to judge the same way each time.
+Supersedes: 1
+
 ## Build notes
 
 **The ready call.** `declare_ready` swaps its free-text title for an ordered list of scenarios, each a repo-relative file under `.runcastle/scenarios/` and a one-line check (capped short). Runcastle refuses a file the branch's scenario listing does not hold, so the lead must commit first. The list may be empty; at "Nothing" it is ignored. The declaration row keeps the list (a new column); the old title column stays filled with the first scenario's name for older readers and the wait label. Old rows with no list keep today's Start test drive behaviour.
@@ -130,7 +135,7 @@ Check first: 8, 10, 11, 13, 15
 
 **The repost.** On a declaration that waits on the human and has a review behind it, runcastle appends a `review_package` event to the lead's thread. The thread fold renders a package added during a turn last in that turn (as the workers card already is), so it ends the ready message, and marks every earlier copy of the feature's package `older`, whether it came as a review handback or a `review_package` item. "Drive this" calls the same start-or-switch path as the drive's picker and opens the drive view.
 
-**The lead's rule.** The feature skill's scenarios section (`feature-file.md`) and rule 8 get the agreed rules in place of "slow to reach": decisions 1 to 3, plus pass every scenario with its line to the ready call, and declare ready again after adding one the human asked for.
+**The lead's rule.** The feature skill's scenarios section (`feature-file.md`) and rule 8 get the agreed rules in place of "slow to reach": decisions 2, 3 and 16 (scenarios by default, skipped only for trivial changes, existing ones reused first), plus pass every scenario with its line to the ready call, and declare ready again after adding one the human asked for.
 
 **Testing.** Server: the ready call's validation and stored list, the listing's join, the package merge and stored commit, the repost event. Core: the thread fold (last in turn, older copies). Web: the card and page (rows, Drive this, warning), the scenario menu's default, the drive strip. One scenario of our own that lands a feature declared ready with handed scenarios and a review package, so the human can drive the new card. Driving it needs this branch's server hand-started, since a normal drive runs the installed runcastle.
 
