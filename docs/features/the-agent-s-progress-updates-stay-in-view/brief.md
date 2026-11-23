@@ -83,3 +83,15 @@ Accepted quirk: with thinking summaries turned on, a reasoning summary shows as 
 Tests: the fold's unit tests (marked, unmarked by model, mixed, Codex, the cut-off line), the signature reader on built signatures (the review also ran it over 40 real local transcripts: all 146 non-empty blocks read as updates, all 3,314 empty ones as reasoning), and the host's raw-message path. A new "Progress updates" scenario (`.runcastle/scenarios/chat/progress-updates.ts`) seeds an Opus 5.5 chat with marked updates, a question written just before a tool call, folded reasoning, and a second turn logged the old way with no marks. The older "Words between work" scenario marks its two thoughts as reasoning, so it still shows a folded thought.
 
 Left out: the fork point (which reply a branch starts from) and the usage-limit check keep reading text only; neither is about what the human reads.
+
+## Review summary
+
+- Shipped: 2026-11-23
+- 7 commits · 14 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The older "Words between work" scenario's note-to-self thoughts now show as the agent's words** (observation, low) — open
+- **Not driven live: a running Claude agent's marks end to end, and the needs-you check on a question written as an update** (observation, low) — open
