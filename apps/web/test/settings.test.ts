@@ -116,48 +116,25 @@ describe('describeField', () => {
     expect(describeField(field({ key: 'model', value: 'claude-opus-5' })).optionLabels).toEqual({})
   })
 
-  it('renders burnConcurrency as an editable number control with an env-lock note when locked', () => {
-    const row = describeField(field({ key: 'burnConcurrency', value: 3 }))
-    expect(row.label).toBe('Workers and reviews at once')
-    expect(describeField(field({ key: 'burnConcurrency', value: 3 })).tooltip).toContain('1–16')
+  it('renders the server port as an editable number control with an env-lock note when locked', () => {
+    const row = describeField(field({ key: 'serverPort', value: 4512 }))
+    expect(row.label).toBe('Server port')
     expect(row.control).toBe('number')
-    expect(row.value).toBe('3')
+    expect(row.value).toBe('4512')
     expect(row.readOnly).toBe(false)
 
-    const locked = describeField(
-      field({ key: 'burnConcurrency', value: 4, source: 'env', editable: false }),
-    )
+    const locked = describeField(field({ key: 'serverPort', value: 4600, source: 'env', editable: false }))
     expect(locked.readOnly).toBe(true)
-    expect(locked.note).toBe('Set by RUNCASTLE_BURN_CONCURRENCY')
+    expect(locked.note).toBe('Set by RUNCASTLE_SERVER_PORT')
   })
 
-  // The burn width defaults off the host's core count, so an operator looking at
-  // an unset field has to be told which way this machine went — and it belongs
-  // beside the input, where the empty control is, not in a tooltip.
-  it('says what burn concurrency defaults to on this machine while it is unset', () => {
-    expect(describeField(field({ key: 'burnConcurrency', value: 1 })).unit).toBe(
-      'at once · default on this machine: 1',
-    )
-    expect(
-      describeField(field({ key: 'burnConcurrency', value: 3 }), undefined, undefined, { hostMemoryGb: 12 }).unit,
-    ).toBe('at once · default on this machine: 3, from 12 GB of memory')
-    // …no memory figure to quote, so none is invented.
-    expect(
-      describeField(field({ key: 'burnConcurrency', value: 3 }), undefined, undefined, { hostMemoryGb: 0 }).unit,
-    ).toBe('at once · default on this machine: 3')
-    // …and the control stays empty over it: nobody chose this width.
-    expect(describeField(field({ key: 'burnConcurrency', value: 3 })).ghostValue).toBe('3')
-  })
-
-  it('drops the machine-default once a width is actually set', () => {
-    const row = describeField(field({ key: 'burnConcurrency', value: 5, source: 'file' }))
-    expect(row.unit).toBe('at once')
-    expect(row.ghostValue).toBeUndefined()
-    expect(row.note).toBeNull()
+  it('has no Workers and reviews at once row: the limit is gone', () => {
+    const rows = pageRows(globalView(), 'general')
+    expect(rows.map((r) => r.label)).not.toContain('Workers and reviews at once')
   })
 
   it('leaves every unset global field without a note', () => {
-    expect(describeField(field({ key: 'burnConcurrency', value: 3 })).note).toBeNull()
+    expect(describeField(field({ key: 'serverPort', value: 4512 })).note).toBeNull()
     expect(describeField(field({ key: 'model', value: 'claude-opus-5' })).note).toBeNull()
   })
 
@@ -466,7 +443,6 @@ const globalView = (): SettingsView =>
     { key: 'sandbox', value: 'docker' },
     { key: 'sandboxImage', value: null },
     { key: 'sessionMcp', value: 'inherit' },
-    { key: 'burnConcurrency', value: 3, source: 'file' },
     { key: 'burnCpus', value: null },
     { key: 'setupCommand', value: null },
     { key: 'verifyCommands', value: null },
@@ -503,45 +479,16 @@ const projectView = (over: Record<string, Partial<SettingField>> = {}): Settings
   )
 
 describe('pageRows — one page per task', () => {
-  it('puts the machine-wide fields on General, grouped Server, Sessions, then Workers', () => {
+  it('puts the machine-wide fields on General, grouped Server then Sessions', () => {
     const rows = pageRows(globalView(), 'general')
-    expect(rows.map((r) => r.key)).toEqual(['serverPort', 'sessionMcp', 'burnConcurrency'])
-    expect(rows.map((r) => r.group)).toEqual(['server', 'sessions', 'workers'])
+    expect(rows.map((r) => r.key)).toEqual(['serverPort', 'sessionMcp'])
+    expect(rows.map((r) => r.group)).toEqual(['server', 'sessions'])
   })
 
   it('gives Models only the default model — the roster and steps are tables', () => {
     expect(pageRows(globalView(), 'models').map((r) => r.key)).toEqual(['model'])
   })
 
-  it('puts the workers-at-once number on General, in its own Workers group after the chats', () => {
-    const rows = pageRows(globalView(), 'general')
-    const row = rows.find((r) => r.key === 'burnConcurrency')
-    expect(row?.group).toBe('workers')
-    expect(rows[rows.length - 1]?.key).toBe('burnConcurrency')
-  })
-
-  it('threads the view\'s host memory into the unset default hint', () => {
-    const view = { ...globalView(), hostMemoryGb: 12 }
-    const unset = {
-      ...view,
-      fields: view.fields.map((f) =>
-        f.key === 'burnConcurrency' ? { ...f, source: 'default' as const } : f,
-      ),
-    }
-    const row = pageRows(unset, 'general').find((r) => r.key === 'burnConcurrency')
-    expect(row?.unit).toBe('at once · default on this machine: 3, from 12 GB of memory')
-  })
-
-  it('finds workers-at-once by workers, concurrency, at once and queue', () => {
-    const row = pageRows(globalView(), 'general').find((r) => r.key === 'burnConcurrency')!
-    const terms = rowSearchTerms(row).join(' ').toLowerCase()
-    for (const word of ['workers', 'concurrency', 'at once', 'queue']) expect(terms).toContain(word)
-  })
-
-  it('says nothing of sandboxes in the workers-at-once tooltip', () => {
-    const row = pageRows(globalView(), 'general').find((r) => r.key === 'burnConcurrency')
-    expect(row?.tooltip).not.toMatch(/sandbox|container|docker/i)
-  })
 
   it('renders the retired sandbox keys on no page', () => {
     const retired = ['sandbox', 'sandboxImage', 'burnCpus', 'burnGuard', 'burnCache']
@@ -1153,14 +1100,14 @@ describe('filterSettings', () => {
   })
 
   it('counts the hits per page so the rail can say where they are', () => {
-    const { counts, matches } = filterSettings('at once', items)
-    expect(matches).toEqual(new Set(['burnConcurrency']))
+    const { counts, matches } = filterSettings('port', items)
+    expect(matches).toEqual(new Set(['serverPort']))
     expect(counts).toEqual({ general: 1, models: 0, project: 0 })
   })
 
   it('matches the key and the tooltip, not just the label', () => {
-    expect(filterSettings('burnConcurrency', items).matches).toEqual(new Set(['burnConcurrency']))
-    expect(filterSettings('out of memory', items).matches).toEqual(new Set(['burnConcurrency']))
+    expect(filterSettings('serverPort', items).matches).toEqual(new Set(['serverPort']))
+    expect(filterSettings('next server restart', items).matches).toEqual(new Set(['serverPort']))
   })
 
   it('searches the extra strings a page hands it, like a model id', () => {

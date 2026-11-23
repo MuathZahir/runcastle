@@ -1,6 +1,6 @@
 /**
  * Scenario: a feature in runcastle-demo whose lead has handed work to workers,
- * one in every status — two needing the human, two working, one queued, one
+ * one in every status — two needing the human, three working, one
  * handed back, one landed, one dropped, one failed — beside one old side chat
  * from before workers. The lead's chat holds the handbacks and the failure as
  * runcastle's lines, so its cards draw (interactive-workers decisions 3, 21, 23),
@@ -41,8 +41,7 @@ import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
 /**
- * Set by lead-replied-workers-at-work.ts: only the workers at work (working,
- * queued), so the lead's last word is a plain reply while nobody waits on the
+ * Set by lead-replied-workers-at-work.ts: only the workers at work, so the lead's last word is a plain reply while nobody waits on the
  * human — the state that read "Needs your answer" before calmer-worker-chats
  * decision 13.
  */
@@ -61,6 +60,8 @@ interface SeededWorker {
   failure?: string
   /** Its agent's `wait_for_you` line, for a worker that needs the human. */
   why?: string
+  /** Started by the lead's later turn, after the handbacks, not by the plan's. */
+  startedLater?: boolean
   handback?: { summary: string; commits: string[]; files: string[] }
   outcome?: { kind: 'landed' | 'sent-back' | 'dropped'; note?: string }
 }
@@ -70,7 +71,7 @@ const ALL_WORKERS: SeededWorker[] = [
   { label: 'Thread list', purpose: 'Rows grouped by status, done folded', kind: 'with-you', status: 'needs-you', ago: 38, why: 'Should Done start folded or open?' },
   { label: 'Worker list data', purpose: 'Group and order workers by status', kind: 'on-its-own', status: 'working', ago: 36 },
   { label: 'Amber dot rule', purpose: 'Light the feature row while a worker needs you', kind: 'on-its-own', status: 'working', ago: 34 },
-  { label: 'Empty states', purpose: 'What the page says with no workers', kind: 'on-its-own', status: 'queued', ago: 5 },
+  { label: 'Empty states', purpose: 'What the page says with no workers', kind: 'on-its-own', status: 'working', ago: 5, startedLater: true },
   {
     label: 'Handback card',
     purpose: 'The card the lead reads a handback in',
@@ -115,7 +116,7 @@ const ALL_WORKERS: SeededWorker[] = [
   { label: 'Search box', purpose: 'Filter the worker list', kind: 'on-its-own', status: 'failed', ago: 60, failure: 'its turn stopped unexpectedly' },
 ]
 
-const WORKERS = AT_WORK_ONLY ? ALL_WORKERS.filter((w) => w.status === 'working' || w.status === 'queued') : ALL_WORKERS
+const WORKERS = AT_WORK_ONLY ? ALL_WORKERS.filter((w) => w.status === 'working') : ALL_WORKERS
 
 /**
  * Only ever the drive's own tree. Every path helper reads `RUNCASTLE_DATA_DIR`
@@ -233,7 +234,7 @@ async function main(): Promise<void> {
     markSessionEnded(ctx, lead.id)
     const seeded = WORKERS.map((w) => ({ id: seedWorker(ctx, feature, lead.id, w, now), w }))
     // The plan's turn started all but the newest; a later turn, after the handbacks, started that one.
-    const later = seeded.filter(({ w }) => w.status === 'queued')
+    const later = seeded.filter(({ w }) => w.startedLater)
     leadStarts(
       lead.id,
       1,

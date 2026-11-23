@@ -3439,8 +3439,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         description:
           'Start a worker on this machine with one assignment. The first builds in your folder, on the feature branch; one ' +
           'started while it works gets its own folder and branch. `with-you`: taste work the human iterates on (never a ' +
-          'design: that is yours); `on-its-own`: hands back when done. Past the agent limit it queues. Refused after Stop ' +
-          'until the human replies.',
+          'design: that is yours); `on-its-own`: hands back when done. Refused after Stop until the human replies.',
         inputSchema: {
           label: z.string().min(1).max(60).describe('A short name for the worker, e.g. "Header".'),
           purpose: z.string().min(1).max(160).describe('One line on what it does, shown under its label.'),

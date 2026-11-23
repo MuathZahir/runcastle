@@ -1,28 +1,28 @@
 import type { Need } from '@runcastle/core'
 import type { FeatureListItem, RouterOutputs } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
-import type { QueueEntry } from '../src/components/WorkQueue'
+import type { WorkingEntry } from '../src/components/WorkingNow'
 import { listItem } from '../test/fixtures'
 
 /**
- * Sample data for /preview/work-queue.html (docs/features/one-number-for-how-
- * many-build-at-once, decision 8): the open project's features and live
- * workers as the real `Sidebar` reads them, and the machine's whole line —
- * this project's workers and another project's — as the foot's `WorkQueue`
- * takes it. The limit is this machine's default: 2.
+ * Sample data for /preview/working-now.html
+ * (docs/features/no-worker-limit-and-the-foot-shows-everyone-working,
+ * decisions 2, 4–7): the open project's features and live workers as the real
+ * `Sidebar` reads them, and every agent with a turn running on the machine —
+ * leads, orchestrator chats, workers and reviews, this project's and
+ * another's — as the foot's `WorkingNow` takes them, longest-running first.
  */
 
 export type ListedWorker = RouterOutputs['worker']['listLive'][number]
 
 const now = Date.now()
+const SEC = 1000
 const MIN = 60_000
 const HOUR = 60 * MIN
 
-/** The open project, and another on the same machine whose workers share the line. */
+/** The open project, and another on the same machine whose agents also work. */
 export const HERE = { id: 'proj_1', name: 'shopfront' }
 const LEDGER = { id: 'proj_2', name: 'ledger-api' }
-
-export const LIMIT = 2
 
 let n = 0
 const id = (prefix: string) => `${prefix}_${++n}`
@@ -39,17 +39,17 @@ function feature(title: string, over: Partial<FeatureListItem> = {}): FeatureLis
 
 const tickets = (total: number, done: number) => ({ total, pending: total - done, burning: 0, done, failed: 0, cancelled: 0 })
 
-type Shown = 'working' | 'idle' | 'needs-you' | 'waiting' | 'held'
+type Shown = 'working' | 'idle' | 'needs-you' | 'held'
 
-/** A worker as `worker.listLive` serves it, with its place in line (the field the server adds). */
+/** A worker as `worker.listLive` serves it. */
 function worker(
   f: FeatureListItem,
   label: string,
   shown: Shown,
-  { ago = 3 * MIN, born = 30 * MIN, kind = 'with-you', place, held }: { ago?: number; born?: number; kind?: string; place?: number; held?: string } = {},
+  { ago = 3 * MIN, born = 30 * MIN, kind = 'with-you', held }: { ago?: number; born?: number; kind?: string; held?: string } = {},
 ): ListedWorker {
   const wid = id('sess')
-  const status = shown === 'waiting' || shown === 'held' ? 'queued' : shown === 'idle' ? 'working' : shown
+  const status = shown === 'held' ? 'queued' : shown === 'idle' ? 'working' : shown
   return {
     id: wid,
     featureId: f.id,
@@ -67,7 +67,6 @@ function worker(
     need: shown === 'needs-you' ? ({ why: 'pick the badge colour', since: now - ago, threadId: wid, by: 'agent' } satisfies Need) : null,
     turnRunning: shown === 'working',
     heldBy: shown === 'held' ? (held ?? null) : null,
-    queuePlace: shown === 'waiting' ? (place ?? null) : null,
     previewPath: null,
     passPort: 4514,
   } as unknown as ListedWorker
@@ -94,14 +93,13 @@ export interface Sample {
   chats: ThreadEntry[]
   /** This project's live workers, as `worker.listLive` serves them. */
   workers: ListedWorker[]
-  /** The machine's line, as the foot's `WorkQueue` takes it. */
-  working: QueueEntry[]
-  waiting: QueueEntry[]
+  /** Every agent working on the machine, as the foot's `WorkingNow` takes them. */
+  agents: WorkingEntry[]
   /** The open feature and its lead's chat: its card holds its worker rows. */
   open: { feature: FeatureListItem; lead: ThreadEntry }
 }
 
-/** The project: one epic, and two features of no epic whose workers sit under them with their words. */
+/** The project: one epic, and two features of no epic whose workers sit under them. */
 function project() {
   const search = epic('Search that works', 'teal', 'compass')
   const filters = feature('Search filters', { chatId: search.id, ticketCounts: tickets(5, 1) })
@@ -134,23 +132,45 @@ const openOf = (p: P): Sample['open'] => ({
   } as ThreadEntry,
 })
 
-/** A listed worker as an entry in the machine's line. */
-function entry(w: ListedWorker, f: FeatureListItem, since: number, held?: string): QueueEntry {
-  const where = f.projectId === LEDGER.id ? LEDGER : HERE
-  return {
-    id: w.id,
-    label: w.label,
-    kind: w.kind === 'unassigned' ? undefined : w.kind,
-    featureId: f.id,
-    featureTitle: f.title,
-    projectId: where.id,
-    projectName: where.name,
-    since,
-    ...(held ? { heldBy: held } : {}),
-  } as QueueEntry
-}
+const where = (f: FeatureListItem) => (f.projectId === LEDGER.id ? LEDGER : HERE)
 
-/** Workers that hold no place (decision 5): one asks you, one idles between turns. */
+/** A feature's lead, working. */
+const lead = (f: FeatureListItem, since: number): WorkingEntry => ({
+  id: id('chat'),
+  role: 'lead',
+  name: f.title,
+  featureId: f.id,
+  featureTitle: f.title,
+  projectId: where(f).id,
+  projectName: where(f).name,
+  since,
+})
+
+/** A worker or review, working. */
+const busy = (w: ListedWorker, f: FeatureListItem, since: number): WorkingEntry => ({
+  id: w.id,
+  role: w.kind === 'review' ? 'review' : 'worker',
+  name: w.label,
+  featureId: f.id,
+  featureTitle: f.title,
+  projectId: where(f).id,
+  projectName: where(f).name,
+  since,
+})
+
+/** An orchestrator or epic chat, working. */
+const orchestrator = (name: string, at: { id: string; name: string }, since: number): WorkingEntry => ({
+  id: id('chat'),
+  role: 'orchestrator',
+  name,
+  featureId: null,
+  featureTitle: null,
+  projectId: at.id,
+  projectName: at.name,
+  since,
+})
+
+/** Workers with no turn running (decision 4): one asks you, one idles between turns. */
 function resting(p: P) {
   return [
     worker(p.coupons, 'Badge design', 'needs-you', { ago: 2 * MIN, born: 50 * MIN }),
@@ -158,93 +178,94 @@ function resting(p: P) {
   ]
 }
 
-/** Nothing works or waits: the line is hidden, though Badge design asks and Facet chips idles. */
+const byAge = (agents: WorkingEntry[]) => [...agents].sort((a, b) => a.since - b.since)
+
+/** No turn runs anywhere: no line in the foot, though Badge design asks and Facet chips idles. */
 function noneState(): Sample {
   const p = project()
-  return { features: featuresOf(p), chats: [p.search],
-    open: openOf(p), workers: resting(p), working: [], waiting: [] }
+  return { features: featuresOf(p), chats: [p.search], open: openOf(p), workers: resting(p), agents: [] }
 }
 
-/** One works, a place is free, nobody waits: "1 of 2 working". */
-function roomState(): Sample {
+/** Two leads at work here, and nothing else: "2 working". */
+function leadsState(): Sample {
   const p = project()
-  const api = worker(p.coupons, 'Coupon API', 'working', { ago: 20_000, born: 12 * MIN, kind: 'on-its-own' })
   p.coupons.working = true
+  p.darkMode.working = true
   return {
     features: featuresOf(p),
     chats: [p.search],
     open: openOf(p),
-    workers: [...resting(p), api],
-    working: [entry(api, p.coupons, now - 12 * MIN)],
-    waiting: [],
+    workers: resting(p),
+    agents: byAge([lead(p.coupons, now - 4 * MIN), lead(p.darkMode, now - 40 * SEC)]),
   }
 }
 
-/** Both places taken, three wait — one in another project; Checkout coupons' Review is 2nd in line. */
-function waitingState(): Sample {
+/** A busy machine: leads, a worker, a review and an orchestrator, here and in ledger-api — "6 working". */
+function busyState(): Sample {
   const p = project()
-  const api = worker(p.coupons, 'Coupon API', 'working', { ago: 20_000, born: 12 * MIN, kind: 'on-its-own' })
-  const exporter = worker(p.ledger.exports, 'Export job', 'working', { ago: 40_000, born: 31 * MIN, kind: 'on-its-own' })
-  const toggle = worker(p.darkMode, 'Theme toggle', 'waiting', { ago: 9 * MIN, born: 9 * MIN, place: 1 })
-  const review = worker(p.coupons, 'Review', 'waiting', { ago: 4 * MIN, born: 4 * MIN, kind: 'review', place: 2 })
-  const limiter = worker(p.ledger.keys, 'Rate limiter', 'waiting', { ago: MIN, born: MIN, kind: 'on-its-own', place: 3 })
+  const api = worker(p.coupons, 'Coupon API', 'working', { ago: 20 * SEC, born: 12 * MIN, kind: 'on-its-own' })
+  const review = worker(p.ledger.keys, 'Review', 'working', { ago: 30 * SEC, born: 3 * MIN, kind: 'review' })
   p.coupons.working = true
+  p.darkMode.working = true
   return {
     features: featuresOf(p),
-    chats: [p.search],
+    chats: [{ ...p.search, state: 'working' } as ThreadEntry],
     open: openOf(p),
-    workers: [...resting(p), api, toggle, review],
-    working: [entry(exporter, p.ledger.exports, now - 31 * MIN), entry(api, p.coupons, now - 12 * MIN)],
-    waiting: [entry(toggle, p.darkMode, now - 9 * MIN), entry(review, p.coupons, now - 4 * MIN), entry(limiter, p.ledger.keys, now - MIN)],
+    workers: [...resting(p), api],
+    agents: byAge([
+      lead(p.ledger.exports, now - 26 * MIN),
+      busy(api, p.coupons, now - 12 * MIN),
+      lead(p.coupons, now - 7 * MIN),
+      busy(review, p.ledger.keys, now - 3 * MIN),
+      orchestrator('Search that works', HERE, now - 90 * SEC),
+      lead(p.darkMode, now - 20 * SEC),
+    ]),
   }
 }
 
 const HOLD = 'usage limit until 14:00'
 
-/** Two work, two wait; the first to ask is held by its account's usage limit, so Review is next. */
+/** Theme toggle is held by its account's usage limit: its row says "held", and the foot leaves it out. */
 function heldState(): Sample {
   const p = project()
-  const api = worker(p.coupons, 'Coupon API', 'working', { ago: 20_000, born: 12 * MIN, kind: 'on-its-own' })
-  const exporter = worker(p.ledger.exports, 'Export job', 'working', { ago: 40_000, born: 31 * MIN, kind: 'on-its-own' })
+  const api = worker(p.coupons, 'Coupon API', 'working', { ago: 20 * SEC, born: 12 * MIN, kind: 'on-its-own' })
   const toggle = worker(p.darkMode, 'Theme toggle', 'held', { ago: 26 * MIN, born: 26 * MIN, held: HOLD })
-  const review = worker(p.coupons, 'Review', 'waiting', { ago: 4 * MIN, born: 4 * MIN, kind: 'review', place: 1 })
   p.coupons.working = true
   return {
     features: featuresOf(p),
     chats: [p.search],
     open: openOf(p),
-    workers: [...resting(p), api, toggle, review],
-    working: [entry(exporter, p.ledger.exports, now - 31 * MIN), entry(api, p.coupons, now - 12 * MIN)],
-    waiting: [entry(toggle, p.darkMode, now - 26 * MIN, HOLD), entry(review, p.coupons, now - 4 * MIN)],
+    workers: [...resting(p), api, toggle],
+    agents: byAge([busy(api, p.coupons, now - 12 * MIN), lead(p.coupons, now - 2 * MIN)]),
   }
 }
 
-export type StateKey = 'none' | 'room' | 'waiting' | 'open' | 'held'
+export type StateKey = 'none' | 'leads' | 'busy' | 'open' | 'held'
 
 const RAW_STATES: { key: StateKey; label: string; hint: string; make: () => Sample }[] = [
   {
     key: 'none',
-    label: 'Nothing in line',
-    hint: 'Nothing works or waits: no line in the foot. Badge design asks you and Facet chips idles — neither holds a place (decision 5).',
+    label: 'Nothing working',
+    hint: 'No turn runs anywhere: no line in the foot. Badge design asks you and Facet chips idles; neither counts (decisions 4, 6).',
     make: noneState,
   },
-  { key: 'room', label: 'Room', hint: 'Coupon API works and one place is free: "1 of 2 working".', make: roomState },
+  { key: 'leads', label: 'Leads only', hint: 'Two leads at work and no workers: "2 working". The old line said nothing here.', make: leadsState },
   {
-    key: 'waiting',
-    label: 'Waiting',
-    hint: 'Both places taken, three wait across two projects. Checkout coupons’ Review says its place on its own row: "Waiting · 2nd in line".',
-    make: waitingState,
+    key: 'busy',
+    label: 'Busy machine',
+    hint: 'Leads, a worker, a review and an epic chat, here and in ledger-api: "6 working", with no limit.',
+    make: busyState,
   },
   {
     key: 'open',
-    label: 'Line open',
-    hint: 'The foot line clicked: those working, then those waiting in order. Another project’s entries name it; an entry opens its chat.',
-    make: waitingState,
+    label: 'List open',
+    hint: 'The foot line clicked: longest-running first, each with how long its turn has run and what it is; another project’s rows name it. A row opens its chat.',
+    make: busyState,
   },
   {
     key: 'held',
-    label: 'Held',
-    hint: 'Theme toggle asked first but its account hit the usage limit: it keeps its spot with no number and says why, so Review is 1st.',
+    label: 'Held worker',
+    hint: 'Theme toggle waits on its account’s usage limit: its own row says "held", and the foot counts only the two at work (decision 7).',
     make: heldState,
   },
 ]

@@ -9,6 +9,8 @@ Build it yourself when writing the assignment would take about as long as
 doing it. You may edit code in your folder; hand off work that is big,
 self-contained, or that the human will want to look at and tweak.
 
+Start only as many workers at once as the work needs, usually one.
+
 ## Where a worker builds
 
 Runcastle picks the folder, not you. Workers run on this machine, with no

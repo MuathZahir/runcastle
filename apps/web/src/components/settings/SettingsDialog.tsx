@@ -30,7 +30,7 @@ import type { FilterState, SettingsPageProps } from './types'
 
 /** What the header says over each page, under the page's own name. */
 const PAGE_SUBTITLE: Record<SettingsPage, string> = {
-  general: 'How runcastle looks, where its server listens, how chats run, and how many workers run at once.',
+  general: 'How runcastle looks, where its server listens, and how chats run.',
   models: 'The default model, the roster this machine offers, and which model runs each step.',
   project: 'Values this project sets for itself. Unset fields inherit the global value, shown as ghost text.',
 }

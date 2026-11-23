@@ -25,7 +25,7 @@ import { FeatureCommandsProvider } from '../lib/feature-commands'
 import { useIsPhone } from '../lib/use-phone'
 import type { FeatureListItem, PrepView } from '../lib/api'
 import { Sidebar } from './Sidebar'
-import { LiveWorkQueue, type LiveQueueEntry } from './LiveWorkQueue'
+import { LiveWorkingNow, type LiveWorkingEntry } from './LiveWorkingNow'
 import { setPendingWorker, takePendingWorker } from '../lib/pending-worker'
 import { Frame, useFrame } from './Frame'
 import { FeatureCrash, Workspace } from './Workspace'
@@ -270,13 +270,22 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     if (asked) openWorkerChat(asked.featureId, asked.workerId)
   }, [landed, projectId, openWorkerChat])
 
-  // An entry in the machine's line (one-number-for-how-many-build-at-once
-  // decision 8): its worker's chat, entering its project first when another's.
-  const openQueueEntry = (e: LiveQueueEntry) => {
+  // A row in the foot's list of who is working
+  // (no-worker-limit-and-the-foot-shows-everyone-working decision 5): that
+  // agent's chat, entering its project first when it is another's.
+  const openWorkingEntry = (e: LiveWorkingEntry) => {
+    const isWorker = e.role === 'worker' || e.role === 'review'
+    if (e.projectId !== projectId) {
+      if (isWorker && e.featureId) setPendingWorker({ projectId: e.projectId, featureId: e.featureId, workerId: e.id })
+      return nav.enterProject(e.projectId, e.featureSlug ?? undefined)
+    }
+    if (e.role === 'orchestrator') {
+      setThreadRequest(e.id)
+      return ws.selectProject()
+    }
     if (!e.featureId) return
-    if (e.projectId === projectId) return openWorkerChat(e.featureId, e.id)
-    setPendingWorker({ projectId: e.projectId, featureId: e.featureId, workerId: e.id })
-    nav.enterProject(e.projectId, e.featureSlug ?? undefined)
+    if (isWorker) return openWorkerChat(e.featureId, e.id)
+    openChosen(e.featureId)
   }
 
   // The address this shell is showing, and the setters a Back or Forward drives.
@@ -475,13 +484,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onOpenWorkerChat={openWorkerChat}
             driving={driving}
             onDriveChange={setDriving}
-            queue={
-              <LiveWorkQueue
-                projectId={projectId}
-                onOpen={openQueueEntry}
-                onOpenSettings={() => ws.openSettings({ page: 'general', field: 'burnConcurrency' })}
-              />
-            }
+            workingNow={<LiveWorkingNow projectId={projectId} onOpen={openWorkingEntry} />}
           />
         }
       >
