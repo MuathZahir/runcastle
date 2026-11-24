@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { AgentRuntime, ModelEntry, ModelNotes, ModelRows } from './config'
+import { AgentRuntime, EffortLevel, ModelEntry, ModelNotes, ModelRows } from './config'
 import { ReviewGateRun } from './review-gates'
 import { EPIC_COLORS, EPIC_ICON_IDS } from './epic-look'
 import { DEFAULT_INVOLVEMENT, InvolvementSchema } from './involvement'
@@ -592,6 +592,10 @@ export const Feature = z.object({
   lastDispatchAt: z.number().nullable().default(null),
   /** "Involve me in": which moments the feature stops for the human — see `involvement.ts`. */
   involvement: InvolvementSchema.default(DEFAULT_INVOLVEMENT),
+  /** The model the epic picked (a noted model id); null when it picked none — see the db schema. */
+  model: z.string().nullable().default(null),
+  /** The effort the epic picked with it; null when it picked none. */
+  effort: EffortLevel.nullable().default(null),
 })
 export type Feature = z.infer<typeof Feature>
 

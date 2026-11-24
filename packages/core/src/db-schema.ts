@@ -1,5 +1,5 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { AgentRuntime, ModelNotes, ModelRows } from './config'
+import type { AgentRuntime, EffortLevel, ModelNotes, ModelRows } from './config'
 import { DEFAULT_INVOLVEMENT, type Involvement } from './involvement'
 import type {
   FeatureStatus,
@@ -182,6 +182,15 @@ export const features = sqliteTable('features', {
    * `everything`, which is what it was.
    */
   involvement: text('involvement').notNull().$type<Involvement>().default(DEFAULT_INVOLVEMENT),
+  /**
+   * The model the epic picked for the feature (a-models-page-you-can-scan
+   * decision 8): one of the project's noted models, which the feature's lead
+   * and its side chats launch on before the "Running a feature" row. Null: the
+   * row decides.
+   */
+  model: text('model'),
+  /** The effort the epic picked with it; null: the model or the row decides. */
+  effort: text('effort').$type<EffortLevel>(),
 })
 
 /**

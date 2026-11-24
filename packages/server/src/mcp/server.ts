@@ -48,6 +48,7 @@ import type {
   WorkerRow,
 } from '@runcastle/core'
 import {
+  EffortLevel,
   InvolvementSchema,
   PreparedKey,
   ReviewFindingInput,
@@ -144,7 +145,7 @@ import {
   projectForFeature,
 } from '../services/repo'
 import { listByFeature } from '../services/tickets'
-import { type AnnotatedModel, annotatedModels } from '../services/model-settings'
+import { type AnnotatedModel, annotatedModels, requireAnnotatedModels } from '../services/model-settings'
 import { sendDriveCall } from '../services/drive-call'
 import {
   SCENARIO_FILE_PLACEHOLDER,
@@ -1918,6 +1919,10 @@ interface CreateFeatureInput {
   upNext?: boolean
   /** From an orchestrator chat: the level it recommends ("Involve me in"). */
   involvement?: Involvement
+  /** The epic's pick (a-models-page-you-can-scan decision 8): one of the project's noted models. */
+  model?: string
+  /** The effort the epic picks with it. */
+  effort?: EffortLevel
 }
 
 async function createFeatureFor(
@@ -1956,6 +1961,9 @@ async function createFeatureFor(
   if (!oneLiner) {
     throw new InvalidInputError('create_feature needs a oneLiner — one line saying what this feature is.')
   }
+  // Only a noted model may be picked by an agent (decision 4); refused before the row exists.
+  const model = input.model?.trim() || undefined
+  requireAnnotatedModels(ctx, project, [model])
   const feature = await createFeature(ctx, {
     projectId: project.id,
     title: input.title,
@@ -1965,6 +1973,8 @@ async function createFeatureFor(
     draft: input.draft,
     ...(chat ? { chat } : {}),
     ...(input.involvement ? { involvement: input.involvement } : {}),
+    ...(model ? { model } : {}),
+    ...(input.effort ? { effort: input.effort } : {}),
   })
   if (dependencyIds.length === 0) {
     return { id: feature.id, slug: feature.slug, branch: feature.branch, status: feature.status }
@@ -2082,6 +2092,12 @@ export interface ProjectContext {
   featureIndex: string[]
   /** Says where shipped features' docs live and how to reach an unlisted one. */
   featureIndexNote: string
+  /**
+   * The models an epic may pick for a feature (a-models-page-you-can-scan
+   * decision 8): the project's noted models, each with the note that says when.
+   * Empty when no model has a note, and then `create_feature` takes no model.
+   */
+  annotatedModels: AnnotatedModel[]
 }
 
 /**
@@ -2159,6 +2175,7 @@ export async function toolGetProjectContext(
     adrsNote: ADRS_NOTE,
     featureIndex: featureIndex(ctx, project.id, session.id),
     featureIndexNote: FEATURE_INDEX_NOTE,
+    annotatedModels: annotatedModels(ctx, project),
   }
 }
 
@@ -3083,6 +3100,13 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           involvement: InvolvementSchema.optional().describe(
             'Involve me in: the level you recommend for this feature; default everything.',
           ),
+          model: z
+            .string()
+            .optional()
+            .describe(
+              'The model you recommend for this feature, an id from get_project_context’s annotatedModels; omit for the Running a feature model set in Settings.',
+            ),
+          effort: EffortLevel.optional().describe('The effort you recommend with it.'),
         },
       },
       async (args, extra) => {
@@ -3099,7 +3123,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Get project context',
         description:
-          'The project: base branch state, the charter, an index of live ADRs and a feature index. ' +
+          'The project: base branch state, the charter, an index of live ADRs, a feature index and ' +
+          'the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {
           full: z.boolean().optional().describe('Return the whole project row, every selectable base and the charter.'),

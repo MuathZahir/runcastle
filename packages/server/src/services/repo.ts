@@ -45,6 +45,8 @@ export function rowToFeature(row: FeatureSelect): Feature {
     lastHumanMessageAt: row.lastHumanMessageAt,
     lastDispatchAt: row.lastDispatchAt,
     involvement: row.involvement,
+    model: row.model,
+    effort: row.effort,
   })
 }
 
