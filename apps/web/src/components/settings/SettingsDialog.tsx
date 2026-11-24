@@ -155,7 +155,7 @@ export function SettingsDialog({
  * count hits on pages that are not on screen. What a page contributes out of
  * its settings view is the page's own business (`pageSearchItems`): its rows,
  * plus anything else it renders that a reader searches for by name — the
- * roster and the per-step table on Models. The Burns checklist is added here
+ * model table's rows and models on Models. The Burns checklist is added here
  * instead: its rows have no setting key behind them and come from the doctor's
  * shape, not from the view.
  */

@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectFinding, SettingField, SettingsView } from '../src/lib/api'
 import { pickOption } from './floating'
+import { modelServer, resetModelServer } from './model-table-server'
 
 /**
  * "This project" (flow-redesign-settings, ticket 8). Tier 2: the whole point of
@@ -27,15 +28,19 @@ const server = vi.hoisted(() => ({
   invalidated: [] as string[],
 }))
 
-vi.mock('../src/trpc', () => ({
+vi.mock('../src/trpc', async () => {
+  const { modelTableProcedures, modelTableUtils } = await import('./model-table-server')
+  return {
   // Cast because tRPC's generated proxy type cannot be partially implemented;
   // everything below is exactly what the dialog calls.
   trpc: {
     useUtils: () => ({
-      settings: { get: { invalidate: () => server.invalidated.push('settings.get') } },
+      settings: { get: { invalidate: () => server.invalidated.push('settings.get') }, ...modelTableUtils },
       project: { prep: { invalidate: () => server.invalidated.push('project.prep') } },
+      thread: { models: { invalidate: () => undefined } },
     }),
     settings: {
+      ...modelTableProcedures,
       get: {
         useQuery: (input?: { projectId?: string }) => ({
           data: input?.projectId ? server.scoped : server.globals,
@@ -57,7 +62,8 @@ vi.mock('../src/trpc', () => ({
       prep: { useQuery: () => ({ data: { findings: server.findings }, isLoading: false }) },
     },
   } as unknown as typeof import('../src/trpc').trpc,
-}))
+  }
+})
 
 const { SettingsDialog } = await import('../src/components/settings/SettingsDialog')
 
@@ -78,10 +84,8 @@ const DRIVE_INSTRUCTIONS =
   'Drive the sample project at ./examples/demo — change anything in it.\n' +
   'To reach a deep phase, tell the session agent this is a test and to advance.'
 
-/** The eleven fields a project may set, as the scoped view reports them. */
+/** The fields a project may set, as the scoped view reports them; its model is its model table. */
 const projectFields: SettingField[] = [
-  // Twins, unset: the global value is what the ghost shows.
-  field({ key: 'model', value: 'claude-opus-5[1m]', source: 'file' }),
   // Twin, set here — and prepared, long enough ago to be stale.
   field({ key: 'setupCommand', value: 'bun install', source: 'project' }),
   field({ key: 'verifyCommands', value: 'bun run test', source: 'file' }),
@@ -138,18 +142,19 @@ describe('Settings — This project', () => {
     server.findings = findings
     server.updates = []
     server.invalidated = []
+    resetModelServer()
   })
   afterEach(cleanup)
 
-  it('shows the eleven fields in three groups, with example placeholders and no retired text', () => {
+  it('shows the model table, then the ten fields in two groups, with example placeholders and no retired text', () => {
     open()
 
     for (const title of ['Model', 'Commands', 'Epics']) {
       expect(screen.getByRole('heading', { name: title })).toBeTruthy()
     }
     expect(screen.queryByText(/sandbox/i)).toBeNull()
+    expect(screen.getByLabelText('Model for Running a feature').textContent).toContain('Global · Opus 5.5')
     const labels = [
-      'Model',
       'Setup',
       'Verify',
       'Known failing tests',
@@ -183,12 +188,7 @@ describe('Settings — This project', () => {
 
     // A text control ghosts through its placeholder…
     expect(screen.getByLabelText('Verify').getAttribute('placeholder')).toBe('bun run test')
-    // …and a model select through what it inherits.
-    expect(screen.getByLabelText('Model').closest('div')?.textContent).toContain(
-      'Use global (claude-opus-5[1m])',
-    )
-
-    expect(screen.getAllByText('Global').length).toBe(3)
+    expect(screen.getAllByText('Global').length).toBe(2)
     // Project-only fields have no twin, so nothing to say about where the
     // value came from.
     const devRow = screen.getByLabelText('Dev server').closest('div.border-b')
@@ -210,13 +210,28 @@ describe('Settings — This project', () => {
     expect(screen.getAllByRole('button', { name: 'Use global' }).length).toBe(1)
   })
 
-  it('writes a picked model against this project', () => {
+  it('writes a picked model to this project’s own row, which then beats the global one', () => {
     open()
 
-    pickOption(screen.getByLabelText('Model'), 'claude-sonnet-5')
+    pickOption(screen.getByLabelText('Model for Reviewing'), 'Haiku 4.5')
 
-    expect(server.updates).toEqual([
-      { projectId: 'proj_1', key: 'model', value: 'claude-sonnet-5' },
+    expect(modelServer.writes).toEqual([
+      { proc: 'setModelRow', input: { projectId: 'proj_1', row: 'review', change: { model: 'claude-haiku-4-5' } } },
+    ])
+  })
+
+  it('changes the models agents choose from for this project only', () => {
+    open()
+
+    const sonnet = screen.getByLabelText('When agents should use Sonnet 5.5') as HTMLInputElement
+    expect(sonnet.placeholder).toBe('Global · Most work')
+    fireEvent.change(sonnet, { target: { value: 'Anything but the parser' } })
+    fireEvent.blur(sonnet)
+    fireEvent.click(screen.getByLabelText('Don’t offer Sonnet 5.5 in this project'))
+
+    expect(modelServer.writes).toEqual([
+      { proc: 'setModelNote', input: { projectId: 'proj_1', id: 'claude-sonnet-5-5', note: 'Anything but the parser' } },
+      { proc: 'setModelNote', input: { projectId: 'proj_1', id: 'claude-sonnet-5-5', note: null, hidden: true } },
     ])
   })
 
@@ -301,7 +316,7 @@ describe('Settings — This project', () => {
     const onClose = vi.fn()
     open(onClose)
 
-    const model = screen.getByLabelText('Model')
+    const model = screen.getByLabelText('Model for Reviewing')
     fireEvent.click(model)
     // One band above the dialog's own backdrop, or it would open behind it.
     expect(screen.getByRole('listbox').className).toContain('z-[300]')
@@ -365,6 +380,7 @@ describe('Settings — no Orchestrator switch', () => {
     server.findings = []
     server.updates = []
     server.invalidated = []
+    resetModelServer()
   })
   afterEach(cleanup)
 
@@ -384,6 +400,7 @@ describe('Settings — no default autonomy', () => {
     server.findings = []
     server.updates = []
     server.invalidated = []
+    resetModelServer()
   })
   afterEach(cleanup)
 
