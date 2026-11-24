@@ -30,7 +30,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { useIsPhone } from '../../../lib/use-phone'
 import { duration } from './Work'
 
-const EFFORT_LABEL: Record<Effort, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
+/** An effort level in words, as the composer's picker and a feature card name it. */
+export const EFFORT_LABEL: Record<Effort, string> = { minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 
 /** The composer footer's chips: quiet until hovered or open. */
 const CHIP = cx(
