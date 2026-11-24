@@ -3104,7 +3104,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
             .string()
             .optional()
             .describe(
-              'The model you recommend for this feature, an id from get_project_context’s annotatedModels; omit for the Running a feature model set in Settings.',
+              'The model you recommend, an id from get_project_context’s annotatedModels; omit for the Running a feature model.',
             ),
           effort: EffortLevel.optional().describe('The effort you recommend with it.'),
         },
