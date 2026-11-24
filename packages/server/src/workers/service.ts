@@ -24,8 +24,6 @@ import {
   workerFeatureId,
   workerPlacement,
   type Project,
-  modelEntryFor,
-  resolveModelEntry,
   resolvePreparedSettings,
 } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
@@ -42,9 +40,8 @@ import { featureLandingQueue } from '../services/landing-queue'
 import { deliverToLead } from '../services/lead-delivery'
 import { clearWait, setWait } from '../services/waits'
 import { mainChatExcerpt } from '../services/main-chat-excerpt'
-import { rosterConfig } from '../services/model-discovery'
 import { getFeatureRow, projectForFeature, tryGetFeature } from '../services/repo'
-import { requireAnnotatedModels } from '../services/tickets'
+import { modelRunFor, requireAnnotatedModels } from '../services/model-settings'
 import type { AgentTransport, StallBounds, TurnEnding } from '../threads/host'
 import type { StopReason } from '../threads/types'
 import { claudeTranscriptPath } from '../threads/side-channels'
@@ -260,7 +257,7 @@ export interface StartWorkerInput {
   kind: WorkerKind
   goal?: string
   doneWhen?: string
-  /** One of the human's annotated models; omitted, the `review` step's model for a review, else the chat's. */
+  /** One of the project's noted models, the lead's pick; omitted, the Reviewing row's model for a review, else the Building parts row's. */
   model?: string
   startedBy: WorkerStartedBy
   /** A gates review's (kind `review`): what it verifies, if anything, and its assignment, its first prompt. */
@@ -274,14 +271,17 @@ export interface StartedWorker {
 }
 
 /**
- * The model a worker runs on: an explicit `model` (it must be annotated), else
- * the `review` step for a Review worker and the `chat` step for any other.
+ * The model a worker starts on: the lead's pick (it must be one of the
+ * project's noted models), else its row of the model table, Reviewing for a
+ * Review worker and Building parts for any other. `picked` says which, so the
+ * worker keeps a pick and otherwise follows its row each time it starts.
  */
-function workerModel(ctx: AppCtx, feature: Feature, model: string | undefined, kind: WorkerKind): ModelEntry {
-  requireAnnotatedModels(ctx, [model])
-  const roster = rosterConfig(ctx)
-  if (model?.trim()) return modelEntryFor(model.trim(), roster)
-  return resolveModelEntry(kind === 'review' ? 'review' : 'chat', roster, projectForFeature(ctx, feature))
+function workerModel(ctx: AppCtx, feature: Feature, model: string | undefined, kind: WorkerKind): ModelEntry & { picked: boolean } {
+  const project = projectForFeature(ctx, feature)
+  requireAnnotatedModels(ctx, project, [model])
+  const pick = model?.trim() || null
+  const run = modelRunFor(ctx, kind === 'review' ? 'review' : 'worker', project, { model: pick })
+  return { id: run.id, runtime: run.runtime, picked: pick !== null }
 }
 
 /** The short tail of a worker id its branch is named by. */
@@ -426,6 +426,7 @@ async function placeWorker(
       goal: input.goal?.trim() || null,
       doneWhen: input.doneWhen?.trim() || null,
       model: model.id,
+      modelPicked: model.picked,
       runtime: model.runtime,
       startedBy: input.startedBy,
       status: 'working',
@@ -615,6 +616,7 @@ export async function startReviewWorker(ctx: AppCtx, feature: Feature, input: St
       goal: purpose,
       doneWhen: null,
       model: model.id,
+      modelPicked: model.picked,
       runtime: model.runtime,
       startedBy: input.startedBy,
       status: 'queued',

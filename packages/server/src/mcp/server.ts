@@ -143,7 +143,8 @@ import {
   listRunsByFeature,
   projectForFeature,
 } from '../services/repo'
-import { type AnnotatedModel, annotatedModels, listByFeature } from '../services/tickets'
+import { listByFeature } from '../services/tickets'
+import { type AnnotatedModel, annotatedModels } from '../services/model-settings'
 import { sendDriveCall } from '../services/drive-call'
 import {
   SCENARIO_FILE_PLACEHOLDER,
@@ -425,9 +426,9 @@ export interface FeatureContext {
    */
   findings: ReviewFinding[]
   /**
-   * The models the operator annotated with a use-case note, and the only ones a
-   * worker may be assigned. Notes ARE the opt-in: an operator who annotated
-   * nothing gets an empty array here, and the lead then never assigns a model.
+   * The models agents choose from in the feature's project: the global notes
+   * with the project's changes, and the only ones a worker may be given. A note
+   * IS the opt-in: with none, this is empty and the lead never picks a model.
    */
   annotatedModels: AnnotatedModel[]
   /**
@@ -580,7 +581,7 @@ export function featureContext(
     blocks: blocksOf(ctx, feature.id).map((b) => ({ slug: b.slug, upNext: b.upNext })),
     upNext: feature.upNext,
     involvement: involvementView(feature.involvement),
-    annotatedModels: annotatedModels(ctx),
+    annotatedModels: annotatedModels(ctx, project),
     ...(scenarios ? { scenarios } : {}),
     reviewEvidence: latestReviewWorker ? workerReviewEvidenceOf(latestReviewWorker) : null,
     reviewShots: reviewShots(ctx, feature.id),
@@ -3449,7 +3450,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           model: z
             .string()
             .optional()
-            .describe('An id from get_feature_context’s annotatedModels; omit for the feature chat’s model.'),
+            .describe('An id from get_feature_context’s annotatedModels; omit for the Building parts model set in Settings.'),
         },
       },
       async (args, extra) => {
@@ -3482,7 +3483,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           model: z
             .string()
             .optional()
-            .describe('An id from get_feature_context’s annotatedModels; omit it for the Review model set in Settings.'),
+            .describe('An id from get_feature_context’s annotatedModels; omit it for the Reviewing model set in Settings.'),
           checksPassed: z
             .object({
               commit: z

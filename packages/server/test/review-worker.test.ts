@@ -6,6 +6,7 @@ import type { Feature, ReviewFindingInput, WorkerRow } from '@runcastle/core'
 import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
+import { resolvedThreadRun } from '../src/threads/launch'
 import { sessionAudience, toolReportFinding, toolReviewDrive, toolsForAudience, toolResolveFinding, toolReviewHandBack, toolStartReview } from '../src/mcp/server'
 import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listByFeature as listFindings, reportFinding } from '../src/services/review-findings'
@@ -386,9 +387,9 @@ describe('a verify review', () => {
 describe("a review's model", () => {
   const modelOf = (id: string) => getWorker(ctx, id)?.model
 
-  it('is the per-runtime review default when the review step is unset, for gates, drive and verify reviews', async () => {
-    // A stepModels object without a review key: the shape a real config file has.
-    expect(ctx.config.stepModels.review).toBeUndefined()
+  it('follows the Default row while Reviewing is unset, for gates, drive and verify reviews', async () => {
+    expect(ctx.config.steps.review).toBeUndefined()
+    ctx.config.model = 'claude-sonnet-5-5'
     realHost(reviewer(() => {}))
     const gates = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(gates.workerId)).toBe('claude-sonnet-5-5')
@@ -401,23 +402,26 @@ describe("a review's model", () => {
     expect(modelOf(driven.workerId)).toBe('claude-sonnet-5-5')
   })
 
-  it('is the Review setting when set, and a project model beats it', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, review: 'claude-haiku-4-5' }
+  it('is the Reviewing row when set, and a project’s Default beats it', async () => {
+    ctx.config.steps = { ...ctx.config.steps, review: { model: 'claude-haiku-4-5' } }
     realHost(reviewer(() => {}))
     const set = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(set.workerId)).toBe('claude-haiku-4-5')
-    ctx.db.update(projects).set({ model: 'claude-opus-5[1m]' }).where(eq(projects.id, feature.projectId)).run()
+    ctx.db.update(projects).set({ modelRows: { default: { model: 'claude-opus-5[1m]' } } }).where(eq(projects.id, feature.projectId)).run()
     const project = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(project.workerId)).toBe('claude-opus-5[1m]')
+    // It starts on the Reviewing row's fast mode, which the project's Default does not set.
+    ctx.config.steps = { review: { model: 'claude-haiku-4-5', fast: true } }
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, project.workerId)!)).toMatchObject({ id: 'claude-opus-5[1m]', fast: true })
   })
 
-  it('is the model the lead names when it is annotated, and refused when it is not', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, review: 'claude-haiku-4-5' }
+  it('is the model the lead names when it has a note, and refused when it has none', async () => {
+    ctx.config.steps = { ...ctx.config.steps, review: { model: 'claude-haiku-4-5' } }
     ctx.config.models = [{ id: 'claude-opus-5', runtime: 'claude-code', note: 'opus — screens' }]
     realHost(reviewer(() => {}))
     const named = await toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-opus-5' })
     expect(modelOf(named.workerId)).toBe('claude-opus-5')
-    await expect(toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-sonnet-5' })).rejects.toThrow(/not annotated/)
+    await expect(toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-sonnet-5' })).rejects.toThrow(/has no note/)
   })
 })
 

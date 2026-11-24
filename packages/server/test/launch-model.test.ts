@@ -18,8 +18,8 @@ import { acpLaunchOf } from './support/thread-launch'
  * Per-step model resolution at launch (issue #48). A `spawn:false` launch records
  * the resolved model on its thread's row, and the thread's ACP launch runs it, so we can
  * observe the model each session kind runs and prove the resolution
- * chain: the per-project override wins over `stepModels[kind]`, which wins over
- * the global default.
+ * chain (a-models-page-you-can-scan decision 13): the project's own row, then
+ * its Default, then the global row, then the global Default.
  */
 function git(cwd: string, ...args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
@@ -50,11 +50,12 @@ describe('launch model resolution (#48)', () => {
   })
 
   /** Launch an ideation session on a fresh project and report its `--model`. */
-  async function launchAndReadModel(slug: string, projectModel?: string): Promise<string> {
+  async function launchAndReadModel(slug: string, projectModel?: string, projectChat?: string): Promise<string> {
     const project = seedProject(ctx, repoPath)
     // A launch reads the project fresh, so setting the row is enough.
-    if (projectModel) {
-      ctx.db.update(projects).set({ model: projectModel }).where(eq(projects.id, project.id)).run()
+    if (projectModel || projectChat) {
+      const modelRows = { ...(projectModel ? { default: { model: projectModel } } : {}), ...(projectChat ? { chat: { model: projectChat } } : {}) }
+      ctx.db.update(projects).set({ modelRows }).where(eq(projects.id, project.id)).run()
     }
     const feature = seedFeature(ctx, project.id, { slug })
     await createFeatureBranch(project, slug, 'main')
@@ -77,17 +78,21 @@ describe('launch model resolution (#48)', () => {
     expect(await launchAndReadModel('global-default')).toBe('claude-opus-5')
   })
 
-  it('uses the per-project model override above the global default', async () => {
+  it('uses the project’s Default above the global default', async () => {
     expect(await launchAndReadModel('proj-model', 'claude-sonnet-5')).toBe('claude-sonnet-5')
   })
 
-  it('a global per-step model applies to a project that sets no model', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, chat: 'claude-haiku-4-5-20251001' }
+  it('the global Running a feature row applies to a project that sets no model', async () => {
+    ctx.config.steps = { ...ctx.config.steps, chat: { model: 'claude-haiku-4-5-20251001' } }
     expect(await launchAndReadModel('step-model')).toBe('claude-haiku-4-5-20251001')
   })
 
-  it("a project's model wins over the global per-step model", async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, chat: 'claude-haiku-4-5-20251001' }
+  it("a project's Default wins over the global row", async () => {
+    ctx.config.steps = { ...ctx.config.steps, chat: { model: 'claude-haiku-4-5-20251001' } }
     expect(await launchAndReadModel('proj-beats-step', 'claude-sonnet-5')).toBe('claude-sonnet-5')
+  })
+
+  it("a project's own row wins over its Default", async () => {
+    expect(await launchAndReadModel('proj-row', 'claude-sonnet-5', 'claude-fable-5')).toBe('claude-fable-5')
   })
 })

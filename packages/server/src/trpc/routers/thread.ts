@@ -4,7 +4,6 @@ import {
   EPIC_ICON_IDS,
   Effort,
   modelRoster,
-  resolveModelEntry,
   type ThreadEntry,
   type ThreadEvent,
   type ThreadModels,
@@ -17,6 +16,7 @@ import { GateError } from '../../errors'
 import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY } from '../../threads/launch'
 import { setSessionTitle } from '../../launcher/sessions'
 import { rosterConfig } from '../../services/model-discovery'
+import { modelRunFor } from '../../services/model-settings'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../../services/repo'
 import { threadMarkdown } from '../../threads/controls'
 import { matchWorktreeFiles } from '../../threads/files'
@@ -164,12 +164,14 @@ export const threadRouter = router({
         threadRow(ctx, input.threadId)
         return agentHost(ctx).models(input.threadId)
       }
-      const config = rosterConfig(ctx)
       const start =
         'featureId' in input
-          ? resolveModelEntry('chat', config, projectForFeature(ctx, getFeatureRow(ctx, input.featureId)))
-          : resolveModelEntry(input.kind, config, requireProjectById(ctx, input.projectId))
-      return threadModels(start.runtime, modelRoster(config), start.id)
+          ? modelRunFor(ctx, 'chat', projectForFeature(ctx, getFeatureRow(ctx, input.featureId)))
+          : modelRunFor(ctx, input.kind, requireProjectById(ctx, input.projectId))
+      const offered = threadModels(start.runtime, modelRoster(rosterConfig(ctx)), start.id)
+      // It starts on its row's effort and fast mode where the table sets them (decision 18).
+      const effort = start.effort ?? offered.effort
+      return { ...offered, ...(effort ? { effort } : {}), ...(start.fast !== undefined ? { fast: start.fast } : {}) }
     }),
 
   /** Change the model, effort and fast mode the next message runs on. */

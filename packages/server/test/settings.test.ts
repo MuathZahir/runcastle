@@ -147,15 +147,17 @@ describe('settings service (#46)', () => {
 
   it('project view: an override resolves source project; unset fields fall back to file/default', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-haiku-4-5-20251001' }, io())
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
 
     const view = getSettings(ctx, project.id, io())
     expect(view.projectId).toBe(project.id)
 
-    const model = field(view, 'model')
-    expect(model.value).toBe('claude-haiku-4-5-20251001')
-    expect(model.source).toBe('project')
-    expect(model.scope).toBe('project')
+    const setup = field(view, 'setupCommand')
+    expect(setup.value).toBe('make deps')
+    expect(setup.source).toBe('project')
+    expect(setup.scope).toBe('project')
+    // The Default model is the model table's: a project sets its own there.
+    expect(field(view, 'model').scope).toBe('global')
 
     // serverPort is global-only even in a project view
     expect(field(view, 'serverPort').scope).toBe('global')
@@ -198,11 +200,11 @@ describe('settings service (#46)', () => {
 
   it('env override wins over a project override too', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-sonnet-5' }, io())
-    const model = field(getSettings(ctx, project.id, io({ RUNCASTLE_MODEL: 'claude-fable-5' })), 'model')
-    expect(model.value).toBe('claude-fable-5')
-    expect(model.source).toBe('env')
-    expect(model.editable).toBe(false)
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
+    const setup = field(getSettings(ctx, project.id, io({ RUNCASTLE_SETUP_COMMAND: 'nix develop' })), 'setupCommand')
+    expect(setup.value).toBe('nix develop')
+    expect(setup.source).toBe('env')
+    expect(setup.editable).toBe(false)
   })
 
   it('rejects a write to an env-locked field', () => {
@@ -351,11 +353,12 @@ describe('settings service (#46)', () => {
 
   it('a null value clears a project override, falling back to the global', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-sonnet-5' }, io())
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: null }, io())
-    const model = field(getSettings(ctx, project.id, io()), 'model')
-    expect(model.source).toBe('default')
-    expect(model.value).toBe('claude-opus-5')
+    writeFileSync(configFile, JSON.stringify({ setupCommand: 'bun install' }))
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: null }, io())
+    const setup = field(getSettings(ctx, project.id, io()), 'setupCommand')
+    expect(setup.source).toBe('file')
+    expect(setup.value).toBe('bun install')
   })
 
 
