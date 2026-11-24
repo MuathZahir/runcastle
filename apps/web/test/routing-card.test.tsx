@@ -188,6 +188,29 @@ describe('the routing card', () => {
     expect(screen.getByRole('group', { name: 'Where this goes' })).toBeTruthy()
   })
 
+  it('shows the error when a piece fails partway, and the fresh card holding only the rest replaces the old one', async () => {
+    const events = log([SLUGS, TYPOS, SHARED])
+    const { api, onRouted } = mount(events, () => {
+      // What the server does before it throws: it closes the card for what
+      // went, and docks a fresh one with what did not.
+      events.push(
+        { i: 5, at, type: 'routing_done', routingId: 'r1', routed: [{ pieceId: 'slugs', title: SLUGS.title, home: SLUGS.home, chatId: 'c_sidebar' }] },
+        { i: 6, at, type: 'routing_proposed', routingId: 'r2', pieces: [TYPOS, SHARED], notes: false },
+      )
+      throw new Error('“Shared projects” could not start its epic: the agent did not launch.')
+    })
+    fireEvent.click(within(await card()).getByRole('button', { name: /Route all 3/ }))
+    await waitFor(() => expect(toasts).toEqual(['“Shared projects” could not start its epic: the agent did not launch.']))
+    expect(onRouted).not.toHaveBeenCalled()
+    // The live signal the server's events send.
+    await api.queryClient.invalidateQueries()
+    await waitFor(() => expect(screen.queryByText('Sidebar search matches slugs')).toBeNull())
+    expect(within(await card()).getByText('Where each of the 2 pieces goes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /Route all 2/ }))
+    await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(2))
+    expect(api.inputs('thread.route')[1]).toEqual({ threadId: 'th_new', routingId: 'r2', homes: {} })
+  })
+
   it('sends the agent the human’s own words instead, from the card’s line', async () => {
     const { api } = mount(log([TYPOS]))
     await card()
