@@ -1014,6 +1014,7 @@ export type ThreadActivity =
  * it is listed; a background command only until {@link BACKGROUND_WINDOW_MS} has
  * passed since the turn ended. A turn still open while a subagent is listed reads
  * the same: Claude Code holds the turn open until its background subagents end.
+ * An open routing card waits on the human once the turn that proposed it ended.
  * The chat's own `foldThread` state knows none of this: the
  * turn is over, and the composer treats it so.
  */
@@ -1022,6 +1023,8 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
   let replied = false
   let asking = false
   let inTurn = false
+  /** A routing card stands open: the human accepts or changes it (new-work-finds-its-own-home decision 11). */
+  let card = false
   let commands = 0
   let subagents = 0
   let endedAt = 0
@@ -1061,6 +1064,10 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       asking = e.ask.kind !== 'approval'
     } else if (e.type === 'ask_resolved') {
       asking = false
+    } else if (e.type === 'routing_proposed') {
+      card = true
+    } else if (e.type === 'routing_done') {
+      card = false
     } else if (e.type === 'process' && e.state === 'stopped') {
       asking = false
       inTurn = false
@@ -1075,6 +1082,8 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       .findLast((words) => words.trim()) ?? ''
   if (running && asking) return 'asking'
   if (inTurn) return running && subagents > 0 && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'turn'
+  // An open routing card waits on the human, whatever runs behind it and whether or not its process is up.
+  if (card) return 'replied'
   if (!replied) return 'idle'
   const stillWorking = running && (subagents > 0 || (commands > 0 && now - endedAt < BACKGROUND_WINDOW_MS))
   return stillWorking && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'replied'

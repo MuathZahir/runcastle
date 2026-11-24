@@ -47,6 +47,7 @@ export function rowToFeature(row: FeatureSelect): Feature {
     involvement: row.involvement,
     model: row.model,
     effort: row.effort,
+    startedInThreadId: row.startedInThreadId,
   })
 }
 
@@ -111,6 +112,7 @@ export function rowToSession(row: SessionSelect): SessionRow {
     epicColor: isEpicColor(row.epicColor) ? row.epicColor : undefined,
     epicIcon: isEpicIconId(row.epicIcon) ? row.epicIcon : undefined,
     epicIconByHuman: row.epicIconByHuman || undefined,
+    hidden: row.hidden || undefined,
   })
 }
 

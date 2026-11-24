@@ -1,0 +1,383 @@
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { foldThread, type Project, type RoutePiece, type SessionRow, threadActivity } from '@runcastle/core'
+import { simpleGit } from 'simple-git'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { AppCtx } from '../src/db/types'
+import { GateError, InvalidInputError } from '../src/errors'
+import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
+import { toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
+import { getFeatureFull } from '../src/services/features'
+import { addNote, getNote } from '../src/services/project-notes'
+import { openProject } from '../src/services/projects'
+import { getFeatureRow } from '../src/services/repo'
+import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
+import { routeCard, routeLanding } from '../src/services/routing'
+import { __resetTestDriveState } from '../src/services/git'
+import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
+import { ROUTING_NEED_WHY, listThreads, threadNeed } from '../src/threads/read'
+import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
+import { writeEpicName } from '../src/threads/epic-name'
+import { withTempDataDir } from './helpers/data-dir'
+import { makeTestCtx } from './helpers/db'
+import { rmTemp, seedFeature, tmpRepo } from './helpers/fixtures'
+import { createFakeAcp, FAKE_LAUNCH } from './support/fake-acp-agent'
+import { promptsOf } from './support/thread-launch'
+
+/**
+ * Routing (new-work-finds-its-own-home decisions 4-6, 11-13): a New chat's
+ * routing card, `propose_routing`'s refusals, `thread.route` carrying each
+ * kind of home out, where the human lands, hidden chats, notes triage through
+ * the card, and a lead's parked draft joining its feature's epic.
+ */
+
+let ctx: AppCtx
+let host: AgentHost
+let repoPath: string
+let project: Project
+let restoreDataDir: () => void
+
+beforeEach(async () => {
+  restoreDataDir = withTempDataDir()
+  ctx = await makeTestCtx()
+  host = createAgentHost({ ctx, transport: createFakeAcp().transport, launch: FAKE_LAUNCH })
+  setAgentHostForTests(host)
+  repoPath = tmpRepo()
+  const g = simpleGit(repoPath)
+  await g.init(['-b', 'main'])
+  await g.addConfig('user.email', 'test@runcastle.dev')
+  await g.addConfig('user.name', 'Runcastle Test')
+  await g.addConfig('core.autocrlf', 'false')
+  writeFileSync(join(repoPath, 'README.md'), 'base\n')
+  await g.add(['README.md'])
+  await g.commit('initial commit')
+  project = await openProject(ctx, repoPath)
+  ctx.config.models = [{ id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Most work' }]
+})
+
+afterEach(async () => {
+  await host.stopAll('shutdown')
+  setAgentHostForTests(undefined)
+  __resetTestDriveState()
+  restoreDataDir()
+  rmTemp(repoPath)
+})
+
+/** A project chat with a log: the human's first words in it. */
+function projectChat(words = 'Add CSV export, and fix the checkout button'): SessionRow {
+  const row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
+  markSessionLive(ctx, row.id, { ccSessionId: `cc-${row.id}` })
+  appendThreadEvent(row.id, { type: 'prompt', id: `p-${row.id}`, text: words, source: 'human' })
+  return getSessionRow(ctx, row.id) as SessionRow
+}
+
+/** An open epic: a project chat its orchestrator named. */
+function epicChat(name: string): SessionRow {
+  const row = projectChat(`work for ${name}`)
+  writeEpicName(row.id, name)
+  return row
+}
+
+function piece(id: string, home: RoutePiece['home'], extra: Partial<RoutePiece> = {}): RoutePiece {
+  return {
+    id,
+    title: `Piece ${id}`,
+    why: 'it fits',
+    words: `the human's words for ${id}`,
+    brief: `# Piece ${id}\n\nWhat it does.`,
+    oneLiner: `one line for ${id}`,
+    epicName: `Epic ${id.toUpperCase()}`,
+    home,
+    ...extra,
+  }
+}
+
+/** The open card's id, as the web reads it from the view. */
+const cardOf = (chatId: string) => foldThread(readThreadEvents(chatId)).routing
+const routingIdOf = (chatId: string) => cardOf(chatId)?.routingId as string
+const listedIds = () => listThreads(ctx, { projectId: project.id }).map((t) => t.id)
+
+describe('propose_routing', () => {
+  it('is offered to project chats only', () => {
+    expect(toolsForAudience('project')).toContain('propose_routing')
+    expect(toolsForAudience('chat')).not.toContain('propose_routing')
+    expect(toolsForAudience('worker')).not.toContain('propose_routing')
+  })
+
+  it('docks the card on the chat, a newer one replacing it, and says it is shown', () => {
+    const chat = projectChat()
+    expect(toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })).toBe(ROUTING_SHOWN)
+    const first = routingIdOf(chat.id)
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }), piece('p2', { kind: 'quick' })] })
+    const card = cardOf(chat.id)
+    expect(card?.routingId).not.toBe(first)
+    expect(card?.pieces.map((p) => p.id)).toEqual(['p1', 'p2'])
+    expect(card?.notes).toBe(false)
+  })
+
+  it('refuses once the chat is a named epic', () => {
+    const chat = epicChat('Payments')
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })).toThrow(GateError)
+    expect(cardOf(chat.id)).toBeUndefined()
+  })
+
+  it('refuses a home that is no open epic of this project, naming the open ones', () => {
+    const chat = projectChat()
+    const open = epicChat('Payments')
+    const unnamed = projectChat('just chatting')
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: unnamed.id })] })).toThrow(
+      new RegExp(`not an open epic.*${open.id}`),
+    )
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: chat.id })] })).toThrow(InvalidInputError)
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: open.id })] })).not.toThrow()
+  })
+
+  it("refuses a quick piece's model with no note", () => {
+    const chat = projectChat()
+    expect(() =>
+      toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { model: 'claude-opus-5', effort: 'high' })] }),
+    ).toThrow(/"claude-opus-5" has no note/)
+    expect(() =>
+      toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { model: 'claude-sonnet-5', effort: 'high' })] }),
+    ).not.toThrow()
+  })
+
+  it('refuses shared piece ids, a notes card piece with no note, and a note already handled', () => {
+    const chat = projectChat()
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }), piece('p1', { kind: 'new' })] })).toThrow(
+      /share an id/,
+    )
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })], notes: true })).toThrow(/routes no note/)
+    const note = addNote(ctx, project.id, 'the button is grey')
+    expect(() =>
+      toolProposeRouting(ctx, chat, {
+        pieces: [piece('p1', { kind: 'quick' }, { noteIds: [note.id] }), piece('p2', { kind: 'dismiss' }, { noteIds: [note.id] })],
+        notes: true,
+      }),
+    ).toThrow(/two pieces/)
+  })
+})
+
+describe('an open routing card waits on the human', () => {
+  it('reads as waiting in the list, as a need, and as a reply to the human', () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })
+    const entry = listThreads(ctx, { projectId: project.id }).find((t) => t.id === chat.id)
+    expect(entry?.state).toBe('waiting')
+    expect(threadNeed(ctx, chat)).toMatchObject({ why: ROUTING_NEED_WHY, threadId: chat.id })
+    expect(threadActivity(readThreadEvents(chat.id), true, Date.now())).toBe('replied')
+  })
+})
+
+describe('thread.route', () => {
+  it('refuses a card that is not the open one', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })
+    const old = routingIdOf(chat.id)
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })
+    await expect(routeCard(ctx, { threadId: chat.id, routingId: old, homes: {} }, { spawn: false })).rejects.toThrow(/no longer open/)
+  })
+
+  it("epic: sends the human's words to that epic as their message, lands there, and throws the New chat away", async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    expect(out.landing).toEqual({ kind: 'chat', chatId: epic.id })
+    expect(out.routed).toEqual([{ pieceId: 'p1', title: 'Piece p1', home: { kind: 'epic', chatId: epic.id }, chatId: epic.id }])
+    expect(promptsOf(epic.id).at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+    expect(readThreadEvents(chat.id).at(-1)).toMatchObject({ type: 'routing_done', routed: out.routed })
+    expect(cardOf(chat.id)).toBeUndefined()
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+    expect(listedIds()).not.toContain(chat.id)
+    expect(listedIds()).toContain(epic.id)
+  })
+
+  it('quick: creates the feature with no epic, starts it, records where it started, keeps the New chat hidden', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV', model: 'claude-sonnet-5', effort: 'medium' })],
+    })
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    const featureId = out.routed[0]?.featureId as string
+    expect(out.landing).toEqual({ kind: 'feature', featureId })
+    const feature = getFeatureRow(ctx, featureId)
+    expect(feature).toMatchObject({
+      title: 'Export CSV',
+      oneLiner: 'one line for p1',
+      status: 'active',
+      chatId: null,
+      startedInThreadId: chat.id,
+      model: 'claude-sonnet-5',
+      effort: 'medium',
+    })
+    expect(getFeatureFull(ctx, featureId).feature.startedInThreadId).toBe(chat.id)
+    expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+    expect(listedIds()).not.toContain(chat.id)
+  })
+
+  it('new, alone: this chat becomes the epic, carries on, and lands on itself', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    expect(out.landing).toEqual({ kind: 'chat', chatId: chat.id })
+    const events = readThreadEvents(chat.id)
+    expect(events.find((e) => e.type === 'title')).toMatchObject({ title: 'Data Export', by: 'orchestrator' })
+    expect(events.find((e) => e.type === 'routing_done')).toMatchObject({ becameEpic: true })
+    expect(promptsOf(chat.id).at(-1)).toMatchObject({ source: 'runcastle' })
+    expect(promptsOf(chat.id).at(-1)?.text).toContain('this chat is now the epic "Data Export"')
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
+    expect(listThreads(ctx, { projectId: project.id }).find((t) => t.id === chat.id)).toMatchObject({ title: 'Data Export', epicNamed: true })
+    // Now an epic, it routes nothing more.
+    expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p2', { kind: 'quick' })] })).toThrow(GateError)
+  })
+
+  it("new, beside other work: a new epic chat named and seeded with the piece's words; several places land on New", async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' }), piece('p2', { kind: 'epic', chatId: epic.id })],
+    })
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    expect(out.landing).toEqual({ kind: 'new' })
+    const made = out.routed[0]?.chatId as string
+    expect(made).not.toBe(chat.id)
+    expect(listThreads(ctx, { projectId: project.id }).find((t) => t.id === made)).toMatchObject({ title: 'Data Export', epicNamed: true })
+    const prompts = promptsOf(made)
+    expect(prompts.at(-2)).toMatchObject({ source: 'runcastle' })
+    expect(prompts.at(-2)?.text).toContain('This chat is the epic "Data Export"')
+    expect(prompts.at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+  })
+
+  it('a piece that fails reopens the card with only what did not go, so routing again sends nothing twice', async () => {
+    const payments = epicChat('Payments')
+    const search = epicChat('Search')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'epic', chatId: payments.id }), piece('p2', { kind: 'epic', chatId: search.id })],
+    })
+    const first = routingIdOf(chat.id)
+    const real = host.prompt.bind(host)
+    const spy = vi.spyOn(host, 'prompt').mockImplementation((id, ...rest) => (id === search.id ? Promise.reject(new Error('boom')) : real(id, ...rest)))
+
+    await expect(routeCard(ctx, { threadId: chat.id, routingId: first, homes: {} }, { spawn: false })).rejects.toThrow('boom')
+    spy.mockRestore()
+
+    const reopened = cardOf(chat.id)
+    expect(reopened?.routingId).not.toBe(first)
+    expect(reopened?.pieces.map((p) => p.id)).toEqual(['p2'])
+    expect(readThreadEvents(chat.id).some((e) => e.type === 'routing_done' && e.routingId === first)).toBe(true)
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: reopened?.routingId as string, homes: {} }, { spawn: false })
+    expect(out.landing).toEqual({ kind: 'chat', chatId: search.id })
+    expect(promptsOf(payments.id).filter((p) => p.text === "the human's words for p1")).toHaveLength(1)
+  })
+
+  it("takes the human's picks over the proposal, and refuses a pick of no open epic", async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })
+    const routingId = routingIdOf(chat.id)
+    await expect(
+      routeCard(ctx, { threadId: chat.id, routingId, homes: { p1: { kind: 'epic', chatId: 'sess_nowhere' } } }, { spawn: false }),
+    ).rejects.toThrow(InvalidInputError)
+    await expect(routeCard(ctx, { threadId: chat.id, routingId, homes: { p9: { kind: 'quick' } } }, { spawn: false })).rejects.toThrow(
+      /no piece p9/,
+    )
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId, homes: { p1: { kind: 'epic', chatId: epic.id } } }, { spawn: false })
+    expect(out.landing).toEqual({ kind: 'chat', chatId: epic.id })
+    expect(promptsOf(epic.id).at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+  })
+})
+
+describe('the landing rule', () => {
+  const routed = (id: string, place: { chatId?: string; featureId?: string }) => ({
+    pieceId: id,
+    title: id,
+    home: { kind: 'quick' as const },
+    ...place,
+  })
+
+  it('lands on the one place all the work went to', () => {
+    expect(routeLanding([routed('a', { chatId: 'c1' }), routed('b', { chatId: 'c1' })], null)).toEqual({ kind: 'chat', chatId: 'c1' })
+    expect(routeLanding([routed('a', { featureId: 'f1' }), routed('b', {})], null)).toEqual({ kind: 'feature', featureId: 'f1' })
+  })
+
+  it('lands on a fresh New screen for several places, or none', () => {
+    expect(routeLanding([routed('a', { chatId: 'c1' }), routed('b', { featureId: 'f1' })], null)).toEqual({ kind: 'new' })
+    expect(routeLanding([routed('a', {}), routed('b', {})], null)).toEqual({ kind: 'new' })
+  })
+
+  it('lands on this chat when it became the epic', () => {
+    expect(routeLanding([routed('a', { chatId: 'me' })], 'me')).toEqual({ kind: 'chat', chatId: 'me' })
+  })
+})
+
+describe('notes triage through the card', () => {
+  it('routes each note to its home, marks it handled with where it went, and dismisses the ones set aside', async () => {
+    const epic = epicChat('Payments')
+    const a = addNote(ctx, project.id, 'export the table as CSV')
+    const b = addNote(ctx, project.id, 'refunds are missing')
+    const c = addNote(ctx, project.id, 'old idea, never mind')
+    const chat = projectChat('route the notes')
+    toolProposeRouting(ctx, chat, {
+      notes: true,
+      pieces: [
+        piece('n1', { kind: 'quick' }, { title: 'Export CSV', noteIds: [a.id] }),
+        piece('n2', { kind: 'epic', chatId: epic.id }, { noteIds: [b.id] }),
+        piece('n3', { kind: 'dismiss' }, { noteIds: [c.id] }),
+      ],
+    })
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    expect(out.notes).toBe(true)
+    expect(out.landing).toEqual({ kind: 'new' })
+    const featureId = out.routed[0]?.featureId as string
+    expect(getNote(ctx, a.id)).toMatchObject({ status: 'triaged', outcome: 'became the quick feature "Export CSV"', featureId })
+    expect(getNote(ctx, b.id)).toMatchObject({ status: 'triaged', outcome: 'sent to the epic "Payments"' })
+    expect(getNote(ctx, c.id)).toMatchObject({ status: 'triaged', outcome: 'dismissed' })
+    // A quick feature came of it, so the New chat is kept, hidden.
+    expect(getFeatureRow(ctx, featureId).startedInThreadId).toBe(chat.id)
+    expect(listedIds()).not.toContain(chat.id)
+  })
+
+  it('lists the open epics, with their features, in the project context', async () => {
+    const epic = epicChat('Payments')
+    seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const chat = projectChat()
+    const out = await toolGetProjectContext(ctx, chat)
+    expect(out.openEpics).toEqual([{ chatId: epic.id, name: 'Payments', features: ['Refunds'] }])
+  })
+})
+
+describe('a draft a feature lead parks', () => {
+  it("joins that feature's epic", async () => {
+    const epic = epicChat('Payments')
+    const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+
+    const out = await toolCreateFeature(ctx, lead, { title: 'Partial refunds', oneLiner: 'refund part', draft: true, brief: 'later' })
+
+    expect(getFeatureRow(ctx, out.id)).toMatchObject({ status: 'draft', chatId: epic.id })
+  })
+
+  it('joins no epic when its feature has none', async () => {
+    const feature = seedFeature(ctx, project.id, { slug: 'solo', title: 'Solo' })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+    const out = await toolCreateFeature(ctx, lead, { title: 'Later bit', oneLiner: 'later', draft: true, brief: 'later' })
+    expect(getFeatureRow(ctx, out.id).chatId).toBeNull()
+  })
+})

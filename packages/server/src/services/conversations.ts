@@ -214,7 +214,8 @@ type ConversationGroup = SessionRow[]
  * {@link junkTitle} is the same write from the other side.
  */
 export function listProjectConversations(ctx: AppCtx, projectId: string): ProjectConversation[] {
-  return groupByConversation(projectSessions(ctx, projectId, 'project')).map((group) => {
+  const listed = projectSessions(ctx, projectId, 'project').filter((row) => !row.hidden)
+  return groupByConversation(listed).map((group) => {
     const [latest] = group
     const earliest = group[group.length - 1]
     const stamps = group.map((s) => s.createdAt).filter((at): at is number => at !== undefined)

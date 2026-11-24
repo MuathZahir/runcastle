@@ -596,6 +596,8 @@ export const Feature = z.object({
   model: z.string().nullable().default(null),
   /** The effort the epic picked with it; null when it picked none. */
   effort: EffortLevel.nullable().default(null),
+  /** The hidden New chat a quick feature was routed from ("Where this started"); null for any other feature. */
+  startedInThreadId: z.string().nullable().default(null),
 })
 export type Feature = z.infer<typeof Feature>
 
@@ -705,6 +707,8 @@ export const SessionRow = z.object({
   epicIcon: z.enum(EPIC_ICON_IDS).optional(),
   /** The human picked the icon (decision 3); unset reads as false. */
   epicIconByHuman: z.boolean().optional(),
+  /** A routed New chat kept out of the lists (new-work-finds-its-own-home decisions 5, 6); unset reads as false. */
+  hidden: z.boolean().optional(),
 })
 export type SessionRow = z.infer<typeof SessionRow>
 
