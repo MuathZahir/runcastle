@@ -10,6 +10,7 @@ import { SetupCheckBanner } from './SetupCheckBanner'
 import { Frame, FrameProvider } from './Frame'
 import { ProjectRailProvider } from './ProjectRail'
 import { Dialog, Page, Skeleton, SkeletonBar, cx } from '../ui'
+import { KeptFrameWatch } from './review/KeptFrameWatch'
 
 /**
  * The runcastle app root (multi-project #45). Two levels: a portfolio *home*
@@ -111,6 +112,8 @@ export function Shell() {
           <div className="h-full bg-canvas">
             {content}
             {overlay}
+            {/* A drive's app, parked while the human is elsewhere, is dropped when its drive ends. */}
+            <KeptFrameWatch />
           </div>
         </ProjectRailProvider>
       </NotificationsProvider>
