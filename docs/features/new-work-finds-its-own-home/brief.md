@@ -77,3 +77,11 @@ Involve me in: Everything
 ### 8. "New" replaces "New epic"
 **Decision:** The slot at the top of the list says "New", not "New epic", and sits above both sections, since its first reply can make a quick feature, an epic, or send the work to an open epic. Its look is chosen from designs.
 **Why:** The human: "maybe we have to change how the "New epic" button looks since it's a router now".
+
+### 9. "New" is the Ask box, a door to the New screen
+**Decision:** "New" at the top of the sidebar is a small box asking "What are we building?". Hovered, it types example requests and shows where each would go. Clicking it, or starting to type in it, opens the New screen with its full composer (long text, paste, images), carrying over what was typed. The box never holds a message itself.
+**Why:** The human liked the Ask look over "Homes" and "Halftone", but worried it was impractical for long text, images, or overruling a suggestion. A door answers the first two: "Alright this can work".
+
+### 10. The routing reply always offers every choice
+**Decision:** When the New chat's agent suggests where the work goes, its reply shows the other choices beside the suggestion (for example "Send to Sidebar Cut", "Make it a new epic", "Quick feature"). The one the human clicks wins; saying so in words works too.
+**Why:** The human: "I don't want the action that was recommended (I want to create a new epic instead of route to the existing one)". Agreed with decision 9.
