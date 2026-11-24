@@ -191,6 +191,12 @@ export const features = sqliteTable('features', {
   model: text('model'),
   /** The effort the epic picked with it; null: the model or the row decides. */
   effort: text('effort').$type<EffortLevel>(),
+  /**
+   * The New chat a quick feature was routed from (new-work-finds-its-own-home
+   * decision 6): kept hidden, and linked from the feature's Details as "Where
+   * this started". Null for every other feature.
+   */
+  startedInThreadId: text('started_in_thread_id'),
 })
 
 /**
@@ -415,6 +421,13 @@ export const sessions = sqliteTable('sessions', {
   limitWakeAt: integer('limit_wake_at'),
   /** The "limit has not lifted yet" notice was posted for this hold (decision 4): later tries are silent. */
   limitWakeTold: integer('limit_wake_told', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * A New chat kept out of the sidebar and the epic lists
+   * (new-work-finds-its-own-home decisions 5, 6): one whose routing card made a
+   * quick feature, kept behind that feature's "Where this started" link, or one
+   * that only routed work elsewhere. Every chat before the column is listed.
+   */
+  hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
 })
 
 /**
