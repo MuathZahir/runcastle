@@ -1449,3 +1449,46 @@ describe('awaitsHuman', () => {
     expect(awaitsHuman([], false)).toBe(false)
   })
 })
+
+describe('foldThread: the routing card (new-work-finds-its-own-home)', () => {
+  const piece = (id: string) => ({
+    id,
+    title: `Piece ${id}`,
+    why: 'fits',
+    words: 'do the thing',
+    brief: '## Purpose\n\nThe thing.',
+    oneLiner: 'The thing.',
+    epicName: 'The thing',
+    home: { kind: 'quick' as const },
+  })
+
+  it('docks the newest proposal and waits on it once the turn ends', () => {
+    const v = foldThread(
+      log(
+        prompt('p1'),
+        { type: 'turn_started' },
+        { type: 'routing_proposed', routingId: 'r1', pieces: [piece('a')], notes: false },
+        { type: 'routing_proposed', routingId: 'r2', pieces: [piece('a'), piece('b')], notes: false },
+        { type: 'turn_ended', reason: 'end_turn' },
+      ),
+    )
+    expect(v.routing?.routingId).toBe('r2')
+    expect(v.routing?.pieces.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(v.state).toBe('waiting')
+  })
+
+  it('closes the card when it is routed', () => {
+    const v = foldThread(
+      log(
+        { type: 'routing_proposed', routingId: 'r1', pieces: [piece('a')], notes: true },
+        { type: 'routing_done', routingId: 'r1', routed: [{ pieceId: 'a', title: 'Piece a', home: { kind: 'quick' }, featureId: 'f1' }] },
+      ),
+    )
+    expect(v.routing).toBeUndefined()
+    expect(v.state).toBe('idle')
+  })
+
+  it('rejects a card with no pieces', () => {
+    expect(ThreadEventBodySchema.safeParse({ type: 'routing_proposed', routingId: 'r', pieces: [], notes: false }).success).toBe(false)
+  })
+})
