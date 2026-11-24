@@ -404,4 +404,27 @@ describe('leaving the drive and coming back (the-drive-keeps-your-place)', () =>
     expect(screen.getByRole('button', { name: /Blank app/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
   })
+
+  it('comes back still on the API view if the human left it there', () => {
+    listed = [...SCENARIOS, CALL]
+    const first = mount()
+    fireEvent.click(screen.getByRole('radio', { name: 'API' }))
+    first.unmount()
+
+    mount()
+    expect(screen.getByRole('radio', { name: 'API' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('navigation', { name: 'Calls' })).toBeTruthy()
+    listed = SCENARIOS
+  })
+
+  it('comes back with the hint still hidden if the human hid it', () => {
+    listed = []
+    const first = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide this hint' }))
+    first.unmount()
+
+    mount()
+    expect(screen.queryByText(/Setting this up by hand every time\?/)).toBeNull()
+    listed = SCENARIOS
+  })
 })
