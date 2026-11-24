@@ -51,7 +51,7 @@ export function ProjectChat({
             startsAs,
             draftKey: newChatDraftKey(startsAs.projectId),
             placeholder: 'Describe the work. Paste a spec or drop pictures in.',
-            focusOnOpen: true,
+            door: true,
           }
         : {})}
       {...(routing ? { routing } : {})}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { RouteHome, RouteResult, ThreadView } from '@runcastle/core'
 import type { ThreadEntry } from '../../lib/chat-thread'
@@ -78,7 +78,7 @@ export function ThreadColumn({
   children,
   composerStrip,
   routing,
-  focusOnOpen = false,
+  door = false,
 }: {
   threadId: string | null
   /** The thread's runtime, until its models (which know it, unstarted or not) say. */
@@ -122,8 +122,12 @@ export function ThreadColumn({
   composerStrip?: ReactNode
   /** A New chat: its agent's routing card docks where the composer is. */
   routing?: RoutingDockProps
-  /** The composer takes the focus as the column opens, the caret after what it holds (the Ask box's door). */
-  focusOnOpen?: boolean
+  /**
+   * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
+   * decision 9): the composer arrives from the column's left edge, as the box
+   * leaves the sidebar's, and takes the focus with the caret after what it holds.
+   */
+  door?: boolean
 }) {
   const t = useThread({ threadId, draftKey, start, onStarted, ...(startsAs ? { startsAs } : {}), ...(onPick ? { onPick } : {}) })
   const root = useRef<HTMLElement>(null)
@@ -145,14 +149,22 @@ export function ThreadColumn({
     return subscribeInbox(inbox, take)
   }, [inbox, attach])
 
-  // Opened through a door that carried words: typing carries straight on after them.
+  // Opened through the door, which may have carried words: typing carries
+  // straight on after them. Once, as the column opens.
   useEffect(() => {
-    if (!focusOnOpen) return
+    if (!door) return
     const el = root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
     if (!el) return
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
-    // Once, as the column opens.
+  }, [])
+  // …and the composer starts just past the column's left edge, wherever the column sits.
+  const arriving = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = arriving.current
+    const edge = root.current?.getBoundingClientRect().left
+    if (!el || edge === undefined) return
+    el.style.setProperty('--from', `${edge - el.getBoundingClientRect().right - 8}px`)
   }, [])
 
   // A phone's composer is the preview's (runcastle-on-your-phone): no quiet line
@@ -287,7 +299,13 @@ export function ThreadColumn({
             <div className="flex flex-col gap-1.5">
               {children && <div className="mb-0.5 empty:hidden">{children}</div>}
               {!docked && !closed && composerStrip}
-              {footer}
+              {door && !docked ? (
+                <div ref={arriving} className="animate-composer-in">
+                  {footer}
+                </div>
+              ) : (
+                footer
+              )}
               {card && !ask && <span className="px-4 text-xs text-text-tertiary">Nothing moves until you accept</span>}
               {!docked && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
