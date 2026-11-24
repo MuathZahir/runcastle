@@ -2,16 +2,14 @@ import {
   AGENT_RUNTIMES,
   CURATED_MODELS,
   DEFAULT_DOCS_COMMIT_PREFIX,
-  DEFAULT_RUNTIME,
   EMPTY_DISCOVERY_SNAPSHOT,
+  MODEL_STEP_LABEL,
   MODEL_STEPS,
   ModelEntry,
   discoveredEntries,
-  modelEntryFor,
   modelRoster,
-  stepDefaultModel,
 } from '@runcastle/core'
-import type { AgentRuntime, DiscoveredModel, DiscoverySnapshot, ModelStep } from '@runcastle/core'
+import type { AgentRuntime } from '@runcastle/core'
 import type { SettingField, SettingsView } from './api'
 import {
   describeFinding,
@@ -25,9 +23,9 @@ import {
  * Settings presentation logic. `settings.get` returns the per-field
  * value/source/editable contract; these pure helpers turn it into everything the
  * settings dialog renders — which page a field belongs on, its label /
- * placeholder / tooltip, the chips that say where a value came from, the model
- * roster and per-step tables, and the filter — so every component stays a thin
- * view over this module.
+ * placeholder / tooltip, the chips that say where a value came from, and the
+ * filter — so every component stays a thin view over this module. The model
+ * table's own data lives in `./model-table`.
  *
  * Prepared-field provenance lives in `./prep-findings`, which this module reads
  * and never writes to.
@@ -136,82 +134,6 @@ export function modelOptionGroups(roster: readonly ModelEntry[]): ModelOptionGro
   })).filter((g) => g.entries.length > 0)
 }
 
-/** What the custom-model form commits: the entry to add, or the reason it cannot. */
-export type CustomModelCommit = { entry: ModelEntry } | { error: string }
-
-/**
- * Validate a free-text custom model id, its declared runtime, and its optional
- * use-case note. The runtime is REQUIRED and never inferred from the id: pattern
- * matching fails silently on proxies and unguessable future ids, and the failure
- * mode is launching the wrong CLI (decision 3).
- */
-export function customModelCommit(id: string, runtime: string, note: string): CustomModelCommit {
-  const trimmedId = id.trim()
-  if (trimmedId === '') return { error: 'Enter a model id.' }
-  if (!(AGENT_RUNTIMES as readonly string[]).includes(runtime)) {
-    return { error: 'Choose which runtime this model runs on.' }
-  }
-  const trimmedNote = note.trim()
-  return {
-    entry: {
-      id: trimmedId,
-      runtime: runtime as AgentRuntime,
-      ...(trimmedNote ? { note: trimmedNote } : {}),
-    },
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Per-step models
-// ---------------------------------------------------------------------------
-
-/** `stepModels.<step>` is the key convention for a per-step override (issue #48). */
-const STEP_PREFIX = 'stepModels.'
-export function isStepModelKey(key: string): boolean {
-  return key.startsWith(STEP_PREFIX)
-}
-export function stepOf(key: string): string {
-  return key.slice(STEP_PREFIX.length)
-}
-
-/**
- * Which half of the pipeline a step belongs to — the Models page groups them,
- * because "you are in the terminal" and "this runs while you are away" are
- * different spending decisions.
- */
-export type StepGroup = 'sessions' | 'unattended'
-
-/**
- * Every model step in display order, with the name and the one-line description
- * that make the step names self-explanatory without help text
- * (decision 15). `revisit` and `project` used to render as raw keys.
- */
-const STEP_META: readonly {
-  step: ModelStep
-  label: string
-  description: string
-  group: StepGroup
-}[] = [
-  // Sessions — you are in the terminal.
-  { step: 'chat', label: 'Chat', group: 'sessions', description: 'The feature chat' },
-  { step: 'project', label: 'Epic chat', group: 'sessions', description: 'The project-level chat' },
-  // Unattended — workers and scripted runs.
-  { step: 'implement', label: 'Implement', group: 'unattended', description: 'The model a worker builds with' },
-  { step: 'review', label: 'Review', group: 'unattended', description: 'The Review worker’s model' },
-  // The step keeps its `prepare` key; preparation itself runs on the Orchestrator's model.
-  { step: 'prepare', label: 'Drive chats', group: 'unattended', description: 'Scenario and drive-fix chats' },
-  { step: 'smoke', label: 'Smoke', group: 'unattended', description: 'Cheap scripted end-to-end check' },
-]
-
-const STEP_LABEL: Record<string, string> = Object.fromEntries(
-  STEP_META.map((s) => [s.step, s.label]),
-)
-/** The settings key a step's own model is written to. */
-export function stepModelKey(step: ModelStep): string {
-  return `${STEP_PREFIX}${step}`
-}
-export const STEP_KEYS: string[] = MODEL_STEPS.map(stepModelKey)
-
 // ---------------------------------------------------------------------------
 // Field metadata
 // ---------------------------------------------------------------------------
@@ -288,8 +210,7 @@ const FIELD_META: Record<string, FieldMeta> = {
   },
   model: {
     label: 'Default model',
-    tooltip:
-      'Runs every step that has no model of its own below — and every project that has not set one.',
+    tooltip: 'Runs every kind of work that has no model of its own, and every project that has not set one.',
     control: 'select',
     page: 'models',
     group: 'default',
@@ -435,44 +356,24 @@ const FIELD_META: Record<string, FieldMeta> = {
 const FIELD_ORDER = Object.keys(FIELD_META)
 
 /**
- * How the three keys that appear on BOTH a global page and "This project" read
- * in project scope. Everything else keeps one placement and one wording.
+ * How a key that appears on BOTH a global page and "This project" reads in
+ * project scope. None does today: a project's model is its model table.
  */
-const PROJECT_META: Record<string, Partial<FieldMeta>> = {
-  model: {
-    label: 'Model',
-    tooltip:
-      'A model set here runs every step of this project — it beats the global default and the per-step models.',
-    page: 'project',
-    group: 'model',
-  },
-}
+const PROJECT_META: Record<string, Partial<FieldMeta>> = {}
 
 /**
- * The five keys a project can override that also have a global default. Only
+ * The keys a project can override that also have a global default. Only
  * these carry a `Global` / `This project` chip; a project-only key has no twin
  * to inherit from, so a chip would be answering a question nobody asked.
  */
 const TWIN_KEYS = new Set([
-  'model',
   'setupCommand',
   'verifyCommands',
   'knownFailures',
 ])
 
-/** Meta for a field, synthesising per-step model entries not in the static table. */
+/** Meta for a field. */
 function metaFor(key: string, scope: SettingField['scope'] = 'global'): FieldMeta {
-  if (isStepModelKey(key)) {
-    const step = stepOf(key)
-    const label = STEP_LABEL[step] ?? step
-    return {
-      label,
-      tooltip: `Model for the ${label} step.`,
-      control: 'select',
-      page: 'models',
-      group: 'default',
-    }
-  }
   const base = FIELD_META[key] ?? {
     label: key,
     tooltip: '',
@@ -605,7 +506,7 @@ export function fieldCommit(control: ControlKind, raw: string): FieldCommit {
 
 /** Whether a field's value is a model id — the rows that offer the runtime groups. */
 function isModelKey(key: string): boolean {
-  return key === 'model' || isStepModelKey(key)
+  return key === 'model'
 }
 
 /**
@@ -746,9 +647,12 @@ const RETIRED_KEYS: ReadonlySet<string> = new Set([
   'burnCache',
 ])
 
-/** A field that renders as a row — not a per-step model, not the roster itself, not a retired setting. */
+/**
+ * A field that renders as a row — not the model table's (the Default model, the
+ * roster, a step model an older server reports), not a retired setting.
+ */
 function isRowKey(key: string): boolean {
-  return !isStepModelKey(key) && key !== 'models' && !RETIRED_KEYS.has(key)
+  return key !== 'model' && key !== 'models' && !key.startsWith('stepModels.') && !RETIRED_KEYS.has(key)
 }
 
 /**
@@ -756,7 +660,7 @@ function isRowKey(key: string): boolean {
  *
  * `general` is machine-wide and reads the GLOBAL view; `project`
  * reads the project-scoped view and takes exactly the fields a project can
- * override. `models` has no rows — it renders the roster and per-step tables.
+ * override. `models` has no rows — it renders the model table.
  */
 export function pageRows(
   view: SettingsView,
@@ -782,10 +686,8 @@ export function pageRows(
 }
 
 /**
- * Rows for the Global section — the flat fields, EXCLUDING per-step model
- * overrides (those render in their own collapsed Advanced section, issue #48)
- * and the `models` roster, which is not a value with a control of its own: it
- * is the vocabulary the model dropdowns are built from.
+ * Rows for the Global section — the flat fields, EXCLUDING the model table's,
+ * which render in the table rather than as rows of their own.
  */
 export function globalRows(view: SettingsView): SettingRow[] {
   const roster = rosterFromView(view)
@@ -809,301 +711,14 @@ export function projectRows(
     .map((f) => describeField(f, byKey.get(f.key), roster))
 }
 
-/**
- * Per-step model rows for the Advanced section (issue #48). Only steps that are
- * actually SET (source `file`) are returned, sorted by the canonical step order
- * — sparse overrides, so an inheriting step stays hidden until added.
- */
-export function stepModelRows(view: SettingsView): SettingRow[] {
-  const roster = rosterFromView(view)
-  const set = view.fields.filter((f) => isStepModelKey(f.key) && f.source === 'file')
-  return set
-    .map((f) => describeField(f, undefined, roster))
-    .sort((a, b) => STEP_KEYS.indexOf(a.key) - STEP_KEYS.indexOf(b.key))
-}
-
-/**
- * Which model a step will actually run, read off a project-scoped `settings.get`
- * view — the view-side mirror of core's `resolveModel`: the project's own model
- * wins, else a global per-step model, else the default model. Returns undefined
- * while the view is still loading.
- */
-export function effectiveStepModel(
-  view: SettingsView | undefined,
-  step: ModelStep,
-): string | undefined {
-  const find = (key: string): SettingField | undefined => view?.fields.find((f) => f.key === key)
-  const model = find('model')
-  // A step model counts only when actually set in the config file; an unset one
-  // reports the schema default and must not shadow the default model.
-  const stepModel = find(`${STEP_PREFIX}${step}`)
-  const chosen =
-    (model?.source === 'project' ? model : undefined) ??
-    (stepModel?.source === 'file' ? stepModel : undefined) ??
-    model
-  return typeof chosen?.value === 'string' ? chosen.value : undefined
-}
-
-/** Step keys not yet set — the choices offered by the "add override" control. */
-export function unsetStepKeys(view: SettingsView): { key: string; label: string }[] {
-  const setKeys = new Set(
-    view.fields.filter((f) => isStepModelKey(f.key) && f.source === 'file').map((f) => f.key),
-  )
-  return STEP_KEYS.filter((k) => !setKeys.has(k)).map((k) => ({
-    key: k,
-    label: STEP_LABEL[stepOf(k)] ?? stepOf(k),
-  }))
-}
-
-// ---------------------------------------------------------------------------
-// The Models page
-// ---------------------------------------------------------------------------
-
-/** The global default model as a display string ('' while unset). */
-export function defaultModelOf(view: SettingsView): string {
-  return toDisplay(view.fields.find((f) => f.key === 'model')?.value)
-}
-
-/**
- * The model set for one step in the config file, or null when it follows the
- * default. Only a `file` source counts: an unset step reports the schema default
- * and must not shadow the default model.
- */
-function ownStepModel(view: SettingsView, step: ModelStep): string | null {
-  const f = view.fields.find((x) => x.key === `${STEP_PREFIX}${step}`)
-  return f?.source === 'file' && typeof f.value === 'string' && f.value !== '' ? f.value : null
-}
-
-/** How a discovery source is named to a human — by provider, not by CLI. */
-export const DISCOVERY_SOURCE_LABEL: Record<AgentRuntime, string> = {
-  'claude-code': 'Claude',
-  codex: 'Codex',
-}
-
-/** One line of the roster table (decision 15/16). */
-export interface RosterRow {
-  id: string
-  runtime: AgentRuntime
-  /** The provider's name for the model, when discovery reported one. */
-  displayName: string | null
-  /** The use-case note; '' when the model has none and is not offered per ticket. */
-  note: string
-  /** The steps that resolve to this model — the "Used for" column. */
-  usedFor: ModelStep[]
-  isDefault: boolean
-  /** The operator added this id themselves, so it can be removed again. */
-  custom: boolean
-  /** A provider reported this id in its source's latest discovery. */
-  discovered: boolean
-  /** The id appeared in its source's latest run and was absent from the one before. */
-  isNew: boolean
-  /**
-   * The source that stopped offering this model while something still uses it
-   * — null unless that source's latest run SUCCEEDED without it. A failed or
-   * never-run source flags nothing: it has not said anything about the model.
-   */
-  noLongerOffered: AgentRuntime | null
-  /** A retirement notice the Codex cache carries: when, and what replaces it. */
-  retirement: DiscoveredModel['retirement'] | null
-}
-
-/** The view's discovery snapshot; an older wire shape without one has discovered nothing. */
-function discoveryOf(view: SettingsView): DiscoverySnapshot {
-  return view.discovery ?? EMPTY_DISCOVERY_SNAPSHOT
-}
-
-/**
- * Who withdrew a referenced id that no roster layer carries. The id itself says
- * nothing about its runtime — runcastle never infers one from an id's spelling
- * — so the only evidence is which sources have spoken: a source whose latest
- * run SUCCEEDED and did not list it is one that stopped offering it. With one
- * such source that is the answer; with both, the tie goes to the runtime a
- * launch would use for an unknown id, which is what the rest of the UI already
- * attributes it to. With none, nobody has said anything and nothing is flagged.
- */
-function withdrawnSource(sources: DiscoverySnapshot['sources']): AgentRuntime | null {
-  const succeeded = AGENT_RUNTIMES.filter((runtime) => sources[runtime].status === 'ok')
-  if (succeeded.length === 0) return null
-  return succeeded.length === 1 ? succeeded[0]! : DEFAULT_RUNTIME
-}
-
-/**
- * The roster table: every model this machine offers, with what it is used for.
- * Read off the GLOBAL view — the roster and the per-step map are machine-wide,
- * and a project's own model is called out separately (`projectModelWarning`).
- *
- * An id the default or a step points at always gets a row, even when no layer
- * of the roster carries it — a discovered model its source stopped offering, or
- * one typed straight into the config file. Dropping it would hide the very
- * model a launch is about to fail on (spec §Approach 5).
- */
-export function rosterRows(view: SettingsView): RosterRow[] {
-  const defaultModel = defaultModelOf(view)
-  const resolved = new Map(
-    MODEL_STEPS.map((step) => [step, ownStepModel(view, step) ?? defaultModel] as const),
-  )
-  const curated = new Set(CURATED_MODELS.map((m) => m.id))
-  const { sources } = discoveryOf(view)
-  const discovered = new Map(
-    AGENT_RUNTIMES.flatMap((runtime) =>
-      sources[runtime].models.map((m) => [m.id, { model: m, runtime }] as const),
-    ),
-  )
-  const roster = rosterFromView(view)
-  const rostered = new Set(roster.map((m) => m.id))
-  const withdrawnBy = withdrawnSource(sources)
-  const unrostered = new Set(
-    [defaultModel, ...resolved.values()].filter((id) => id !== '' && !rostered.has(id)),
-  )
-  const entries: ModelEntry[] = [
-    ...roster,
-    ...[...unrostered].map((id) => ({ id, runtime: withdrawnBy ?? DEFAULT_RUNTIME })),
-  ]
-  return entries.map((m) => {
-    const note = m.note ?? ''
-    const usedFor = MODEL_STEPS.filter((step) => resolved.get(step) === m.id)
-    const isDefault = m.id === defaultModel
-    const found = discovered.get(m.id)
-    // A reference no roster layer carries has no entry to remove, so it is
-    // not the operator's own however much it looks like a hand-typed one.
-    const custom = !curated.has(m.id) && !found && !unrostered.has(m.id)
-    const referenced = isDefault || usedFor.length > 0 || note !== ''
-    return {
-      id: m.id,
-      runtime: m.runtime,
-      displayName: found?.model.displayName ?? null,
-      note,
-      usedFor,
-      isDefault,
-      custom,
-      discovered: found !== undefined,
-      isNew: found !== undefined && sources[found.runtime].newIds.includes(m.id),
-      // Only a model the providers could have offered can stop being offered:
-      // one runcastle curates, one no roster layer carries at all, or one this
-      // source did offer in an earlier run. An id only ever typed by the
-      // operator was never theirs to withdraw — and an annotated discovery is
-      // both custom and withdrawn, so `custom` cannot stand in for that.
-      noLongerOffered:
-        referenced &&
-        !found &&
-        (curated.has(m.id) ||
-          unrostered.has(m.id) ||
-          sources[m.runtime].knownIds.includes(m.id)) &&
-        sources[m.runtime].status === 'ok'
-          ? m.runtime
-          : null,
-      retirement: found?.model.retirement ?? null,
-    }
-  })
-}
-
-/**
- * The roster rows worth showing by default: the default, anything a step uses,
- * anything annotated, everything the operator added, and a model discovery just
- * found. A curated or discovered model nobody has touched is noise — it
- * collapses behind "show all" (spec, Models page).
- */
-export function rosterVisibleRows(rows: readonly RosterRow[]): RosterRow[] {
-  return rows.filter(
-    (r) => r.isDefault || r.usedFor.length > 0 || r.note !== '' || r.custom || r.isNew,
-  )
-}
-
-/** How many curated and discovered models "show all" would reveal. */
-export function hiddenRosterCount(rows: readonly RosterRow[]): number {
-  return rows.length - rosterVisibleRows(rows).length
-}
-
-/** One discovery source's status, as the line above the roster says it. */
-export interface DiscoveryStatusLine {
-  runtime: AgentRuntime
-  text: string
-  failed: boolean
-}
-
-/**
- * One line per discovery source: how many models it offered and how long ago,
- * why it failed (and when it last worked), or that it has not run yet.
- */
-export function discoveryStatusLines(view: SettingsView, now = Date.now()): DiscoveryStatusLine[] {
-  const { sources } = discoveryOf(view)
-  return AGENT_RUNTIMES.map((runtime) => {
-    const source = sources[runtime]
-    const label = DISCOVERY_SOURCE_LABEL[runtime]
-    const lastGood = source.lastSuccessAt
-    if (source.status === 'never') return { runtime, text: `${label}: not run yet`, failed: false }
-    if (source.status === 'failed') {
-      const since = lastGood === undefined ? '' : ` (last good ${relativeAge(lastGood, now)})`
-      const reason = source.error ?? 'unknown error'
-      return { runtime, text: `${label}: failed — ${reason}${since}`, failed: true }
-    }
-    const count = source.models.length
-    const age = lastGood === undefined ? '' : ` · ${relativeAge(lastGood, now)}`
-    return {
-      runtime,
-      text: `${label}: ${count} ${count === 1 ? 'model' : 'models'}${age}`,
-      failed: false,
-    }
-  })
-}
-
-/** One line of the per-step table: all eleven steps, always (decision 15). */
-export interface StepRow {
-  step: ModelStep
-  label: string
-  description: string
-  group: StepGroup
-  /** The model set for this step, or null when it follows the default. */
-  value: string | null
-  /** What it runs when unset: the default model, or for Review the review model of the default model's runtime. */
-  defaultModel: string
-  /** What it will actually run — `value`, else `defaultModel`. */
-  effectiveModel: string
-  /** The runtime `effectiveModel` launches, never inferred from the id. */
-  effectiveRuntime: AgentRuntime
-}
-
-/**
- * The per-step table, grouped Sessions then Unattended. Every step is listed
- * whether or not it is set: the old surface hid unset steps behind an "add an
- * override" picker, which made the whole per-step idea a two-step discovery.
- */
-export function stepRows(view: SettingsView): StepRow[] {
-  const config = {
-    discovered: discoveredEntries(discoveryOf(view)),
-    models: customModelsFromView(view),
-  }
-  const fallback = defaultModelOf(view)
-  return STEP_META.map((meta) => {
-    const value = ownStepModel(view, meta.step)
-    // Unset, a step runs on its default: the default model, or for Review the
-    // review model of the default model's runtime.
-    const defaultModel = stepDefaultModel(meta.step, { ...config, model: fallback })
-    const effectiveModel = value ?? defaultModel
-    return {
-      ...meta,
-      value,
-      defaultModel,
-      effectiveModel,
-      effectiveRuntime: modelEntryFor(effectiveModel, config).runtime,
-    }
-  })
-}
-
-/**
- * The model this project runs everything on, when it sets one — the amber line
- * above the per-step table saying those apply to other projects. Reads the
- * PROJECT-scoped view, where an override reports source `project`.
- */
-export function projectModelWarning(view: SettingsView | undefined): string | null {
-  const model = view?.fields.find((f) => f.key === 'model')
-  if (model?.source !== 'project') return null
-  return toDisplay(model.value) || null
-}
-
 // ---------------------------------------------------------------------------
 // Filtering and deep links
 // ---------------------------------------------------------------------------
+
+/** The model table's rows as the filter box knows them: `models:<row>`. */
+export const MODEL_TABLE_IDS: Record<'default' | (typeof MODEL_STEPS)[number], string> = Object.fromEntries(
+  (['default', ...MODEL_STEPS] as const).map((key) => [key, `models:${key}`]),
+) as Record<'default' | (typeof MODEL_STEPS)[number], string>
 
 /** Something the filter box can match: a row, a roster model, a step, a probe. */
 export interface SearchableSetting {
@@ -1128,10 +743,10 @@ export function rowSearchTerms(row: SettingRow): string[] {
 
 /**
  * Everything on one page the filter box can match. Most pages are only their
- * rows; the Models page also renders the roster and all eleven steps, which are
- * things a reader searches for by name and which no `settings.get` field
- * describes — so they contribute their own items here rather than being
- * unreachable by the filter.
+ * rows; the Models page is its table, whose rows (the kinds of work) and the
+ * models agents choose from are things a reader searches for by name and which
+ * no `settings.get` field describes — so they contribute their own items here
+ * rather than being unreachable by the filter.
  */
 export function pageSearchItems(view: SettingsView, page: SettingsPage): SearchableSetting[] {
   const rows: SearchableSetting[] = pageRows(view, page).map((row) => ({
@@ -1142,15 +757,16 @@ export function pageSearchItems(view: SettingsView, page: SettingsPage): Searcha
   if (page !== 'models') return rows
   return [
     ...rows,
-    ...rosterRows(view).map((model) => ({
-      id: model.id,
+    { id: MODEL_TABLE_IDS.default, page, terms: ['Default', 'Default model', 'effort', 'fast mode'] },
+    ...MODEL_STEPS.map((step) => ({
+      id: MODEL_TABLE_IDS[step],
       page,
-      terms: [model.id, model.note, RUNTIME_LABEL[model.runtime]],
+      terms: [MODEL_STEP_LABEL[step].label, MODEL_STEP_LABEL[step].description, step, 'model', 'effort', 'fast mode'],
     })),
-    ...stepRows(view).map((step) => ({
-      id: stepModelKey(step.step),
+    ...rosterFromView(view).map((model) => ({
+      id: `models:${model.id}`,
       page,
-      terms: [step.label, step.description, step.step],
+      terms: [model.id, model.note ?? '', RUNTIME_LABEL[model.runtime], 'Models agents choose from'],
     })),
   ]
 }

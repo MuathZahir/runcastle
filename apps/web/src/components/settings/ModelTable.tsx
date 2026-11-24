@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '../../ui/select'
 import { RUNTIME_LABEL } from '../../lib/settings'
-import { REVEAL, RuntimeIcon, TABLE_HEAD } from './RosterTable'
+import { REVEAL, RuntimeIcon, TABLE_HEAD } from './table-parts'
 import { SaveMark } from './SettingRow'
 
 /**

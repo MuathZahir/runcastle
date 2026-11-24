@@ -1,27 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { EMPTY_DISCOVERY_SNAPSHOT } from '@runcastle/core'
 import {
-  customModelCommit,
   customModelsFromView,
   describeField,
   DRIVE_INSTRUCTIONS_SCOPE_NOTE,
-  effectiveStepModel,
   fieldCommit,
   filterSettings,
   globalRows,
-  discoveryStatusLines,
-  hiddenRosterCount,
   modelOptionGroups,
   pageRows,
-  projectModelWarning,
   projectRows,
   rosterFromView,
-  rosterRows,
-  rosterVisibleRows,
   rowSearchTerms,
-  stepModelRows,
-  stepRows,
-  unsetStepKeys,
   type SettingRow,
 } from '../src/lib/settings'
 import type { FindingLike } from '../src/lib/prep-findings'
@@ -162,13 +152,6 @@ describe('describeField', () => {
     expect(row.options).toContain('claude-opus-4-8')
   })
 
-  it('labels a per-step model field and allows custom input', () => {
-    const row = describeField(field({ key: 'stepModels.implement', value: 'claude-sonnet-5' }))
-    expect(row.label).toBe('Implement')
-    expect(row.control).toBe('select')
-    expect(row.allowCustom).toBe(true)
-  })
-
   it('describes the default model without naming one runtime', () => {
     const row = describeField(field({ key: 'model', value: 'claude-opus-5' }))
     expect(row.tooltip).not.toContain('Claude')
@@ -238,103 +221,9 @@ describe('model dropdown — runtime groups', () => {
     expect(customModelsFromView(view([]))).toEqual([])
   })
 
-  it('carries the runtime groups onto every model row and no other', () => {
-    const v = rosterView([{ id: 'my-proxy/gpt', runtime: 'codex' }])
-    const modelRow = globalRows(v).find((r) => r.key === 'model')
-    expect(modelRow?.modelGroups.map((g) => g.runtime)).toEqual(['claude-code', 'codex'])
-    expect(modelRow?.options).toContain('my-proxy/gpt')
-    expect(describeField(field({ key: 'serverPort', value: 4512 })).modelGroups).toEqual([])
-  })
-
-  it('never renders the roster itself as a settings row', () => {
-    expect(globalRows(rosterView([])).map((r) => r.key)).toEqual(['model'])
-  })
-})
-
-/**
- * What the custom-id form commits. The runtime picker is required precisely
- * because guessing is the failure we are avoiding: an unanswered picker must
- * stop the write, not quietly pick Claude.
- */
-describe('customModelCommit', () => {
-  it('builds an entry from an id, a declared runtime, and a note', () => {
-    expect(customModelCommit(' my-proxy/gpt ', 'codex', '  mechanical refactors ')).toEqual({
-      entry: { id: 'my-proxy/gpt', runtime: 'codex', note: 'mechanical refactors' },
-    })
-  })
-
-  it('omits the note when it is blank — it is optional', () => {
-    expect(customModelCommit('my-proxy/gpt', 'claude-code', '   ')).toEqual({
-      entry: { id: 'my-proxy/gpt', runtime: 'claude-code' },
-    })
-  })
-
-  it('refuses a blank id', () => {
-    expect(customModelCommit('  ', 'codex', '')).toEqual({ error: 'Enter a model id.' })
-  })
-
-  it('refuses to guess an unanswered or unknown runtime', () => {
-    expect(customModelCommit('my-proxy/gpt', '', '')).toEqual({
-      error: 'Choose which runtime this model runs on.',
-    })
-    expect(customModelCommit('my-proxy/gpt', 'gemini', '')).toEqual({
-      error: 'Choose which runtime this model runs on.',
-    })
-  })
-})
-
-describe('per-step model rows (#48)', () => {
-  it('lists only set steps, in canonical order, and hides them from global rows', () => {
-    const v = view([
-      { key: 'model', source: 'default' },
-      { key: 'stepModels.smoke', value: 'claude-haiku-4-5-20251001', source: 'file' },
-      { key: 'stepModels.implement', value: 'x', source: 'default', scope: 'global' },
-      { key: 'stepModels.review', value: 'claude-sonnet-5', source: 'file' },
-    ])
-    const rows = stepModelRows(v)
-    expect(rows.map((r) => r.key)).toEqual(['stepModels.review', 'stepModels.smoke'])
-    // step fields never leak into the flat Global section
-    expect(globalRows(v).map((r) => r.key)).toEqual(['model'])
-  })
-
-  it('offers the unset steps — review among them — for adding', () => {
-    const v = view([{ key: 'stepModels.smoke', value: 'h', source: 'file' }])
-    const offered = unsetStepKeys(v)
-    const keys = offered.map((s) => s.key)
-    expect(keys).toContain('stepModels.implement')
-    expect(keys).not.toContain('stepModels.smoke')
-    // The reviewer is chosen here, and reads as a name rather than a config key.
-    expect(offered).toContainEqual({ key: 'stepModels.review', label: 'Review' })
-  })
-})
-
-describe('effectiveStepModel — mirrors core resolveModel', () => {
-  it("prefers the project's own model over a global step model", () => {
-    const v = view([
-      { key: 'model', value: 'project-model', source: 'project', scope: 'project' },
-      { key: 'stepModels.implement', value: 'step-model', source: 'file' },
-    ])
-    expect(effectiveStepModel(v, 'implement')).toBe('project-model')
-  })
-
-  it('uses the global step model when the project sets no model of its own', () => {
-    const v = view([
-      { key: 'model', value: 'global-default', source: 'file', scope: 'project' },
-      { key: 'stepModels.implement', value: 'step-model', source: 'file' },
-    ])
-    expect(effectiveStepModel(v, 'implement')).toBe('step-model')
-  })
-
-  it('falls back to the default model when the step is unset', () => {
-    const v = view([
-      { key: 'model', value: 'global-default', source: 'file' },
-      { key: 'stepModels.implement', value: null, source: 'default' },
-    ])
-    expect(effectiveStepModel(v, 'implement')).toBe('global-default')
-  })
-
-  it('reports nothing while the view is still loading', () => {
-    expect(effectiveStepModel(undefined, 'implement')).toBeUndefined()
+  it('never renders the model table’s fields as settings rows: the table renders them', () => {
+    expect(globalRows(rosterView([]))).toEqual([])
+    expect(globalRows(view([{ key: 'stepModels.chat', value: 'x' }]))).toEqual([])
   })
 })
 
@@ -346,8 +235,8 @@ const view = (fields: Partial<SettingField>[], projectId?: string): SettingsView
 
 describe('globalRows', () => {
   it('maps every field in the global view to a row', () => {
-    const rows = globalRows(view([{ key: 'serverPort' }, { key: 'model' }, { key: 'sessionMcp' }]))
-    expect(rows.map((r) => r.key)).toEqual(['serverPort', 'model', 'sessionMcp'])
+    const rows = globalRows(view([{ key: 'serverPort' }, { key: 'sessionMcp' }]))
+    expect(rows.map((r) => r.key)).toEqual(['serverPort', 'sessionMcp'])
   })
 
   it('drops the retired sandbox keys an older server still sends', () => {
@@ -371,14 +260,14 @@ describe('projectRows', () => {
       view(
         [
           { key: 'serverPort', scope: 'global' },
-          { key: 'model', scope: 'project' },
+          { key: 'setupCommand', scope: 'project' },
           { key: 'sandboxImage', scope: 'project' },
           { key: 'devCommand', scope: 'project' },
         ],
         'proj_1',
       ),
     )
-    expect(rows.map((r) => r.key)).toEqual(['model', 'devCommand'])
+    expect(rows.map((r) => r.key)).toEqual(['setupCommand', 'devCommand'])
   })
 })
 
@@ -485,8 +374,8 @@ describe('pageRows — one page per task', () => {
     expect(rows.map((r) => r.group)).toEqual(['server', 'sessions'])
   })
 
-  it('gives Models only the default model — the roster and steps are tables', () => {
-    expect(pageRows(globalView(), 'models').map((r) => r.key)).toEqual(['model'])
+  it('gives Models no rows of its own — the page is the model table', () => {
+    expect(pageRows(globalView(), 'models')).toEqual([])
   })
 
 
@@ -500,10 +389,9 @@ describe('pageRows — one page per task', () => {
     }
   })
 
-  it('groups This project as model, commands, then project chat', () => {
+  it('groups This project as commands, then project chat, after its model table', () => {
     const rows = pageRows(projectView(), 'project')
     expect(rows.map((r) => r.key)).toEqual([
-      'model',
       'setupCommand',
       'verifyCommands',
       'knownFailures',
@@ -517,7 +405,6 @@ describe('pageRows — one page per task', () => {
       'sessionBranch',
     ])
     expect(rows.map((r) => r.group)).toEqual([
-      'model',
       'commands',
       'commands',
       'commands',
@@ -548,12 +435,6 @@ describe('pageRows — one page per task', () => {
     // and no ghost — how to drive an app is a fact about one repo.
     expect(row?.sourceChip).toBeUndefined()
     expect(row?.ghostValue).toBeUndefined()
-  })
-
-  it('reads the project scope out of the global default model’s name', () => {
-    const [model] = pageRows(projectView(), 'project')
-    expect(model?.label).toBe('Model')
-    expect(pageRows(globalView(), 'models')[0]?.label).toBe('Default model')
   })
 
   it('gives every command field a mono example to type over', () => {
@@ -687,399 +568,6 @@ describe('describeField — the provenance chip', () => {
   it('carries the evidence for the popover rather than printing it', () => {
     expect(chip({ evidence: 'exit 0 in 48s' })?.evidence).toBe('exit 0 in 48s')
     expect(chip({})?.evidence).toBeUndefined()
-  })
-})
-
-/**
- * The roster is the Models page's centre: annotating a model is what offers it
- * to the tickets agent, so "what is this model for" and "what uses it" have to
- * be one table (decision 6/15/16).
- */
-describe('rosterRows', () => {
-  const rosterView = () =>
-    view([
-      { key: 'model', value: 'claude-opus-5' },
-      {
-        key: 'models',
-        value: [
-          { id: 'claude-haiku-4-5', runtime: 'claude-code', note: 'cheap smoke runs' },
-          { id: 'my-proxy/gpt', runtime: 'codex', note: 'mechanical refactors' },
-        ],
-      },
-      { key: 'stepModels.implement', value: 'gpt-5.6-sol', source: 'file' },
-    ])
-
-  it('reports what each model is used for, the default among them', () => {
-    const rows = rosterRows(rosterView())
-    const row = (id: string) => rows.find((r) => r.id === id)
-    expect(row('claude-opus-5')?.isDefault).toBe(true)
-    // Everything that has no step model of its own falls to the default.
-    expect(row('claude-opus-5')?.usedFor).not.toContain('implement')
-    expect(row('claude-opus-5')?.usedFor).toContain('chat')
-    expect(row('gpt-5.6-sol')?.usedFor).toEqual(['implement'])
-    expect(row('gpt-5.6-sol')?.isDefault).toBe(false)
-    expect(row('claude-sonnet-5')?.usedFor).toEqual([])
-  })
-
-  it('marks only the ids the operator added as removable, and keeps their notes', () => {
-    const rows = rosterRows(rosterView())
-    expect(rows.find((r) => r.id === 'my-proxy/gpt')).toEqual({
-      id: 'my-proxy/gpt',
-      runtime: 'codex',
-      note: 'mechanical refactors',
-      usedFor: [],
-      isDefault: false,
-      custom: true,
-      displayName: null,
-      discovered: false,
-      isNew: false,
-      noLongerOffered: null,
-      retirement: null,
-    })
-    // Annotating a curated model writes a roster entry; it is still curated.
-    expect(rows.find((r) => r.id === 'claude-haiku-4-5')).toMatchObject({
-      note: 'cheap smoke runs',
-      custom: false,
-    })
-  })
-
-  it('collapses the curated models nothing uses and nobody annotated', () => {
-    const rows = rosterRows(rosterView())
-    expect(rosterVisibleRows(rows).map((r) => r.id)).toEqual([
-      'claude-opus-5',
-      'claude-haiku-4-5',
-      'gpt-5.6-sol',
-      'my-proxy/gpt',
-    ])
-    expect(hiddenRosterCount(rows)).toBe(rows.length - 4)
-    expect(hiddenRosterCount(rows)).toBeGreaterThan(0)
-  })
-})
-
-const HOUR = 3_600_000
-const NOW = 1_800_000_000_000
-type DiscoverySources = SettingsView['discovery']['sources']
-
-/** A settings view whose discovery reports `sources`; the rest never ran. */
-const discoveryView = (
-  fields: Partial<SettingField>[],
-  sources: Partial<DiscoverySources>,
-): SettingsView => ({
-  ...view(fields),
-  discovery: { sources: { ...EMPTY_DISCOVERY_SNAPSHOT.sources, ...sources } },
-})
-
-/**
- * What discovery adds to the roster table (spec §Approach 5): a new model is
- * visible without anyone typing it, a referenced model a provider stopped
- * offering is flagged, and a retirement notice rides along on its row.
- */
-describe('rosterRows with discovery', () => {
-  const codexOk: DiscoverySources['codex'] = {
-    status: 'ok',
-    lastSuccessAt: NOW - 2 * HOUR,
-    models: [
-      { id: 'gpt-6-astra', runtime: 'codex', displayName: 'GPT-6 Astra' },
-      {
-        id: 'gpt-6-luna',
-        runtime: 'codex',
-        retirement: { at: '2026-10-14', replacement: 'gpt-6-astra' },
-      },
-    ],
-    newIds: ['gpt-6-astra'],
-    knownIds: ['gpt-6-astra', 'gpt-6-luna'],
-  }
-  const row = (rows: ReturnType<typeof rosterRows>, id: string) => rows.find((r) => r.id === id)
-  const defaultOnly = [{ key: 'model', value: 'claude-opus-5' }]
-
-  it('marks discovered ids, never as custom, with the snapshot’s metadata', () => {
-    const rows = rosterRows(discoveryView(defaultOnly, { codex: codexOk }))
-    expect(row(rows, 'gpt-6-astra')).toMatchObject({
-      runtime: 'codex',
-      displayName: 'GPT-6 Astra',
-      custom: false,
-      discovered: true,
-      isNew: true,
-      retirement: null,
-    })
-    expect(row(rows, 'gpt-6-luna')).toMatchObject({
-      displayName: null,
-      discovered: true,
-      isNew: false,
-      retirement: { at: '2026-10-14', replacement: 'gpt-6-astra' },
-    })
-    expect(row(rows, 'claude-opus-5')?.discovered).toBe(false)
-  })
-
-  it('keeps an annotated discovered id non-custom, so a cleared note returns it', () => {
-    const rows = rosterRows(
-      discoveryView(
-        [{ key: 'models', value: [{ id: 'gpt-6-luna', runtime: 'codex', note: 'cheap' }] }],
-        { codex: codexOk },
-      ),
-    )
-    expect(row(rows, 'gpt-6-luna')).toMatchObject({ note: 'cheap', custom: false })
-  })
-
-  it('shows a new discovered model by default and collapses the untouched rest', () => {
-    const rows = rosterRows(discoveryView(defaultOnly, { codex: codexOk }))
-    expect(rosterVisibleRows(rows).map((r) => r.id)).toEqual(['claude-opus-5', 'gpt-6-astra'])
-    // "show all" reveals every curated AND discovered model left out.
-    expect(hiddenRosterCount(rows)).toBe(rows.length - 2)
-    expect(rows.some((r) => r.id === 'gpt-6-luna')).toBe(true)
-  })
-
-  it('flags a referenced model its source’s latest successful run left out', () => {
-    const rows = rosterRows(
-      discoveryView(
-        [
-          { key: 'model', value: 'claude-opus-5' },
-          { key: 'models', value: [{ id: 'gpt-5.6-terra', runtime: 'codex', note: 'bulk' }] },
-          { key: 'stepModels.implement', value: 'gpt-5.6-sol', source: 'file' },
-        ],
-        { codex: codexOk },
-      ),
-    )
-    expect(row(rows, 'gpt-5.6-sol')?.noLongerOffered).toBe('codex')
-    expect(row(rows, 'gpt-5.6-terra')?.noLongerOffered).toBe('codex')
-    // Nothing uses it: it is not flagged, it is simply collapsed.
-    expect(row(rows, 'gpt-5.6-luna')?.noLongerOffered).toBeNull()
-    // Claude's source has not run: its models are not flagged.
-    expect(row(rows, 'claude-opus-5')?.noLongerOffered).toBeNull()
-  })
-
-  it('flags nothing for a source that failed or never ran, nor an operator’s own id', () => {
-    const fields: Partial<SettingField>[] = [
-      { key: 'model', value: 'claude-opus-5' },
-      { key: 'models', value: [{ id: 'my-proxy/gpt', runtime: 'codex', note: 'mine' }] },
-      { key: 'stepModels.implement', value: 'gpt-5.6-sol', source: 'file' },
-    ]
-    const flagged = (sources: Partial<DiscoverySources>) =>
-      rosterRows(discoveryView(fields, sources)).filter((r) => r.noLongerOffered !== null)
-    expect(
-      flagged({
-        codex: { ...codexOk, status: 'failed', error: 'no cache found' },
-        'claude-code': {
-          status: 'failed',
-          models: [],
-          newIds: [],
-          knownIds: [],
-          error: 'not logged in',
-        },
-      }),
-    ).toEqual([])
-    expect(flagged({})).toEqual([])
-    expect(flagged({ codex: codexOk }).map((r) => r.id)).toEqual(['gpt-5.6-sol'])
-  })
-
-  it('flags a withdrawn model its source once offered, even once only a note holds it', () => {
-    // Codex offered gpt-6-vega in an earlier run and no longer does; the
-    // operator's note is all that keeps the row, so it is theirs to remove
-    // (custom) AND still a model Codex withdrew.
-    const rows = rosterRows(
-      discoveryView(
-        [{ key: 'models', value: [{ id: 'gpt-6-vega', runtime: 'codex', note: 'fast' }] }],
-        {
-          codex: {
-            status: 'ok',
-            lastSuccessAt: NOW - HOUR,
-            models: [],
-            newIds: [],
-            knownIds: ['gpt-6-vega'],
-          },
-        },
-      ),
-    )
-    expect(row(rows, 'gpt-6-vega')).toMatchObject({ custom: true, noLongerOffered: 'codex' })
-  })
-
-  it('keeps a withdrawn id the default or a step still points at, flagged', () => {
-    const rows = rosterRows(
-      discoveryView(
-        [
-          { key: 'model', value: 'gpt-6-vega' },
-          { key: 'stepModels.implement', value: 'gpt-6-nova', source: 'file' },
-        ],
-        { codex: codexOk },
-      ),
-    )
-    expect(row(rows, 'gpt-6-vega')).toMatchObject({
-      runtime: 'codex',
-      isDefault: true,
-      // Nothing to remove: the operator never added it, discovery dropped it.
-      custom: false,
-      discovered: false,
-      noLongerOffered: 'codex',
-    })
-    expect(row(rows, 'gpt-6-nova')).toMatchObject({
-      usedFor: ['implement'],
-      noLongerOffered: 'codex',
-    })
-  })
-
-  it('attributes a withdrawn id to the launch runtime when both sources ran', () => {
-    const rows = rosterRows(
-      discoveryView([{ key: 'model', value: 'gpt-6-vega' }], {
-        codex: codexOk,
-        'claude-code': { status: 'ok', lastSuccessAt: NOW, models: [], newIds: [], knownIds: [] },
-      }),
-    )
-    expect(row(rows, 'gpt-6-vega')).toMatchObject({
-      runtime: 'claude-code',
-      noLongerOffered: 'claude-code',
-    })
-  })
-
-  it('lists a referenced id no source has spoken about, unflagged', () => {
-    const rows = rosterRows(discoveryView([{ key: 'model', value: 'my-proxy/gpt' }], {}))
-    expect(row(rows, 'my-proxy/gpt')).toMatchObject({
-      runtime: 'claude-code',
-      custom: false,
-      noLongerOffered: null,
-    })
-  })
-
-  it('lists discovered ids in their runtime’s dropdown group', () => {
-    const groups = modelOptionGroups(rosterFromView(discoveryView([], { codex: codexOk })))
-    const ids = (runtime: string) =>
-      groups.find((g) => g.runtime === runtime)?.entries.map((m) => m.id)
-    expect(ids('codex')).toEqual(expect.arrayContaining(['gpt-6-astra', 'gpt-6-luna']))
-    expect(ids('claude-code')).not.toContain('gpt-6-astra')
-  })
-})
-
-describe('discoveryStatusLines', () => {
-  it('says each source’s count and age, or its failure and when it last worked', () => {
-    const lines = discoveryStatusLines(
-      discoveryView([], {
-        'claude-code': {
-          status: 'ok',
-          lastSuccessAt: NOW - 2 * HOUR,
-          models: Array.from({ length: 7 }, (_, i) => ({
-            id: `claude-${i}`,
-            runtime: 'claude-code' as const,
-          })),
-          newIds: [],
-          knownIds: [],
-        },
-        codex: {
-          status: 'failed',
-          error: 'cache file unparseable',
-          lastSuccessAt: NOW - 72 * HOUR,
-          models: [],
-          newIds: [],
-          knownIds: [],
-        },
-      }),
-      NOW,
-    )
-    expect(lines).toEqual([
-      { runtime: 'claude-code', text: 'Claude: 7 models · 2h ago', failed: false },
-      {
-        runtime: 'codex',
-        text: 'Codex: failed — cache file unparseable (last good 3d ago)',
-        failed: true,
-      },
-    ])
-  })
-
-  it('reads a fresh machine as not run yet, and a first failure without a last good', () => {
-    expect(discoveryStatusLines(view([]), NOW).map((l) => l.text)).toEqual([
-      'Claude: not run yet',
-      'Codex: not run yet',
-    ])
-    const codex = {
-      status: 'failed' as const,
-      error: 'no cache found',
-      models: [],
-      newIds: [],
-      knownIds: [],
-    }
-    expect(discoveryStatusLines(discoveryView([], { codex }), NOW)[1]?.text).toBe(
-      'Codex: failed — no cache found',
-    )
-  })
-})
-
-describe('stepRows', () => {
-  const stepView = () =>
-    view([
-      { key: 'model', value: 'claude-opus-5' },
-      { key: 'models', value: [{ id: 'my-proxy/gpt', runtime: 'codex' }] },
-      { key: 'stepModels.implement', value: 'my-proxy/gpt', source: 'file' },
-      { key: 'stepModels.smoke', value: 'claude-haiku-4-5', source: 'default' },
-    ])
-
-  // `revisit` and `project` used to render as raw config keys (bug found in the
-  // walk); every step is listed now, so every one of them needs a name.
-  it('lists all six steps, grouped, each with a name and a description', () => {
-    const rows = stepRows(stepView())
-    expect(rows.map((r) => r.step)).toEqual([
-      'chat',
-      'project',
-      'implement',
-      'review',
-      'prepare',
-      'smoke',
-    ])
-    expect(rows.map((r) => r.label)).toEqual([
-      'Chat',
-      'Epic chat',
-      'Implement',
-      'Review',
-      'Drive chats',
-      'Smoke',
-    ])
-    expect(rows.map((r) => r.group)).toEqual([
-      ...Array<string>(2).fill('sessions'),
-      ...Array<string>(4).fill('unattended'),
-    ])
-    for (const row of rows) expect(row.description).not.toBe('')
-  })
-
-  it('says what each step will actually run, and on which runtime', () => {
-    const rows = stepRows(stepView())
-    const row = (step: string) => rows.find((r) => r.step === step)
-    expect(row('implement')).toMatchObject({
-      value: 'my-proxy/gpt',
-      effectiveModel: 'my-proxy/gpt',
-      effectiveRuntime: 'codex',
-    })
-    // Unset — including a step the schema has a default for, which is not a
-    // choice anyone made — follows the default model.
-    expect(row('smoke')).toMatchObject({
-      value: null,
-      effectiveModel: 'claude-opus-5',
-      effectiveRuntime: 'claude-code',
-    })
-    expect(row('chat')?.value).toBeNull()
-    // Unset Review runs on the review model of the default model's runtime.
-    expect(row('review')).toMatchObject({
-      value: null,
-      effectiveModel: 'claude-sonnet-5-5',
-      effectiveRuntime: 'claude-code',
-      description: 'The Review worker’s model',
-    })
-  })
-
-  it('shows a set Review model, and the Codex review default on a Codex default model', () => {
-    const set = stepRows(view([{ key: 'model', value: 'claude-opus-5' }, { key: 'stepModels.review', value: 'claude-haiku-4-5', source: 'file' }]))
-    expect(set.find((r) => r.step === 'review')).toMatchObject({ value: 'claude-haiku-4-5', effectiveModel: 'claude-haiku-4-5' })
-    const codex = stepRows(view([{ key: 'model', value: 'gpt-5.6-sol' }]))
-    expect(codex.find((r) => r.step === 'review')).toMatchObject({ value: null, effectiveModel: 'gpt-5.6-terra', effectiveRuntime: 'codex' })
-  })
-})
-
-describe('projectModelWarning', () => {
-  it('names the model this project runs everything on', () => {
-    expect(projectModelWarning(projectView())).toBeNull()
-    expect(
-      projectModelWarning(projectView({ model: { value: 'gpt-5.6-sol', source: 'project' } })),
-    ).toBe('gpt-5.6-sol')
-  })
-
-  it('has nothing to say while the view is still loading', () => {
-    expect(projectModelWarning(undefined)).toBeNull()
   })
 })
 

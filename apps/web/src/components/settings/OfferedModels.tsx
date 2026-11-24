@@ -4,7 +4,7 @@ import { IconPlus, IconRefresh, IconTrash, IconUndo, IconX } from '../../icons'
 import { RUNTIME_LABEL } from '../../lib/settings'
 import { Button, cx, IconButton, TextField } from '../../ui'
 import { SELECT_FIELD, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '../../ui/select'
-import { REVEAL, RuntimeIcon } from './RosterTable'
+import { REVEAL, RuntimeIcon } from './table-parts'
 import { ROW, type TableModel } from './ModelTable'
 import { SaveMark } from './SettingRow'
 
