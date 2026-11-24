@@ -1,4 +1,5 @@
 import {
+  newId,
   type Project,
   type RouteHome,
   type RouteInput,
@@ -168,10 +169,20 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   return runAsActor('orchestrator', async () => {
     if (quick.length) await landFirst(ctx, project, chat, quick.map((p) => p.piece.title))
     const routed: RoutedPiece[] = []
-    for (const { piece, home } of pieces) {
-      const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open, launch)
-      routed.push({ pieceId: piece.id, title: piece.title, home, ...done.place })
-      if (piece.noteIds?.length) markNotes(ctx, piece.noteIds, home, done.outcome)
+    for (const [n, { piece, home }] of pieces.entries()) {
+      try {
+        const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open, launch)
+        routed.push({ pieceId: piece.id, title: piece.title, home, ...done.place })
+        if (piece.noteIds?.length) markNotes(ctx, piece.noteIds, home, done.outcome)
+      } catch (e) {
+        // What went stays gone; the rest comes back as a fresh card, so Route again never sends a piece twice.
+        if (routed.length) {
+          appendThreadEvent(chat.id, { type: 'routing_done', routingId: card.routingId, routed })
+          const rest = pieces.slice(n).map(({ piece: p, home: h }) => ({ ...p, home: h }))
+          appendThreadEvent(chat.id, { type: 'routing_proposed', routingId: newId('route'), pieces: rest, notes: card.notes })
+        }
+        throw e
+      }
     }
     appendThreadEvent(chat.id, {
       type: 'routing_done',

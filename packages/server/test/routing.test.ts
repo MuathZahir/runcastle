@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { foldThread, type Project, type RoutePiece, type SessionRow, threadActivity } from '@runcastle/core'
 import { simpleGit } from 'simple-git'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppCtx } from '../src/db/types'
 import { GateError, InvalidInputError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
@@ -257,6 +257,31 @@ describe('thread.route', () => {
     expect(prompts.at(-2)?.text).toContain('This chat is the epic "Data Export"')
     expect(prompts.at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+  })
+
+  it('a piece that fails reopens the card with only what did not go, so routing again sends nothing twice', async () => {
+    const payments = epicChat('Payments')
+    const search = epicChat('Search')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'epic', chatId: payments.id }), piece('p2', { kind: 'epic', chatId: search.id })],
+    })
+    const first = routingIdOf(chat.id)
+    const real = host.prompt.bind(host)
+    const spy = vi.spyOn(host, 'prompt').mockImplementation((id, ...rest) => (id === search.id ? Promise.reject(new Error('boom')) : real(id, ...rest)))
+
+    await expect(routeCard(ctx, { threadId: chat.id, routingId: first, homes: {} }, { spawn: false })).rejects.toThrow('boom')
+    spy.mockRestore()
+
+    const reopened = cardOf(chat.id)
+    expect(reopened?.routingId).not.toBe(first)
+    expect(reopened?.pieces.map((p) => p.id)).toEqual(['p2'])
+    expect(readThreadEvents(chat.id).some((e) => e.type === 'routing_done' && e.routingId === first)).toBe(true)
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: reopened?.routingId as string, homes: {} }, { spawn: false })
+    expect(out.landing).toEqual({ kind: 'chat', chatId: search.id })
+    expect(promptsOf(payments.id).filter((p) => p.text === "the human's words for p1")).toHaveLength(1)
   })
 
   it("takes the human's picks over the proposal, and refuses a pick of no open epic", async () => {
