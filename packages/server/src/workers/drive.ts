@@ -11,7 +11,6 @@ import {
   DEFAULT_RUNTIME,
   foldThread,
   isDriveWorkerKind,
-  resolveModelEntry,
 } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
 import { workers } from '../db/schema'
@@ -34,7 +33,7 @@ import * as git from '../services/git'
 import { deliverToLead } from '../services/lead-delivery'
 import { tagRuncastlePrompt } from '../services/lead-prompt'
 import { mainChatContext } from '../services/main-chat-excerpt'
-import { rosterConfig } from '../services/model-discovery'
+import { modelRunFor } from '../services/model-settings'
 import { getFeatureRow, projectForFeature, requireProjectById, tryGetFeature } from '../services/repo'
 import { listScenarioPaths } from '../services/scenarios'
 import { hasThreadLog, readThreadEvents } from '../threads/log'
@@ -228,7 +227,7 @@ function resumable(ctx: AppCtx, w: WorkerRow | undefined): WorkerRow | undefined
 function createDriveWorker(ctx: AppCtx, kind: DriveWorkerKind, project: Project, feature: Feature | undefined, branch: string): WorkerRow {
   const { label, purpose } = DRIVE_WORKER[kind]
   // The drive chats' step (decision 9): host-side work in the developer's checkout.
-  const model = resolveModelEntry('prepare', rosterConfig(ctx), project)
+  const model = modelRunFor(ctx, 'prepare', project)
   const mainChat = feature ? newestThread(ctx, { featureId: feature.id }, 'chat') : null
   const session = createSessionRow(ctx, {
     ...(feature ? { featureId: feature.id } : { projectId: project.id }),

@@ -23,6 +23,7 @@ import {
   type Attachment,
   type BackgroundTask,
   type CompactTrigger,
+  type Effort,
   type FileChange,
   type PromptDisplay,
   type SessionRow,
@@ -30,6 +31,7 @@ import {
   type ThreadEventBody,
   type ThreadModels,
   type UsageReport,
+  rosterLabel,
 } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
@@ -93,11 +95,11 @@ import { permissionAnswer } from './permission-policy'
 import { forgetWorktreeFiles } from './files'
 import { saveThreadImage } from './images'
 import { workerStallBounds, workerTurnSlot } from '../workers/service'
-import { acpLaunchFor, resolvedThreadModel } from './launch'
+import { acpLaunchFor, resolvedThreadRun } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
-import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, rosterLabel, threadModels, writeModelCatalog } from './model-catalog'
+import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, threadModels, writeModelCatalog } from './model-catalog'
 import { namesItsSubject, runtimeMayName, threadAbout, threadName } from './naming'
 import { seedFromTranscript } from './read'
 import type { AgentHost, PromptInput, PromptOptions, StopReason } from './types'
@@ -1193,9 +1195,10 @@ class Host implements AgentHost {
     // offer it (a reroute, a model the catalog has not learned): never another in its place.
     const on = chosen?.model === undefined ? (running ? { id: running.id, label: running.label } : answered ? { id: answered.model, label: answered.label } : undefined) : undefined
     const unlisted = on && !catalogEntry(runtime, roster, on.id) ? on : undefined
-    // Nobody picked an effort: a thread not running starts on the level its model starts on.
-    const effort = chosen?.effort ?? picked?.effort ?? (running ? undefined : startEffort)
-    const fast = chosen?.fast ?? picked?.fast
+    // Nobody picked an effort: a thread not running starts on its row's, else the level its model starts on.
+    const table = running || picked ? {} : this.tableDefaults(row)
+    const effort = chosen?.effort ?? picked?.effort ?? (running ? undefined : (table.effort ?? startEffort))
+    const fast = chosen?.fast ?? picked?.fast ?? table.fast
     return {
       ...models,
       ...(unlisted ? { models: [...models.models, unlisted], current: unlisted.id } : {}),
@@ -1218,7 +1221,7 @@ class Host implements AgentHost {
   private startModel(row: SessionRow, log: readonly ThreadEvent[]): string | undefined {
     const picked = lastPickedModel(log)
     if (picked) return picked.model
-    const resolved = resolvedThreadModel(this.ctx, row)
+    const resolved = resolvedThreadRun(this.ctx, row)
     return resolved.runtime === (row.runtime ?? DEFAULT_RUNTIME) ? resolved.id : row.model
   }
 
@@ -1250,16 +1253,31 @@ class Host implements AgentHost {
    * What a session opening for the thread must run on, whoever sent the prompt
    * that starts it: the model (and effort, fast mode) the human last picked,
    * kept across idle stops and restarts, else its row's, which `followSettings`
-   * pointed at what runcastle resolves now. A model the log records unpicked is
-   * only what an adapter reported on its own (the model a session opened or
-   * started on), never the thread's model. The adapter opens on
-   * its own choice (the CLI's settings, a resumed conversation's last model)
-   * whatever the launch names.
+   * pointed at what runcastle resolves now, with the effort and fast mode the
+   * model table sets for its kind of work (a-models-page-you-can-scan decision
+   * 18). A model the log records unpicked is only what an adapter reported on
+   * its own (the model a session opened or started on), never the thread's
+   * model. The adapter opens on its own choice (the CLI's settings, a resumed
+   * conversation's last model) whatever the launch names.
    */
   private intendedConfig(threadId: string, row: SessionRow): ConfigChoice {
     const picked = lastPickedModel(readThreadEvents(threadId))
-    if (!picked) return row.model ? { model: row.model } : {}
-    return { model: picked.model, ...(picked.effort ? { effort: picked.effort } : {}), ...(picked.fast !== undefined ? { fast: picked.fast } : {}) }
+    if (picked) {
+      return { model: picked.model, ...(picked.effort ? { effort: picked.effort } : {}), ...(picked.fast !== undefined ? { fast: picked.fast } : {}) }
+    }
+    const { effort, fast } = this.tableDefaults(row)
+    return { ...(row.model ? { model: row.model } : {}), ...(effort ? { effort } : {}), ...(fast !== undefined ? { fast } : {}) }
+  }
+
+  /**
+   * The effort and fast mode the model table sets for the thread's kind of
+   * work; none when the thread runs another runtime's model than the table
+   * resolves (its effort levels are another model's).
+   */
+  private tableDefaults(row: SessionRow): { effort?: Effort; fast?: boolean } {
+    const run = resolvedThreadRun(this.ctx, row)
+    if (run.runtime !== (row.runtime ?? DEFAULT_RUNTIME)) return {}
+    return { ...(run.effort ? { effort: run.effort } : {}), ...(run.fast !== undefined ? { fast: run.fast } : {}) }
   }
 
   /**

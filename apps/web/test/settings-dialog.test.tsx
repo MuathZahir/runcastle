@@ -26,12 +26,15 @@ const server = vi.hoisted(() => ({
 
 vi.mock('../src/lib/toast', () => ({ useToast: () => ({ push: () => undefined }) }))
 
-vi.mock('../src/trpc', () => ({
+vi.mock('../src/trpc', async () => {
+  const { modelTableProcedures, modelTableUtils } = await import('./model-table-server')
+  return {
   // Cast because tRPC's generated proxy type cannot be partially implemented;
   // everything below is exactly what the dialog calls.
   trpc: {
     useUtils: () => ({
-      settings: { get: { invalidate: () => undefined } },
+      settings: { get: { invalidate: () => undefined }, ...modelTableUtils },
+      thread: { models: { invalidate: () => undefined } },
       project: { prep: { invalidate: () => undefined } },
       setup: { doctor: { invalidate: () => undefined } },
       phoneLink: { status: { setData: () => undefined } },
@@ -57,6 +60,7 @@ vi.mock('../src/trpc', () => ({
       prep: { useQuery: () => ({ data: { findings: [] }, isLoading: false }) },
     },
     settings: {
+      ...modelTableProcedures,
       get: {
         useQuery: (input?: { projectId?: string }) => ({
           data: input?.projectId ? server.scoped : server.globals,
@@ -82,7 +86,8 @@ vi.mock('../src/trpc', () => ({
       },
     },
   } as unknown as typeof import('../src/trpc').trpc,
-}))
+  }
+})
 
 const { SettingsDialog } = await import('../src/components/settings/SettingsDialog')
 

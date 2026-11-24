@@ -4,6 +4,7 @@ import type {
   Feature,
   Need,
   FeatureStatus,
+  EffortLevel,
   Involvement,
   Project,
   ReadyDeclaration,
@@ -191,6 +192,9 @@ export interface CreateFeatureInput {
   chat?: { threadId: string }
   /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
   involvement?: Involvement
+  /** The epic's pick (a-models-page-you-can-scan decision 8), already checked against the noted models. */
+  model?: string
+  effort?: EffortLevel
 }
 
 export async function createFeature(
@@ -220,6 +224,8 @@ export async function createFeature(
     createdAt: Date.now(),
     chatId: input.chat?.threadId ?? null,
     involvement: input.involvement ?? DEFAULT_INVOLVEMENT,
+    model: input.model ?? null,
+    effort: input.effort ?? null,
   }
   const inserted = ctx.db.insert(features).values(row).returning().get()
   const feature = rowToFeature(inserted)

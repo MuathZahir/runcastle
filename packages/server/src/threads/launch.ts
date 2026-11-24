@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { DEFAULT_RUNTIME, resolveModelEntry, type ModelEntry, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
+import { DEFAULT_RUNTIME, type ModelPick, type ModelRun, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
 import { sessions } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
@@ -8,7 +8,7 @@ import { ensureFeatureWorktree } from '../launcher/launcher'
 import { runtimeAdapterFor } from '../launcher/runtimes'
 import type { AcpLaunchSpec, RuntimeLaunchInput } from '../launcher/runtimes/types'
 import * as git from '../services/git'
-import { rosterConfig } from '../services/model-discovery'
+import { featurePick, modelRunFor } from '../services/model-settings'
 import { openCount as openProjectNoteCount } from '../services/project-notes'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { listScenarioPaths } from '../services/scenarios'
@@ -47,31 +47,44 @@ function adoptWorktree(ctx: AppCtx, row: SessionRow, worktreePath: string): void
   ctx.db.update(sessions).set({ worktreePath }).where(eq(sessions.id, row.id)).run()
 }
 
-/** The model step each conversation kind runs on when its row recorded none. */
-const STEP: Record<SessionRow['kind'], ModelStep> = {
-  chat: 'chat',
-  // A side thread is the main chat's sibling, on its step.
-  side: 'chat',
-  // A worker records its model; a row without one runs on the chat's step, as the lead does.
-  worker: 'chat',
-  // Host-side drive work, on the drive chats' step (`prepare`).
-  scenario: 'prepare',
-  'drive-fix': 'prepare',
-  project: 'project',
-}
-
 function rowProject(ctx: AppCtx, row: SessionRow): Project {
   return row.featureId ? projectForFeature(ctx, getFeatureRow(ctx, row.featureId)) : requireProjectById(ctx, row.projectId as string)
 }
 
 /**
- * The model runcastle launches a thread of the row's kind on now, as Settings
- * (and its project) resolve it. A drive worker runs on the drive chats' step,
- * as the chats it replaces did (drive-chats-become-workers decision 9).
+ * The kind of work a thread runs as (a-models-page-you-can-scan, decision 9),
+ * and the pick that wins over its row: a lead's for its worker.
  */
-export function resolvedThreadModel(ctx: AppCtx, row: SessionRow): ModelEntry {
-  const step = driveWorkerOf(ctx, row) ? 'prepare' : STEP[row.kind]
-  return resolveModelEntry(step, rosterConfig(ctx), rowProject(ctx, row))
+function rowWork(ctx: AppCtx, row: SessionRow): { kind: ModelStep; pick: ModelPick | null } {
+  switch (row.kind) {
+    // A feature's lead and its side chats, on the feature's own pick (the epic's, decision 8) before the row.
+    case 'chat':
+    case 'side': {
+      return { kind: 'chat', pick: row.featureId ? featurePick(getFeatureRow(ctx, row.featureId)) : null }
+    }
+    case 'project':
+      return { kind: 'project', pick: null }
+    // Host-side drive work, on the Test drives row (`prepare`).
+    case 'scenario':
+    case 'drive-fix':
+      return { kind: 'prepare', pick: null }
+    case 'worker': {
+      // A drive worker runs on the Test drives row, as the chats it replaces did (drive-chats-become-workers decision 9).
+      if (driveWorkerOf(ctx, row)) return { kind: 'prepare', pick: null }
+      const w = getWorker(ctx, row.id)
+      return { kind: w?.kind === 'review' ? 'review' : 'worker', pick: w?.modelPicked ? { model: w.model } : null }
+    }
+  }
+}
+
+/**
+ * What runcastle launches a thread of the row's kind on now, as the model
+ * table (and its project) resolve it: the model, and the effort and fast mode
+ * applied as its session opens (decision 18).
+ */
+export function resolvedThreadRun(ctx: AppCtx, row: SessionRow): ModelRun {
+  const { kind, pick } = rowWork(ctx, row)
+  return modelRunFor(ctx, kind, rowProject(ctx, row), pick)
 }
 
 /**
@@ -115,7 +128,7 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
     config: ctx.config,
     worktreePath: row.worktreePath,
     serverUrl: serverUrlFor(ctx.config),
-    model: row.model ?? resolvedThreadModel(ctx, row).id,
+    model: row.model ?? resolvedThreadRun(ctx, row).id,
   }
   switch (row.kind) {
     case 'side':

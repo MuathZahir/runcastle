@@ -11,13 +11,13 @@ import type {
   SessionPurpose,
   SessionRow,
 } from '@runcastle/core'
-import { DEFAULT_RUNTIME, newId, resolveModelEntry } from '@runcastle/core'
+import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { runtimeAdapterFor } from './runtimes'
 import { chatKickoffFor, projectTriageKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
 import { GateError } from '../errors'
 import { emit, emitForSession, emitProject, emitScoped, type EmitScope } from '../services/events'
-import { rosterConfig } from '../services/model-discovery'
+import { featurePick, modelRunFor } from '../services/model-settings'
 import * as git from '../services/git'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { requireNotDraft } from '../services/features'
@@ -346,7 +346,8 @@ async function openMainChat(
 
   const project = projectForFeature(ctx, feature)
   let prior = input.fresh ? null : newestThread(ctx, { featureId: feature.id }, 'chat')
-  const model = resolveModelEntry('chat', rosterConfig(ctx), project, input.pick?.model)
+  // The human's pick in the composer wins; then the feature's own (the epic's); then the row.
+  const model = modelRunFor(ctx, 'chat', project, { ...featurePick(feature), ...(input.pick?.model ? { model: input.pick.model } : {}) })
   // Before anything is created: a runtime that cannot run refuses the launch.
   assertRuntimeReady(prior?.runtime ?? model.runtime, opts)
   const worktreePath = await ensureFeatureWorktree(ctx, project, feature)
@@ -438,7 +439,7 @@ export interface ProjectLaunchInput {
  * worktree also retries a landing an earlier conversation left behind.
  */
 export async function createProjectThread(ctx: AppCtx, project: Project): Promise<SessionRow> {
-  const model = resolveModelEntry('project', rosterConfig(ctx), project)
+  const model = modelRunFor(ctx, 'project', project)
   const { worktreePath } = await git.ensureProjectWorktree(
     project,
     (res) => reportProjectLanding(ctx, project, res, { retried: true }),
@@ -491,7 +492,7 @@ export async function launchProjectSession(
     return { sessionId: prior.id, resumed: underway(prior) }
   }
 
-  assertRuntimeReady(resolveModelEntry('project', rosterConfig(ctx), project).runtime, opts)
+  assertRuntimeReady(modelRunFor(ctx, 'project', project).runtime, opts)
   const row = await createProjectThread(ctx, project)
   emitProject(ctx, project.id, {
     type: 'session.launching',

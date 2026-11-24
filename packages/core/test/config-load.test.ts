@@ -116,9 +116,11 @@ describe('loadConfig — collapsed chat step read-compat', () => {
       }),
     )
 
-    expect(loadConfig({}).stepModels).toEqual({
-      chat: 'claude-opus-5',
-      smoke: 'claude-haiku-4-5-20251001',
+    expect(loadConfig({}).steps).toEqual({
+      chat: { model: 'claude-opus-5' },
+      // Building parts starts as the feature chat's model; reviews keep the model they ran on.
+      worker: { model: 'claude-opus-5' },
+      review: { model: 'claude-sonnet-5-5' },
     })
   })
 
@@ -128,7 +130,7 @@ describe('loadConfig — collapsed chat step read-compat', () => {
       JSON.stringify({ stepModels: { qa: 'qa-model', revisit: 'revisit-model' } }),
     )
 
-    expect(loadConfig({}).stepModels).toEqual({})
+    expect(loadConfig({}).steps).toEqual({ review: { model: 'claude-sonnet-5-5' } })
   })
 
   it('keeps an explicit chat model instead of the persisted ideation model', () => {
@@ -137,7 +139,7 @@ describe('loadConfig — collapsed chat step read-compat', () => {
       JSON.stringify({ stepModels: { chat: 'chat-model', ideation: 'ideation-model' } }),
     )
 
-    expect(loadConfig({}).stepModels).toEqual({ chat: 'chat-model' })
+    expect(loadConfig({}).steps).toMatchObject({ chat: { model: 'chat-model' }, worker: { model: 'chat-model' } })
   })
 
   it('is the exported migration, leaving every key outside stepModels untouched', () => {

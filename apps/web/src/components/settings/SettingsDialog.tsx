@@ -31,8 +31,8 @@ import type { FilterState, SettingsPageProps } from './types'
 /** What the header says over each page, under the page's own name. */
 const PAGE_SUBTITLE: Record<SettingsPage, string> = {
   general: 'How runcastle looks, where its server listens, and how chats run.',
-  models: 'The default model, the roster this machine offers, and which model runs each step.',
-  project: 'Values this project sets for itself. Unset fields inherit the global value, shown as ghost text.',
+  models: 'Which model does each kind of work, and which models agents may choose.',
+  project: 'Values this project sets for itself. Unset fields follow the global value, shown in grey.',
 }
 
 const PAGE_BODY: Record<SettingsPage, (props: SettingsPageProps) => ReactNode> = {
@@ -155,7 +155,7 @@ export function SettingsDialog({
  * count hits on pages that are not on screen. What a page contributes out of
  * its settings view is the page's own business (`pageSearchItems`): its rows,
  * plus anything else it renders that a reader searches for by name — the
- * roster and the per-step table on Models. The Burns checklist is added here
+ * model table's rows and models on Models. The Burns checklist is added here
  * instead: its rows have no setting key behind them and come from the doctor's
  * shape, not from the view.
  */

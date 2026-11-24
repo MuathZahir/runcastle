@@ -1,27 +1,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import type {
-  ModelConfig,
-  ModelStep,
-  RuncastleConfig,
-  SettingField,
-  SettingsUpdateInput,
-  SettingsView,
-} from '@runcastle/core'
+import type { RuncastleConfig, SettingField, SettingsUpdateInput, SettingsView } from '@runcastle/core'
 import {
-  MODEL_STEPS,
   ModelEntry,
   DEFAULT_DOCS_COMMIT_PREFIX,
   RuncastleConfig as RuncastleConfigSchema,
-  foldLegacyModelConfig,
-  stepDefaultModel,
+  upgradeModelConfig,
 } from '@runcastle/core'
 import { migrateCollapsedModelSteps } from '@runcastle/core/config-load'
 import { configPath } from '@runcastle/core/paths'
 import * as z from 'zod'
 import { eq } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
-import { discoverySnapshot, rosterConfig } from './model-discovery'
+import { discoverySnapshot } from './model-discovery'
 import { projects } from '../db/schema'
 import { InvalidInputError } from '../errors'
 import { emitProject } from './events'
@@ -45,11 +36,10 @@ import { allProjects, requireProjectById } from './repo'
  * project, but issue #44 requires every event to carry a project id. They emit
  * under this sentinel project id (their own timeline), leaving `featureId` null.
  */
-const GLOBAL_EVENT_KEY = 'global'
+export const GLOBAL_EVENT_KEY = 'global'
 
 /** Which override column a project-overridable field maps to. */
 type ProjectColumn =
-  | 'model'
   | 'sessionBranch'
   | 'devCommand'
   | 'setupCommand'
@@ -90,11 +80,12 @@ const DESCRIPTORS: FieldDescriptor[] = [
     valueSchema: z.number().int().positive(),
     parseEnv: (raw) => Number(raw),
   },
+  // The Default row's model. A project's own lives in its model table
+  // (`services/model-settings.ts`), with the rest of the table's writes.
   {
     key: 'model',
     configKey: 'model',
     envVar: 'RUNCASTLE_MODEL',
-    projectColumn: 'model',
     restartRequired: false,
     valueSchema: z.string().min(1),
     parseEnv: idEnv,
@@ -258,56 +249,27 @@ export interface SettingsIO {
 }
 
 /**
- * Read the raw config JSON, folding the legacy `smokeModel` key into
- * `stepModels.smoke` (issue #48) and the collapsed `ideation`/`qa`/`revisit`
- * steps into `chat` (the same migration `loadConfig` runs) so both the settings
- * VIEW and a write-through (which reads-modifies-writes this shape) see what a
- * launch sees — the next write therefore drops the legacy keys for good.
+ * Read the raw config JSON, upgraded the way `loadConfig` upgrades it: the
+ * collapsed `ideation`/`qa`/`revisit` steps into `chat`, then step models into
+ * the model table (`upgradeModelConfig`). So the settings VIEW and a
+ * write-through (which reads-modifies-writes this shape) see what a launch
+ * sees, and the next write persists the upgrade for good.
  */
-function readRawConfig(configFile: string): Record<string, unknown> {
+export function readRawConfig(configFile: string): Record<string, unknown> {
   if (!existsSync(configFile)) return {}
   try {
     const parsed: unknown = JSON.parse(readFileSync(configFile, 'utf8'))
     if (typeof parsed !== 'object' || parsed === null) return {}
-    return foldLegacyModelConfig(migrateCollapsedModelSteps(parsed)) as Record<string, unknown>
+    return upgradeModelConfig(migrateCollapsedModelSteps(parsed)) as Record<string, unknown>
   } catch {
     return {}
   }
-}
-
-/** The `stepModels` sub-object from a raw config, or an empty map. */
-function rawStepModels(fileRaw: Record<string, unknown>): Record<string, unknown> {
-  const raw = fileRaw.stepModels
-  return typeof raw === 'object' && raw !== null && !Array.isArray(raw)
-    ? (raw as Record<string, unknown>)
-    : {}
-}
-
-/**
- * The per-step model fields (issue #48), one per `ModelStep`. Global-only: a
- * step present in the config file reports source `file`, otherwise its default
- * with source `default`: the schema default for `smoke`, the runtime's review
- * model for `review` (picked by the runtime of the global model in `config`),
- * null for the rest.
- */
-function stepModelFields(fileRaw: Record<string, unknown>, config: ModelConfig): SettingField[] {
-  const set = rawStepModels(fileRaw)
-  return MODEL_STEPS.map((step) => {
-    const base = { key: `stepModels.${step}`, restartRequired: false, scope: 'global' as const }
-    const v = set[step]
-    if (typeof v === 'string' && v !== '') {
-      return { ...base, value: v, source: 'file' as const, editable: true }
-    }
-    const value = step === 'review' ? stepDefaultModel('review', config) : (DEFAULTS.stepModels[step] ?? null)
-    return { ...base, value, source: 'default' as const, editable: true }
-  })
 }
 
 /** The per-project override columns for one project (raw row, override-null = inherit). */
 function projectOverrides(ctx: AppCtx, projectId: string): Record<ProjectColumn, string | null> {
   const row = ctx.db
     .select({
-      model: projects.model,
       sessionBranch: projects.sessionBranch,
       devCommand: projects.devCommand,
       setupCommand: projects.setupCommand,
@@ -324,7 +286,6 @@ function projectOverrides(ctx: AppCtx, projectId: string): Record<ProjectColumn,
     .where(eq(projects.id, projectId))
     .get()
   return {
-    model: row?.model ?? null,
     sessionBranch: row?.sessionBranch ?? null,
     devCommand: row?.devCommand ?? null,
     setupCommand: row?.setupCommand ?? null,
@@ -392,13 +353,7 @@ export function getSettings(ctx: AppCtx, projectId?: string, io: SettingsIO = {}
 
   const visible = DESCRIPTORS.filter((d) => projectId !== undefined || d.configKey !== undefined)
   const fields = visible.map((d) => resolveField(d, { env, fileRaw, overrides, defaults }))
-  // Per-step model overrides (issue #48) are global-only, so they resolve the
-  // same in both scopes — append them to whichever view was requested.
-  return {
-    projectId,
-    fields: [...fields, ...stepModelFields(fileRaw, rosterConfig(ctx))],
-    discovery: discoverySnapshot(ctx),
-  }
+  return { projectId, fields, discovery: discoverySnapshot(ctx) }
 }
 
 /**
@@ -416,12 +371,6 @@ export function updateSettings(
 ): SettingField {
   const env = io.env ?? process.env
   const configFile = io.configFile ?? configPath()
-
-  // Per-step model overrides (issue #48) are a global-only nested map, so they
-  // bypass the flat DESCRIPTOR machinery.
-  if (input.key.startsWith('stepModels.')) {
-    return updateStepModel(ctx, input, configFile, io)
-  }
 
   const desc = DESCRIPTORS.find((d) => d.key === input.key)
   if (!desc) throw new InvalidInputError(`unknown setting: ${input.key}`)
@@ -513,64 +462,15 @@ function writeGlobal(configFile: string, configKey: keyof RuncastleConfig, value
   saveRawConfig(configFile, raw)
 }
 
-function saveRawConfig(configFile: string, raw: Record<string, unknown>): void {
+/**
+ * Write the raw config. It always carries `steps`, the model table's mark: a
+ * file written now is never mistaken for one from before the table and
+ * upgraded again (`upgradeModelConfig`).
+ */
+export function saveRawConfig(configFile: string, raw: Record<string, unknown>): void {
+  if (raw.steps === undefined) raw.steps = {}
   mkdirSync(dirname(configFile), { recursive: true })
   writeFileSync(configFile, `${JSON.stringify(raw, null, 2)}\n`)
-}
-
-/** Valid model steps as a set for O(1) membership checks. */
-const STEP_SET = new Set<string>(MODEL_STEPS)
-
-/**
- * Write (or clear, on `null`) one per-step model override (issue #48). Global
- * only, write-through: persists the nested `stepModels` map to the config file
- * (dropping any legacy `smokeModel`/`ideation`/`qa`/`revisit`, since
- * `readRawConfig` migrates them) and
- * refreshes `ctx.config.stepModels` in place so the next launch/run sees it.
- */
-function updateStepModel(
-  ctx: AppCtx,
-  input: SettingsUpdateInput,
-  configFile: string,
-  io: SettingsIO,
-): SettingField {
-  const step = input.key.slice('stepModels.'.length)
-  if (!STEP_SET.has(step)) throw new InvalidInputError(`unknown model step: ${step}`)
-  const modelStep = step as ModelStep
-
-  let value: string | null = null
-  if (input.value !== null) {
-    const parsed = z.string().min(1).safeParse(input.value)
-    if (!parsed.success) {
-      throw new InvalidInputError(
-        `invalid value for ${input.key}: ${parsed.error.issues[0]?.message}`,
-      )
-    }
-    value = parsed.data
-  }
-
-  writeStepModel(configFile, modelStep, value)
-  const stepModels = (ctx.config.stepModels ?? {}) as Record<string, string>
-  if (value === null) delete stepModels[modelStep]
-  else stepModels[modelStep] = value
-  ;(ctx.config as Record<string, unknown>).stepModels = stepModels
-
-  emitProject(ctx, GLOBAL_EVENT_KEY, {
-    type: 'settings.updated',
-    message: value === null ? `${input.key} override cleared` : `${input.key} set to ${value}`,
-    data: { key: input.key, scope: 'global', value },
-  })
-  return field(getSettings(ctx, input.projectId, io), input.key)
-}
-
-/** Merge/clear one step in the config file's `stepModels` map, preserving the rest. */
-function writeStepModel(configFile: string, step: ModelStep, value: string | null): void {
-  const raw = readRawConfig(configFile)
-  const stepModels = { ...rawStepModels(raw) }
-  if (value === null) delete stepModels[step]
-  else stepModels[step] = value
-  raw.stepModels = stepModels
-  saveRawConfig(configFile, raw)
 }
 
 function field(view: SettingsView, key: string): SettingField {

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { AgentRuntime, ModelEntry } from './config'
+import { AgentRuntime, EffortLevel, ModelEntry, ModelNotes, ModelRows } from './config'
 import { ReviewGateRun } from './review-gates'
 import { EPIC_COLORS, EPIC_ICON_IDS } from './epic-look'
 import { DEFAULT_INVOLVEMENT, InvolvementSchema } from './involvement'
@@ -486,8 +486,14 @@ export const Project = z.object({
    */
   sessionBranch: z.string().optional(),
   devCommand: z.string().optional(),
-  /** Per-project default-model override (issue #48); unset → inherit global. */
-  model: z.string().optional(),
+  /**
+   * The project's own model table (a-models-page-you-can-scan, decisions 6 and
+   * 13): its Default row and each kind of work's, every cell unset following
+   * the global table. It absorbed the single per-project model.
+   */
+  modelRows: ModelRows.optional(),
+  /** The project's changes to the models agents choose from (decision 20). */
+  modelNotes: ModelNotes.optional(),
   /** Prepared repo facts (see {@link PREPARED_KEYS}); unset → inherit global. */
   setupCommand: z.string().optional(),
   verifyCommands: z.string().optional(),
@@ -586,6 +592,10 @@ export const Feature = z.object({
   lastDispatchAt: z.number().nullable().default(null),
   /** "Involve me in": which moments the feature stops for the human — see `involvement.ts`. */
   involvement: InvolvementSchema.default(DEFAULT_INVOLVEMENT),
+  /** The model the epic picked (a noted model id); null when it picked none — see the db schema. */
+  model: z.string().nullable().default(null),
+  /** The effort the epic picked with it; null when it picked none. */
+  effort: EffortLevel.nullable().default(null),
 })
 export type Feature = z.infer<typeof Feature>
 
@@ -1138,6 +1148,12 @@ export const WorkerRow = z.object({
   goal: z.string().nullable(),
   doneWhen: z.string().nullable(),
   model: z.string(),
+  /**
+   * Whether `model` is the lead's pick of a noted model: then the worker runs
+   * on it. Otherwise it follows its row of the model table (Building parts,
+   * Reviewing, Test drives) each time it starts.
+   */
+  modelPicked: z.boolean().optional(),
   runtime: AgentRuntime,
   startedBy: WorkerStartedBy,
   status: WorkerStatus,
