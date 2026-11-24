@@ -37,6 +37,10 @@ Also agreed: an epic's agent that sees a request does not fit gives a one-click 
 - Where the chat that produced a lone feature stays reachable from, if anywhere.
 - What a lone row looks like beside an epic row. The human decides from designs.
 
+## Ideas for later
+
+- **Notes triage through the router** (the human, 2026-11-24): "this would be a very intuitive place to add notes triaging. So instead of forcing all notes to be triaged in one epic, the notes pass through this router and each note gets routed correctly." Today "Triage notes" opens a project chat, which becomes one epic holding every note's work. Lead's view: right idea, as a follow-up feature once this one ships, since it reuses this feature's routing and delivery. It needs its own reply shape: one list of notes, each with its proposed home and a way to change it, sent with one click, not a choice row per note.
+
 ## Ordering
 
 Waits on "Epics hold their own work" and starts by itself when that merges.
