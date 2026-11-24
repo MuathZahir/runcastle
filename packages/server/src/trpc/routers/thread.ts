@@ -4,7 +4,6 @@ import {
   EPIC_ICON_IDS,
   Effort,
   modelRoster,
-  resolveModelEntry,
   type ThreadEntry,
   type ThreadEvent,
   type ThreadModels,
@@ -17,13 +16,14 @@ import { GateError } from '../../errors'
 import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY } from '../../threads/launch'
 import { setSessionTitle } from '../../launcher/sessions'
 import { rosterConfig } from '../../services/model-discovery'
+import { featurePick, modelRunFor } from '../../services/model-settings'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../../services/repo'
 import { threadMarkdown } from '../../threads/controls'
 import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, threadEvents, threadRow, threadView } from '../../threads/read'
+import { listThreads, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -57,6 +57,13 @@ export const threadRouter = router({
    * `readOnlyTranscript` until they are continued.
    */
   list: publicProcedure.input(scope).query(({ ctx, input }): ThreadEntry[] => listThreads(ctx, input)),
+
+  /**
+   * Every agent working now on this machine, leads and workers together,
+   * across every project, longest-running first: the sidebar foot's count and
+   * list (no-worker-limit-and-the-foot-shows-everyone-working decisions 2, 4, 5).
+   */
+  working: publicProcedure.query(({ ctx }) => workingAgents(ctx)),
 
   /** A thread folded to what the column renders: the first paint, before `events` catches up. */
   view: publicProcedure.input(threadId).query(({ ctx, input }): ThreadView => threadView(ctx, input.threadId)),
@@ -157,12 +164,18 @@ export const threadRouter = router({
         threadRow(ctx, input.threadId)
         return agentHost(ctx).models(input.threadId)
       }
-      const config = rosterConfig(ctx)
-      const start =
-        'featureId' in input
-          ? resolveModelEntry('chat', config, projectForFeature(ctx, getFeatureRow(ctx, input.featureId)))
-          : resolveModelEntry(input.kind, config, requireProjectById(ctx, input.projectId))
-      return threadModels(start.runtime, modelRoster(config), start.id)
+      let start
+      if ('featureId' in input) {
+        // A feature's chat starts on the epic's pick before its row (decision 8).
+        const feature = getFeatureRow(ctx, input.featureId)
+        start = modelRunFor(ctx, 'chat', projectForFeature(ctx, feature), featurePick(feature))
+      } else {
+        start = modelRunFor(ctx, input.kind, requireProjectById(ctx, input.projectId))
+      }
+      const offered = threadModels(start.runtime, modelRoster(rosterConfig(ctx)), start.id)
+      // It starts on its row's effort and fast mode where the table sets them (decision 18).
+      const effort = start.effort ?? offered.effort
+      return { ...offered, ...(effort ? { effort } : {}), ...(start.fast !== undefined ? { fast: start.fast } : {}) }
     }),
 
   /** Change the model, effort and fast mode the next message runs on. */

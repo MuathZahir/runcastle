@@ -49,11 +49,10 @@ export interface SeededModelDefaults {
   runtime: AgentRuntime
   /** Values actually written — a key the environment pins is left alone and absent. */
   model?: string
-  smoke?: string
 }
 
 /**
- * Seed the global default and smoke models from an authed runtime's curated pair
+ * Seed the global Default model from an authed runtime's curated flagship
  * when onboarding completes (decision 7). Hardcoded Claude defaults are dead
  * values for a Codex-only operator, so the wizard writes real ones once — as
  * ORDINARY settings mutations, events and all, not magic that keeps re-deciding.
@@ -80,12 +79,7 @@ export function seedModelDefaults(
     }
   }
   const model = write('model', pair.flagship)
-  const smoke = write('stepModels.smoke', pair.smoke)
-  return {
-    runtime,
-    ...(model ? { model } : {}),
-    ...(smoke ? { smoke } : {}),
-  }
+  return { runtime, ...(model ? { model } : {}) }
 }
 
 /**

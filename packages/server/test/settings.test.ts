@@ -112,15 +112,7 @@ describe('settings service (#46)', () => {
     configFile = join(mkdtempSync(join(tmpdir(), 'runcastle-cfg-')), 'config.json')
   })
 
-  // A fixed 64 GiB host, so the `burnConcurrency` these tests read back is a
-  // fixed 8 rather than whatever box runs the suite.
-  const GIB = 1024 ** 3
-  const WIDE_HOST = 64 * GIB
-  const io = (env: Record<string, string | undefined> = {}) => ({
-    env,
-    configFile,
-    totalMemBytes: WIDE_HOST,
-  })
+  const io = (env: Record<string, string | undefined> = {}) => ({ env, configFile })
 
   it('globals: with no config file, every field resolves to its schema default', () => {
     const view = getSettings(ctx, undefined, io())
@@ -155,18 +147,17 @@ describe('settings service (#46)', () => {
 
   it('project view: an override resolves source project; unset fields fall back to file/default', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-haiku-4-5-20251001' }, io())
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
 
     const view = getSettings(ctx, project.id, io())
     expect(view.projectId).toBe(project.id)
 
-    const model = field(view, 'model')
-    expect(model.value).toBe('claude-haiku-4-5-20251001')
-    expect(model.source).toBe('project')
-    expect(model.scope).toBe('project')
-
-    // burnConcurrency is global-only: no override even in a project view
-    expect(field(view, 'burnConcurrency').scope).toBe('global')
+    const setup = field(view, 'setupCommand')
+    expect(setup.value).toBe('make deps')
+    expect(setup.source).toBe('project')
+    expect(setup.scope).toBe('project')
+    // The Default model is the model table's: a project sets its own there.
+    expect(field(view, 'model').scope).toBe('global')
 
     // serverPort is global-only even in a project view
     expect(field(view, 'serverPort').scope).toBe('global')
@@ -209,11 +200,11 @@ describe('settings service (#46)', () => {
 
   it('env override wins over a project override too', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-sonnet-5' }, io())
-    const model = field(getSettings(ctx, project.id, io({ RUNCASTLE_MODEL: 'claude-fable-5' })), 'model')
-    expect(model.value).toBe('claude-fable-5')
-    expect(model.source).toBe('env')
-    expect(model.editable).toBe(false)
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
+    const setup = field(getSettings(ctx, project.id, io({ RUNCASTLE_SETUP_COMMAND: 'nix develop' })), 'setupCommand')
+    expect(setup.value).toBe('nix develop')
+    expect(setup.source).toBe('env')
+    expect(setup.editable).toBe(false)
   })
 
   it('rejects a write to an env-locked field', () => {
@@ -267,64 +258,13 @@ describe('settings service (#46)', () => {
     )
   })
 
-  it('burnConcurrency defaults to the host figure, writes through, and rejects out-of-range numbers', () => {
-    const before = field(getSettings(ctx, undefined, io()), 'burnConcurrency')
-    expect(before.value).toBe(8)
-    expect(before.source).toBe('default')
-    expect(before.scope).toBe('global')
-
-    updateSettings(ctx, { key: 'burnConcurrency', value: 5 }, io())
-    expect(ctx.config.burnConcurrency).toBe(5)
-    expect(field(getSettings(ctx, undefined, io()), 'burnConcurrency').source).toBe('file')
-
-    expect(() => updateSettings(ctx, { key: 'burnConcurrency', value: 0 }, io())).toThrow(
-      InvalidInputError,
-    )
-    expect(() => updateSettings(ctx, { key: 'burnConcurrency', value: 17 }, io())).toThrow(
-      InvalidInputError,
-    )
+  // no-worker-limit-and-the-foot-shows-everyone-working decision 1: the number is gone.
+  it('has no "Workers and reviews at once" setting, and refuses a write to it', () => {
+    writeFileSync(configFile, JSON.stringify({ burnConcurrency: 3 }))
+    const view = getSettings(ctx, undefined, io({ RUNCASTLE_BURN_CONCURRENCY: '4' }))
+    expect(view.fields.find((f) => f.key === 'burnConcurrency')).toBeUndefined()
+    expect(() => updateSettings(ctx, { key: 'burnConcurrency', value: 5 }, io())).toThrow(InvalidInputError)
   })
-
-  // The number under a field an operator has not set is a promise about what
-  // will happen if they leave it alone, so it has to be the width THIS host
-  // burns at — 1 where three parallel agents would oversubscribe the machine.
-  it('reports the number a small host actually defaults to', () => {
-    const small = field(
-      getSettings(ctx, undefined, { env: {}, configFile, totalMemBytes: 11 * GIB }),
-      'burnConcurrency',
-    )
-    expect(small.value).toBe(2)
-    expect(small.source).toBe('default')
-    expect(small.editable).toBe(true)
-  })
-
-  it('reports the host memory in whole GB, rounded down like the default', () => {
-    expect(getSettings(ctx, undefined, io()).hostMemoryGb).toBe(64)
-    expect(
-      getSettings(ctx, undefined, { env: {}, configFile, totalMemBytes: 11.6 * GIB }).hostMemoryGb,
-    ).toBe(11)
-  })
-
-  it('a config-file number still wins on a small host', () => {
-    updateSettings(ctx, { key: 'burnConcurrency', value: 3 }, io())
-    const f = field(
-      getSettings(ctx, undefined, { env: {}, configFile, totalMemBytes: 11 * GIB }),
-      'burnConcurrency',
-    )
-    expect(f.value).toBe(3)
-    expect(f.source).toBe('file')
-  })
-
-  it('burnConcurrency env override coerces the string and locks the field', () => {
-    const f = field(
-      getSettings(ctx, undefined, io({ RUNCASTLE_BURN_CONCURRENCY: '4' })),
-      'burnConcurrency',
-    )
-    expect(f.value).toBe(4)
-    expect(f.source).toBe('env')
-    expect(f.editable).toBe(false)
-  })
-
 
   it('verifyCommands and knownFailures round-trip multi-line values', () => {
     // Both are rendered verbatim into the burner prompt, so the newlines that
@@ -413,11 +353,12 @@ describe('settings service (#46)', () => {
 
   it('a null value clears a project override, falling back to the global', () => {
     const project = seedProject(ctx)
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: 'claude-sonnet-5' }, io())
-    updateSettings(ctx, { projectId: project.id, key: 'model', value: null }, io())
-    const model = field(getSettings(ctx, project.id, io()), 'model')
-    expect(model.source).toBe('default')
-    expect(model.value).toBe('claude-opus-5')
+    writeFileSync(configFile, JSON.stringify({ setupCommand: 'bun install' }))
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: 'make deps' }, io())
+    updateSettings(ctx, { projectId: project.id, key: 'setupCommand', value: null }, io())
+    const setup = field(getSettings(ctx, project.id, io()), 'setupCommand')
+    expect(setup.source).toBe('file')
+    expect(setup.value).toBe('bun install')
   })
 
 

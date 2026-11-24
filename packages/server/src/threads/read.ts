@@ -14,7 +14,9 @@ import {
   type ThreadEvent,
   type ThreadView,
 } from '@runcastle/core'
+import { eq, inArray } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
+import { features, projects, sessions, workers } from '../db/schema'
 import { GateError } from '../errors'
 import { featureSessions, getSessionRow, projectSessions, setSessionTitle } from '../launcher/sessions'
 import { conversationTranscript, deriveTitle } from '../services/conversations'
@@ -24,6 +26,7 @@ import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threa
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { waitOf } from '../services/waits'
+import { rowToSession } from '../services/repo'
 
 /**
  * The thread router's reads (chat-as-web-components; ADR-0015): the thread
@@ -360,4 +363,84 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
     else if (row.status !== 'ended') entries.push(freshEntry(ctx, row, about))
   }
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** What a working agent is, as the sidebar's foot names it. */
+export type WorkingAgentRole = 'lead' | 'orchestrator' | 'worker' | 'review'
+
+/** One agent whose turn runs now (no-worker-limit-and-the-foot-shows-everyone-working decisions 4 and 5). */
+export interface WorkingAgent {
+  /** Its thread: the chat a click opens. */
+  threadId: string
+  role: WorkingAgentRole
+  /** The feature's title for a lead, the chat's name for the orchestrator, the label for a worker or review. */
+  name: string
+  featureId: string | null
+  /** For opening its feature from another project's sidebar. */
+  featureSlug: string | null
+  featureTitle: string | null
+  projectId: string
+  projectName: string
+  /** When its current turn started, epoch ms. */
+  since: number
+}
+
+/**
+ * Every agent on this machine whose turn runs now, across every project,
+ * longest-running first: the running threads {@link threadBusy} calls busy —
+ * the same fact the sidebar's spinners read — joined to their feature,
+ * project and, for a worker, its label and kind. A thread of an old kind
+ * (side chats, old drive chats) never runs, and is left out if one somehow does.
+ */
+export function workingAgents(ctx: AppCtx): WorkingAgent[] {
+  const ids = agentHost(ctx).runningIds().filter((id) => threadBusy(ctx, id))
+  if (ids.length === 0) return []
+  const rows = ctx.db
+    .select({ s: sessions, featureSlug: features.slug, featureTitle: features.title, featureProject: features.projectId })
+    .from(sessions)
+    .leftJoin(features, eq(features.id, sessions.featureId))
+    .where(inArray(sessions.id, ids))
+    .all()
+  const workerRows = new Map(
+    ctx.db
+      .select({ id: workers.id, label: workers.label, kind: workers.kind })
+      .from(workers)
+      .where(inArray(workers.id, ids))
+      .all()
+      .map((w) => [w.id, w]),
+  )
+  const projectNames = new Map(ctx.db.select({ id: projects.id, name: projects.name }).from(projects).all().map((p) => [p.id, p.name]))
+  const out: WorkingAgent[] = []
+  for (const { s: raw, featureSlug, featureTitle, featureProject } of rows) {
+    const s = rowToSession(raw)
+    const projectId = featureProject ?? s.projectId
+    if (!projectId) continue
+    const events = hasThreadLog(s.id) ? foldedLog(s.id).events : []
+    const since = events.findLast((e) => e.type === 'turn_started')?.at ?? s.createdAt ?? Date.now()
+    const w = workerRows.get(s.id)
+    let role: WorkingAgentRole
+    let name: string
+    if (s.kind === 'worker' && w) {
+      role = w.kind === 'review' ? 'review' : 'worker'
+      name = w.label
+    } else if (s.kind === 'project') {
+      role = 'orchestrator'
+      name = threadName(s, events)
+    } else if (s.kind === 'chat' && featureTitle) {
+      role = 'lead'
+      name = featureTitle
+    } else continue
+    out.push({
+      threadId: s.id,
+      role,
+      name,
+      featureId: s.featureId ?? null,
+      featureSlug,
+      featureTitle,
+      projectId,
+      projectName: projectNames.get(projectId) ?? projectId,
+      since,
+    })
+  }
+  return out.sort((a, b) => a.since - b.since)
 }

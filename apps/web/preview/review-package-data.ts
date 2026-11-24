@@ -72,10 +72,12 @@ const REFUSED_CALL: PackageCall = {
   },
 }
 
-const GROUPS: PackageGroup[] = [
+/** The package as the review hands it back: what it drove, before the lead names what the human should check. */
+const AT_REVIEW: PackageGroup[] = [
   {
-    id: 'g1',
-    name: 'A note with a table',
+    id: 'notes/note-with-a-table.ts',
+    file: 'notes/note-with-a-table.ts',
+    name: 'Note with a table',
     shots: [
       shot('Trip budget', '#7ea6ff', 4, 'The note before exporting'),
       shot('Export', '#7ea6ff', 2, 'The dialog keeps the note’s title and offers PDF', true),
@@ -84,20 +86,22 @@ const GROUPS: PackageGroup[] = [
     calls: [OK_CALL, REFUSED_CALL],
   },
   {
-    id: 'g2',
-    name: 'An empty note',
+    id: 'notes/empty-note.ts',
+    file: 'notes/empty-note.ts',
+    name: 'Empty note',
     shots: [shot('Untitled', '#e0b354', 1, 'Export is off, with a line saying why')],
     calls: [],
   },
   {
-    id: 'g3',
-    name: 'A note shared by someone else',
+    id: 'notes/shared-note.ts',
+    file: 'notes/shared-note.ts',
+    name: 'Shared note',
     failure: 'it exited 1: no such user “guest”',
     shots: [],
     calls: [],
   },
   {
-    id: 'g4',
+    id: 'others',
     name: 'Other checks',
     shots: [
       shot('Settings', '#7ea6ff', 3, 'The default page size shows in Settings'),
@@ -105,6 +109,23 @@ const GROUPS: PackageGroup[] = [
     ],
     calls: [],
   },
+]
+
+/** What the lead handed the human at ready, in its order: each scenario's one line on what to check. */
+const CHECKS: Record<string, string> = {
+  'notes/note-with-a-table.ts': 'Export at A4 and at A5: the table should fit the page at both.',
+  'notes/empty-note.ts': 'Export should be off, with a line saying why.',
+  'notes/shared-note.ts': 'Someone the note was shared with can export it too.',
+  'notes/very-long-note.ts': 'Page breaks should never leave a heading alone at the foot of a page.',
+}
+
+/** The same pass at ready: handed scenarios first, in the lead's order, then the rest. One the review never ran still gets its row. */
+const AT_READY: PackageGroup[] = [
+  { ...AT_REVIEW[0]!, check: CHECKS['notes/note-with-a-table.ts'] },
+  { ...AT_REVIEW[1]!, check: CHECKS['notes/empty-note.ts'] },
+  { id: 'notes/shared-note.ts', file: 'notes/shared-note.ts', name: 'Shared note', check: CHECKS['notes/shared-note.ts'], shots: [], calls: [] },
+  { id: 'notes/very-long-note.ts', file: 'notes/very-long-note.ts', name: 'Very long note', check: CHECKS['notes/very-long-note.ts'], shots: [], calls: [] },
+  AT_REVIEW[3]!,
 ]
 
 const DRIVEN: ReviewPackage = {
@@ -118,7 +139,7 @@ const DRIVEN: ReviewPackage = {
     'Export notes as PDF now works from a note, keeping its headings, lists and tables. The export dialog opens with the note’s title and the page size from Settings. An empty note cannot be exported and says why. Long tables run past the page edge at A5, which is the one defect. All three checks passed on this build.',
   commitsSince: 0,
   hasWalkthrough: true,
-  groups: GROUPS,
+  groups: AT_READY,
   findings: [
     {
       id: 'f1',
@@ -144,23 +165,40 @@ const DRIVEN: ReviewPackage = {
   empty: null,
 }
 
-export type StateKey = 'driven' | 'no-pictures' | 'gates'
+export type StateKey = 'ready' | 'ready-open' | 'stale' | 'stale-open' | 'at-review' | 'read-code'
 
-export const STATES: Record<StateKey, { label: string; pack: ReviewPackage }> = {
-  driven: { label: 'A full package', pack: DRIVEN },
-  'no-pictures': {
-    label: 'Drove, took no pictures',
-    pack: { ...DRIVEN, verdict: 'Notes export to PDF. No defects found.', groups: [], findings: [], empty: 'The review took no screenshots.' },
+export const STATES: Record<StateKey, { label: string; hint: string; pack: ReviewPackage; open?: boolean; ready: boolean }> = {
+  ready: {
+    label: 'At ready',
+    hint: 'The lead declared ready: runcastle posts the package again at the end, and the earlier copy is one line.',
+    pack: DRIVEN,
+    ready: true,
   },
-  gates: {
+  'ready-open': { label: 'At ready, opened', hint: 'The package page, opened from the card.', pack: DRIVEN, open: true, ready: true },
+  stale: {
+    label: 'Commits since',
+    hint: 'Three commits came after the review: the warning sits right above the pictures.',
+    pack: { ...DRIVEN, commitsSince: 3 },
+    ready: true,
+  },
+  'stale-open': { label: 'Commits since, opened', hint: 'The same warning over the stage, while a picture is in front.', pack: { ...DRIVEN, commitsSince: 3 }, open: true, ready: true },
+  'at-review': {
+    label: 'Review handback',
+    hint: 'The package as the review hands it back, before ready: no check lines yet, and one scenario the review could not set up.',
+    pack: { ...DRIVEN, groups: AT_REVIEW },
+    ready: false,
+  },
+  'read-code': {
     label: 'Read the code',
+    hint: 'A review that read the code: no pictures, but the scenarios to drive are still there.',
     pack: {
       ...DRIVEN,
       verdict: 'The prompts and docs match the spec. No defects found.',
       hasWalkthrough: false,
-      groups: [],
+      groups: AT_READY.filter((group) => group.file).map((group) => ({ ...group, shots: [], calls: [] })),
       findings: [],
       empty: 'This review read the code, so it has no screenshots.',
     },
+    ready: true,
   },
 }

@@ -28,6 +28,7 @@ describe('newestNeed', () => {
 describe('the fixed lines', () => {
   it('reads a ready declaration and a dead run', () => {
     expect(readyToTestWhy('Sign in with a magic link')).toBe('Ready to test · Sign in with a magic link')
+    expect(readyToTestWhy('')).toBe('Ready to test')
     expect(wakeFailedWhy(null)).toBe('The agent’s run failed')
   })
 })

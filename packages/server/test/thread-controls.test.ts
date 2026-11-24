@@ -151,6 +151,40 @@ describe('model, effort and fast mode', () => {
     expect(view.model).toEqual({ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', effort: 'max', fast: true })
   })
 
+  it('starts a thread nobody picked in on its row’s effort and fast mode, and a pick in the composer wins', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    ctx.config.steps = { chat: { effort: 'max', fast: true } }
+    setup({ options: 'claude' })
+    const id = chat()
+    // The picker says what it will start on before it starts.
+    expect(await caller.thread.models({ threadId: id })).toMatchObject({ effort: 'max', fast: true })
+    await converse(id, 'Hello')
+    expect(received('session/set_config_option')).toEqual([
+      { sessionId: 'acp-session-1', configId: 'effort', value: 'max' },
+      { sessionId: 'acp-session-1', configId: 'fast', value: 'on' },
+    ])
+    // The row's values are runcastle's, not the human's: nothing is logged as picked.
+    expect(readThreadEvents(id).some((e) => e.type === 'model' && e.picked)).toBe(false)
+
+    // The human picks another effort in the composer: it wins for this chat from then on.
+    await caller.thread.setModel({ threadId: id, model: 'claude-opus-5-5', effort: 'low' })
+    await host.stop(id, 'idle')
+    await caller.thread.send({ threadId: id, text: 'Again' })
+    await logUntil(id, turnsEnded(2))
+    const second = fake.last().received.filter((r) => r.method === 'session/set_config_option').map((r) => r.params as { value: unknown })
+    expect(second.map((p) => p.value)).toContain('low')
+    expect(second.map((p) => p.value)).not.toContain('max')
+  })
+
+  it('starts an orchestrator chat on the Planning row, a project’s own row first', async () => {
+    ctx.config.model = 'claude-opus-5-5'
+    ctx.config.steps = { project: { effort: 'low' }, chat: { effort: 'max' } }
+    setup({ options: 'claude' })
+    const id = chat({ kind: 'project' })
+    await converse(id, 'Hello')
+    expect(received('session/set_config_option')).toEqual([{ sessionId: 'acp-session-1', configId: 'effort', value: 'low' }])
+  })
+
   it('sets a boolean fast mode as a boolean', async () => {
     ctx.config.model = 'claude-opus-5-5'
     setup({ options: 'claude', fastBoolean: true })
@@ -204,10 +238,10 @@ describe('model, effort and fast mode', () => {
     const codex = chat({ runtime: 'codex' })
     await converse(codex, 'Hello')
     expect(adapterPart((await caller.thread.models({ threadId: codex })).models, 2)).toEqual([
-      // Codex's `xhigh` is no level runcastle offers.
-      { id: 'gpt-5.5', label: '5.5', fast: true, efforts: ['low', 'medium', 'high'], defaultEffort: 'medium' },
+      // Every level the model reports, Codex's `xhigh` included.
+      { id: 'gpt-5.5', label: '5.5', fast: true, efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' },
       // No session ran on it: it takes what one said of its GPT generation.
-      { id: 'gpt-5.5-mini', label: '5.5 Mini', fast: true, efforts: ['low', 'medium', 'high'] },
+      { id: 'gpt-5.5-mini', label: '5.5 Mini', fast: true, efforts: ['low', 'medium', 'high', 'xhigh'] },
     ])
     setup({ models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }] })
     const plain = chat()
@@ -459,7 +493,7 @@ describe('the model the composer shows is the one the agent runs on', () => {
 
     it('reopens a stale orchestrator chat with a send on the model Settings resolve now, launch and session alike, logged unpicked', async () => {
       setup(ANNOUNCING)
-      ctx.config.stepModels = { ...ctx.config.stepModels, project: 'claude-sonnet-5' }
+      ctx.config.steps = { ...ctx.config.steps, project: { model: 'claude-sonnet-5' } }
       const id = staleOrchestrator()
       expect((await caller.thread.models({ threadId: id })).current).toBe('claude-sonnet-5')
 

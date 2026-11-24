@@ -196,7 +196,7 @@ sourceDb.run(
 sourceDb.close()
 
 for (const [rel, body] of [
-  ['config.json', JSON.stringify({ model: 'kept-model', burnConcurrency: 2 })],
+  ['config.json', JSON.stringify({ model: 'kept-model' })],
   ['.env', 'OLD_MACHINE_SECRET=1\n'],
   ['install-id', 'old-install\n'],
   ['sessions/s1/thread.jsonl', '{"i":0}\n'],
@@ -249,7 +249,7 @@ destDb.run('INSERT INTO projects (id, name, repo_path) VALUES (?, ?, ?)', 'proj_
 destDb.close()
 writeFileSync(join(dest.dataDir, '.env'), 'NEW_MACHINE_SECRET=1\n')
 writeFileSync(join(dest.dataDir, 'install-id'), 'new-install\n')
-writeFileSync(join(dest.dataDir, 'config.json'), JSON.stringify({ burnConcurrency: 5 }))
+writeFileSync(join(dest.dataDir, 'config.json'), JSON.stringify({ model: 'replaced-model' }))
 const reposDir = join(dest.home, 'projects')
 
 // --- pack, proving the source does not change --------------------------------
@@ -408,7 +408,7 @@ const facts = {
 // --- a server is told apart by the data dir it serves --------------------------
 
 const port = 45871
-writeFileSync(join(dest.dataDir, 'config.json'), JSON.stringify({ serverPort: port, burnConcurrency: 5 }))
+writeFileSync(join(dest.dataDir, 'config.json'), JSON.stringify({ serverPort: port }))
 let healthBody = JSON.stringify({ ok: true, dataDir: dest.dataDir })
 const health = Bun.serve({ port, hostname: '127.0.0.1', fetch: () => new Response(healthBody) })
 const ownServer = await serverRunning(dest)

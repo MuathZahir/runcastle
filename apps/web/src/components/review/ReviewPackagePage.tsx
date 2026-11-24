@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PackageFinding, ReviewPackage } from '@runcastle/core'
 import { IconAlert, IconChevronRight, IconEye, IconX } from '../../icons'
 import { Dialog, Disclosure, IconButton, cx } from '../../ui'
-import { findingsWords, firstStop, packageBuild, packageShots, packageStops, type PackageStop } from '../../lib/feature-ui/review-package'
+import { findingsWords, firstStop, packageShots, packageStale, packageStops, type PackageStop } from '../../lib/feature-ui/review-package'
 import { useIsPhone } from '../../lib/use-phone'
 import { Markdown } from '../Markdown'
 import { Term } from '../Term'
-import { PackageFrame, PackageVideoFrame } from './ReviewPackageCard'
+import { DriveThis, PackageFrame, PackageVideoFrame, ScenarioWords, StaleLine } from './ReviewPackageCard'
 import { ReviewCallRow } from './ReviewCallRow'
 
 /** One finding, whole: what happened, where, and how to see it again. */
@@ -175,14 +175,14 @@ function DecidedWithoutYou({ pack }: { pack: ReviewPackage }) {
 function Account({ pack }: { pack: ReviewPackage }) {
   if (!pack.account) return null
   return (
-    <Disclosure size="sm" title="The review’s full account" className="px-1.5">
+    <Disclosure size="sm" title="Full account" className="px-1.5">
       <Markdown source={pack.account} />
     </Disclosure>
   )
 }
 
 /** The page's body: one thing large on the stage, and everything else listed beside it. */
-function PackageBody({ pack, walkthrough }: { pack: ReviewPackage; walkthrough: ReactNode }) {
+function PackageBody({ pack, walkthrough, onDrive }: { pack: ReviewPackage; walkthrough: ReactNode; onDrive?: (file: string) => void }) {
   const stops = packageStops(pack)
   const [id, setId] = useState(firstStop(stops)?.id)
   const at = Math.max(0, stops.findIndex((stop) => stop.id === id))
@@ -209,6 +209,14 @@ function PackageBody({ pack, walkthrough }: { pack: ReviewPackage; walkthrough: 
         <div className="mx-auto flex w-full max-w-[680px] min-w-0 flex-col gap-4 px-3.5 py-6">
           <Words pack={pack} />
           <DecidedWithoutYou pack={pack} />
+          {pack.groups
+            .filter((group) => group.file)
+            .map((group) => (
+              <div key={group.id} className="flex min-w-0 items-start gap-2 px-1.5">
+                <ScenarioWords group={group} size="sm" />
+                <DriveThis name={group.name} onDrive={() => onDrive?.(group.file!)} />
+              </div>
+            ))}
           <Account pack={pack} />
         </div>
       </div>
@@ -216,12 +224,13 @@ function PackageBody({ pack, walkthrough }: { pack: ReviewPackage; walkthrough: 
   }
 
   const poster = packageShots(pack)[0]?.src
-  const groups: (string | null)[] = []
-  for (const s of stops) if (!groups.includes(s.group)) groups.push(s.group)
+  const stale = packageStale(pack)
+  const loose = stops.filter((s) => s.group === null)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row md:overflow-hidden">
       <section aria-label="In front" className={cx(stop.kind === 'shot' || stop.kind === 'video' ? 'h-[58dvh]' : '', 'flex shrink-0 flex-col border-b border-border-subtle md:h-auto md:min-w-0 md:flex-1 md:shrink md:border-r md:border-b-0')}>
+        {stale && (stop.kind === 'shot' || stop.kind === 'video') && <StaleLine text={stale} className="shrink-0 border-b border-border-subtle px-5 py-2" />}
         <StageBody key={stop.id} stop={stop} walkthrough={walkthrough} />
         <div className="flex min-h-11 shrink-0 items-center gap-2 border-t border-border-subtle py-1 pr-2 pl-5">
           <p className="m-0 min-w-0 flex-1 text-sm text-text-secondary">{stop.title}</p>
@@ -232,29 +241,33 @@ function PackageBody({ pack, walkthrough }: { pack: ReviewPackage; walkthrough: 
           <IconButton label="Next" size={control} disabled={at === stops.length - 1} icon={<IconChevronRight />} onClick={() => step(1)} />
         </div>
       </section>
-      <aside aria-label="In this package" className="flex min-w-0 shrink-0 flex-col gap-4 p-3 md:w-[320px] md:overflow-auto">
+      <aside aria-label="In this package" className="flex min-w-0 shrink-0 flex-col gap-4 p-3 md:w-[340px] md:overflow-auto">
         <Words pack={pack} />
         <DecidedWithoutYou pack={pack} />
-        {groups.map((group) => (
-          <div key={group ?? 'first'} className="flex min-w-0 flex-col gap-0.5">
-            {group && <h3 className="m-0 px-1.5 pb-1 text-xs font-medium text-text-tertiary">{group}</h3>}
+        {loose.length > 0 && (
+          <div className="flex min-w-0 flex-col gap-0.5">
+            {loose.map((s) => (
+              <StopRow key={s.id} stop={s} poster={poster} active={s.id === stop.id} onPick={() => setId(s.id)} />
+            ))}
+          </div>
+        )}
+        {pack.groups.map((group) => (
+          <div key={group.id} className="flex min-w-0 flex-col gap-0.5">
+            {group.file ? (
+              <div className="flex min-w-0 items-start gap-2 px-1.5 pb-1">
+                <ScenarioWords group={group} size="sm" />
+                <DriveThis name={group.name} onDrive={() => onDrive?.(group.file!)} />
+              </div>
+            ) : (
+              group.name && <h3 className="m-0 px-1.5 pb-1 text-xs font-medium text-text-tertiary">{group.name}</h3>
+            )}
             {stops
-              .filter((s) => s.group === group)
+              .filter((s) => s.group === group.id)
               .map((s) => (
                 <StopRow key={s.id} stop={s} poster={poster} active={s.id === stop.id} onPick={() => setId(s.id)} />
               ))}
           </div>
         ))}
-        {pack.groups
-          .filter((group) => group.failure)
-          .map((group) => (
-            <p key={group.id} className="m-0 flex items-start gap-1.5 px-1.5 text-xs text-danger-text">
-              <IconAlert size={12} className="mt-0.5 shrink-0 text-danger" />
-              <span className="min-w-0">
-                {group.name} did not land: {group.failure}
-              </span>
-            </p>
-          ))}
         <Account pack={pack} />
       </aside>
     </div>
@@ -265,24 +278,29 @@ function PackageBody({ pack, walkthrough }: { pack: ReviewPackage; walkthrough: 
  * A review package opened: the full window, so it works from any chat and on a
  * phone. `walkthrough` is what plays when the walkthrough is in front.
  */
-export function ReviewPackagePage({ pack, walkthrough, onClose }: { pack: ReviewPackage; walkthrough?: ReactNode; onClose: () => void }) {
+export function ReviewPackagePage({
+  pack,
+  walkthrough,
+  onClose,
+  onDrive,
+}: {
+  pack: ReviewPackage
+  walkthrough?: ReactNode
+  onClose: () => void
+  onDrive?: (file: string) => void
+}) {
   // On a phone the window is the whole screen (Dialog's `full`), and its buttons a thumb's size.
   const phone = useIsPhone()
-  const build = packageBuild(pack)
-  // A Review worker's pass has neither a round nor a ticket number: its build line says where it stands.
-  const pass = pack.round !== null ? `Round ${pack.round}` : pack.seq !== null ? `Ticket #${pack.seq}` : null
-  const where = [pass, build?.toLowerCase()].filter(Boolean).join(', ')
   return (
     <Dialog open onClose={onClose} labelledBy="package-title" size="full" className="flex h-[88dvh] flex-col overflow-hidden">
       <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-5">
         <IconEye size={16} className="shrink-0 text-accent" />
-        <h2 id="package-title" className="m-0 min-w-0 truncate text-sm font-medium text-text">
+        <h2 id="package-title" className="m-0 min-w-0 flex-1 truncate text-sm font-medium text-text">
           {pack.passKind === 'verification' ? 'Verification package' : <Term id="review-package">Review package</Term>}
         </h2>
-        <span className="min-w-0 flex-1 truncate text-xs text-text-tertiary">{where}</span>
         <IconButton label="Close" size={phone ? 'touch' : 'sm'} icon={<IconX />} onClick={onClose} />
       </div>
-      <PackageBody pack={pack} walkthrough={walkthrough} />
+      <PackageBody pack={pack} walkthrough={walkthrough} onDrive={onDrive} />
     </Dialog>
   )
 }

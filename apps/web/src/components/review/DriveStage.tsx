@@ -170,6 +170,8 @@ export function DriveStage({
           <DrivePanel
             url={drive.devUrl}
             agentDriving={label}
+            frameKey="agent"
+            keep={{ projectId, devUrl: drive.devUrl, branch: drive.branch }}
             leading={leading}
             trailing={trailing}
             footer={footer}

@@ -6,7 +6,7 @@ import type { FeatureListItem } from '../../../lib/api'
 import { relTimeAgo } from '../../../lib/format'
 import { shownWorkerStatus, WORKER_STALLED_WHY } from '../../../lib/workers'
 import { FeaturesCard, NewsBlock, OrchestratorMessage, RuncastleNote, SteeredNote } from './FeatureCards'
-import { ReviewPackageItem } from '../../review/ReviewPackageItem'
+import { ThreadReviewPackage } from '../../review/ThreadReviewPackage'
 import { WorkersStartedCard } from '../../workers/WorkersStartedCard'
 import { involvementOpen, type InvolvementSaver } from '../../involvement/InvolvementControls'
 
@@ -191,6 +191,7 @@ export function RuncastleDisplay({
   agentText,
   at,
   steered,
+  older,
 }: {
   display: NonNullable<Extract<ThreadItem, { kind: 'user' }>['display']>
   agentText: string
@@ -198,6 +199,8 @@ export function RuncastleDisplay({
   at?: number
   /** It went into the agent's running turn: only an epic's message does (epic-messages-reach-a-busy-agent-at-once decision 4). */
   steered?: boolean
+  /** A review package posted again further down: this copy is one line (ready-hands-you-what-to-test decision 6). */
+  older?: boolean
 }) {
   const { find, open, linked } = useLiveFeature()
   const from = useContext(OrchestratorNameContext)
@@ -217,7 +220,7 @@ export function RuncastleDisplay({
   if ('workerFailed' in display) return <WorkerFailedItem failed={display.workerFailed} />
   if ('workerStalled' in display) return <WorkerStalledItem stalled={display.workerStalled} />
   // A Review worker's handback is its Review Package card (burns-become-workers decision 4).
-  if ('reviewPackage' in display) return <ReviewPackageItem ticketId={display.reviewPackage.workerId} />
+  if ('reviewPackage' in display) return <ThreadReviewPackage ticketId={display.reviewPackage.workerId} {...(older ? { older: true } : {})} />
   if ('featureHandback' in display) {
     const h = display.featureHandback
     return <FeatureHandbackCard title={find(h.featureId)?.title ?? h.title} state={h.state} summary={h.summary} onOpenFeature={() => open(h.featureId)} />

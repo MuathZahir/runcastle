@@ -18,6 +18,8 @@ export type Project = RouterOutputs['project']['list'][number]
 export type BranchList = RouterOutputs['project']['branches']
 export type SettingsView = RouterOutputs['settings']['get']
 export type SettingField = SettingsView['fields'][number]
+/** Settings → Models and This project's model table (a-models-page-you-can-scan). */
+export type ModelTableView = RouterOutputs['settings']['modelTable']
 export type PrepView = RouterOutputs['project']['prep']
 export type ProjectFinding = PrepView['findings'][number]
 /** A drive prerequisite this host is missing — the review page's standing notice. */

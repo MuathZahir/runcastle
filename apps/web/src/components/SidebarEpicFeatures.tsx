@@ -5,7 +5,6 @@ import type { FeatureListItem } from "../lib/api";
 import { needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
 import {
-  ordinal,
   workerGroups,
   WORKER_STATUS_WORDS,
   workerStatusWhy,
@@ -401,21 +400,19 @@ function EpicFeatureRow({
 }
 
 /**
- * A waiting worker's few quiet words at its row's end (one-number-for-how-many-
- * build-at-once decision 8): its place in the machine's line, or "held" when
- * its account's limit skips it (decision 9) — the reason is too long for one
- * line, so it is the row's tooltip and the foot line's list. Lower case, as the
- * fold line's counts are.
+ * A waiting worker's few quiet words at its row's end: "held" while its
+ * account's usage limit holds it — the reason is too long for one line, so it
+ * is the row's tooltip — or "waiting" while a drive review waits for the
+ * project's one drive. Lower case, as the fold line's counts are.
  */
 export function waitingWords(
-  w: Pick<WorkerEntry, "status" | "heldBy" | "place">,
+  w: Pick<WorkerEntry, "status" | "heldBy">,
 ): string | undefined {
   if (w.status !== "queued") return undefined;
-  if (w.heldBy) return "held";
-  return w.place ? `waiting · ${ordinal(w.place)} in line` : "waiting";
+  return w.heldBy ? "held" : "waiting";
 }
 
-/** One live worker under its feature, as one line: its mark in front (asks, failed, stalled, working), its label, and a waiting one's place in line. */
+/** One live worker under its feature, as one line: its mark in front (asks, failed, stalled, working), its label, and why a waiting one waits. */
 function EpicWorkerRow({
   worker: w,
   active,

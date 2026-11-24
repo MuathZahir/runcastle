@@ -77,6 +77,8 @@ export interface AgentHost {
   /** Stop every process (server shutdown). */
   stopAll(reason: StopReason): Promise<void>
   isRunning(threadId: string): boolean
+  /** Every thread whose agent process runs now, mid-turn or not. */
+  runningIds(): string[]
 
   // ---- controls (ticket 5) ----
 

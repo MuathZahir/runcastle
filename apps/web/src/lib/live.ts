@@ -37,7 +37,6 @@ type LiveSignal =
   | { kind: 'transcript'; ticketId: string }
   | { kind: 'turn'; sessionId: string }
   | { kind: 'thread'; threadId: string }
-  | { kind: 'queue' }
 
 export type LiveStatus = 'connecting' | 'live' | 'offline'
 
@@ -359,7 +358,7 @@ export const LIVE_COVERED_PATHS: readonly string[] = [
   'thread.list',
   'thread.events',
   'worker.list',
-  'worker.queue',
+  'thread.working',
   'worker.listLive',
   'worker.listProject',
   'notes',
@@ -467,9 +466,9 @@ export function useLiveSync(): LiveStatus {
       refetches.push(u.worker.list.invalidate())
       refetches.push(u.worker.listLive.invalidate())
       refetches.push(u.worker.listProject.invalidate())
-      // The machine's line of workers waiting for a place: it moves at every
-      // turn's start and end (the `queue` signal) and with the limit itself.
-      refetches.push(u.worker.queue.invalidate())
+      // Every agent working on the machine (the sidebar foot): it moves at
+      // every turn's start and end, which the `turn` signal carries.
+      refetches.push(u.thread.working.invalidate())
       // The scenarios a drive can land on. A scenario chat commits a new file
       // and records the runner mid-drive (`scenario.*`, `settings.updated`), and
       // the Scenario menu and the Test drive picker have no poll of their own —
@@ -531,7 +530,10 @@ export function useLiveSync(): LiveStatus {
     // Partial input: `events` is keyed by its cursor too, and every cursor of
     // this thread is invalidated — only the one on screen is active to refetch.
     const invalidateThread = (threadId: string): Promise<unknown> => utilsRef.current.thread.events.invalidate({ threadId })
-    const invalidateThreadLists = (): Promise<unknown> => utilsRef.current.thread.list.invalidate()
+    // The thread lists, and the sidebar foot's working agents: a turn's start
+    // and end are lines in its log, so they move with it.
+    const invalidateThreadLists = (): Promise<unknown> =>
+      Promise.all([utilsRef.current.thread.list.invalidate(), utilsRef.current.thread.working.invalidate()])
 
     return startLiveSync({
       resyncAll: invalidateDbBacked,

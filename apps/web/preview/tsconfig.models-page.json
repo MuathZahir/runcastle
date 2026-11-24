@@ -1,6 +1,6 @@
 {
-  // Typechecks the one-number-for-how-many-build-at-once design page: apps/web's own
-  // tsconfig covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.work-queue.json
+  // Typechecks the a-models-page-you-can-scan design pages: apps/web's own tsconfig
+  // covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.models-page.json
   "extends": "../../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
@@ -14,5 +14,6 @@
       "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
-  "include": ["./work-queue.tsx", "./work-queue-data.ts"]
+  "include": ["./design-panel-kit.tsx", "./models-page-data.tsx", "./models-page.tsx", "./project-models.tsx"]
 }
+

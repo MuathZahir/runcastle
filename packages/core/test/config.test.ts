@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   CURATED_MODELS,
+  MODEL_STEP_LABEL,
   MODEL_STEPS,
   ModelStep,
   RUNTIME_DEFAULT_MODELS,
@@ -11,76 +12,99 @@ import {
   configuredRuntimes,
   mergeModelEntries,
   modelEntryFor,
+  modelName,
   modelRoster,
-  memoryGb,
-  resolveDefaultWorkersAtOnce,
-  resolveModel,
-  resolveModelEntry,
-  stepDefaultModel,
+  offeredModels,
+  resolveModelRun,
+  rosterLabel,
+  upgradeModelConfig,
 } from '../src/config'
 import { loadConfig } from '../src/config-load'
 
 describe('RuncastleConfig — model shape', () => {
-  it('defaults to opus with a cheap smoke step override', () => {
+  it('defaults to opus, with every kind of work following the Default row', () => {
     const cfg = RuncastleConfig.parse({})
     expect(cfg.model).toBe('claude-opus-5')
-    expect(cfg.stepModels.smoke).toBe('claude-haiku-4-5')
+    expect(cfg.steps).toEqual({})
+    expect(cfg.effort).toBeUndefined()
+    expect(cfg.fast).toBeUndefined()
   })
 
-  it('folds a legacy smokeModel into stepModels.smoke (read-compat)', () => {
-    const cfg = RuncastleConfig.parse({ smokeModel: 'claude-legacy-smoke' })
-    expect(cfg.stepModels.smoke).toBe('claude-legacy-smoke')
-    // legacy key does not survive onto the parsed shape
-    expect((cfg as Record<string, unknown>).smokeModel).toBeUndefined()
+  it('keeps each cell of a row on its own, and rejects unknown kinds and levels', () => {
+    const cfg = RuncastleConfig.parse({ effort: 'xhigh', fast: true, steps: { worker: { effort: 'low' } } })
+    expect(cfg.steps).toEqual({ worker: { effort: 'low' } })
+    expect(cfg.effort).toBe('xhigh')
+    expect(RuncastleConfig.safeParse({ steps: { nonsense: { model: 'x' } } }).success).toBe(false)
+    expect(RuncastleConfig.safeParse({ steps: { chat: { effort: 'ludicrous' } } }).success).toBe(false)
   })
 
-  it('an explicit stepModels.smoke wins over a legacy smokeModel', () => {
+  it('exposes the kinds of work in table order, each with a readable name', () => {
+    expect(MODEL_STEPS).toEqual(['project', 'chat', 'worker', 'review', 'prepare'])
+    expect(MODEL_STEPS.map((s) => MODEL_STEP_LABEL[s].label)).toEqual([
+      'Planning',
+      'Running a feature',
+      'Building parts',
+      'Reviewing',
+      'Test drives',
+    ])
+    for (const step of ['implement', 'smoke', 'waypoint']) expect(ModelStep.safeParse(step).success).toBe(false)
+  })
+})
+
+describe('upgradeModelConfig — the one-time upgrade from step models', () => {
+  it('copies each step model to its row and the feature chat’s to Building parts', () => {
+    const cfg = RuncastleConfig.parse({
+      model: 'claude-opus-5',
+      stepModels: { chat: 'claude-sonnet-5', review: 'claude-opus-4-8', prepare: 'claude-haiku-4-5', project: 'claude-fable-5' },
+    })
+    expect(cfg.steps).toEqual({
+      project: { model: 'claude-fable-5' },
+      chat: { model: 'claude-sonnet-5' },
+      worker: { model: 'claude-sonnet-5' },
+      review: { model: 'claude-opus-4-8' },
+      prepare: { model: 'claude-haiku-4-5' },
+    })
+    expect('stepModels' in cfg).toBe(false)
+  })
+
+  it('drops the steps nothing launches: implement, smoke and the legacy smokeModel', () => {
     const cfg = RuncastleConfig.parse({
       smokeModel: 'legacy',
-      stepModels: { smoke: 'explicit' },
+      stepModels: { implement: 'gpt-5.6-sol', smoke: 'claude-haiku-4-5', waypoint: 'a' },
     })
-    expect(cfg.stepModels.smoke).toBe('explicit')
+    expect(cfg.steps).toEqual({ review: { model: 'claude-sonnet-5-5' } })
+    expect('smokeModel' in cfg).toBe(false)
   })
 
-  it('keeps stepModels sparse and rejects unknown steps', () => {
-    const cfg = RuncastleConfig.parse({ stepModels: { implement: 'claude-x' } })
-    expect(cfg.stepModels).toEqual({ implement: 'claude-x' })
-    expect(RuncastleConfig.safeParse({ stepModels: { nonsense: 'x' } }).success).toBe(false)
+  it('pins Reviewing on the review default of the Default model’s runtime when it was unset', () => {
+    expect(RuncastleConfig.parse({ model: 'gpt-5.6-sol' }).steps).toEqual({ review: { model: 'gpt-5.6-terra' } })
+    expect(
+      RuncastleConfig.parse({ model: 'my-codex-proxy', models: [{ id: 'my-codex-proxy', runtime: 'codex' }] }).steps,
+    ).toEqual({ review: { model: 'gpt-5.6-terra' } })
   })
 
-  // Mapped ideation was retired (ADR-0012) with its three steps; a config.json
-  // written before then must still load on upgrade.
-  it('ignores stepModels keys of the retired waypoint/converge/research steps', () => {
-    const parsed = RuncastleConfig.safeParse({
-      stepModels: { waypoint: 'a', converge: 'b', research: 'c', implement: 'claude-x' },
-    })
-    expect(parsed.success).toBe(true)
-    expect(parsed.data?.stepModels).toEqual({ implement: 'claude-x' })
+  it('leaves a fresh install and an already upgraded config alone', () => {
+    expect(upgradeModelConfig({})).toEqual({})
+    const upgraded = { model: 'm', steps: { chat: { effort: 'high' } } }
+    expect(upgradeModelConfig(upgraded)).toEqual(upgraded)
+    expect(upgradeModelConfig(upgradeModelConfig({ model: 'm', stepModels: { chat: 'c' } }))).toEqual(
+      upgradeModelConfig({ model: 'm', stepModels: { chat: 'c' } }),
+    )
   })
+})
 
-  it('no longer accepts the retired steps as model steps', () => {
-    for (const step of ['waypoint', 'converge', 'research']) {
-      expect(ModelStep.safeParse(step).success).toBe(false)
-    }
+describe('model names', () => {
+  it('reads an id as its adapter names it, a 1M one with a dot in Settings', () => {
+    expect(rosterLabel('claude-opus-5-5', 'claude-code')).toBe('Opus 5.5')
+    expect(rosterLabel('claude-opus-5-5[1m]', 'claude-code')).toBe('Opus 5.5 (1M)')
+    expect(modelName('claude-opus-5-5[1m]', 'claude-code')).toBe('Opus 5.5 · 1M')
+    expect(modelName('claude-haiku-4-5-20251001', 'claude-code')).toBe('Haiku 4.5')
+    expect(modelName('gpt-5.6-sol', 'codex')).toBe('5.6 Sol')
+    expect(modelName('my-proxy/x', 'codex')).toBe('my-proxy/x')
   })
+})
 
-  it('accepts a review model, so the Review worker’s model is settable on its own', () => {
-    const cfg = RuncastleConfig.parse({ stepModels: { review: 'claude-opus-5' } })
-    expect(cfg.stepModels).toEqual({ review: 'claude-opus-5' })
-  })
-
-  it('exposes the model steps, review among them', () => {
-    expect(MODEL_STEPS).toEqual([
-      'chat',
-      'implement',
-      'review',
-      'prepare',
-      'project',
-      'smoke',
-    ])
-    expect(ModelStep.safeParse('review').success).toBe(true)
-  })
-
+describe('RuncastleConfig — curated list', () => {
   it('ships a curated model list', () => {
     expect(CURATED_MODELS.length).toBeGreaterThan(0)
     expect(CURATED_MODELS.map((m) => m.id)).toContain('claude-opus-5')
@@ -208,75 +232,8 @@ describe('model vocabulary — runtime-aware entries', () => {
   })
 })
 
-describe('RuncastleConfig — burnConcurrency (workers and reviews at once)', () => {
-  // The schema-level floor only. What an operator who set nothing actually gets
-  // is host-aware and applied by `loadConfig` — see `resolveDefaultWorkersAtOnce`.
-  it('defaults to 2 on a raw parse', () => {
-    expect(RuncastleConfig.parse({}).burnConcurrency).toBe(2)
-  })
-
-  it('accepts the 1..16 range', () => {
-    expect(RuncastleConfig.parse({ burnConcurrency: 1 }).burnConcurrency).toBe(1)
-    expect(RuncastleConfig.parse({ burnConcurrency: 16 }).burnConcurrency).toBe(16)
-  })
-
-  it('rejects out-of-range and non-integer numbers', () => {
-    expect(RuncastleConfig.safeParse({ burnConcurrency: 0 }).success).toBe(false)
-    expect(RuncastleConfig.safeParse({ burnConcurrency: 17 }).success).toBe(false)
-    expect(RuncastleConfig.safeParse({ burnConcurrency: 2.5 }).success).toBe(false)
-  })
-})
-
-const GIB = 1024 ** 3
-
-/** The host-aware half of that default: one per 4 GB of memory, between 2 and 8. */
-describe('resolveDefaultWorkersAtOnce', () => {
-  it('gives the floor of 2 on a small host', () => {
-    expect(resolveDefaultWorkersAtOnce(4 * GIB)).toBe(2)
-    expect(resolveDefaultWorkersAtOnce(8 * GIB)).toBe(2)
-    expect(resolveDefaultWorkersAtOnce(11 * GIB)).toBe(2)
-  })
-
-  it('gives one per 4 GB, rounded down', () => {
-    expect(resolveDefaultWorkersAtOnce(12 * GIB)).toBe(3)
-    expect(resolveDefaultWorkersAtOnce(16 * GIB)).toBe(4)
-  })
-
-  it('caps at 8', () => {
-    expect(resolveDefaultWorkersAtOnce(32 * GIB)).toBe(8)
-    expect(resolveDefaultWorkersAtOnce(64 * GIB)).toBe(8)
-  })
-
-  it('gives the floor when the host cannot say how much memory it has', () => {
-    expect(resolveDefaultWorkersAtOnce(0)).toBe(2)
-    expect(resolveDefaultWorkersAtOnce(Number.NaN)).toBe(2)
-    expect(resolveDefaultWorkersAtOnce(-1)).toBe(2)
-  })
-
-  it('stays inside the number the schema accepts', () => {
-    for (const gb of [0, 1, 6, 8, 12, 16, 64, 1024]) {
-      const n = resolveDefaultWorkersAtOnce(gb * GIB)
-      expect(RuncastleConfig.safeParse({ burnConcurrency: n }).success).toBe(true)
-    }
-  })
-})
-
-describe('memoryGb', () => {
-  it('rounds down to whole gigabytes, as the default does', () => {
-    expect(memoryGb(12 * GIB)).toBe(12)
-    expect(memoryGb(11.6 * GIB)).toBe(11)
-    expect(memoryGb(7.4 * GIB)).toBe(7)
-  })
-
-  it('is 0 for a figure that is not a positive number', () => {
-    expect(memoryGb(0)).toBe(0)
-    expect(memoryGb(-5)).toBe(0)
-    expect(memoryGb(Number.NaN)).toBe(0)
-  })
-})
-
 describe('RuncastleConfig — retired burn keys + setup knobs', () => {
-  it('still loads an old config file carrying the retired burn and sandbox keys, and ignores them', () => {
+  it('still loads an old config file carrying the retired burn, sandbox and workers-at-once keys, and ignores them', () => {
     const parsed = RuncastleConfig.parse({
       burnMaxIterations: 5,
       burnAttempts: 2,
@@ -289,8 +246,7 @@ describe('RuncastleConfig — retired burn keys + setup knobs', () => {
       burnCache: 'off',
       burnConcurrency: 2,
     })
-    expect(parsed.burnConcurrency).toBe(2)
-    for (const key of ['burnMaxIterations', 'burnAttempts', 'burnConflictAttempts', 'burnWorkspace', 'sandbox', 'sandboxImage', 'burnCpus', 'burnGuard', 'burnCache']) {
+    for (const key of ['burnMaxIterations', 'burnAttempts', 'burnConflictAttempts', 'burnWorkspace', 'sandbox', 'sandboxImage', 'burnCpus', 'burnGuard', 'burnCache', 'burnConcurrency']) {
       expect(key in parsed).toBe(false)
     }
   })
@@ -301,140 +257,100 @@ describe('RuncastleConfig — retired burn keys + setup knobs', () => {
   })
 })
 
-describe('resolveModel — chain runOverride ?? project.model ?? stepModels[step] ?? global.model', () => {
+describe('resolveModelRun — project row, project Default, global row, global Default', () => {
   const config = {
     model: 'global-default',
-    stepModels: { implement: 'step-implement', smoke: 'step-smoke' },
+    effort: 'medium' as const,
+    fast: false,
+    steps: { worker: { model: 'global-worker', effort: 'low' as const }, review: { fast: true } },
     discovered: [],
   }
 
-  it('falls back to the global default when nothing else is set', () => {
-    expect(resolveModel('chat', config)).toBe('global-default')
+  it('falls to the global Default when nothing else is set', () => {
+    expect(resolveModelRun('chat', config)).toEqual({ id: 'global-default', runtime: 'claude-code', effort: 'medium', fast: false })
   })
 
-  it('uses a project override above the global default', () => {
-    expect(resolveModel('chat', config, { model: 'project-model' })).toBe('project-model')
+  it('takes the global row over the global Default', () => {
+    expect(resolveModelRun('worker', config)).toMatchObject({ id: 'global-worker', effort: 'low', fast: false })
   })
 
-  it('a project override wins over a global step override', () => {
-    expect(resolveModel('implement', config, { model: 'project-model' })).toBe('project-model')
+  it('takes the project’s Default over the global row', () => {
+    const project = { modelRows: { default: { model: 'project-default' } } }
+    expect(resolveModelRun('worker', config, project)).toMatchObject({ id: 'project-default', effort: 'low' })
   })
 
-  it('a global step override applies to a project that sets no model of its own', () => {
-    expect(resolveModel('implement', config, { model: null })).toBe('step-implement')
-    expect(resolveModel('implement', config)).toBe('step-implement')
+  it('takes the project’s own row over its Default', () => {
+    const project = { modelRows: { default: { model: 'project-default', effort: 'high' as const }, worker: { model: 'project-worker' } } }
+    expect(resolveModelRun('worker', config, project)).toMatchObject({ id: 'project-worker', effort: 'high' })
+    expect(resolveModelRun('chat', config, project)).toMatchObject({ id: 'project-default', effort: 'high' })
   })
 
-  it('a run override wins over everything', () => {
-    expect(resolveModel('implement', config, { model: 'project-model' }, 'run-model')).toBe(
-      'run-model',
-    )
+  it('resolves each cell on its own', () => {
+    // Model from the project's Default, effort from the global row, fast from the global row.
+    const project = { modelRows: { default: { model: 'p' } } }
+    expect(resolveModelRun('review', config, project)).toEqual({ id: 'p', runtime: 'claude-code', effort: 'medium', fast: true })
+    // Fast set only on the project row; model and effort still follow.
+    const fastOnly = { modelRows: { chat: { fast: true } } }
+    expect(resolveModelRun('chat', config, fastOnly)).toEqual({ id: 'global-default', runtime: 'claude-code', effort: 'medium', fast: true })
   })
 
-  it('ignores a null/undefined project model and run override', () => {
-    expect(resolveModel('chat', config, { model: null }, null)).toBe('global-default')
-    expect(resolveModel('chat', config, null, undefined)).toBe('global-default')
+  it('a pick (the epic’s for a feature, the lead’s for a worker) wins over every row', () => {
+    const project = { modelRows: { chat: { model: 'project-chat', effort: 'high' as const } } }
+    expect(resolveModelRun('chat', config, project, { pick: { model: 'picked', effort: 'max' } })).toMatchObject({ id: 'picked', effort: 'max' })
+    expect(resolveModelRun('chat', config, project, { pick: { model: 'picked' } })).toMatchObject({ id: 'picked', effort: 'high' })
+    expect(resolveModelRun('chat', config, project, { pick: { model: null, effort: null } })).toMatchObject({ id: 'project-chat' })
   })
 
-  it('resolves review independently of implement, falling to the runtime review default when unset', () => {
-    // Unset: the Review worker runs on the review default of the global model's
-    // runtime, not on the global model itself. `config.stepModels` here is a
-    // partial object with no `review` key — the shape a real config file has.
-    expect(resolveModel('review', config)).toBe('claude-sonnet-5-5')
-    const reviewed = { ...config, stepModels: { ...config.stepModels, review: 'step-review' } }
-    expect(resolveModel('review', reviewed)).toBe('step-review')
-    expect(resolveModel('implement', reviewed)).toBe('step-implement')
+  it('drops an effort the landed model does not offer, so the model starts on its own', () => {
+    const effortsOf = (m: { id: string }) => (m.id === 'claude-haiku-4-5' ? [] : m.id === 'claude-sonnet-5' ? ['low', 'medium', 'high'] : undefined)
+    const xhigh = { ...config, effort: 'xhigh' as const, steps: { prepare: { model: 'claude-haiku-4-5' }, review: { model: 'claude-sonnet-5' } } }
+    expect(resolveModelRun('prepare', xhigh, null, { effortsOf })).not.toHaveProperty('effort')
+    expect(resolveModelRun('review', xhigh, null, { effortsOf })).not.toHaveProperty('effort')
+    // Unknown levels are kept: the runtime ignores a level the session does not offer.
+    expect(resolveModelRun('chat', xhigh, null, { effortsOf })).toMatchObject({ effort: 'xhigh' })
+    expect(resolveModelRun('review', { ...xhigh, effort: 'high' as const }, null, { effortsOf })).toMatchObject({ effort: 'high' })
   })
 
-  it('picks the review default by the runtime the global model runs on', () => {
-    expect(resolveModel('review', { model: 'gpt-5.6-sol', stepModels: {}, discovered: [] })).toBe(
-      'gpt-5.6-terra',
-    )
-    expect(
-      resolveModelEntry('review', {
-        model: 'my-codex-proxy',
-        stepModels: { smoke: 'x' },
-        models: [{ id: 'my-codex-proxy', runtime: 'codex' }],
-        discovered: [],
-      }),
-    ).toEqual({ id: 'gpt-5.6-terra', runtime: 'codex' })
-    expect(stepDefaultModel('review', { model: 'claude-opus-5', discovered: [] })).toBe('claude-sonnet-5-5')
-    expect(stepDefaultModel('chat', { model: 'claude-opus-5', discovered: [] })).toBe('claude-opus-5')
+  it('leaves effort and fast unset when no row sets them', () => {
+    expect(resolveModelRun('chat', { model: 'm', steps: {}, discovered: [] })).toEqual({ id: 'm', runtime: 'claude-code' })
   })
 
-  it('a project model and a run override still beat the review default', () => {
-    expect(resolveModel('review', config, { model: 'project-model' })).toBe('project-model')
-    expect(resolveModel('review', config, null, 'run-model')).toBe('run-model')
-  })
-
-  it('a parsed config whose stepModels lacks review still gets the review default', () => {
-    const cfg = { ...RuncastleConfig.parse({ model: 'gpt-5.6-sol', stepModels: { smoke: 'gpt-5.6-luna' } }), discovered: [] }
-    expect(cfg.stepModels.review).toBeUndefined()
-    expect(resolveModel('review', cfg)).toBe('gpt-5.6-terra')
-    expect(resolveModel('chat', cfg)).toBe('gpt-5.6-sol')
+  it('carries the runtime of the model that won', () => {
+    const roster = { ...config, models: [{ id: 'my-proxy/gpt', runtime: 'codex' as const }], discovered: [{ id: 'gpt-next', runtime: 'codex' as const }] }
+    expect(resolveModelRun('chat', roster, { modelRows: { chat: { model: 'my-proxy/gpt' } } })).toMatchObject({ runtime: 'codex' })
+    expect(resolveModelRun('chat', { ...roster, model: 'gpt-next' })).toMatchObject({ id: 'gpt-next', runtime: 'codex' })
+    expect(resolveModelRun('chat', { ...roster, model: 'mystery' })).toMatchObject({ runtime: 'claude-code' })
   })
 })
 
-describe('resolveModelEntry — the same chain, resolved to { id, runtime }', () => {
+describe('offeredModels — the global notes with a project’s changes', () => {
   const config = {
-    model: 'claude-opus-5',
-    stepModels: { implement: 'gpt-5.6-sol', smoke: 'my-proxy/gpt' },
-    models: [{ id: 'my-proxy/gpt', runtime: 'codex' as const, note: 'cheap smoke' }],
-    discovered: [{ id: 'gpt-next', runtime: 'codex' as const }],
+    discovered: [],
+    models: [
+      { id: 'claude-sonnet-5', runtime: 'claude-code' as const, note: 'Most work' },
+      { id: 'claude-haiku-4-5', runtime: 'claude-code' as const, note: 'Mechanical work' },
+      { id: 'claude-opus-5', runtime: 'claude-code' as const, note: '  ' },
+    ],
   }
 
-  it('yields an entry for every step', () => {
-    for (const step of MODEL_STEPS) {
-      const entry = resolveModelEntry(step, config)
-      expect(typeof entry.id).toBe('string')
-      expect(['claude-code', 'codex']).toContain(entry.runtime)
+  it('offers every model with a note, in roster order', () => {
+    expect(offeredModels(config).map((m) => [m.id, m.note])).toEqual([
+      ['claude-sonnet-5', 'Most work'],
+      ['claude-haiku-4-5', 'Mechanical work'],
+    ])
+  })
+
+  it('applies a reworded note, a hidden model and a project-only model', () => {
+    const notes = {
+      'claude-sonnet-5': { note: 'Anything but the parser' },
+      'claude-haiku-4-5': { hidden: true },
+      'gpt-5.6-sol': { note: 'Docs and copy' },
+      'claude-fable-5': { note: '' },
     }
-  })
-
-  it('carries the runtime of whichever link of the chain wins', () => {
-    expect(resolveModelEntry('chat', config)).toMatchObject({
-      id: 'claude-opus-5',
-      runtime: 'claude-code',
-    })
-    expect(resolveModelEntry('implement', config)).toMatchObject({
-      id: 'gpt-5.6-sol',
-      runtime: 'codex',
-    })
-    expect(resolveModelEntry('smoke', config)).toMatchObject({
-      id: 'my-proxy/gpt',
-      runtime: 'codex',
-    })
-    expect(resolveModelEntry('implement', config, { model: 'claude-sonnet-5' })).toMatchObject({
-      id: 'claude-sonnet-5',
-      runtime: 'claude-code',
-    })
-    expect(
-      resolveModelEntry('implement', config, { model: 'claude-sonnet-5' }, 'gpt-5.6-luna'),
-    ).toMatchObject({ id: 'gpt-5.6-luna', runtime: 'codex' })
-  })
-
-  it('agrees with resolveModel on the id at every link', () => {
-    for (const step of MODEL_STEPS) {
-      expect(resolveModelEntry(step, config).id).toBe(resolveModel(step, config))
-      expect(resolveModelEntry(step, config, { model: 'p' }).id).toBe(
-        resolveModel(step, config, { model: 'p' }),
-      )
-    }
-  })
-
-  it('falls back to claude-code for an id no roster knows', () => {
-    expect(resolveModelEntry('chat', { ...config, model: 'mystery-model' })).toEqual({
-      id: 'mystery-model',
-      runtime: 'claude-code',
-    })
-  })
-
-  it('resolves a discovered-only model to its discovered runtime', () => {
-    expect(resolveModelEntry('chat', { ...config, model: 'gpt-next' })).toEqual({
-      id: 'gpt-next',
-      runtime: 'codex',
-    })
-    expect(modelEntryFor('gpt-next', config)).toEqual({ id: 'gpt-next', runtime: 'codex' })
+    expect(offeredModels(config, notes)).toEqual([
+      { id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Anything but the parser' },
+      { id: 'gpt-5.6-sol', runtime: 'codex', note: 'Docs and copy' },
+    ])
   })
 })
 
@@ -448,15 +364,15 @@ describe('configuredRuntimes', () => {
     expect(configuredRuntimes({ ...RuncastleConfig.parse({}), discovered: [] })).toEqual(['claude-code'])
   })
 
-  it('picks up a runtime a per-step override brought in', () => {
-    const config = RuncastleConfig.parse({ stepModels: { implement: 'gpt-5.6-sol' } })
+  it('picks up a runtime a row brought in', () => {
+    const config = RuncastleConfig.parse({ steps: { worker: { model: 'gpt-5.6-sol' } } })
     expect(configuredRuntimes({ ...config, discovered: [] })).toEqual(['claude-code', 'codex'])
   })
 
   it('is codex alone for a codex-only operator', () => {
     const config = RuncastleConfig.parse({
       model: 'gpt-5.6-sol',
-      stepModels: { smoke: 'gpt-5.6-luna' },
+      steps: { prepare: { model: 'gpt-5.6-luna' } },
     })
     expect(configuredRuntimes({ ...config, discovered: [] })).toEqual(['codex'])
   })
@@ -470,7 +386,7 @@ describe('configuredRuntimes', () => {
   })
 
   it('ignores blank extra ids — an unset override selects no runtime', () => {
-    const config = RuncastleConfig.parse({ model: 'gpt-5.6-sol', stepModels: {} })
+    const config = RuncastleConfig.parse({ model: 'gpt-5.6-sol', steps: {} })
     expect(configuredRuntimes({ ...config, discovered: [] }, [null, undefined, ''])).toEqual(['codex'])
   })
 })

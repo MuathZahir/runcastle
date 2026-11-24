@@ -4,7 +4,7 @@ import type { EventRow } from '@runcastle/core'
 import type { FeatureFull } from '../../lib/api'
 import type { ChatNoticeTarget, StandingNotice } from '../../lib/chat-notices'
 import { mainChatInbox } from '../../lib/composer-inbox'
-import { readyToTestWhy } from '@runcastle/core'
+import { isReadyToTestWhy } from '@runcastle/core'
 import type { ModelPick } from '../../lib/use-thread'
 import { FeatureNoticeDeck } from '../chat/FeatureNoticeDeck'
 import { scenarioErrandHint } from '../chat/ScenarioChat'
@@ -167,7 +167,7 @@ export function FeatureChat({
           standing={standing}
           active
           onView={onView}
-          readyToTest={!!full.need?.why.startsWith(readyToTestWhy(''))}
+          readyToTest={!!full.need && isReadyToTestWhy(full.need.why)}
         />
       </ThreadColumn>
       </OrchestratorNameContext.Provider>

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,8 +6,9 @@ import type { Feature, ReviewFindingInput, WorkerRow } from '@runcastle/core'
 import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
+import { resolvedThreadRun } from '../src/threads/launch'
 import { sessionAudience, toolReportFinding, toolReviewDrive, toolsForAudience, toolResolveFinding, toolReviewHandBack, toolStartReview } from '../src/mcp/server'
-import { resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listByFeature as listFindings, reportFinding } from '../src/services/review-findings'
 import { reviewPackage, workerPass } from '../src/services/review-package'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
@@ -33,7 +35,7 @@ import { useDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, seedProject, tmpRepo } from './helpers/fixtures'
 import { createFakeAcp, FAKE_LAUNCH, type FakeAcp, type FakeTurn } from './support/fake-acp-agent'
-import { initRepo } from './support/fake-workers'
+import { commitOn, initRepo } from './support/fake-workers'
 import { promptsOf } from './support/thread-launch'
 
 /**
@@ -91,7 +93,7 @@ beforeEach(async () => {
   drive = fakeDrive()
   setReviewDriveHostForTests(drive)
   setReviewDriveRetryForTests(5)
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   vi.stubEnv('CLAUDE_CODE_OAUTH_TOKEN', 'test-token')
 })
 
@@ -209,6 +211,9 @@ describe('a drive review', () => {
     const pack = await reviewPackage(ctx, workerPass(w), feature, repo)
     expect(pack).toMatchObject({ ticketId: w.id, seq: null, verdict: 'Drive review: the theme picker works but forgets · 1 defect' })
     expect(pack.findings.map((f) => f.id)).toEqual([finding!.id])
+    // It keeps the commit it drove, so its pictures can say when the branch moved on.
+    expect(w.reviewedCommit).toBe(execFileSync('git', ['rev-parse', 'feature/work'], { cwd: repo, encoding: 'utf8' }).trim())
+    expect(pack.commitsSince).toBe(0)
 
     // The lead closes it as it closes any finding.
     toolResolveFinding(ctx, leadSession(), { findingId: finding!.id, disposition: 'addressed', note: 'Fixed in abc1234.' })
@@ -323,6 +328,10 @@ describe('a gates review', () => {
     expect(leadPackages()).toHaveLength(1)
     expect(leadPackages()[0]?.text).toContain('The typecheck fails')
     expect(drive.asks).toBe(0)
+    // The commit it read, and how far the branch has moved since.
+    expect(w.reviewedCommit).toBe(execFileSync('git', ['rev-parse', 'feature/work'], { cwd: repo, encoding: 'utf8' }).trim())
+    commitOn(repo, 'feature/work', 'later.txt', 'x', 'a later commit')
+    expect((await reviewPackage(ctx, workerPass(w), feature, repo)).commitsSince).toBe(1)
   })
 
   it('is offered report_finding and hand_back, and review_drive is refused to it when called', async () => {
@@ -378,9 +387,9 @@ describe('a verify review', () => {
 describe("a review's model", () => {
   const modelOf = (id: string) => getWorker(ctx, id)?.model
 
-  it('is the per-runtime review default when the review step is unset, for gates, drive and verify reviews', async () => {
-    // A stepModels object without a review key: the shape a real config file has.
-    expect(ctx.config.stepModels.review).toBeUndefined()
+  it('follows the Default row while Reviewing is unset, for gates, drive and verify reviews', async () => {
+    expect(ctx.config.steps.review).toBeUndefined()
+    ctx.config.model = 'claude-sonnet-5-5'
     realHost(reviewer(() => {}))
     const gates = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(gates.workerId)).toBe('claude-sonnet-5-5')
@@ -393,23 +402,26 @@ describe("a review's model", () => {
     expect(modelOf(driven.workerId)).toBe('claude-sonnet-5-5')
   })
 
-  it('is the Review setting when set, and a project model beats it', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, review: 'claude-haiku-4-5' }
+  it('is the Reviewing row when set, and a project’s Default beats it', async () => {
+    ctx.config.steps = { ...ctx.config.steps, review: { model: 'claude-haiku-4-5' } }
     realHost(reviewer(() => {}))
     const set = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(set.workerId)).toBe('claude-haiku-4-5')
-    ctx.db.update(projects).set({ model: 'claude-opus-5[1m]' }).where(eq(projects.id, feature.projectId)).run()
+    ctx.db.update(projects).set({ modelRows: { default: { model: 'claude-opus-5[1m]' } } }).where(eq(projects.id, feature.projectId)).run()
     const project = await toolStartReview(ctx, leadSession(), { mode: 'gates' })
     expect(modelOf(project.workerId)).toBe('claude-opus-5[1m]')
+    // It starts on the Reviewing row's fast mode, which the project's Default does not set.
+    ctx.config.steps = { review: { model: 'claude-haiku-4-5', fast: true } }
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, project.workerId)!)).toMatchObject({ id: 'claude-opus-5[1m]', fast: true })
   })
 
-  it('is the model the lead names when it is annotated, and refused when it is not', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, review: 'claude-haiku-4-5' }
+  it('is the model the lead names when it has a note, and refused when it has none', async () => {
+    ctx.config.steps = { ...ctx.config.steps, review: { model: 'claude-haiku-4-5' } }
     ctx.config.models = [{ id: 'claude-opus-5', runtime: 'claude-code', note: 'opus — screens' }]
     realHost(reviewer(() => {}))
     const named = await toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-opus-5' })
     expect(modelOf(named.workerId)).toBe('claude-opus-5')
-    await expect(toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-sonnet-5' })).rejects.toThrow(/not annotated/)
+    await expect(toolStartReview(ctx, leadSession(), { mode: 'gates', model: 'claude-sonnet-5' })).rejects.toThrow(/has no note/)
   })
 })
 

@@ -21,6 +21,12 @@ export interface ThreadCardsTarget {
   onOpenDesign: (path: string) => void
   /** Open the Design view's list; none where there is no list (the phone). */
   onOpenDesignList?: () => void
+  /**
+   * A review package's "Drive this" (ready-hands-you-what-to-test decision 12):
+   * start a test drive at the scenario, or switch this feature's running drive
+   * to it, then open the drive view. Only the feature's own page can.
+   */
+  onDriveScenario?: (file: string) => void
 }
 
 export const ThreadCardsContext = createContext<ThreadCardsTarget | null>(null)

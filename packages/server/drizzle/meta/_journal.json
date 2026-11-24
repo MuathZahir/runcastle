@@ -561,6 +561,34 @@
       "when": 1795327897614,
       "tag": "0079_drop_autopilot",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "6",
+      "when": 1795414443105,
+      "tag": "0080_ready_scenarios",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "6",
+      "when": 1795499491793,
+      "tag": "0081_model_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "6",
+      "when": 1795499507814,
+      "tag": "0082_drop_project_model",
+      "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "6",
+      "when": 1795502284612,
+      "tag": "0083_feature_model",
+      "breakpoints": true
     }
   ]
 }

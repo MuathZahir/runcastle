@@ -21,8 +21,9 @@ import type { FeatureListItem } from '../../../lib/api'
 import type { FeatureAction } from '../../../lib/chat-thread'
 import { triageOf } from '../../../lib/feature-ui/sidebar'
 import { FeatureProgressIcon, featureStateWords } from '../../SidebarParts'
-import type { Involvement } from '@runcastle/core'
+import { rosterLabel, type Involvement } from '@runcastle/core'
 import { InvolvementSelect } from '../../involvement/Involvement'
+import { EFFORT_LABEL } from './ComposerParts'
 import { INSET, WELL } from './surfaces'
 
 /**
@@ -291,15 +292,41 @@ export function FeaturesCard({
     </div>
   )
 
+  /** A created row's "Involve me in" picker, and beside it the epic's pick in quiet words (a-models-page-you-can-scan decision 17). */
   function involvementControl(row: FeatureActionRow): ReactNode {
-    if (!involvement || !CREATED.includes(row.actions[0]!)) return null
-    const level = involvement.levelOf(row)
-    return level && <InvolvementSelect value={level} onChange={(next) => involvement.onChange(row.featureId, next)} align="start" />
+    if (!CREATED.includes(row.actions[0]!)) return null
+    const level = involvement?.levelOf(row)
+    const pick = row.feature && pickWords(row.feature)
+    if (!level && !pick) return null
+    return (
+      <span className="flex min-w-0 items-center gap-2">
+        {involvement && level && <InvolvementSelect value={level} onChange={(next) => involvement.onChange(row.featureId, next)} align="start" />}
+        {pick && <span className={cx('min-w-0 truncate text-sm text-text-tertiary', !level && 'pl-2')}>{pick}</span>}
+      </span>
+    )
   }
 }
 
 /** The rows a creation card is made of: only these carry the "Involve me in" picker. */
 const CREATED: readonly FeatureAction[] = ['created', 'parked']
+
+/**
+ * The model and effort the epic picked for a feature, readable: "Opus 5.5 ·
+ * High". Not a control: the feature's chat changes it, with its model picker.
+ * Null when the epic picked neither.
+ */
+export function pickWords(feature: Pick<FeatureListItem, 'model' | 'effort'>): string | null {
+  const model = feature.model ? modelWords(feature.model) : null
+  const effort = feature.effort ? EFFORT_LABEL[feature.effort] : null
+  if (!model) return effort && `${effort} effort`
+  return [model, effort].filter(Boolean).join(' · ')
+}
+
+/** A model id by name, whichever runtime names it ("Opus 5.5", "5.6 Sol"); the id itself when neither does. */
+function modelWords(id: string): string {
+  const claude = rosterLabel(id, 'claude-code')
+  return claude !== id ? claude : rosterLabel(id, 'codex')
+}
 
 // ---- runcastle's news ----
 

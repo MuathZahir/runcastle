@@ -32,9 +32,9 @@ export function newestNeed(needs: Iterable<Need | null | undefined>): Need | nul
   return newest
 }
 
-/** The line `declare_ready` waits on (decision 8). */
+/** The line `declare_ready` waits on (decision 8): the first scenario handed over, when there is one. */
 export function readyToTestWhy(scenario: string): string {
-  return `Ready to test · ${scenario}`
+  return scenario ? `Ready to test · ${scenario}` : 'Ready to test'
 }
 
 /** Whether a need is `declare_ready`'s: the feature waits on a test drive, not an answer. */

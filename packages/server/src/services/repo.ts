@@ -45,6 +45,8 @@ export function rowToFeature(row: FeatureSelect): Feature {
     lastHumanMessageAt: row.lastHumanMessageAt,
     lastDispatchAt: row.lastDispatchAt,
     involvement: row.involvement,
+    model: row.model,
+    effort: row.effort,
   })
 }
 
@@ -55,7 +57,8 @@ export function rowToProject(row: ProjectSelect): Project {
     repoPath: row.repoPath,
     sessionBranch: row.sessionBranch ?? undefined,
     devCommand: row.devCommand ?? undefined,
-    model: row.model ?? undefined,
+    modelRows: row.modelRows ?? undefined,
+    modelNotes: row.modelNotes ?? undefined,
     setupCommand: row.setupCommand ?? undefined,
     verifyCommands: row.verifyCommands ?? undefined,
     knownFailures: row.knownFailures ?? undefined,
