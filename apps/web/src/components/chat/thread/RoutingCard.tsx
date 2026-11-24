@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import { IconCheck, IconChevronRight, IconPlus, IconSparkle, IconUndo, IconX } from '../../../icons'
 import type { EpicColor, EpicIconId } from '../../../lib/epic-look'
 import { isMacLike } from '../../../lib/platform'
+import { useIsPhone } from '../../../lib/use-phone'
 import { Markdown } from '../../Markdown'
 import { EpicGlyph } from '../../SidebarEpics'
 import { DOCK } from './AskDock'
@@ -253,6 +254,8 @@ export function RoutingCard({
   }
   const n = pieces.length
   const mac = typeof navigator !== 'undefined' && isMacLike(navigator.platform, navigator.userAgent)
+  // A phone has no keyboard chord to show.
+  const phone = useIsPhone()
   return (
     <div
       role="group"
@@ -306,9 +309,11 @@ export function RoutingCard({
           placeholder="Or tell the agent what to change"
           className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
         />
-        <span aria-hidden className="inline-flex shrink-0 items-center gap-0.5 text-xs text-text-tertiary">
-          <Kbd>{mac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>Enter</Kbd>
-        </span>
+        {!phone && (
+          <span aria-hidden className="inline-flex shrink-0 items-center gap-0.5 text-xs text-text-tertiary">
+            <Kbd>{mac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>Enter</Kbd>
+          </span>
+        )}
         <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} onClick={accept}>
           {routeLabel(pieces, homes)}
         </Button>
