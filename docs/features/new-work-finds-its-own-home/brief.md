@@ -37,10 +37,6 @@ Also agreed: an epic's agent that sees a request does not fit gives a one-click 
 - Where the chat that produced a lone feature stays reachable from, if anywhere.
 - What a lone row looks like beside an epic row. The human decides from designs.
 
-## Ideas for later
-
-- **Notes triage through the router** (the human, 2026-11-24): "this would be a very intuitive place to add notes triaging. So instead of forcing all notes to be triaged in one epic, the notes pass through this router and each note gets routed correctly." Today "Triage notes" opens a project chat, which becomes one epic holding every note's work. Lead's view: right idea, as a follow-up feature once this one ships, since it reuses this feature's routing and delivery. It needs its own reply shape: one list of notes, each with its proposed home and a way to change it, sent with one click, not a choice row per note.
-
 ## Ordering
 
 Waits on "Epics hold their own work" and starts by itself when that merges.
@@ -89,3 +85,13 @@ Involve me in: Everything
 ### 10. The routing reply always offers every choice
 **Decision:** When the New chat's agent suggests where the work goes, its reply shows the other choices beside the suggestion (for example "Send to Sidebar Cut", "Make it a new epic", "Quick feature"). The one the human clicks wins; saying so in words works too.
 **Why:** The human: "I don't want the action that was recommended (I want to create a new epic instead of route to the existing one)". Agreed with decision 9.
+
+### 11. The routing reply is a card, one row per piece of work
+**Decision:** The New chat's agent gets a tool of its own that proposes the routing as a card: one row per piece of work in the message, each with its proposed home (an open epic, a quick feature, or a new epic). A row expands to show what will be sent: the human's words for an epic, the short brief for a quick feature. Each row has a picker to change its home to any open epic, "Quick feature" or "New epic". Accepting the card carries out every routing at once. A new-epic row opens a new epic chat seeded with its piece. The New chat is thrown away when nothing became a quick feature; otherwise it is kept hidden as decision 6 says. Reading and accepting a quick feature's brief settles it; the agent may still ask in chat first.
+**Why:** The human proposed it (2026-11-24): "the user can see everything at once (maybe clicking would expand to show the full text instead of just the title). Then if he accepts, the routings happen." One message often holds work for several homes, which a single question cannot route, and accepting does the routing itself rather than relying on the agent's follow-up tool calls. The per-row picker keeps decision 10's "every choice". Agreed: "Agreed. Do it".
+**Supersedes:** 10
+
+### 12. Notes triage goes through the router
+**Decision:** "Triage notes" opens a New chat with the notes in it, and the routing card gets one row per note. Accepting routes each note to its home and marks it handled. This replaces today's triage, which makes one epic hold every note's work.
+**Why:** The human (2026-11-24): "instead of forcing all notes to be triaged in one epic, the notes pass through this router and each note gets routed correctly." First kept as an idea for later; folded into this feature once the card made it the same mechanism ("this would fold the triage thing here too"). Agreed: "Agreed. Do it".
+
