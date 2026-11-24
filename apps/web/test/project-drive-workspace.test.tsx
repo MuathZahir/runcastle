@@ -31,6 +31,10 @@ const threadNew = vi.fn()
 const threadSend = vi.fn()
 /** The chat column's first Send, while the column in front can start its thread. */
 const columnStart = vi.hoisted(() => ({ current: null as (() => Promise<void>) | null }))
+/** The routing card's wiring the column in front was given: its pickers' epics and where accepting lands. */
+const columnRouting = vi.hoisted(() => ({
+  current: null as { epics: { id: string; title: string }[]; onRouted: (r: unknown) => void } | null,
+}))
 const talkToProject = vi.fn()
 const dryRunStop = vi.fn()
 /** Whether `project.talkToProject` is still launching, so its answer has not come back. */
@@ -208,9 +212,16 @@ vi.mock('../src/lib/use-session-branch', () => ({
 vi.mock('../src/components/TerminalView', () => ({ TerminalView: () => null }))
 // The thread itself is ThreadColumn's own test; here it names which thread is in front.
 vi.mock('../src/components/chat/ThreadColumn', () => ({
-  ThreadColumn: (props: { label?: string; threadId: string | null; start?: () => Promise<string>; onStarted?: (id: string) => void }) => {
+  ThreadColumn: (props: {
+    label?: string
+    threadId: string | null
+    start?: () => Promise<string>
+    onStarted?: (id: string) => void
+    routing?: typeof columnRouting.current
+  }) => {
     // What the composer's first Send would call: start the thread, then say its id.
     columnStart.current = props.start ? async () => props.onStarted?.(await props.start!()) : null
+    columnRouting.current = props.routing ?? null
     return <section aria-label={props.label} data-thread-column="" data-thread={props.threadId ?? 'new'} />
   },
   ThreadOpening: () => <section aria-label="Chat" aria-busy="true" data-thread-column="" />,
@@ -735,6 +746,114 @@ describe('New chat with a chat running', () => {
       expect(rows[i]).toContain(name)
       expect(rows[i]).toContain(state)
     })
+  })
+})
+
+/**
+ * After the routing card (new-work-finds-its-own-home decision 13): accepting
+ * closes the New chat and lands where the work went — one epic's chat, one
+ * quick feature's page, or a fresh New screen with the pop-up — and the places
+ * that received work glow in the sidebar. The card itself is RoutingCard's
+ * test; here the column in front reports the accepted result.
+ */
+describe('landing after the routing card', () => {
+  const onOpenFeature = vi.fn()
+  const routedTo = (over: Record<string, unknown>) => ({ notes: false, ...over })
+  async function routeFromNew(result: unknown) {
+    threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea')]
+    render(
+      <SidebarThreadsProvider>
+        <div data-sidebar="">
+          <SidebarFor />
+        </div>
+        <ProjectWorkspace projectId="proj_1" talk={talk({ session: liveChat })} onOpenFeature={onOpenFeature} />
+      </SidebarThreadsProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
+    await act(async () => {
+      await columnStart.current?.()
+    })
+    expect(chatInFront()?.dataset.thread).toBe('th_new')
+    await act(async () => {
+      columnRouting.current?.onRouted(result)
+    })
+  }
+  const glowing = (): HTMLElement[] => [...sidebar().querySelectorAll<HTMLElement>('.animate-glow-twice')]
+
+  it('offers every epic but the New chat asking in the card’s pickers', async () => {
+    threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea'), entry('th_new', 'New', 3_000)]
+    mountWithSidebar(talk({ session: liveChat }))
+    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
+    await act(async () => {
+      await columnStart.current?.()
+    })
+    expect(columnRouting.current?.epics.map((e) => e.title)).toEqual(['Audit the journal', 'An older idea'])
+  })
+
+  it('lands on the epic’s chat when everything went to one, which glows in the sidebar', async () => {
+    await routeFromNew(
+      routedTo({
+        landing: { kind: 'chat', chatId: 'sess_old' },
+        routed: [{ pieceId: 'a', title: 'Export as CSV', home: { kind: 'epic', chatId: 'sess_old' }, chatId: 'sess_old' }],
+      }),
+    )
+    expect(chatInFront()?.dataset.thread).toBe('sess_old')
+    expect(glowing().map((g) => g.querySelector('[data-epic]')?.getAttribute('data-epic'))).toEqual(['sess_old'])
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(onOpenFeature).not.toHaveBeenCalled()
+  })
+
+  it('lands on the quick feature’s page when the work became one', async () => {
+    await routeFromNew(
+      routedTo({
+        landing: { kind: 'feature', featureId: 'feat_quick' },
+        routed: [{ pieceId: 'a', title: 'Fix the typos', home: { kind: 'quick' }, featureId: 'feat_quick' }],
+      }),
+    )
+    expect(onOpenFeature).toHaveBeenCalledWith('feat_quick')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('lands on a fresh New screen with the pop-up when the work went to several places; each row opens its place', async () => {
+    await routeFromNew(
+      routedTo({
+        landing: { kind: 'new' },
+        routed: [
+          { pieceId: 'a', title: 'Search matches slugs', home: { kind: 'epic', chatId: 'sess_1' }, chatId: 'sess_1' },
+          { pieceId: 'b', title: 'Fix the typos', home: { kind: 'quick' }, featureId: 'feat_quick' },
+          { pieceId: 'c', title: 'Shared Projects', home: { kind: 'new' }, chatId: 'sess_old' },
+        ],
+      }),
+    )
+    expect(chatInFront()?.dataset.thread).toBe('new')
+    const popup = screen.getByRole('status', { name: '3 pieces routed' })
+    expect(within(popup).getByText('Sent to Audit the journal')).toBeTruthy()
+    expect(within(popup).getByText('Quick feature created')).toBeTruthy()
+    expect(within(popup).getByText('Epic started')).toBeTruthy()
+    // New is open: the Ask box has stepped out of the list.
+    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
+    // Both epics that received work glow: the one it was sent to, and the one it started.
+    expect(glowing().map((g) => g.querySelector('[data-epic]')?.getAttribute('data-epic'))).toEqual(['sess_1', 'sess_old'])
+    fireEvent.click(within(popup).getByRole('button', { name: /Fix the typos/ }))
+    expect(onOpenFeature).toHaveBeenCalledWith('feat_quick')
+  })
+
+  it('opens an epic from the pop-up, and the pop-up goes', async () => {
+    await routeFromNew(
+      routedTo({
+        landing: { kind: 'new' },
+        notes: true,
+        routed: [
+          { pieceId: 'n1', title: 'Header says Working', home: { kind: 'epic', chatId: 'sess_old' }, chatId: 'sess_old' },
+          { pieceId: 'n2', title: 'Test note', home: { kind: 'dismiss' } },
+        ],
+      }),
+    )
+    const popup = screen.getByRole('status', { name: '2 notes routed' })
+    expect(within(popup).getByRole('button', { name: /Test note/ }).hasAttribute('disabled')).toBe(true)
+    fireEvent.click(within(popup).getByRole('button', { name: /Header says Working/ }))
+    expect(chatInFront()?.dataset.thread).toBe('sess_old')
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })
 

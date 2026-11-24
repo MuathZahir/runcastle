@@ -332,7 +332,7 @@ function RoutingDock({
 }) {
   const toast = useToast()
   const route = trpc.thread.route.useMutation({
-    onSuccess: onRouted,
+    onSuccess: (result) => onRouted(result),
     onError: (e) => toast.push(e.message),
   })
   return (

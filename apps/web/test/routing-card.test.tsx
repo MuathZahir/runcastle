@@ -1,0 +1,200 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RoutePiece, RouteResult, ThreadEvent } from '@runcastle/core'
+import { fakeTrpc } from './fake-trpc'
+import { openList } from './floating'
+import type { RouteEpic } from '../src/components/chat/thread/RoutingCard'
+
+/**
+ * The routing card (new-work-finds-its-own-home decisions 11, 12): the New
+ * chat's agent proposes where the work goes, one row per piece; the card docks
+ * where the composer is, from `view.routing`. A row opens to what will be
+ * sent, its picker offers every open epic, a quick feature and a new epic (and
+ * Dismiss for a note), and Route calls `thread.route` with the homes the human
+ * changed. The seam is ThreadColumn on the real tRPC hooks; the server is
+ * faked by path, `thread.route` with it.
+ */
+
+const toasts = vi.hoisted(() => [] as string[])
+vi.mock('../src/lib/toast', () => ({ useToast: () => ({ push: (m: string) => toasts.push(m) }) }))
+vi.mock('../src/lib/live', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/lib/live')>()),
+  useLivePoll: () => false,
+}))
+
+const { ThreadColumn } = await import('../src/components/chat/ThreadColumn')
+
+const at = 1_700_000_000_000
+
+const piece = (id: string, title: string, home: RoutePiece['home'], over: Partial<RoutePiece> = {}): RoutePiece => ({
+  id,
+  title,
+  why: `Why ${title}`,
+  words: `The human's words for ${title}`,
+  brief: `## Purpose\n\nThe brief for ${title}.`,
+  oneLiner: title,
+  epicName: `${title} Epic`,
+  home,
+  ...over,
+})
+
+const SLUGS = piece('slugs', 'Sidebar search matches slugs', { kind: 'epic', chatId: 'c_sidebar' })
+const TYPOS = piece('typos', 'Fix the settings typos', { kind: 'quick' })
+const SHARED = piece('shared', 'Shared projects', { kind: 'new' }, { epicName: 'Shared Projects' })
+
+const EPICS: RouteEpic[] = [
+  { id: 'c_sidebar', title: 'Sidebar Cut', color: 'violet', icon: 'layout', line: '2 features in motion' },
+  { id: 'c_billing', title: 'Billing Export', color: 'amber', line: 'Last active 1d ago' },
+]
+
+function log(pieces: RoutePiece[], notes = false): ThreadEvent[] {
+  return [
+    { i: 0, at, type: 'prompt', id: 'p1', text: 'Here is a lot of work', source: 'human' },
+    { i: 1, at, type: 'turn_started' },
+    { i: 2, at, type: 'agent_text', messageId: 'm1', text: 'I’d split this.' },
+    { i: 3, at, type: 'routing_proposed', routingId: 'r1', pieces, notes },
+    { i: 4, at, type: 'turn_ended', reason: 'end_turn' },
+  ]
+}
+
+const RESULT: RouteResult = { landing: { kind: 'new' }, routed: [], notes: false }
+
+function server(events: ThreadEvent[], route: (input: unknown) => unknown = () => RESULT) {
+  return fakeTrpc({
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.events': ({ after }: { after?: number }) => ({ events: events.filter((e) => after === undefined || e.i > after) }),
+    'thread.send': () => ({ promptId: 'p_sent' }),
+    'thread.route': route,
+  })
+}
+
+function mount(events: ThreadEvent[], route?: (input: unknown) => unknown) {
+  const api = server(events, route)
+  const onRouted = vi.fn()
+  render(<ThreadColumn threadId="th_new" routing={{ epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
+  return { api, onRouted }
+}
+
+const card = () => screen.findByRole('group', { name: 'Where this goes' })
+const row = (title: string) => screen.getByText(title).closest('[data-route-row]') as HTMLElement
+const picker = (title: string) => screen.getByRole('combobox', { name: new RegExp(`^${title}: goes to`) })
+
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+  toasts.length = 0
+})
+
+describe('the routing card', () => {
+  it('docks in place of the composer, one row per piece, each with its proposed home and why', async () => {
+    mount(log([SLUGS, TYPOS, SHARED]))
+    const c = await card()
+    expect(within(c).getByText('Where each of the 3 pieces goes')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull()
+    expect(picker('Sidebar search matches slugs').textContent).toContain('Sidebar Cut')
+    expect(picker('Fix the settings typos').textContent).toContain('Quick feature')
+    expect(picker('Shared projects').textContent).toContain('New epic: Shared Projects')
+    expect(within(c).getByText('Why Fix the settings typos')).toBeTruthy()
+    expect(within(c).getByRole('button', { name: /Route all 3/ })).toBeTruthy()
+    expect(screen.getByText('Nothing moves until you accept')).toBeTruthy()
+  })
+
+  it('keeps the composer for a chat that docks no card, even with a routing in its log', async () => {
+    const api = server(log([TYPOS]))
+    render(<ThreadColumn threadId="th_new" />, { wrapper: api.Wrapper })
+    expect(await screen.findByRole('textbox', { name: 'Message' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Where this goes' })).toBeNull()
+  })
+
+  it('opens a row to what its home receives: the words for an epic, the brief for a quick feature, the new epic’s name', async () => {
+    mount(log([SLUGS, TYPOS, SHARED]))
+    await card()
+    const toggle = (title: string) => within(row(title)).getByRole('button', { expanded: false })
+    fireEvent.click(toggle('Sidebar search matches slugs'))
+    expect(screen.getByText('Sent to Sidebar Cut as your message')).toBeTruthy()
+    expect(screen.getByText("The human's words for Sidebar search matches slugs")).toBeTruthy()
+    fireEvent.click(toggle('Fix the settings typos'))
+    expect(screen.getByText('Starts a quick feature with this brief')).toBeTruthy()
+    expect(screen.getByText('The brief for Fix the settings typos.')).toBeTruthy()
+    // One row open at a time.
+    expect(screen.queryByText('Sent to Sidebar Cut as your message')).toBeNull()
+    fireEvent.click(toggle('Shared projects'))
+    expect(screen.getByText('Starts the epic “Shared Projects” with your words')).toBeTruthy()
+  })
+
+  it('opens a lone piece’s row at once, and names the one thing Route does', async () => {
+    mount(log([TYPOS]))
+    const c = await card()
+    expect(within(c).getByText('Here’s where I’d send it')).toBeTruthy()
+    expect(within(row('Fix the settings typos')).getByRole('button', { expanded: true })).toBeTruthy()
+    expect(within(c).getByRole('button', { name: /Create it/ })).toBeTruthy()
+  })
+
+  it('offers every open epic, a quick feature and a new epic in each picker, and Dismiss only for a note', async () => {
+    mount(log([SLUGS]))
+    await card()
+    const options = openList(picker('Sidebar search matches slugs'))
+    expect(options).toEqual([
+      'Sidebar Cut2 features in motion',
+      'Billing ExportLast active 1d ago',
+      'Quick featureOne feature, no epic',
+      'New epicIts own epic, cut into features',
+    ])
+    cleanup()
+    mount(log([piece('n1', 'Test note', { kind: 'dismiss' })], true))
+    const c = await card()
+    expect(within(c).getByText('Here’s where I’d send it')).toBeTruthy()
+    expect(openList(picker('Test note')).some((o) => o.startsWith('Dismiss note'))).toBe(true)
+  })
+
+  it('says how many notes a triage card holds', async () => {
+    mount(log([piece('n1', 'Header says Working', { kind: 'quick' }), piece('n2', 'Test note', { kind: 'dismiss' })], true))
+    expect(within(await card()).getByText('Where each of your 2 notes goes')).toBeTruthy()
+  })
+
+  it('marks a row the human moved, takes it back on Undo, and sends only the homes they changed', async () => {
+    const { api, onRouted } = mount(log([SLUGS, TYPOS, SHARED]))
+    await card()
+    fireEvent.click(picker('Fix the settings typos'))
+    fireEvent.click(screen.getByRole('option', { name: /Billing Export/ }))
+    expect(picker('Fix the settings typos').textContent).toContain('Billing Export')
+    expect(within(row('Fix the settings typos')).getByText('You changed this')).toBeTruthy()
+    fireEvent.click(picker('Shared projects'))
+    fireEvent.click(screen.getByRole('option', { name: /Quick feature/ }))
+    fireEvent.click(within(row('Shared projects')).getByRole('button', { name: 'Back to the suggestion' }))
+    expect(picker('Shared projects').textContent).toContain('New epic')
+    fireEvent.click(screen.getByRole('button', { name: /Route all 3/ }))
+    await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(1))
+    await waitFor(() => expect(onRouted).toHaveBeenCalledWith(RESULT))
+    expect(api.inputs('thread.route')).toEqual([
+      { threadId: 'th_new', routingId: 'r1', homes: { typos: { kind: 'epic', chatId: 'c_billing' } } },
+    ])
+  })
+
+  it('routes on ⌘ or Ctrl Enter from anywhere in the card', async () => {
+    const { api } = mount(log([TYPOS]))
+    fireEvent.keyDown(await card(), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(1))
+  })
+
+  it('says why when routing fails, and keeps the card', async () => {
+    const { onRouted } = mount(log([TYPOS]), () => {
+      throw new Error('Routing is not built yet.')
+    })
+    fireEvent.click(within(await card()).getByRole('button', { name: /Create it/ }))
+    await waitFor(() => expect(toasts).toEqual(['Routing is not built yet.']))
+    expect(onRouted).not.toHaveBeenCalled()
+    expect(screen.getByRole('group', { name: 'Where this goes' })).toBeTruthy()
+  })
+
+  it('sends the agent the human’s own words instead, from the card’s line', async () => {
+    const { api } = mount(log([TYPOS]))
+    await card()
+    const line = screen.getByRole('textbox', { name: 'Tell the agent what to change' })
+    fireEvent.change(line, { target: { value: 'Put it in Billing Export' } })
+    fireEvent.keyDown(line, { key: 'Enter' })
+    await waitFor(() => expect(api.inputs('thread.send')).toEqual([expect.objectContaining({ threadId: 'th_new', text: 'Put it in Billing Export' })]))
+    expect(api.inputs('thread.route')).toEqual([])
+  })
+})

@@ -116,3 +116,19 @@ it('leaves a web link as it was', () => {
   expect(fireEvent.click(a)).toBe(true)
   expect(links.openFeature).not.toHaveBeenCalled()
 })
+
+describe('a new: link (new-work-finds-its-own-home decision 3)', () => {
+  it('opens the New screen with the words it carries', () => {
+    const openNew = vi.fn<(words: string) => void>()
+    const words = 'Export the journal as CSV, with the dates in ISO'
+    show(`That is not this epic's work: [start it in New](new:${encodeURIComponent(words)}).`, { ...fakeLinks(), openNew })
+    fireEvent.click(screen.getByRole('button', { name: 'start it in New' }))
+    expect(openNew).toHaveBeenCalledWith(words)
+  })
+
+  it('reads as its words where nothing can open New, or it carries none', () => {
+    show('[start it in New](new:Export) and [nothing](new:)', fakeLinks())
+    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.getByText(/start it in New and nothing/)).toBeTruthy()
+  })
+})
