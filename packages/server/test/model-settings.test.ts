@@ -215,6 +215,13 @@ describe('the model table (a-models-page-you-can-scan)', () => {
       // Before any chat ran a model: its runtime's levels, and fast mode only from the built-in list.
       expect(models.find((m) => m.id === 'claude-sonnet-5')).toMatchObject({ efforts: ['low', 'medium', 'high', 'max'], fast: false })
     })
+
+    it('keeps a dated snapshot apart from its plain id, which would read alike', () => {
+      addModel(ctx, { id: 'claude-haiku-4-5-20251001', runtime: 'claude-code' }, io())
+      const models = modelTable(ctx, undefined, io()).models
+      expect(models.find((m) => m.id === 'claude-haiku-4-5')?.label).toBe('Haiku 4.5')
+      expect(models.find((m) => m.id === 'claude-haiku-4-5-20251001')?.label).toBe('Haiku 4.5 · 2025-10-01')
+    })
   })
 
   /**

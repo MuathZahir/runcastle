@@ -148,6 +148,23 @@ function handAdded(config: RuncastleConfig, discovery: DiscoverySnapshot): Model
   return config.models.filter((m) => !curated.has(m.id) && !listed.has(m.id))
 }
 
+/**
+ * Two models whose readable names collide (a dated snapshot beside its plain
+ * id: both "Haiku 4.5") keep apart in the pickers: the dated one gains its
+ * date, and any still alike show their id.
+ */
+function distinctLabels(models: TableModelView[]): TableModelView[] {
+  const count = (list: TableModelView[]) => list.reduce((n, m) => n.set(m.label, (n.get(m.label) ?? 0) + 1), new Map<string, number>())
+  const dated = (m: TableModelView) => {
+    const d = /-(\d{4})(\d{2})(\d{2})(?:\[1m\])?$/.exec(m.id)
+    return d ? { ...m, label: `${m.label} · ${d[1]}-${d[2]}-${d[3]}` } : m
+  }
+  const first = count(models)
+  const withDates = models.map((m) => ((first.get(m.label) ?? 0) > 1 ? dated(m) : m))
+  const second = count(withDates)
+  return withDates.map((m) => ((second.get(m.label) ?? 0) > 1 ? { ...m, label: m.id } : m))
+}
+
 /** Everything the model table shows, globally or for one project. */
 export function modelTable(ctx: AppCtx, projectId?: string, io: SettingsIO = {}): ModelTableView {
   const env = io.env ?? process.env
@@ -160,7 +177,7 @@ export function modelTable(ctx: AppCtx, projectId?: string, io: SettingsIO = {})
       source.models.map((m) => [m.id, { model: m, isNew: source.newIds.includes(m.id) }] as const),
     ),
   )
-  const models = roster.map((m): TableModelView => {
+  const models = distinctLabels(roster.map((m): TableModelView => {
     const listed = found.get(m.id)
     const controls = modelControls(m.runtime, roster, m.id)
     return {
@@ -174,7 +191,7 @@ export function modelTable(ctx: AppCtx, projectId?: string, io: SettingsIO = {})
       ...(listed?.model.retirement ? { retires: listed.model.retirement } : {}),
       custom: custom.has(m.id),
     }
-  })
+  }))
   const global = {
     default: { model: config.model, ...(config.effort ? { effort: config.effort } : {}), ...(config.fast !== undefined ? { fast: config.fast } : {}) },
     ...Object.fromEntries(MODEL_STEPS.map((step) => [step, config.steps[step] ?? {}])),

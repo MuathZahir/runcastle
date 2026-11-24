@@ -66,12 +66,18 @@ describe('a project’s table', () => {
     const follows = projectTableRows({ ...VIEW, project: { rows: {}, notes: {} } })
     expect(follows[0]?.follows).toEqual({ from: 'Global', model: 'opus', effort: 'high', fast: false })
     // Building parts follows its global row.
-    expect(follows[3]?.follows).toEqual({ from: 'Global', model: 'sonnet', effort: 'high', fast: false })
+    expect(follows[3]?.follows).toEqual({ from: 'Global', effortFrom: 'Global', model: 'sonnet', effort: 'high', fast: false })
 
     const own = projectTableRows({ ...VIEW, project: { rows: { default: { model: 'haiku' }, review: { model: 'opus' } }, notes: {} } })
     // The project's Default beats the global Building parts row; each cell on its own.
-    expect(own[3]?.follows).toEqual({ from: 'Project default', model: 'haiku', effort: 'high', fast: false })
+    // The effort is still the global one, and says so.
+    expect(own[3]?.follows).toEqual({ from: 'Project default', effortFrom: 'Global', model: 'haiku', effort: 'high', fast: false })
     expect(own[4]?.own).toEqual({ model: 'opus', effort: null, fast: null })
+  })
+
+  it('names each followed cell’s own source: a project Default effort under a global model', () => {
+    const rows = projectTableRows({ ...VIEW, project: { rows: { default: { effort: 'low' } }, notes: {} } })
+    expect(rows[3]?.follows).toMatchObject({ from: 'Global', effortFrom: 'Project default', model: 'sonnet', effort: 'low' })
   })
 
   it('lists the global notes it follows, the ones it hides or rewords, then its own', () => {

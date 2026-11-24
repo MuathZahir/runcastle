@@ -72,7 +72,7 @@ export interface TableRow {
    * follows nothing: its model is always set and its effort falls to the
    * model's own.
    */
-  follows?: { from: string; model: string; effort: string | null; fast: boolean }
+  follows?: { from: string; model: string; effort: string | null; fast: boolean; /** Where the effort comes from, when not `from`. */ effortFrom?: string }
 }
 
 export type RowChange = Partial<RowSetting> | 'reset'
@@ -273,7 +273,7 @@ function EffortCell({
   // model's own default level runs (decision 10).
   const followed = follows?.effort && model.efforts.includes(follows.effort) ? follows.effort : null
   const followText = follows
-    ? `${follows.from} · ${followed ? effortLabel(followed) : 'Model’s'}`
+    ? `${follows.effortFrom ?? follows.from} · ${followed ? effortLabel(followed) : 'Model’s'}`
     : 'Model’s default'
   // A level set for another model that this one lacks reads as unset.
   const value = own.effort && model.efforts.includes(own.effort) ? own.effort : ''

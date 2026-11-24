@@ -94,6 +94,7 @@ export function projectTableRows(view: ModelTableView): TableRow[] {
         own: cells(rows[k.key]),
         follows: {
           from: pdef.model !== null ? 'Project default' : 'Global',
+          effortFrom: pdef.effort !== null ? 'Project default' : 'Global',
           model: pdef.model ?? g.model,
           effort: pdef.effort ?? g.effort,
           fast: pdef.fast ?? g.fast,
