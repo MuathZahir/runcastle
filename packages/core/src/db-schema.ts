@@ -1,5 +1,5 @@
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import type { AgentRuntime } from './config'
+import type { AgentRuntime, ModelNotes, ModelRows } from './config'
 import { DEFAULT_INVOLVEMENT, type Involvement } from './involvement'
 import type {
   FeatureStatus,
@@ -48,11 +48,11 @@ export const projects = sqliteTable('projects', {
   // re-detected at every project open, so a corrected value could not stick.
   sessionBranch: text('session_branch'),
   devCommand: text('dev_command'),
-  // Per-project settings overrides (issue #46): nullable columns holding a
-  // project's override of the global default. `null` means "inherit the global"
-  // (config file / env / schema default); resolution is `project ?? global`.
-  // Additive + nullable so the migration leaves existing projects inheriting.
-  model: text('model'),
+  // The project's own model table and note changes (a-models-page-you-can-scan,
+  // decisions 6, 13 and 20): JSON, null while the project sets nothing. The
+  // single per-project `model` column folded into `modelRows.default.model`.
+  modelRows: text('model_rows', { mode: 'json' }).$type<ModelRows>(),
+  modelNotes: text('model_notes', { mode: 'json' }).$type<ModelNotes>(),
   // Multi-project (issue #43): a project is "open" while `closedAt` is null.
   // `project.close` sets it (hiding the project); re-`open` clears it. Additive
   // and nullable so the migration leaves existing (open) projects untouched.
@@ -425,6 +425,8 @@ export const workers = sqliteTable(
     goal: text('goal'),
     doneWhen: text('done_when'),
     model: text('model').notNull(),
+    /** `model` is the lead's pick, which the worker keeps; otherwise it follows its row of the model table. */
+    modelPicked: integer('model_picked', { mode: 'boolean' }).notNull().default(false),
     runtime: text('runtime').notNull().$type<AgentRuntime>(),
     startedBy: text('started_by').notNull().$type<WorkerStartedBy>(),
     status: text('status').notNull().$type<WorkerStatus>(),

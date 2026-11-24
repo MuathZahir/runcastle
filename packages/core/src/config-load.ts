@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { RuncastleConfig } from './config'
+import { RuncastleConfig, upgradeModelConfig } from './config'
 import { configPath } from './paths'
 
 /**
@@ -51,7 +51,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const path = configPath()
   if (existsSync(path)) {
     try {
-      fileConfig = migrateCollapsedModelSteps(JSON.parse(readFileSync(path, 'utf8')))
+      fileConfig = upgradeModelConfig(migrateCollapsedModelSteps(JSON.parse(readFileSync(path, 'utf8'))))
     } catch {
       fileConfig = {}
     }
@@ -76,9 +76,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
 
   num('serverPort', env.RUNCASTLE_SERVER_PORT)
   if (env.RUNCASTLE_MODEL) overrides.model = env.RUNCASTLE_MODEL
-  // Legacy env var (issue #48): folded into `stepModels.smoke` by the schema's
-  // read-compat preprocess unless the smoke step is already set explicitly.
-  if (env.RUNCASTLE_SMOKE_MODEL) overrides.smokeModel = env.RUNCASTLE_SMOKE_MODEL
   if (env.RUNCASTLE_SESSION_MCP) overrides.sessionMcp = env.RUNCASTLE_SESSION_MCP
   if (env.RUNCASTLE_USAGE_SIGNAL) overrides.usageSignal = env.RUNCASTLE_USAGE_SIGNAL
   if (env.RUNCASTLE_CARRY_ON_AFTER_LIMIT) overrides.carryOnAfterLimit = env.RUNCASTLE_CARRY_ON_AFTER_LIMIT
@@ -87,7 +84,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (env.RUNCASTLE_KNOWN_FAILURES) overrides.knownFailures = env.RUNCASTLE_KNOWN_FAILURES
 
   const base = typeof fileConfig === 'object' && fileConfig !== null ? fileConfig : {}
-  const merged: Record<string, unknown> = { ...base, ...overrides }
+  // The file was upgraded above, or has no keys (a fresh install): an env model
+  // must not read as an old config to upgrade.
+  const merged: Record<string, unknown> = { steps: {}, ...base, ...overrides }
   return RuncastleConfig.parse(merged)
 }
 

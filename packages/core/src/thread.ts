@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { EffortLevel } from './config'
 import { WorkerKind } from './schemas'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
@@ -176,9 +177,9 @@ export type PlanEntry = z.infer<typeof PlanEntry>
 export const BackgroundTask = z.object({ id: z.string(), title: z.string(), startedAt: z.number() })
 export type BackgroundTask = z.infer<typeof BackgroundTask>
 
-/** How hard the model thinks; the runtime's own levels. */
-export const Effort = z.enum(['low', 'medium', 'high', 'max'])
-export type Effort = z.infer<typeof Effort>
+/** How hard the model thinks: every level the runtimes' models report, `xhigh` included (see {@link EFFORT_LEVELS}). */
+export const Effort = EffortLevel
+export type Effort = EffortLevel
 
 /** How full the context window is, from ACP's usage updates. */
 export const ContextUsage = z.object({
