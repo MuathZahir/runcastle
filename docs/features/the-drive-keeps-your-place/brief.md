@@ -38,3 +38,51 @@ The human was told the cost: a hidden app keeps running in the background while 
 Nothing waits on it and it waits on nothing.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 4, 5, 6
+
+### 1. The drive's frame stays alive while the drive runs
+**Decision:** The drive's app keeps running, hidden, while the human is on any other page: the feature's chat, another feature, the project home, another project. Coming back puts the same live page back, with no reload. Every project gets this.
+**Why:** The human's words ("Do it"). The cost they accepted: one hidden app running in the background, only while a drive is up.
+
+### 2. Reload never replays the scenario's start
+**Decision:** Reload must not load the scenario's start address again; if reloading the page the human is on is impossible across origins, the button becomes "Restart scenario" and runs the scenario again for a fresh login link.
+**Why:** The human's words, with this fallback agreed in advance.
+
+### 3. The scenario rule about login links
+**Decision:** One line in the scenario rules: a login link a scenario prints must keep working for the whole drive.
+**Why:** The human's words.
+
+### 4. On a scenario, Reload is "Restart scenario"
+**Decision:** Reloading the page the human is on cannot be done: runcastle cannot read or reload a page on the app's own address from its page (the browser forbids it, and runcastle does not proxy the app). So, as decision 2 allows, when the drive shows a scenario the button is "Restart scenario": it runs that scenario again, and the frame loads its fresh start. With no scenario (Blank app, an agent driving, the design view) the button stays "Reload" and loads the app's plain address, as today; there is no login link to use up there.
+**Why:** The only ways to reload the current page need the app's own cooperation (a script in every project's app) or a proxy in front of it; both are much bigger than this feature.
+**Decided without you.** Alternative: ask every project's app to report its address to runcastle, so Reload could reload the current page.
+
+### 5. Open in a new tab opens the scenario's start, and says so
+**Decision:** On a scenario, the new-tab button reads "Open the scenario’s start in a new tab". It opens the scenario's start, signed in through its login link, which works there because of the rule in decision 3. The current page cannot be opened, for the same reason as in decision 4.
+**Why:** It answers the brief's open question with the only honest option.
+**Decided without you.** Alternative: run the scenario again and open its fresh start, which would also reset the frame.
+
+### 6. Chromium browsers keep the frame; others reload as today
+**Decision:** The frame is kept by moving the live page between the drive page and a hidden parking spot, which only Chromium browsers (Chrome, Edge) can do without reloading it. In a browser without that ability (Safari today), coming back reloads the start as it does now.
+**Why:** Runcastle's drive already leans on Chromium (Select area is Chromium-only). This keeps the frame in its real place on the page, so nothing floats over the app.
+**Decided without you.** Alternative: float one frame above the whole app and line it up over the drive page; it works in every browser but can sit over menus and other layers.
+
+### 7. The drive page keeps its own choices too
+**Decision:** Blank app, the App | API view, and a hidden scenario hint stay as the human left them when they come back, for as long as runcastle's page is open.
+**Why:** Without this, coming back from Blank app would switch to the scenario's start and replay its login link.
+**Decided without you.** Alternative: reset them on return, as today.
+
+## Build notes
+
+The frame becomes a page-wide store of live iframes, one per project drive, created by the code, not by React. The drive panel lends its stage a slot; on mount the iframe is moved into the slot with the browser's state-keeping move (`moveBefore`), and on unmount it is moved to a hidden parking spot at the end of the page. A frame is replaced only when what it shows changes: the drive's address or branch, the scenario landing, Blank app, or a Reload. A small watcher above every project drops a parked frame once its project's drive ends or moves. The design view keeps a frame of its own that dies with the panel, as today.
+
+Restart scenario reruns the landed scenario through the same call as picking it in the scenario menu. Blank app, App | API and the hint's ✕ move to a store keyed by project.
+
+The scenario rule lands in the feature lead's scenario setup page and in the Scenarios worker's prompt: the login token must keep working for the whole drive, not just once.
+
+Tests: unit tests on the frame store (kept across unmount, replaced on a new landing, dropped when the drive ends) and on the panel's Restart scenario and new-tab label, in happy-dom. A browser check by hand-starting this branch's server: open a drive, click around, leave, come back.
+
+Left out: the floating-frame fallback for Safari; any change to the other project's scenario.
