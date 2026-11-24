@@ -147,3 +147,15 @@ The epic's pick: features gain a model and an effort. `create_feature` takes the
 Tests sit at the resolver (precedence, inheritance, a model without the inherited effort), the settings router (writes and the upgrade), `create_feature` (unnoted model refused), and the components at the web's component-test tier. Left out: the composer's picker and model discovery, except the line under the table.
 
 Workers once the designs are approved: "Models settings" (on its own, Opus: config, resolver, launch defaults, both settings pages) and "Epic picks the model" (on its own, Sonnet: the feature columns, `create_feature`, the epic's context, the launch pick, the card text and the skill line). Then one review, driving the settings pages.
+
+## Review summary
+
+- Shipped: 2026-11-24
+- 17 commits · 75 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **This project names the wrong source for a followed effort: "Project default · Low" when Low comes from the global row** (defect, low) — fixed: debfd1a7: a followed effort now names its own source (Project default only when the project's Default sets an effort), separately from the model's. Tested in model-table-data.test.ts.
+- **Two different models both read "Haiku 4.5" in every model picker on the Models page** (defect, low) — fixed: debfd1a7: when two models' names collide, the dated snapshot shows its date ("Haiku 4.5 · 2025-10-01"); any still alike show their id. Tested in model-settings.test.ts.
