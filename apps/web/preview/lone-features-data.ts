@@ -16,7 +16,7 @@ const HOUR = 60 * MIN
 
 type Lone = 'needs' | 'working' | 'idle' | 'upNext'
 
-function lone(id: string, title: string, state: Lone, createdAgo: number): FeatureListItem {
+export function lone(id: string, title: string, state: Lone, createdAgo: number): FeatureListItem {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
   const over: Partial<FeatureListItem> =
     state === 'needs'
