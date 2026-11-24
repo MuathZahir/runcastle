@@ -86,3 +86,15 @@ The scenario rule lands in the feature lead's scenario setup page and in the Sce
 Tests: unit tests on the frame store (kept across unmount, replaced on a new landing, dropped when the drive ends) and on the panel's Restart scenario and new-tab label, in happy-dom. A browser check by hand-starting this branch's server: open a drive, click around, leave, come back.
 
 Left out: the floating-frame fallback for Safari; any change to the other project's scenario.
+
+## Review summary
+
+- Shipped: 2026-11-24
+- 4 commits · 12 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **The used-up login link itself could not be reproduced by driving: no driven project has sign-in** (observation, low) — open
+- **The App | API view and the hidden hint were not driven; only Blank app was checked in the browser** (observation, low) — open
