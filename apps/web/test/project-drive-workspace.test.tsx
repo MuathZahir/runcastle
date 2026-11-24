@@ -694,21 +694,20 @@ describe('New chat with a chat running', () => {
     expect(chatInFront()?.dataset.thread).toBe('th_new')
   })
 
-  it('opens an unsaved new epic from the dotted slot, shown open there, with no card until its first message', async () => {
+  it('opens an unsaved New chat from the Ask box, which steps out of the list while it is open, with no card until its first message', async () => {
     running()
     mountWithSidebar(talk({ session: liveChat }))
-    fireEvent.click(screen.getByRole('button', { name: 'New epic' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
     expect(threadNew).not.toHaveBeenCalled()
     expect(chatInFront()?.dataset.thread).toBe('new')
-    expect(screen.getByRole('button', { name: /New epic/ }).getAttribute('aria-current')).toBe('page')
-    expect(screen.getByText('Not sent yet')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
     expect(orchestratorChats()).not.toContain('New chat')
     await act(async () => {
       await columnStart.current?.()
     })
     expect(threadNew).toHaveBeenCalledTimes(1)
     expect(chatInFront()?.dataset.thread).toBe('th_new')
-    expect(screen.queryByText('Not sent yet')).toBeNull()
+    expect(screen.getByRole('button', { name: 'New: What are we building?' })).toBeTruthy()
   })
 
   it('lists the same chats, names and states on the Epics page as in the sidebar', () => {

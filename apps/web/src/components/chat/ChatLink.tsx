@@ -3,7 +3,8 @@ import type { FeatureListItem } from '../../lib/api'
 import { parseChatLink } from '../../lib/chat-links'
 import { pathFor } from '../../lib/routes'
 import { THREAD_PARAM } from '../../lib/use-history-sync'
-import { LINK } from '../../ui/button'
+import { BARE_BUTTON, LINK } from '../../ui/button'
+import { cx } from '../../ui'
 
 /** Where a worker's chat lives: its feature, by id and slug. */
 export interface WorkerPlace {
@@ -28,6 +29,8 @@ export interface ChatLinks {
   openWorker: (featureId: string, workerId: string) => void
   /** A hook: the worker's feature in this project, or null while it loads and for an id that names no feature's worker here. */
   useWorkerPlace: (projectId: string, workerId: string) => WorkerPlace | null
+  /** Open the New screen with these words in its composer: a `new:` link (new-work-finds-its-own-home decision 3). */
+  openNew?: (words: string) => void
 }
 
 export const ChatLinksContext = createContext<ChatLinks | null>(null)
@@ -73,6 +76,17 @@ export function ChatLink({ href, children }: { href: string; children: ReactNode
   const target = parseChatLink(href)
   if (!links || !target) return <>{children}</>
   if (target.kind === 'worker') return <WorkerLink links={links} id={target.id}>{children}</WorkerLink>
+  if (target.kind === 'new') {
+    const { openNew } = links
+    if (!openNew) return <>{children}</>
+    const { words } = target
+    // No address to name: the New screen is a page with nothing in its URL.
+    return (
+      <button type="button" title="Open New with these words" className={cx(BARE_BUTTON, LINK, 'cursor-pointer')} onClick={() => openNew(words)}>
+        {children}
+      </button>
+    )
+  }
   const feature = links.features.find((f) => f.slug === target.slug)
   if (!feature) return <>{children}</>
   const { view } = target

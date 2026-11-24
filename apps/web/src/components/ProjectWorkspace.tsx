@@ -28,10 +28,25 @@ import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar } from './phone/PhoneChatBar'
 import { EpicInvolvement } from './involvement/InvolvementControls'
-
-/** What the header calls a new epic nobody has written in yet. */
-const NEW_EPIC_TITLE = 'New epic'
 import { threadPhoneStatus } from './phone/phone-views'
+import { RoutedPopup } from './project/RoutedPopup'
+import type { RouteEpic } from './chat/thread/RoutingCard'
+import type { RouteResult } from '@runcastle/core'
+import { epicsFrom } from '../lib/feature-ui/epics'
+import { relTime } from '../lib/format'
+import { glowRouted, routedPlaces } from '../lib/routed-glow'
+
+/**
+ * What the header calls the New screen, a chat nobody has written in yet: its
+ * first reply decides where the work goes (new-work-finds-its-own-home decision 8).
+ */
+const NEW_EPIC_TITLE = 'New'
+
+/** An open epic's quiet line in a routing picker: what it holds in motion, or when it last moved. */
+function epicLine(features: number, updatedAt: number, now: number): string {
+  if (features > 0) return `${features} feature${features === 1 ? '' : 's'} in motion`
+  return `Last active ${relTime(updatedAt, now)} ago`
+}
 
 /**
  * The Orchestrator: what the sidebar's card opens, the one surface in the shell
@@ -60,6 +75,7 @@ export function ProjectWorkspace({
   driveRequest = 0,
   onConsumeDriveRequest,
   onBackToList,
+  onOpenFeature,
 }: {
   projectId: string
   talk: ProjectTalkApi
@@ -85,6 +101,8 @@ export function ProjectWorkspace({
   onConsumeDriveRequest?: () => void
   /** On a phone, the chat bar's Back: the list. */
   onBackToList?: () => void
+  /** Open a feature's page: where a routing card that made one quick feature lands. */
+  onOpenFeature?: (featureId: string) => void
 }) {
   const phone = useIsPhone()
   const utils = trpc.useUtils()
@@ -144,6 +162,11 @@ export function ProjectWorkspace({
   // The epic a draft became: its column keeps its key through the start, so
   // the first message stays on screen while the chat takes its id.
   const [born, setBorn] = useState<string | null>(null)
+  // A fresh New screen each time New opens: a routed New chat never lingers in it.
+  const [fresh, setFresh] = useState(0)
+  // Where a routing card sent work to several places (or nowhere): the
+  // pop-up on the fresh New screen it lands on (new-work-finds-its-own-home decision 13).
+  const [routed, setRouted] = useState<RouteResult | null>(null)
   // Arriving, or an errand's chat closing, lands once: a chat in front stays
   // there while others post, and so does the list while a chat turns active.
   const landingOnLatest =
@@ -184,6 +207,7 @@ export function ProjectWorkspace({
     setFront(threadId)
     setListing(false)
     setDrafting(false)
+    setRouted(null)
     if (conversations) onCloseConversations?.()
   }
   const runtimeOf = (id: string) => threads.find((t) => t.id === id)?.runtime
@@ -196,10 +220,47 @@ export function ProjectWorkspace({
   })
   const startEpic = async (): Promise<string> => (await create.mutateAsync({ projectId })).threadId
   const newChat = (): void => {
+    if (!drafting) setFresh((n) => n + 1)
     setFront(undefined)
     setListing(false)
     setDrafting(true)
+    setBorn(null)
+    setRouted(null)
     if (conversations) onCloseConversations?.()
+  }
+  // Every open epic, for the routing card's pickers: all of the project's
+  // epics but the New chat asking (no epic is closed yet: Close and delete
+  // epics has not landed), the newest-moved first.
+  const routeEpics = (except: string | null): RouteEpic[] => {
+    const now = Date.now()
+    const { epics } = epicsFrom(
+      listed.filter((t) => t.id !== except),
+      featuresQ.data ?? [],
+      () => true,
+    )
+    return epics
+      .sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
+      .map((e) => ({
+        id: e.chat.id,
+        title: e.chat.title,
+        color: e.color,
+        icon: e.icon,
+        line: epicLine(e.features.length, e.chat.updatedAt, now),
+      }))
+  }
+  // The card accepted (decision 13): the places glow, the lists catch up, and
+  // you land where the work went: one epic's chat, one quick feature's page,
+  // or a fresh New screen with the pop-up.
+  const onRouted = async (result: RouteResult): Promise<void> => {
+    glowRouted(projectId, routedPlaces(result))
+    await Promise.all([utils.thread.list.invalidate({ projectId }), utils.feature.list.invalidate({ projectId })])
+    const { landing: to } = result
+    if (to.kind === 'chat') open(to.chatId)
+    else if (to.kind === 'feature') onOpenFeature?.(to.featureId)
+    else {
+      newChat()
+      setRouted(result)
+    }
   }
   // The doors where the Orchestrator speaks first — Start the project, and the
   // drive's "set it up" doors that used to open Preparation
@@ -436,7 +497,7 @@ export function ProjectWorkspace({
                 // One element for a new epic and the chat it becomes: its key holds
                 // through the start, so the first message stays on screen.
                 <ProjectChat
-                  key={drafting || (inFront !== null && inFront === born) ? 'new-epic' : (inFront ?? 'new-epic')}
+                  key={drafting || (inFront !== null && inFront === born) ? `new-epic:${fresh}` : (inFront ?? 'new-epic')}
                   threadId={drafting ? null : inFront}
                   {...(!drafting && inFront && runtimeOf(inFront) ? { runtime: runtimeOf(inFront) } : {})}
                   // Only the new epic starts, and takes the words left unsent in it.
@@ -452,6 +513,7 @@ export function ProjectWorkspace({
                     : {})}
                   onOpenThread={open}
                   landing={landing}
+                  routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
                 />
               )}
               {/* A project with no chats yet opens on its one button
@@ -500,6 +562,19 @@ export function ProjectWorkspace({
         />
       </ScenarioChatContext.Provider>
       </div>
+      {routed && drafting && !allChats && (
+        <RoutedPopup
+          routed={routed.routed}
+          notes={routed.notes}
+          epics={routeEpics(null)}
+          onOpenChat={open}
+          onOpenFeature={(id) => {
+            setRouted(null)
+            onOpenFeature?.(id)
+          }}
+          onClose={() => setRouted(null)}
+        />
+      )}
     </section>
   )
 }

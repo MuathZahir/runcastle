@@ -96,21 +96,11 @@ export function orderLone(features: readonly FeatureListItem[]): FeatureListItem
 
 /**
  * An epic at rest (epics-that-look-alive decision 4): its chat neither works
- * nor asks, and nothing it cut is in motion or up next. It draws as a slim row.
+ * nor asks, and nothing it cut is in motion or up next. It sorts below busy ones.
  * Pass the epic as `orderEpicList` returns it (its features already filtered).
  */
 export function epicIsIdle(epic: Pick<Epic, 'chat' | 'features'>): boolean {
   return epic.chat.state !== 'working' && !epic.chat.need && epic.features.length === 0
-}
-
-/**
- * The slim row's quiet facts (decision 4): what it shipped and when its chat
- * was last active, "3 shipped · 2h"; a fresh epic with nothing shipped says
- * only "2h".
- */
-export function idleEpicFacts(epic: Pick<Epic, 'chat' | 'shipped'>, now: number = Date.now()): string {
-  const ago = relTime(epic.chat.updatedAt, now)
-  return epic.shipped && epic.shipped > 0 ? `${epic.shipped} shipped · ${ago}` : ago
 }
 
 /**

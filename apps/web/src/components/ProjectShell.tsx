@@ -42,6 +42,7 @@ import { useOpenGlossary } from './GlossaryDialog'
 import { FeatureLinksContext, type FeatureLinks } from './chat/thread/FeatureCardItems'
 import { useSetInvolvement } from './involvement/InvolvementControls'
 import { ChatLinksContext, type ChatLinks, type WorkerPlace } from './chat/ChatLink'
+import { seedNewChat } from '../lib/new-door'
 
 /** A worker's feature, for a `worker:` link: read once per id, since a worker never changes feature. */
 function useWorkerPlace(projectId: string, workerId: string): WorkerPlace | null {
@@ -181,10 +182,26 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     () => ({ features: features ?? [], openFeature: openChosen, involvement }),
     [features, openChosen, involvement],
   )
+  // The New door (decisions.md #12): open the project workspace on a FRESH
+  // conversation — an empty thread its first message starts, as the New chat
+  // card opens one, whatever else is running (chat-as-web-components decision 14).
+  const newChat = useCallback(() => {
+    selectProject()
+    setNewChatRequest((request) => request + 1)
+  }, [selectProject])
+  // An epic agent's `new:` link: the New screen, its words in the composer
+  // after any left unsent there (new-work-finds-its-own-home decision 3).
+  const openNew = useCallback(
+    (words: string) => {
+      seedNewChat(projectId, words, [], true)
+      newChat()
+    },
+    [projectId, newChat],
+  )
   // …and so do the links an agent writes in its own words (chats-link-to-what-they-name).
   const chatLinks = useMemo<ChatLinks>(
-    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace }),
-    [projectId, features, openChosen, openWorkerChat],
+    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew }),
+    [projectId, features, openChosen, openWorkerChat, openNew],
   )
 
   // Every session launch under this shell lands on its feature's chat. On the
@@ -332,14 +349,6 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     }
   })
 
-  // The New door (decisions.md #12): open the project workspace on a FRESH
-  // conversation — an empty thread its first message starts, as the New chat
-  // card opens one, whatever else is running (chat-as-web-components decision 14).
-  const newChat = () => {
-    selectProject()
-    setNewChatRequest((request) => request + 1)
-  }
-
   // Global ⌘K / Ctrl-K → command palette, ⌘/Ctrl+J → jot a note.
   //
   // The note chord has to fire with the focus inside an embedded terminal, which
@@ -410,6 +419,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         driveRequest={driveRequest}
         onConsumeDriveRequest={consumeDriveRequest}
         onBackToList={backToList}
+        onOpenFeature={(featureId) => openChosen(featureId)}
       />
     ) : view === 'feature' && selectedFeatureId ? (
       // The feature view is the app's one unbounded render surface — it
