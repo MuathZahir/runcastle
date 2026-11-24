@@ -414,7 +414,7 @@ export type RouteLanding = z.infer<typeof RouteLanding>
 
 /** `thread.route`'s input: accept a routing card, with the homes the human picked (by piece id; absent = as proposed). */
 export const RouteInput = z.object({
-  id: z.string(),
+  threadId: z.string(),
   routingId: z.string(),
   homes: z.record(z.string(), RouteHome).default({}),
 })

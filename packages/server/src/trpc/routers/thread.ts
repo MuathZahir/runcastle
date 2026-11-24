@@ -1,5 +1,7 @@
 import {
   AskAnswer,
+  RouteInput,
+  type RouteResult,
   EPIC_COLORS,
   EPIC_ICON_IDS,
   Effort,
@@ -77,6 +79,14 @@ export const threadRouter = router({
   events: publicProcedure
     .input(threadId.extend({ after: z.number().int().optional() }))
     .query(({ ctx, input }): { events: ThreadEvent[] } => ({ events: threadEvents(ctx, input.threadId, input.after) })),
+
+  /**
+   * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):
+   * every piece goes to its home at once, and the result says where the human lands.
+   */
+  route: publicProcedure.input(RouteInput).mutation(async (): Promise<RouteResult> => {
+    throw new GateError('Routing is not built yet.')
+  }),
 
   /** Send the human's message. Starts the agent when none runs; joins a running turn. */
   send: publicProcedure
