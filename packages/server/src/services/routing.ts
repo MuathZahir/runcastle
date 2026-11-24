@@ -1,5 +1,4 @@
 import {
-  newId,
   type Project,
   type RouteHome,
   type RouteInput,
@@ -15,10 +14,9 @@ import { features, sessions } from '../db/schema'
 import { GateError, InvalidInputError } from '../errors'
 import { createProjectThread, type LaunchSessionOptions, openingSummary, routedEpicOpening } from '../launcher/launcher'
 import { landProjectBranchNow } from '../launcher/sessions'
-import { recordFeatureAction, requireOrchestratorSession } from '../mcp/orchestrator-tools'
 import { givenNames } from '../threads/naming'
-import { EPIC_NAME_MAX, writeEpicName } from '../threads/epic-name'
-import { listThreads, seedFromTranscript, threadRow, threadView } from '../threads/read'
+import { writeEpicName } from '../threads/epic-name'
+import { listThreads, threadRow, threadView } from '../threads/read'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
 import { emitProject, runAsActor } from './events'
 import { createFeature } from './features'
@@ -66,13 +64,13 @@ export function openEpics(ctx: AppCtx, projectId: string, except?: string): Open
 }
 
 /** Whether the chat is an epic already: named by its orchestrator, or holding features. */
-function isEpic(ctx: AppCtx, chatId: string): boolean {
+export function isEpic(ctx: AppCtx, chatId: string): boolean {
   if (givenNames(readThreadEvents(chatId)).epicName !== undefined) return true
   return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
 }
 
 /** Refuse a piece's home that cannot be routed to: an epic that is not open, or a note set aside that is no note. */
-function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: RouteHome, open: readonly OpenEpic[]): void {
+export function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: RouteHome, open: readonly OpenEpic[]): void {
   if (home.kind === 'epic' && !open.some((e) => e.chatId === home.chatId)) {
     throw new InvalidInputError(
       `piece "${piece.id}" goes to ${home.chatId}, which is not an open epic of this project` +
@@ -82,7 +80,7 @@ function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: RouteHome,
 }
 
 /** Refuse notes that are not open notes of this project, or that two pieces share. */
-function requireNotes(ctx: AppCtx, projectId: string, pieces: readonly RoutePiece[]): void {
+export function requireNotes(ctx: AppCtx, projectId: string, pieces: readonly RoutePiece[]): void {
   const seen = new Set<string>()
   for (const piece of pieces) {
     for (const id of piece.noteIds ?? []) {
@@ -93,53 +91,6 @@ function requireNotes(ctx: AppCtx, projectId: string, pieces: readonly RoutePiec
       if (note.status !== 'open') throw new InvalidInputError(`note ${id} is already handled.`)
     }
   }
-}
-
-/** What `propose_routing` takes. */
-export interface ProposeRoutingInput {
-  pieces: RoutePiece[]
-  notes?: boolean
-}
-
-/** What `propose_routing` tells the agent. */
-export const ROUTING_SHOWN =
-  'The routing card is shown: the human accepts it, or changes a row’s home first. End your turn here.'
-
-/**
- * `propose_routing`: show the routing card in this New chat (decision 11). A
- * newer card replaces the open one. Refused once the chat is an epic, for a
- * home that is no open epic of this project, a quick piece's model with no
- * note, or a note that is not open; with `notes`, every piece routes notes.
- */
-export function toolProposeRouting(ctx: AppCtx, session: SessionRow, input: ProposeRoutingInput): string {
-  const projectId = requireOrchestratorSession(ctx, session)
-  if (isEpic(ctx, session.id)) {
-    throw new GateError(
-      'this chat is an epic already, so it routes nothing. Carry on as the epic; work that does not fit it ' +
-        'goes out by a New link: [label](new:<encodeURIComponent(words)>).',
-    )
-  }
-  const pieces = input.pieces
-  if (pieces.length === 0) throw new InvalidInputError('propose at least one piece.')
-  const ids = new Set(pieces.map((p) => p.id))
-  if (ids.size !== pieces.length) throw new InvalidInputError('two pieces share an id; give each its own.')
-  const open = openEpics(ctx, projectId, session.id)
-  for (const piece of pieces) requireHome(piece, piece.home, open)
-  for (const piece of pieces) {
-    if (piece.epicName.trim().length > EPIC_NAME_MAX) {
-      throw new InvalidInputError(`piece "${piece.id}": an epic's name is at most ${EPIC_NAME_MAX} characters. Use 1–3 words.`)
-    }
-  }
-  const project = requireProjectById(ctx, projectId)
-  requireAnnotatedModels(ctx, project, pieces.filter((p) => p.home.kind === 'quick').map((p) => p.model))
-  if (input.notes) {
-    const bare = pieces.find((p) => !p.noteIds?.length)
-    if (bare) throw new InvalidInputError(`piece "${bare.id}" routes no note; with \`notes: true\` each piece carries its noteIds.`)
-  }
-  requireNotes(ctx, projectId, pieces)
-  seedFromTranscript(ctx, session.id)
-  appendThreadEvent(session.id, { type: 'routing_proposed', routingId: newId('route'), pieces, notes: input.notes === true })
-  return ROUTING_SHOWN
 }
 
 /** What runcastle tells this chat's agent when the card makes it the epic. */
@@ -273,7 +224,8 @@ async function routePiece(
         ...(piece.model ? { model: piece.model } : {}),
         ...(piece.effort ? { effort: piece.effort } : {}),
       })
-      recordFeatureAction(ctx, chat, feature.id, 'created')
+      // The New chat shows what it made, as `create_feature` records it (`recordFeatureAction`).
+      appendThreadEvent(chat.id, { type: 'feature_acted', featureId: feature.id, title: feature.title, action: 'created' })
       try {
         await launchLeadByLevel(ctx, feature, launch)
       } catch (e) {
