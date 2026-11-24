@@ -2,6 +2,8 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Feature } from '@runcastle/core'
+import { eq } from 'drizzle-orm'
+import { features } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { resolvedThreadRun } from '../src/threads/launch'
@@ -393,6 +395,22 @@ describe('starting a worker', () => {
     const id = await startHeader()
     ctx.config.steps = { worker: { model: 'claude-sonnet-5', effort: 'low', fast: false } }
     expect(resolvedThreadRun(ctx, getSessionRow(ctx, id)!)).toEqual({ id: 'claude-sonnet-5', runtime: 'claude-code', effort: 'low', fast: false })
+  })
+
+  it("starts the feature's lead on the epic's pick before its row, and never its workers or reviews (a-models-page-you-can-scan decision 8)", async () => {
+    ctx.config.steps = { chat: { model: 'claude-fable-5' }, worker: { model: 'claude-sonnet-5' }, review: { model: 'claude-haiku-4-5' } }
+    ctx.db.update(features).set({ model: 'claude-opus-5', effort: 'high' }).where(eq(features.id, feature.id)).run()
+    expect(resolvedThreadRun(ctx, leadSession())).toMatchObject({ id: 'claude-opus-5', effort: 'high' })
+    const worker = await startHeader()
+    const review = await startWorker(ctx, feature, {
+      label: 'Review',
+      purpose: 'Reads the feature for review',
+      kind: 'review',
+      startedBy: 'lead',
+      review: { verify: null, assignment: 'Review the feature.' },
+    })
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, worker)!)).toEqual({ id: 'claude-sonnet-5', runtime: 'claude-code' })
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, review.workerId)!)).toEqual({ id: 'claude-haiku-4-5', runtime: 'claude-code' })
   })
 
   it('refuses a model with no note', async () => {

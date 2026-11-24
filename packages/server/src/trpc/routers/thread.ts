@@ -16,7 +16,7 @@ import { GateError } from '../../errors'
 import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY } from '../../threads/launch'
 import { setSessionTitle } from '../../launcher/sessions'
 import { rosterConfig } from '../../services/model-discovery'
-import { modelRunFor } from '../../services/model-settings'
+import { featurePick, modelRunFor } from '../../services/model-settings'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../../services/repo'
 import { threadMarkdown } from '../../threads/controls'
 import { matchWorktreeFiles } from '../../threads/files'
@@ -164,10 +164,14 @@ export const threadRouter = router({
         threadRow(ctx, input.threadId)
         return agentHost(ctx).models(input.threadId)
       }
-      const start =
-        'featureId' in input
-          ? modelRunFor(ctx, 'chat', projectForFeature(ctx, getFeatureRow(ctx, input.featureId)))
-          : modelRunFor(ctx, input.kind, requireProjectById(ctx, input.projectId))
+      let start
+      if ('featureId' in input) {
+        // A feature's chat starts on the epic's pick before its row (decision 8).
+        const feature = getFeatureRow(ctx, input.featureId)
+        start = modelRunFor(ctx, 'chat', projectForFeature(ctx, feature), featurePick(feature))
+      } else {
+        start = modelRunFor(ctx, input.kind, requireProjectById(ctx, input.projectId))
+      }
       const offered = threadModels(start.runtime, modelRoster(rosterConfig(ctx)), start.id)
       // It starts on its row's effort and fast mode where the table sets them (decision 18).
       const effort = start.effort ?? offered.effort

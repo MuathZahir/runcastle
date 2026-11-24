@@ -8,7 +8,7 @@ import { ensureFeatureWorktree } from '../launcher/launcher'
 import { runtimeAdapterFor } from '../launcher/runtimes'
 import type { AcpLaunchSpec, RuntimeLaunchInput } from '../launcher/runtimes/types'
 import * as git from '../services/git'
-import { modelRunFor } from '../services/model-settings'
+import { featurePick, modelRunFor } from '../services/model-settings'
 import { openCount as openProjectNoteCount } from '../services/project-notes'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { listScenarioPaths } from '../services/scenarios'
@@ -57,10 +57,11 @@ function rowProject(ctx: AppCtx, row: SessionRow): Project {
  */
 function rowWork(ctx: AppCtx, row: SessionRow): { kind: ModelStep; pick: ModelPick | null } {
   switch (row.kind) {
-    // A feature's lead and its side chats. A feature's own pick (the epic's) joins here as `pick`.
+    // A feature's lead and its side chats, on the feature's own pick (the epic's, decision 8) before the row.
     case 'chat':
-    case 'side':
-      return { kind: 'chat', pick: null }
+    case 'side': {
+      return { kind: 'chat', pick: row.featureId ? featurePick(getFeatureRow(ctx, row.featureId)) : null }
+    }
     case 'project':
       return { kind: 'project', pick: null }
     // Host-side drive work, on the Test drives row (`prepare`).

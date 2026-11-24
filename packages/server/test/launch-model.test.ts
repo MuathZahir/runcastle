@@ -6,7 +6,7 @@ import { sessionDir, worktreeDir } from '@runcastle/core/paths'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
-import { projects } from '../src/db/schema'
+import { features, projects } from '../src/db/schema'
 import { launchSession } from '../src/launcher/launcher'
 import { getSessionRow } from '../src/launcher/sessions'
 import { createFeatureBranch } from '../src/services/git'
@@ -50,7 +50,7 @@ describe('launch model resolution (#48)', () => {
   })
 
   /** Launch an ideation session on a fresh project and report its `--model`. */
-  async function launchAndReadModel(slug: string, projectModel?: string, projectChat?: string): Promise<string> {
+  async function launchAndReadModel(slug: string, projectModel?: string, projectChat?: string, pick?: string): Promise<string> {
     const project = seedProject(ctx, repoPath)
     // A launch reads the project fresh, so setting the row is enough.
     if (projectModel || projectChat) {
@@ -58,6 +58,7 @@ describe('launch model resolution (#48)', () => {
       ctx.db.update(projects).set({ modelRows }).where(eq(projects.id, project.id)).run()
     }
     const feature = seedFeature(ctx, project.id, { slug })
+    if (pick) ctx.db.update(features).set({ model: pick }).where(eq(features.id, feature.id)).run()
     await createFeatureBranch(project, slug, 'main')
     cleanup.push(worktreeDir(project.id, slug))
     const { sessionId } = await launchSession(
@@ -94,5 +95,11 @@ describe('launch model resolution (#48)', () => {
 
   it("a project's own row wins over its Default", async () => {
     expect(await launchAndReadModel('proj-row', 'claude-sonnet-5', 'claude-fable-5')).toBe('claude-fable-5')
+  })
+
+  it("the feature's own pick (the epic's) wins over the project's row", async () => {
+    expect(await launchAndReadModel('epic-pick', 'claude-sonnet-5', 'claude-fable-5', 'claude-haiku-4-5-20251001')).toBe(
+      'claude-haiku-4-5-20251001',
+    )
   })
 })

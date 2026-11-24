@@ -17,7 +17,7 @@ import { runtimeAdapterFor } from './runtimes'
 import { chatKickoffFor, projectTriageKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
 import { GateError } from '../errors'
 import { emit, emitForSession, emitProject, emitScoped, type EmitScope } from '../services/events'
-import { modelRunFor } from '../services/model-settings'
+import { featurePick, modelRunFor } from '../services/model-settings'
 import * as git from '../services/git'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { requireNotDraft } from '../services/features'
@@ -346,7 +346,8 @@ async function openMainChat(
 
   const project = projectForFeature(ctx, feature)
   let prior = input.fresh ? null : newestThread(ctx, { featureId: feature.id }, 'chat')
-  const model = modelRunFor(ctx, 'chat', project, { model: input.pick?.model ?? null })
+  // The human's pick in the composer wins; then the feature's own (the epic's); then the row.
+  const model = modelRunFor(ctx, 'chat', project, { ...featurePick(feature), ...(input.pick?.model ? { model: input.pick.model } : {}) })
   // Before anything is created: a runtime that cannot run refuses the launch.
   assertRuntimeReady(prior?.runtime ?? model.runtime, opts)
   const worktreePath = await ensureFeatureWorktree(ctx, project, feature)

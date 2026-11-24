@@ -13,6 +13,7 @@ import {
   type AgentRuntime,
   type DiscoverySnapshot,
   type EffortLevel,
+  type Feature,
   type ModelEntry,
   type ModelNoteChange,
   type ModelPick,
@@ -56,6 +57,14 @@ export function modelRunFor(ctx: AppCtx, kind: ModelStep, project: Project | nul
     pick: pick ?? null,
     effortsOf: (entry) => modelControls(entry.runtime, roster, entry.id).efforts,
   })
+}
+
+/**
+ * A feature's own model and effort (the epic's pick, decision 8): what its lead
+ * and side chats start on before the Running a feature row. Never its workers'.
+ */
+export function featurePick(feature: Pick<Feature, 'model' | 'effort'>): ModelPick {
+  return { model: feature.model, effort: feature.effort }
 }
 
 // ---- the models agents choose from ----
