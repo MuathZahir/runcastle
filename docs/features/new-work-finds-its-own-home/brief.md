@@ -95,3 +95,7 @@ Involve me in: Everything
 **Decision:** "Triage notes" opens a New chat with the notes in it, and the routing card gets one row per note. Accepting routes each note to its home and marks it handled. This replaces today's triage, which makes one epic hold every note's work.
 **Why:** The human (2026-11-24): "instead of forcing all notes to be triaged in one epic, the notes pass through this router and each note gets routed correctly." First kept as an idea for later; folded into this feature once the card made it the same mechanism ("this would fold the triage thing here too"). Agreed: "Agreed. Do it".
 
+### 13. After the card: you land where the work went
+**Decision:** Accepting the routing card closes the New chat. When everything went to one place, you land there: the epic's chat with your words already sent, the quick feature's page, or the new epic. A lone new-epic piece turns the New chat itself into that epic, so the conversation carries on. When the work went to several places (or nowhere, every note dismissed), you land on a fresh New screen with a pop-up, "3 pieces routed" or "6 notes routed", listing each piece and where it went; each row opens its place. The pop-up fades after about 10 seconds unless hovered. The places that received work glow twice in the sidebar. No "routed" record stays in the chat.
+**Why:** The human: "I assume it just closes the routing page", then approved the design ("Yes this is good. Go for it", 2026-11-24). Chosen over landing on the first destination, which would be arbitrary.
+
