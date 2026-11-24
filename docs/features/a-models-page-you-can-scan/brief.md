@@ -5,7 +5,7 @@ The human: "fix the model page in settings. I feel like it can be simplified sig
 ## Must not swallow
 
 - The model picker in a chat, and whether it tells the truth (`the-model-picker-tells-the-truth` shipped that). The composer keeps its per-chat model, effort and fast overrides as they are.
-- How models are discovered from each runtime, beyond what the folded list shows.
+- How models are discovered from each runtime, beyond the line under the table.
 - Other settings pages, except the model part of "This project".
 
 ## Decided with the human
@@ -43,7 +43,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 9, 12, 13, 17, 18
+Check first: 9, 12, 13, 17, 18, 19
 
 ### 1. One table replaces the three sections
 **Decision:** A row for each kind of chat (feature chat, epic chat, worker, review, drive chats), each with a model and an effort picker, under a "Default" row that covers anything not set. The separate "Default model" block goes.
@@ -53,16 +53,16 @@ Check first: 9, 12, 13, 17, 18
 **Decision:** Each row sets a default effort, from the levels the model itself offers, and fast mode as a toggle wherever the model supports it. The composer keeps its per-chat override.
 **Why:** Default effort could not be set anywhere.
 
-### 3. The model list folds away
-**Decision:** The model list folds behind one line such as "13 models available · Refresh". Add model lives inside it. Names show readably ("Opus 5.5 · 1M"), not raw ids.
-**Why:** The list is reference, not something read on every visit.
+### 3. One table, nothing folded
+**Decision:** The models agents choose from are rows of the same table, under the kinds of work: each model on the left, its note across the row, an always-open last row to offer another. The other models this machine has live only in the model pickers. Where they come from is one quiet line under the table: each runtime's count, Refresh, Add by id, and models added by hand. Names show readably ("Opus 5.5 · 1M"), not raw ids.
+**Why:** The human, seeing the first design: "I don't like the split between the models table at the top and the one at the bottom… Most people wouldn't realize they have to expand the bottom section to write notes." This replaces the folded list they first agreed.
 
 ### 4. A note is what puts a model in front of the agents
 **Decision:** A model with a note is offered to agents (epics choosing for features, leads choosing for workers), and the note says when to use it. A model without a note is never picked by an agent; it runs only where the human set it in the table. One line under the list states this. No checkbox: writing a note is the opt-in.
 **Why:** The human: "So the user can just add these notes so the agent knows when to use each." Offering every model would be too much.
 
 ### 5. Runtime errors only where they matter
-**Decision:** A runtime's error shows in orange only when something the human set uses that runtime. Otherwise it is one grey line inside the folded list.
+**Decision:** A runtime's error shows in orange only when something the human set uses that runtime. Otherwise it is one grey line under the table.
 **Why:** Today a Codex login error shouts on a page that uses no Codex model.
 
 ### 6. "This project" gets the same table
@@ -102,9 +102,9 @@ Check first: 9, 12, 13, 17, 18
 **Why:** It keeps today's meaning of a project's model. Chosen over letting a global row (say Review = Opus) beat the project's Default.
 **Decided without you.**
 
-### 14. What the folded list holds
-**Decision:** Each model shows its readable name, its runtime's icon, its note (typed in place) and, for models added by hand, a remove button. "New" and "retires on …" labels stay. The "Used for" and "Make default" columns go: the table says both. The fold's line reads "13 models available · 3 offered to agents · Refresh". Removing a model a row uses is refused, naming the row.
-**Why:** The table above it is now where a model gets used.
+### 14. Offering a model to agents
+**Decision:** The last row picks a model and takes a note; both together offer it. Emptying a note, or the row's remove button, takes the model back. "New" and "Retires …" show beside a model's name in the pickers. Models added by hand show as removable chips in the line under the table. Removing a model a row uses is refused, naming the row.
+**Why:** It follows decision 3: notes are visible and typed where you see them.
 **Decided without you.**
 
 ### 15. The model picker in a row
@@ -127,14 +127,19 @@ Check first: 9, 12, 13, 17, 18
 **Why:** Today only a hand-picked effort ever reaches a chat; workers and epics always run on the model's own default.
 **Decided without you.**
 
+### 19. Rows named for the work
+**Decision:** Rows say what the work is, with the app's own word in the description: Planning ("Epics, which turn your requests into features"), Running a feature ("The agent you talk with in each feature's chat"), Building parts ("Workers a feature's agent starts for parts of it"), Reviewing ("Checks a feature before you try it"), Test drives ("Gets the app ready for you to try it"). The first column is headed "Work".
+**Why:** The human: "the names of the chats can be confusing… They'll see things like 'Feature chat', 'Epic chat'… They wouldn't understand what any of these mean." Chosen over role names (Planner, Feature agent, Helpers, Reviewer).
+**Decided without you.**
+
 ## Build notes
 
-The table and the folded list are designed as two components with no data of their own (`ModelTable`, `ModelList`), shown on two design pages (`preview/models-page.html`, `preview/project-models.html`). The build wires them to real data and never restyles them; the pages' states are the states the real screens must reach. The old roster table, step table and "Default model" row are deleted.
+The table and the offered models are designed as components with no data of their own (`ModelTable`; `OfferedRows` rendered inside it, and `ModelSources` under it), shown on two design pages (`preview/models-page.html`, `preview/project-models.html`). The build wires them to real data and never restyles them; the pages' states are the states the real screens must reach. The old roster table, step table and "Default model" row are deleted.
 
 Settings: the step keys become feature chat, epic chat, worker, review and drive chats. "Implement" becomes the worker row and "Smoke" goes, with a one-time upgrade that copies the feature chat's model to the worker row. The Default row and each kind of chat gain an effort and a fast-mode setting. A project stores the same table as its own overrides, absorbing today's single project model. One resolver in core returns model, effort and fast for a kind of chat in a project, in the order of decision 13. Everything that starts a chat or worker uses it and applies effort and fast through the existing config-option path, where a human's pick in the composer still wins. The effort type widens to the levels models report, `xhigh` included. Readable names come from the server's existing id-to-name helper, moved to core so the web can use it.
 
 The epic's pick: features gain a model and an effort. `create_feature` takes them and accepts only noted models. The epic's context lists the noted models. The feature chat launches on the feature's pick before the Feature chat row, and its picker starts there. The features card shows the pick beside "Involve me in". The orchestrator skill gains one line beside its level rule, kept separate from the routing line "New work finds its own home" edits.
 
-Tests sit at the resolver (precedence, inheritance, a model without the inherited effort), the settings router (writes and the upgrade), `create_feature` (unnoted model refused), and the two components at the web's component-test tier. Left out: the composer's picker and model discovery, except what the folded list shows.
+Tests sit at the resolver (precedence, inheritance, a model without the inherited effort), the settings router (writes and the upgrade), `create_feature` (unnoted model refused), and the components at the web's component-test tier. Left out: the composer's picker and model discovery, except the line under the table.
 
 Workers once the designs are approved: "Models settings" (on its own, Opus: config, resolver, launch defaults, both settings pages) and "Epic picks the model" (on its own, Sonnet: the feature columns, `create_feature`, the epic's context, the launch pick, the card text and the skill line). Then one review, driving the settings pages.
