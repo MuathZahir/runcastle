@@ -30,6 +30,7 @@ import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait } from '../../services/waits'
+import { routeCard } from '../../services/routing'
 import { publicProcedure, router } from '../context'
 
 /**
@@ -84,9 +85,7 @@ export const threadRouter = router({
    * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):
    * every piece goes to its home at once, and the result says where the human lands.
    */
-  route: publicProcedure.input(RouteInput).mutation(async (): Promise<RouteResult> => {
-    throw new GateError('Routing is not built yet.')
-  }),
+  route: publicProcedure.input(RouteInput).mutation(({ ctx, input }): Promise<RouteResult> => routeCard(ctx, input)),
 
   /** Send the human's message. Starts the agent when none runs; joins a running turn. */
   send: publicProcedure

@@ -767,8 +767,9 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // The designs: a card and a record, never anything to answer.
   'mcp__runcastle__show_design',
   'mcp__runcastle__set_design_state',
-  // An orchestrator names its epic on its first reply, a headless wake's included.
+  // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
   'mcp__runcastle__name_epic',
+  'mcp__runcastle__propose_routing',
 ]
 
 /**
