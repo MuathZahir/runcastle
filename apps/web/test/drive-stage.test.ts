@@ -89,7 +89,7 @@ describe('the stage while the drive is starting', () => {
   it('says the dev server is coming up rather than showing an empty frame', () => {
     const html = render({ driveState: 'starting', drive: { branch: 'feature/x' } })
     expect(html).toContain('Starting the dev server')
-    expect(html).not.toContain('<iframe')
+    expect(html).not.toContain('data-drive-frame')
   })
 
   it('carries the status line, so the boot output is one click away from the first second', () => {
@@ -100,9 +100,10 @@ describe('the stage while the drive is starting', () => {
 describe('the stage while the dev server is serving', () => {
   it('embeds the app, under a head with the page’s two ends', () => {
     const html = render()
-    expect(html).toContain('<iframe')
-    expect(html).toContain('src="http://localhost:5173"')
-    expect(html).toContain('sandbox="allow-scripts allow-same-origin allow-forms allow-popups"')
+    // The frame itself is put in the stage once mounted (the kept-frame store);
+    // the markup carries its stage and the address the new-tab link opens.
+    expect(html).toContain('data-drive-frame')
+    expect(html).toContain('href="http://localhost:5173"')
     expect(html).toContain('aria-label="Open app"')
     expect(html).toContain('aria-label="Reload"')
     expect(html).toContain('the way back')
@@ -151,7 +152,7 @@ describe('the stage over a bare checkout', () => {
   })
 
   it('never claims a server it did not start', () => {
-    expect(render(bare)).not.toContain('<iframe')
+    expect(render(bare)).not.toContain('data-drive-frame')
   })
 })
 
@@ -189,7 +190,7 @@ describe('the stage while the review agent drives', () => {
 
   it('keeps the app in view, and the head says whose hands are on it', () => {
     const html = render(agent)
-    expect(html).toContain('<iframe')
+    expect(html).toContain('data-drive-frame')
     expect(html).toContain('Review agent driving')
     expect(html).toContain('stop and toggle')
   })
@@ -201,7 +202,7 @@ describe('the stage while the review agent drives', () => {
   })
   it('names the lead when the lead holds the drive to prove its scenarios', () => {
     const html = render({ ...agent, drive: { ...SERVING, purpose: 'lead' } })
-    expect(html).toContain('<iframe')
+    expect(html).toContain('data-drive-frame')
     expect(html).toContain('Lead driving')
     expect(html).not.toContain('Review agent driving')
     const bare = render({ ...agent, drive: { branch: 'feature/x', purpose: 'lead' } })

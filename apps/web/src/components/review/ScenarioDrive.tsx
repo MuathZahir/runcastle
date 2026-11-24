@@ -13,6 +13,35 @@ import { DriveButtonRefusal } from './drive-parts'
 import { ScenarioControl } from './ScenarioPicker'
 import { Term } from '../Term'
 
+/**
+ * What the human chose on a project's drive page — Blank app, App | API, the
+ * hint's ✕ — kept for as long as runcastle's page is open, so coming back finds
+ * them as they were (the-drive-keeps-your-place decision 7). Each is tied to
+ * what it was chosen on (a landing, a drive), so a new one starts fresh.
+ */
+interface DrivePlace {
+  blankOver: string | null
+  view: 'app' | 'api'
+  nudgeHiddenFor: string | null
+}
+const places = new Map<string, DrivePlace>()
+const NO_PLACE: DrivePlace = { blankOver: null, view: 'app', nudgeHiddenFor: null }
+
+/** Forget every drive page's choices (tests). */
+export function forgetDrivePlaces(): void {
+  places.clear()
+}
+
+function useDrivePlace(projectId: string): [DrivePlace, (change: Partial<DrivePlace>) => void] {
+  const [place, setPlace] = useState<DrivePlace>(() => places.get(projectId) ?? NO_PLACE)
+  const set = (change: Partial<DrivePlace>) => {
+    const next = { ...(places.get(projectId) ?? place), ...change }
+    places.set(projectId, next)
+    setPlace(next)
+  }
+  return [place, set]
+}
+
 /** The live drive as the scenario controls read it — `driveInfo`'s slice. */
 export interface ScenarioDriveInfo {
   devUrl: string
@@ -85,11 +114,12 @@ export function ScenarioDrive({
     },
   })
   // Blank app: back to the plain URL, until the next landing takes it again.
-  const [blankOver, setBlankOver] = useState<string | null>(null)
   // App | API: the app stays mounted (hidden) under the API view, so it is not reloaded.
-  const [view, setView] = useState<'app' | 'api'>('app')
   // The nudge's ✕, held by the drive it was clicked on.
-  const [nudgeHiddenFor, setNudgeHiddenFor] = useState<string | null>(null)
+  const [{ blankOver, view, nudgeHiddenFor }, setPlace] = useDrivePlace(projectId)
+  const setBlankOver = (landingId: string | null) => setPlace({ blankOver: landingId })
+  const setView = (next: 'app' | 'api') => setPlace({ view: next })
+  const setNudgeHiddenFor = (key: string | null) => setPlace({ nudgeHiddenFor: key })
 
   const scenario = drive.scenario
   const blank = !!scenario?.landingId && scenario.landingId === blankOver
@@ -102,6 +132,11 @@ export function ScenarioDrive({
     scenarios: scenariosQ.data?.scenarios,
     dismissed: nudgeHiddenFor === driveKey,
   })
+
+  // On a scenario, Reload runs it again for a fresh start: the page the human
+  // is on cannot be reloaded across origins, and the start's login link may be
+  // used up (the-drive-keeps-your-place decisions 4 and 5).
+  const onScenario = !blank && scenario?.status === 'landed' && !!scenario.entryUrl
 
   const pick = (file: string | null) => {
     if (file) run.mutate({ projectId, file })
@@ -187,6 +222,13 @@ export function ScenarioDrive({
       strip={above}
       footer={footer}
       onCapture={onCapture}
+      keep={{ projectId, devUrl: drive.devUrl, ...(drive.branch !== undefined ? { branch: drive.branch } : {}) }}
+      {...(onScenario && scenario
+        ? {
+            reload: { label: 'Restart scenario', onReload: () => run.mutate({ projectId, file: scenario.file }), busy: run.isPending },
+            openLabel: 'Open the scenario’s start in a new tab',
+          }
+        : {})}
       cover={
         api && (
           <ApiView projectId={projectId} calls={callMenu(menu)} scenario={scenario} strip={strip} onRun={pick} />

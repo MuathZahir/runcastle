@@ -580,8 +580,9 @@ export function renderScenarioPrompt(brief: ScenarioBrief): string {
     'drive-only route, e.g. `/__drive/login?token=…&to=…`:',
     '- it exists only when the drive environment is set (a `RUNCASTLE_*` variable is present), and',
     '  never in production;',
-    '- the scenario seeds the user like any other entity and mints a one-time token for it;',
-    "- the route checks the token, signs in through the app's own sign-in code, and redirects to `to`.",
+    '- the scenario seeds the user like any other entity and mints a token for it;',
+    "- the route checks the token, signs in through the app's own sign-in code, and redirects to `to`;",
+    '- the login link must keep working for the whole drive, never just once: Open in a new tab loads it again.',
     'An app without sign-in, or a scenario meant to land signed out, prints a plain `ENTRY_URL`.',
     '',
     ...(feature

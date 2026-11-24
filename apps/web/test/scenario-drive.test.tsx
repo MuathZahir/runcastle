@@ -84,7 +84,15 @@ vi.mock('../src/components/TerminalView', async () => {
   }
 })
 
-const { ScenarioDrive } = await import('../src/components/review/ScenarioDrive')
+const { ScenarioDrive, forgetDrivePlaces } = await import('../src/components/review/ScenarioDrive')
+const { forgetKeptFrames } = await import('../src/lib/kept-frame')
+
+// The drive's frame and its page's choices outlive the page; each test starts fresh.
+afterEach(() => {
+  cleanup()
+  forgetKeptFrames()
+  forgetDrivePlaces()
+})
 
 const DEV = 'about:blank'
 
@@ -100,7 +108,7 @@ function mount(scenario?: DriveScenario, scenarioSessionId?: string) {
     />
   )
   const view = render(el(scenario, scenarioSessionId))
-  return { rerender: (s?: DriveScenario, sid?: string) => view.rerender(el(s, sid)) }
+  return { rerender: (s?: DriveScenario, sid?: string) => view.rerender(el(s, sid)), unmount: view.unmount }
 }
 
 const frame = () => screen.getByTitle('the app on this branch') as HTMLIFrameElement
@@ -123,7 +131,7 @@ describe('the running drive’s Scenario menu', () => {
     const [bar, ...more] = screen.getAllByRole('toolbar')
     expect(more).toHaveLength(0)
     expect(bar!.contains(screen.getByRole('button', { name: /Expired coupon/ }))).toBe(true)
-    expect(bar!.contains(screen.getByRole('button', { name: 'Reload' }))).toBe(true)
+    expect(bar!.contains(screen.getByRole('button', { name: 'Restart scenario' }))).toBe(true)
     expect(frame().parentElement!.contains(bar!)).toBe(false)
     // Nothing but the selection layers is placed over the frame.
     expect(frame().parentElement!.querySelectorAll('button, a, [role="combobox"]')).toHaveLength(0)
@@ -363,5 +371,60 @@ describe('the Blank app nudge', () => {
   it('is absent once any scenario exists', () => {
     mount()
     expect(nudge()).toBeNull()
+  })
+})
+
+describe('leaving the drive and coming back (the-drive-keeps-your-place)', () => {
+  it('on a scenario, Restart scenario runs it again instead of reloading its used-up start', () => {
+    mount(landed('l1'))
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Restart scenario' }))
+    expect(runScenario).toHaveBeenCalledWith({ projectId: 'proj_1', file: SCENARIOS[0]!.file })
+    expect(screen.getByRole('link', { name: 'Open the scenario’s start in a new tab' }).getAttribute('href')).toBe(
+      `${DEV}#cart`,
+    )
+  })
+
+  it('with no scenario, Reload stays and reloads the plain app', () => {
+    mount()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open app' })).toBeTruthy()
+  })
+
+  it('comes back to the same frame, still on Blank app if the human left it there', () => {
+    const first = mount(landed('l1'))
+    openList(screen.getByRole('button', { name: /Expired coupon/ }))
+    fireEvent.click(screen.getByRole('option', { name: 'Blank app' }))
+    const kept = frame()
+    expect(kept.getAttribute('src')).toBe(DEV)
+    first.unmount()
+
+    mount(landed('l1'))
+    expect(frame()).toBe(kept)
+    expect(screen.getByRole('button', { name: /Blank app/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy()
+  })
+
+  it('comes back still on the API view if the human left it there', () => {
+    listed = [...SCENARIOS, CALL]
+    const first = mount()
+    fireEvent.click(screen.getByRole('radio', { name: 'API' }))
+    first.unmount()
+
+    mount()
+    expect(screen.getByRole('radio', { name: 'API' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('navigation', { name: 'Calls' })).toBeTruthy()
+    listed = SCENARIOS
+  })
+
+  it('comes back with the hint still hidden if the human hid it', () => {
+    listed = []
+    const first = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide this hint' }))
+    first.unmount()
+
+    mount()
+    expect(screen.queryByText(/Setting this up by hand every time\?/)).toBeNull()
+    listed = SCENARIOS
   })
 })

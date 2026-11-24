@@ -13,16 +13,17 @@ a setup since you planned. If `.runcastle/scenarios/` is there, reuse it.
 1. **Login route, only if the app has sign-in.** Being signed in lives partly in
    the browser, which a scenario cannot write. So the app carries one drive-only
    route, e.g. `/__drive/login?token=…&to=…`: present only when a `RUNCASTLE_*`
-   variable is set and never in production; it checks a one-time token the
-   scenario minted, signs in through the app's own sign-in code, and redirects
-   to `to`.
+   variable is set and never in production; it checks a token the scenario
+   minted, signs in through the app's own sign-in code, and redirects to `to`.
+   The login link must keep working for the whole drive, never just once:
+   Open in a new tab loads it again.
 2. **Typecheck.** Make the project's typecheck (or equivalent) cover
    `.runcastle/scenarios/`; dot-folders are often excluded. A scenario must
    break loudly when the app changes.
 3. **The fixtures ladder** under `.runcastle/scenarios/_fixtures/`. Each rung is
    a function that calls the rung below and adds one step: `signedUpUser()` →
    `onboardedUser()` → `userWithPlan()`. Each returns what the next needs (ids,
-   the one-time login token). When the app authenticates its API with tokens,
+   the login token). When the app authenticates its API with tokens,
    a rung mints one so API scenarios can print `TOKEN=`.
 4. **The runner.** Record the command that runs one scenario file with
    `set_scenario_runner({ command })`; it contains `{file}` (`bun {file}`,
