@@ -86,3 +86,25 @@ Check first: 6, 7, 8, 9
 **Decision:** Opening a closed epic shows its chat as usual, with a quiet line above the composer: "Closed 3 days ago · Writing here opens it again" and a "Reopen" button. Sending a message reopens it and the line goes.
 **Why:** The human decided writing reopens it; the line tells them so before they write. The alternative was no line, the epic reopening silently.
 **Decided without you.**
+
+## Build notes
+
+**Designs** (waiting for the human's yes, uncommitted): `apps/web/preview/all-epics.html` (states open, closed, cleanup, delete, delete-one, narrow) and `apps/web/preview/epic-close.html` (offer, offer-drafts, closed). They draw the real components: the reshaped All epics page (`ConversationsPage.tsx`: Open/Closed switch, row "…", Select mode, selection bar), `DeleteEpicsDialog.tsx`, and `EpicClose.tsx` (the offer card and the closed line). Shared changes: `ThreadEntry.closedAt` in core, `RuncastleMark` exported from `FeatureCards.tsx`.
+
+**Server**
+- Migration 0080: `sessions.closed_at` (nullable ms) and `sessions.close_offer_dismissed_at`. `thread.list` sends `closedAt`.
+- One code path for closing: a `closeEpic(id)` service (refuses while blocked, clears the epic's need, emits `thread.closed`) that the menu, the bulk bar and the offer card all call. `reopenEpic(id)` emits `thread.reopened`. Bulk is a loop over the same functions inside one transaction, one event each. Keep close a plain state: "An epic has its own branch" (parked, waits on this) will turn the offer into "Complete" and make Delete drop the epic's branch.
+- Blocked (decision 7): any feature with `chatId = epic` and status `active`, or the epic's session working. One `epicBlockedReason()` the router, the web and the bulk path share.
+- Reopen: in `lifecycle.humanPrompted` when the session is a closed project session, and when a draft whose `chatId` is a closed epic starts.
+- Skip closed epics wherever an epic is picked or listed: `newestThread` (and its caller in `workers/drive.ts`), `activeProjectSession`, quiet-watch `targetOf`, `newEpicColor`, the epic naming pass, web `orchestratorLanding`, and the sidebar's `threadIsActive` / server `epicIsListed`.
+- Close offer (decision 8): derived, not stored as a message. Shown when the epic has at least one shipped feature, none active, its newest merge is after `close_offer_dismissed_at`, and it is open. "Not now" sets the dismissal time. Wording lives only in `EpicCloseOffer`, easy to change.
+- Delete: `deleteEpics(ids)` refuses any blocked one; deletes the epic's drafts and archived features (as `deleteFeature` does), nulls `chatId` on shipped ones, ends the live session (`endSession`), clears sent memory, removes `~/.runcastle/sessions/<id>/`, drops it from the news gather map and the wake limiter, deletes its session rows. Emits `thread.deleted` per epic.
+
+**Web**
+- Sidebar epic menu: Close epic / Reopen epic and Delete epic…, greyed with the reason when blocked.
+- All epics page: wire `actionsFor`, `blockedFor`, `bulk` to the new mutations; `DeleteEpicsDialog` from both the menu and the bar, totals from the feature list.
+- Epic chat: `EpicCloseOffer` as the thread's `tail`; `EpicClosedLine` above the composer while closed.
+
+**Tests**: service seams for close/reopen/delete/blocked/offer and the routing skips; extend `conversations-page.test.tsx` for the switch, select and blocked rows; extend the scenario `epics/epics-in-all-states.ts` with closed epics and an epic whose work has all merged.
+
+**Who builds**: one "on its own" server worker (Sonnet) for the migration, services, router and routing skips with their tests; I wire the web side myself, since the screens are already built in the designs. Then one drive review.
