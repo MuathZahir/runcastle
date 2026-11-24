@@ -9,7 +9,7 @@ import {
   type EpicColor,
   type EpicIconId,
 } from "../lib/epic-look";
-import { epicIsIdle, orderEpicList, type Epic } from "../lib/feature-ui/epics";
+import { orderEpicList, orderLone, type Epic } from "../lib/feature-ui/epics";
 import { relTime } from "../lib/format";
 import { featureEpic } from "../lib/sidebar-threads";
 import type { Crumb } from "../ui/page";
@@ -22,7 +22,8 @@ import {
 } from "./SidebarParts";
 import {
   EpicCardBody,
-  EpicFeatureList,
+  EpicFeature,
+  LONE_NEED_VARS,
   EpicParkedRows,
   NeedMark,
   ParkedMark,
@@ -30,7 +31,6 @@ import {
   TrayToken,
   needCount,
   useEpicDrawer,
-  type EpicFeatureItem,
 } from "./SidebarEpicFeatures";
 
 /**
@@ -530,11 +530,14 @@ function SidebarEpicSlimRow({
 }
 
 /**
- * The one way into a new epic (decision 5): a dotted slot at the top of the
- * list. `open` while the new, still-empty chat is in front — it has no card
- * until its first message is sent, so the slot is what shows it is open.
+ * The one way into new work: a dotted slot at the top of the list. Its first
+ * reply decides where the work goes, a quick feature, a new epic or an epic
+ * already open (new-work-finds-its-own-home), so it says "New", not "New epic",
+ * and sits above both sections. `open` while the new, still-empty chat is in
+ * front — it has no card until its first message is sent, so the slot is what
+ * shows it is open.
  */
-function NewEpicSlot({
+function NewSlot({
   open = false,
   onClick,
 }: {
@@ -562,7 +565,7 @@ function NewEpicSlot({
       >
         <IconPlus size={14} />
       </span>
-      <span className="min-w-0 flex-1 truncate">New epic</span>
+      <span className="min-w-0 flex-1 truncate">New</span>
       {open && (
         <span className="shrink-0 text-xs text-text-tertiary">
           Not sent yet
@@ -572,35 +575,20 @@ function NewEpicSlot({
   );
 }
 
-/** The features with no epic (decision 7), as a quiet card: a neutral head that is a label, not a door. */
-function OtherFeaturesCard({
-  label,
-  children,
-}: {
-  label: string;
-  children: ReactNode;
-}) {
+/** A section's quiet name over its list: "Epics", "Quick features". */
+function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="card relative shrink-0 overflow-hidden rounded-lg">
-      <div
-        className="flex items-center gap-2.5 py-1.5 pr-2.5 pl-1.5"
-        title="Features not from an epic"
-      >
-        <EpicTile quiet />
-        <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight text-text-secondary">
-          {label}
-        </span>
-      </div>
-      <div className="border-t border-border-subtle">{children}</div>
-    </div>
+    <h2 className="m-0 flex h-6 items-center px-2.5 text-xs font-medium text-text-tertiary">
+      {children}
+    </h2>
   );
 }
 
 export interface SidebarEpicsProps {
   /** The epics listed (decision 16 says which); their features, by origin chat, with who runs each. */
   epics: readonly Epic[];
-  /** Features with no epic (decision 7). */
-  other?: readonly FeatureListItem[];
+  /** Lone features: in motion with no epic, each its own row (new-work-finds-its-own-home decision 2). */
+  lone?: readonly FeatureListItem[];
   /** Every epic the project has, listed or not: "All N epics". */
   total: number;
   /** The chat in front, or null. */
@@ -619,8 +607,10 @@ export interface SidebarEpicsProps {
   newWorkerFor?: (f: FeatureListItem) => (() => void) | undefined;
   /** What the list calls a chat: "epic" (decision 14), or "chat". */
   noun?: "epic" | "chat";
-  /** Start a new epic: the dotted slot on top (epics-that-look-alive decision 5). No slot without it. */
+  /** Start new work: the dotted "New" slot on top (epics-that-look-alive decision 5). No slot without it. */
   onNewEpic?: () => void;
+  /** Design pages only: draw the "New" slot another way while its look is chosen. */
+  renderNew?: (open: boolean, onClick: () => void) => ReactNode;
   /** The new, still-empty epic chat is in front: the slot shows it open. */
   newEpicOpen?: boolean;
   /** An epic's "3 shipped": All features on Shipped, narrowed to it (epics-hold-their-own-work decision 5). */
@@ -640,7 +630,7 @@ export interface SidebarEpicsProps {
  */
 export function SidebarEpics({
   epics,
-  other = [],
+  lone = [],
   total,
   currentChat,
   currentFeature,
@@ -654,25 +644,14 @@ export function SidebarEpics({
   noun = "epic",
   onNewEpic,
   newEpicOpen = false,
+  renderNew,
   onShipped,
   onMoreParked,
   now = Date.now(),
 }: SidebarEpicsProps) {
-  const groups = orderEpicList(epics, other);
-  const slim = groups.map((g) => g.kind === "epic" && epicIsIdle(g.epic));
+  const groups = orderEpicList(epics);
+  const loneRows = orderLone(lone);
   const many = noun === "epic" ? "Epics" : "Chats";
-  const list = (foldId: string, label: string, items: EpicFeatureItem[]) => (
-    <EpicFeatureList
-      foldId={foldId}
-      label={label}
-      items={items}
-      currentFeature={currentFeature}
-      onSelect={onSelectFeature}
-      featureActions={featureActions}
-      workersFor={workersFor}
-      newWorkerFor={newWorkerFor}
-    />
-  );
   // A busy card's body: what needs you, the open drawer, then the tray (decisions 3–4).
   const cardBody = (epic: Epic) =>
     epic.features.length === 0 &&
@@ -694,69 +673,67 @@ export function SidebarEpics({
       />
     );
   return (
-    <section aria-label={many} className="flex flex-col gap-2.5">
-      {onNewEpic && <NewEpicSlot open={newEpicOpen} onClick={onNewEpic} />}
-      <ul className="m-0 flex list-none flex-col p-0">
-        {groups.map((g, i) => (
-          <li
-            key={g.kind === "epic" ? g.epic.chat.id : "other"}
-            // Slim rows run together as a list; a card keeps its air on both sides.
-            className={cx(
-              "flex animate-rise-in flex-col",
-              i > 0 && (slim[i] && slim[i - 1] ? "mt-1.5" : "mt-2.5"),
-            )}
-            style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
-          >
-            {g.kind === "epic" && slim[i] ? (
-              <SidebarEpicSlimRow
-                chat={g.epic.chat}
-                ago={relTime(g.epic.chat.updatedAt, now)}
-                shipped={g.epic.shipped ?? 0}
-                parked={g.epic.parked ?? []}
-                active={g.epic.chat.id === currentChat}
-                onOpen={onOpenEpic}
-                actions={epicActions?.(g.epic.chat) ?? []}
-                color={g.epic.color}
-                icon={g.epic.icon}
-                currentFeature={currentFeature}
-                onSelectFeature={onSelectFeature}
-                featureActions={featureActions}
-                onShipped={onShipped && (() => onShipped(g.epic.chat.id))}
-                onMoreParked={
-                  onMoreParked && (() => onMoreParked(g.epic.chat.id))
-                }
-              />
-            ) : g.kind === "epic" ? (
-              <SidebarEpicCard
-                chat={g.epic.chat}
-                active={g.epic.chat.id === currentChat}
-                onOpen={onOpenEpic}
-                actions={epicActions?.(g.epic.chat) ?? []}
-                color={g.epic.color}
-                icon={g.epic.icon}
-                waiting={needCount(g.epic.features)}
-              >
-                {cardBody(g.epic)}
-              </SidebarEpicCard>
-            ) : (
-              <OtherFeaturesCard label="Other features">
-                {list(
-                  "other",
-                  "Other features",
-                  g.features.map((feature) => ({ feature })),
-                )}
-              </OtherFeaturesCard>
-            )}
-          </li>
+    <div className="flex flex-col gap-2.5">
+      {onNewEpic &&
+        (renderNew?.(newEpicOpen, onNewEpic) ?? (
+          <NewSlot open={newEpicOpen} onClick={onNewEpic} />
         ))}
-      </ul>
-      {total > 0 && (
-        <ThreadListMore
-          label={`All ${total} ${many.toLowerCase()}`}
-          icon={<IconArrowRight size={12} />}
-          onClick={onAllEpics}
-        />
-      )}
-    </section>
+      <div className="flex flex-col gap-5">
+        <section aria-label={many} className="flex flex-col gap-1.5">
+          {loneRows.length > 0 && <SectionLabel>{many}</SectionLabel>}
+          <div className="flex flex-col gap-2.5">
+            <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+              {groups.map((g, i) => (
+                <li
+                  key={g.epic.chat.id}
+                  className="flex animate-rise-in flex-col"
+                  style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
+                >
+                  <SidebarEpicCard
+                    chat={g.epic.chat}
+                    active={g.epic.chat.id === currentChat}
+                    onOpen={onOpenEpic}
+                    actions={epicActions?.(g.epic.chat) ?? []}
+                    color={g.epic.color}
+                    icon={g.epic.icon}
+                    waiting={needCount(g.epic.features)}
+                  >
+                    {cardBody(g.epic)}
+                  </SidebarEpicCard>
+                </li>
+              ))}
+            </ul>
+            {total > 0 && (
+              <ThreadListMore
+                label={`All ${total} ${many.toLowerCase()}`}
+                icon={<IconArrowRight size={12} />}
+                onClick={onAllEpics}
+              />
+            )}
+          </div>
+        </section>
+        {loneRows.length > 0 && (
+          <section
+            aria-label="Quick features"
+            className={cx("flex flex-col gap-1.5", LONE_NEED_VARS)}
+          >
+            <SectionLabel>Quick features</SectionLabel>
+            <div className="flex flex-col gap-px px-1">
+              {loneRows.map((f) => (
+                <EpicFeature
+                  key={f.id}
+                  item={{ feature: f }}
+                  active={f.id === currentFeature}
+                  onSelect={onSelectFeature}
+                  actions={featureActions?.(f) ?? []}
+                  onNewWorker={newWorkerFor?.(f)}
+                  workers={workersFor?.(f)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
   );
 }

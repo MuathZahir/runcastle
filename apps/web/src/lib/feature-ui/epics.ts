@@ -32,10 +32,8 @@ export interface Epic {
   parked?: FeatureListItem[]
 }
 
-/** One group of the list, in display order: an epic, or the features with no epic (decision 7). */
-export type EpicGroup =
-  | { kind: 'epic'; epic: Epic; yellow: boolean }
-  | { kind: 'other'; features: FeatureListItem[]; yellow: boolean }
+/** One group of the list, in display order: an epic. Features with no epic have their own section (new-work-finds-its-own-home). */
+export type EpicGroup = { kind: 'epic'; epic: Epic; yellow: boolean }
 
 /** The lanes an epic nests, in the order it nests them (decision 8); the rest are the shelves' (decision 9). */
 const EPIC_LANES: readonly TriageKey[] = ['needsYou', 'working', 'idle', 'upNext']
@@ -75,27 +73,25 @@ export function orderInEpic<T>(items: readonly T[], featureOf: (x: T) => Feature
 /**
  * The list's groups (decision 8): epics with something yellow first, then those
  * in motion, then idle ones (epics-that-look-alive decision 8), each group newest
- * started first; "Other features" ends the yellow group or the in-motion one
- * (decision 7), so it never sits among idle epics. Each epic's features come in their own order, only
- * those in motion or up next, and an empty Other features group is left out.
+ * started first. Each epic's features come in their own order, only those in
+ * motion or up next.
  */
-export function orderEpicList(epics: readonly Epic[], other: readonly FeatureListItem[] = []): EpicGroup[] {
+export function orderEpicList(epics: readonly Epic[]): EpicGroup[] {
   const byNewest = [...epics].sort((a, b) => b.chat.createdAt - a.chat.createdAt)
   const groups: EpicGroup[] = byNewest.map((e) => ({
     kind: 'epic',
     epic: { ...e, features: orderInEpic(e.features.filter((x) => inEpic(x.feature)), (x) => x.feature) },
     yellow: epicIsYellow(e),
   }))
-  const loose = orderInEpic(other.filter(inEpic), (f) => f)
-  const looseYellow = loose.some(featureIsYellow)
-  const idle = (g: EpicGroup) => g.kind === 'epic' && epicIsIdle(g.epic)
   const yellow = groups.filter((g) => g.yellow)
-  const busy = groups.filter((g) => !g.yellow && !idle(g))
-  const resting = groups.filter((g) => !g.yellow && idle(g))
-  const otherGroup: EpicGroup[] = loose.length > 0 ? [{ kind: 'other', features: loose, yellow: looseYellow }] : []
-  return looseYellow
-    ? [...yellow, ...otherGroup, ...busy, ...resting]
-    : [...yellow, ...busy, ...otherGroup, ...resting]
+  const busy = groups.filter((g) => !g.yellow && !epicIsIdle(g.epic))
+  const resting = groups.filter((g) => !g.yellow && epicIsIdle(g.epic))
+  return [...yellow, ...busy, ...resting]
+}
+
+/** The features with no epic, in their own section: needs you first, then working, idle, up next. */
+export function orderLone(features: readonly FeatureListItem[]): FeatureListItem[] {
+  return orderInEpic(features.filter(inEpic), (f) => f)
 }
 
 /**
@@ -132,7 +128,7 @@ export function shelfFeatureWords(f: FeatureListItem, words: string, epic: strin
  * The epic list's input from wire data (decisions 4–7, 16): every orchestrator
  * chat `listed` says is listed becomes an epic with the features it cut
  * (`chatId`) that are in motion or up next. A feature
- * with no origin chat, or one not listed as an epic, goes to "Other features".
+ * with no origin chat, or one not listed as an epic, goes to the Features section.
  */
 export function epicsFrom(
   chats: readonly ThreadEntry[],

@@ -366,7 +366,7 @@ export function Sidebar(props: SidebarProps) {
           ) : (
             <SidebarEpics
               epics={epics}
-              other={other}
+              lone={other}
               total={allEpics}
               currentChat={phone ? null : currentChat}
               currentFeature={currentFeature}

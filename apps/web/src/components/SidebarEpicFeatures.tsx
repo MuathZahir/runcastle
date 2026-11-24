@@ -13,6 +13,7 @@ import {
 } from "../lib/workers";
 import {
   IconAlert,
+  IconBranch,
   IconArrowRight,
   IconChevronRight,
   IconClock,
@@ -92,8 +93,11 @@ export type NeedKind = "ready" | "question" | "failed" | "stuck";
  * an unread dot at its end, and a count in the epic's head. Only working rows
  * move, so motion always means "busy" and stillness plus colour means "you".
  */
-const NEED_VARS =
+export const NEED_VARS =
   "[--need:var(--epic,var(--color-text-secondary))] [--need-text:var(--epic-text,var(--color-text))]";
+/** A lone feature has no epic colour: what needs you there wears the app's accent. */
+export const LONE_NEED_VARS =
+  "[--need:var(--color-accent)] [--need-text:var(--color-accent-text)]";
 const NEED_FILL = "bg-[color-mix(in_oklab,var(--need)_10%,transparent)]";
 /** A needs-you row's hover: its own tint, deeper, never the grey of a plain row. */
 const NEED_HOVER = "hover:bg-[color-mix(in_oklab,var(--need)_18%,transparent)]";
@@ -286,8 +290,14 @@ function EpicFeatureRow({
   workersOpen = false,
   onToggleWorkers,
   failed = false,
+  lone = false,
 }: {
   f: FeatureListItem;
+  /**
+   * A lone feature's own row (new-work-finds-its-own-home decision 2): its mark
+   * stands in the epics' icon column, and a quiet branch holds it when it has none.
+   */
+  lone?: boolean;
   active: boolean;
   onSelect: (id: string) => void;
   actions: FeatureAction[];
@@ -329,9 +339,15 @@ function EpicFeatureRow({
         onClick={() => onSelect(f.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
-      <span className="pointer-events-none inline-flex size-4 shrink-0 items-center justify-center">
-        {featureMark(f, failed)}
-      </span>
+      {lone ? (
+        <span className="pointer-events-none inline-flex w-8 shrink-0 items-center justify-center text-icon">
+          {featureMark(f, failed) ?? <IconBranch size={15} />}
+        </span>
+      ) : (
+        <span className="pointer-events-none inline-flex size-4 shrink-0 items-center justify-center">
+          {featureMark(f, failed)}
+        </span>
+      )}
       <span
         className={cx(
           "pointer-events-none min-w-0 flex-1 truncate text-md",
@@ -482,15 +498,18 @@ function EpicWorkerRow({
 }
 
 /** A feature and, opened, its live workers under it on a guide line. Finished workers are not drawn (decision 6); the arrow opens them (decision 9). */
-function EpicFeature({
+export function EpicFeature({
   item,
   active,
   onSelect,
   actions,
   onNewWorker,
   workers,
+  lone = false,
 }: {
   item: EpicFeatureItem;
+  /** Drawn as a lone feature's own row: see {@link EpicFeatureRow}. */
+  lone?: boolean;
   active: boolean;
   onSelect: (id: string) => void;
   actions: FeatureAction[];
@@ -518,6 +537,7 @@ function EpicFeature({
       workersOpen={open}
       onToggleWorkers={toggle}
       failed={hasFailedWorker(workers)}
+      lone={lone}
     />
   );
   if (!open || !workers) return row;
