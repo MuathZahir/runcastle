@@ -80,7 +80,6 @@ const discovery = {
 const shared = [
   f('serverPort', 4512, { source: 'default' }),
   f('sessionMcp', 'inherit', { source: 'default' }),
-  f('burnConcurrency', 3, { source: 'default' }),
   f('burnCpus', 8),
   f('stepModels.chat', null),
   f('stepModels.implement', 'claude-opus-5-5'),

@@ -1,6 +1,7 @@
 import type * as acp from '@agentclientprotocol/sdk/unstable'
 import { Effort, type ModelChoice, type ShownFile, type ThreadEvent, type ThreadView, type ToolKind, type WorkStep } from '@runcastle/core'
-import { labelKey, LONG_CONTEXT, rosterLabel } from './model-catalog'
+import { rosterLabel } from '@runcastle/core'
+import { labelKey, LONG_CONTEXT } from './model-catalog'
 
 /**
  * The thread controls' pure parts (chat-as-web-components ticket 5): reading
@@ -58,8 +59,9 @@ const DEFAULT_EFFORT = 'default'
 /** The level Claude's `default` effort entry names ("Default (High)"); none when it names none. */
 function defaultEffortLevel(option: SelectOption): Effort | undefined {
   const entry = selectValues(option).find((c) => c.value === DEFAULT_EFFORT)
-  const named = /\b(low|medium|high|max)\b/i.exec(`${entry?.description ?? ''} ${entry?.name ?? ''}`)?.[1]
-  return named ? (named.toLowerCase() as Effort) : undefined
+  const named = /\b(minimal|low|medium|extra[ -]?high|xhigh|high|max)\b/i.exec(`${entry?.description ?? ''} ${entry?.name ?? ''}`)?.[1]
+  if (!named) return undefined
+  return (/^extra/i.test(named) ? 'xhigh' : named.toLowerCase()) as Effort
 }
 
 /** The level an effort option says the session runs on: its value, or the one `default` names. */

@@ -9,26 +9,71 @@ import * as z from 'zod'
  */
 
 /**
- * The pipeline steps a model can be chosen for (issue #48). Each interactive
- * session kind (`chat`, `project`) and each AFK agent
- * (`implement`, `review`) plus the scripted `smoke` maps to one step.
+ * The kinds of work a model is chosen for (a-models-page-you-can-scan,
+ * decisions 9 and 19), in the order Settings → Models lists them:
  *
- * `review` is the Review worker's model: the worker a feature lead starts with
- * `start_review` (first reviews and verify reviews alike) when the lead names no
- * model. It is a step of its own because a review is chosen for judgement at a
- * price, not for the chat's flagship: unset, it falls to the runtime's
- * {@link RUNTIME_DEFAULT_MODELS} review default, never to the global model.
+ * - `project`: epics, which turn the human's requests into features (Planning).
+ * - `chat`: each feature's lead and its side chats (Running a feature).
+ * - `worker`: the workers a lead starts, unless it picks a noted model (Building parts).
+ * - `review`: review workers (Reviewing).
+ * - `prepare`: drive workers, scenario setup and drive fixes (Test drives).
+ *
+ * The names stay the ones the config file and the code already use; what a
+ * person reads is {@link MODEL_STEP_LABEL}.
  */
-export const MODEL_STEPS = [
-  'chat',
-  'implement',
-  'review',
-  'prepare',
-  'project',
-  'smoke',
-] as const
+export const MODEL_STEPS = ['project', 'chat', 'worker', 'review', 'prepare'] as const
 export const ModelStep = z.enum(MODEL_STEPS)
 export type ModelStep = z.infer<typeof ModelStep>
+
+/** Each kind of work as a person reads it (decision 19): what it is, and the app's own word for it. */
+export const MODEL_STEP_LABEL: Record<ModelStep, { label: string; description: string }> = {
+  project: { label: 'Planning', description: 'Epics, which turn your requests into features' },
+  chat: { label: 'Running a feature', description: 'The agent you talk with in each feature’s chat' },
+  worker: { label: 'Building parts', description: 'Workers a feature’s agent starts for parts of it' },
+  review: { label: 'Reviewing', description: 'Checks a feature before you try it' },
+  prepare: { label: 'Test drives', description: 'Gets the app ready for you to try it' },
+}
+
+/** A row of the model table: the Default row, then each kind of work. */
+export const MODEL_ROW_KEYS = ['default', ...MODEL_STEPS] as const
+export const ModelRowKey = z.enum(MODEL_ROW_KEYS)
+export type ModelRowKey = z.infer<typeof ModelRowKey>
+
+/**
+ * How hard a model thinks: every level a runtime's models report (decision 16).
+ * A model offers some of them; which, it says in its own session's options.
+ */
+export const EFFORT_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+export const EffortLevel = z.enum(EFFORT_LEVELS)
+export type EffortLevel = z.infer<typeof EffortLevel>
+
+/**
+ * One row of the model table, as set: each cell on its own, and a cell left
+ * out follows the row above it in {@link resolveModelRun}'s order (decision 10).
+ */
+export const ModelRow = z.object({
+  model: z.string().min(1).optional(),
+  effort: EffortLevel.optional(),
+  fast: z.boolean().optional(),
+})
+export type ModelRow = z.infer<typeof ModelRow>
+
+/** The kinds of work's own rows, global or a project's; a project's may also set `default`. */
+export const ModelRows = z.partialRecord(ModelRowKey, ModelRow)
+export type ModelRows = z.infer<typeof ModelRows>
+
+/**
+ * A project's change to the models agents choose from (decision 20), per model
+ * id: a note of its own (a reworded global note, or a model offered only in
+ * this project), or `hidden` for a globally offered model it does not offer.
+ */
+export const ModelNoteChange = z.object({
+  note: z.string().optional(),
+  hidden: z.boolean().optional(),
+})
+export type ModelNoteChange = z.infer<typeof ModelNoteChange>
+export const ModelNotes = z.record(z.string(), ModelNoteChange)
+export type ModelNotes = z.infer<typeof ModelNotes>
 
 /**
  * The agent runtimes a model can run on. Runtime is a property of the MODEL, not
@@ -54,26 +99,31 @@ export const ModelEntry = z.object({
   id: z.string().min(1),
   runtime: AgentRuntime,
   /**
-   * Free-text use-case note ("opus 5 — UI/UX", "gpt-5.6-sol — mechanical
-   * refactors"). Optional, and the opt-in for per-ticket model assignment: only
-   * annotated entries are offered to the agent that stamps a model on a ticket.
+   * When agents should use it ("Use for simpler, more mechanical work"). The
+   * note is what offers a model to agents (decision 4): an epic choosing for a
+   * feature, a lead choosing for a worker. A model without one runs only where
+   * the human set it in the table.
    */
   note: z.string().optional(),
 })
 export type ModelEntry = z.infer<typeof ModelEntry>
 
-/** A runtime's curated flagship, cheap/smoke and review defaults. */
+/** A runtime's curated flagship, cheap and review defaults. */
 export interface ModelDefaultPair {
   flagship: string
   smoke: string
-  /** The Review worker's model when the `review` step is unset. */
+  /**
+   * The model reviews ran on before the Reviewing row followed Default: the
+   * one-time upgrade pins it there, so no review changes model the day the
+   * table ships.
+   */
   review: string
 }
 
 /**
  * The curated default pair per runtime, so onboarding can seed the global
- * default and smoke models from whichever runtime the operator actually authed
- * — hardcoded Claude defaults are dead values for a Codex-only user. Thereafter
+ * default model from whichever runtime the operator actually authed —
+ * hardcoded Claude defaults are dead values for a Codex-only user. Thereafter
  * they are ordinary settings values, not magic that keeps re-deciding.
  */
 export const RUNTIME_DEFAULT_MODELS: Record<AgentRuntime, ModelDefaultPair> = {
@@ -113,54 +163,53 @@ export const CURATED_MODELS: readonly ModelEntry[] = [
   { id: 'gpt-5.6-luna', runtime: 'codex' },
 ]
 
-/** Cheap default for the scripted smoke so an end-to-end run stays inexpensive. */
-const DEFAULT_SMOKE_MODEL = RUNTIME_DEFAULT_MODELS[DEFAULT_RUNTIME].smoke
-
-/** Model steps retired with mapped ideation (ADR-0012), ignored on load. */
-const RETIRED_MODEL_STEPS = ['waypoint', 'converge', 'research'] as const
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 /**
- * Read-compat for the legacy `smokeModel` field (issue #48): fold it into
- * `stepModels.smoke` unless that step is already set explicitly, then drop the
- * legacy key so it never lingers on the parsed shape. The next settings write
- * therefore persists the new `stepModels` shape.
+ * The one-time upgrade from a step-model config to the model table
+ * (a-models-page-you-can-scan, decision 9). Pure and idempotent: a config that
+ * already has `steps` only loses keys nothing reads.
  *
- * It also drops the `stepModels` keys of steps that no longer exist. Mapped
- * ideation was retired (ADR-0012) and took the `waypoint`, `converge` and
- * `research` steps with it, but a config written before then may still name
- * them. `stepModels` rejects unknown keys, so an upgraded install would
- * otherwise fail to boot; the stale keys are ignored instead.
+ * Before, `stepModels` held one model id per step, `implement` and `smoke` named
+ * steps nothing launched, workers ran on the `chat` step's model, and an unset
+ * `review` ran on its runtime's review default. So the upgrade copies each
+ * step's model to its row, the feature chat's to the Building parts row, and
+ * pins Reviewing on the model reviews ran on, so no worker or review changes
+ * model the day this ships. A fresh install (no keys at all) is left alone and
+ * follows Default everywhere.
  */
-export const foldLegacyModelConfig = (raw: unknown): unknown => {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return raw
-  const obj = { ...(raw as Record<string, unknown>) }
-  const existing =
-    typeof obj.stepModels === 'object' && obj.stepModels !== null && !Array.isArray(obj.stepModels)
-      ? { ...(obj.stepModels as Record<string, unknown>) }
-      : undefined
-  if (existing) {
-    for (const step of RETIRED_MODEL_STEPS) delete existing[step]
-    obj.stepModels = existing
-  }
-  const legacy = obj.smokeModel
-  if (typeof legacy === 'string' && legacy.length > 0 && existing?.smoke === undefined) {
-    obj.stepModels = { ...existing, smoke: legacy }
-  }
+export const upgradeModelConfig = (raw: unknown): unknown => {
+  if (!isRecord(raw)) return raw
+  const obj = { ...raw }
+  // Steps nothing launches any more go: `smoke` (and its older `smokeModel`),
+  // `implement`, and mapped ideation's (ADR-0012), by being left out of `steps`.
   delete obj.smokeModel
+  const old = isRecord(obj.stepModels) ? obj.stepModels : undefined
+  delete obj.stepModels
+  if (isRecord(obj.steps)) return obj
+  if (Object.keys(raw).length === 0) return obj
+  const steps: Record<string, ModelRow> = {}
+  const modelOf = (step: string) => (typeof old?.[step] === 'string' && old[step] !== '' ? (old[step] as string) : undefined)
+  for (const step of MODEL_STEPS) {
+    const model = modelOf(step)
+    if (model) steps[step] = { model }
+  }
+  const chat = modelOf('chat')
+  if (chat) steps.worker = { model: chat }
+  if (!steps.review) {
+    const model = typeof obj.model === 'string' && obj.model !== '' ? obj.model : RUNTIME_DEFAULT_MODELS[DEFAULT_RUNTIME].flagship
+    const models = Array.isArray(obj.models) ? (obj.models as ModelEntry[]) : []
+    steps.review = { model: RUNTIME_DEFAULT_MODELS[modelEntryFor(model, { models, discovered: [] }).runtime].review }
+  }
+  obj.steps = steps
   return obj
 }
 
-/** Memory each worker is given room for by the default (one-number-for-how-many-build-at-once decision 4). */
-export const GB_PER_WORKER = 4
-/** The default's floor and ceiling (decision 4). */
-export const DEFAULT_WORKERS_AT_ONCE_MIN = 2
-export const DEFAULT_WORKERS_AT_ONCE_MAX = 8
-/** The most a user may set (decision 6). */
-export const WORKERS_AT_ONCE_MAX = 16
-const GIB = 1024 ** 3
+/** @deprecated The old name of {@link upgradeModelConfig}, kept for callers outside core. */
+export const foldLegacyModelConfig = upgradeModelConfig
 
 export const RuncastleConfig = z.preprocess(
-  foldLegacyModelConfig,
+  upgradeModelConfig,
   z.object({
     serverPort: z.number().default(4512),
     /**
@@ -170,11 +219,15 @@ export const RuncastleConfig = z.preprocess(
      * operators. Pick a `(1M context)` entry in settings to opt in.
      */
     model: z.string().default(RUNTIME_DEFAULT_MODELS[DEFAULT_RUNTIME].flagship),
+    /** The Default row's effort; unset, each model starts on its own level. */
+    effort: EffortLevel.optional(),
+    /** The Default row's fast mode; unset, fast mode is left as the runtime has it. */
+    fast: z.boolean().optional(),
     /**
-     * Sparse per-step model overrides (issue #48). Global-only; a step absent
-     * here inherits the default `model`. Seeds `smoke` with a cheap model.
+     * The kinds of work's own rows (a-models-page-you-can-scan): each cell
+     * unset follows the Default row (`model`, `effort`, `fast`) on its own.
      */
-    stepModels: z.partialRecord(ModelStep, z.string()).default({ smoke: DEFAULT_SMOKE_MODEL }),
+    steps: z.partialRecord(ModelStep, ModelRow).default({}),
     /**
      * The operator's own model roster, merged OVER {@link CURATED_MODELS} by id.
      * This is where the settings UI writes a free-text model id together with
@@ -216,20 +269,6 @@ export const RuncastleConfig = z.preprocess(
      * limit is spent without their say.
      */
     carryOnAfterLimit: z.enum(['on', 'off']).default('off'),
-    /**
-     * How many workers and reviews may be mid-turn at once, across every project
-     * on the machine (one-number-for-how-many-build-at-once decision 1). Settings
-     * calls it "Workers and reviews at once". Leads, the orchestrator and epics
-     * never count (decision 2); a worker counts only while it works (decision 5).
-     * The key keeps its old name so a value someone already set is kept.
-     *
-     * Default: one per 4 GB of the machine's memory, between 2 and 8 (decision
-     * 4). The schema cannot read memory (core is IO-free), so the `.default(2)`
-     * below is only what a raw `parse({})` sees; the host-aware value an operator
-     * actually gets is applied by `loadConfig` via
-     * {@link resolveDefaultWorkersAtOnce}. A user may set up to 16 (decision 6).
-     */
-    burnConcurrency: z.number().int().min(1).max(WORKERS_AT_ONCE_MAX).default(DEFAULT_WORKERS_AT_ONCE_MIN),
     /**
      * Command run in a worker's own folder on the host before the agent
      * starts, overriding lockfile-based detection. Leave
@@ -276,38 +315,6 @@ export const RuncastleConfig = z.preprocess(
 export type RuncastleConfig = z.infer<typeof RuncastleConfig>
 
 /**
- * The `burnConcurrency` an operator who set nothing gets on a host with
- * `totalMemBytes` of memory: one per {@link GB_PER_WORKER} GB, rounded down,
- * never below {@link DEFAULT_WORKERS_AT_ONCE_MIN} nor above
- * {@link DEFAULT_WORKERS_AT_ONCE_MAX} (one-number-for-how-many-build-at-once
- * decision 4). Pure: the caller supplies the figure, because core may not
- * import `node:os`; `loadConfig` is where the host is asked.
- *
- * Memory is the ceiling now that workers run on the host: measured on the
- * runcastle repo, an agent process holds 0.2–0.4 GB and a typecheck peaks at
- * 0.85 GB on top, with tests and a dev server adding bursts. 4 GB each leaves
- * room for the leads and the server. It replaced a default that counted CPU
- * cores and gave 1 on any machine with 8 or fewer.
- *
- * A figure that is not a positive number (a runtime with no answer) gets the
- * floor.
- */
-export function resolveDefaultWorkersAtOnce(totalMemBytes: number): number {
-  if (!Number.isFinite(totalMemBytes) || totalMemBytes <= 0) return DEFAULT_WORKERS_AT_ONCE_MIN
-  const byMemory = Math.floor(totalMemBytes / (GB_PER_WORKER * GIB))
-  return Math.min(DEFAULT_WORKERS_AT_ONCE_MAX, Math.max(DEFAULT_WORKERS_AT_ONCE_MIN, byMemory))
-}
-
-/**
- * Whole gigabytes in `bytes`, rounded down, as Settings names the machine's
- * memory. Down, like {@link resolveDefaultWorkersAtOnce}, so the hint's figures
- * add up: a machine reporting 11.7 GB says "2, from 11 GB", not "from 12 GB".
- */
-export function memoryGb(bytes: number): number {
-  return Number.isFinite(bytes) && bytes > 0 ? Math.floor(bytes / GIB) : 0
-}
-
-/**
  * The three burn-facing prepared fields, resolved `project ?? global`. Pure.
  *
  * These live on `RuncastleConfig` for historical reasons (they landed before
@@ -342,35 +349,15 @@ export function resolvePreparedSettings(
 }
 
 /**
- * Resolve the model for one pipeline step (issue #48). Pure: the chain is
- * `runOverride ?? project.model ?? stepModels[step] ?? stepDefaultModel(step)`,
- * so a scripted/smoke run override wins over a per-project override, which wins
- * over a global per-step override, which wins over the step's default: the
- * global model for every step but `review`, whose default is per runtime.
- *
- * The global values — `model` and the `stepModels` matrix — are the machine-wide
- * default setup; a project's own `model` is an explicit "this repo runs on that
- * model", so it beats them all. There is deliberately no per-project *per-step*
- * override: the single project `model` is the whole per-project surface.
+ * The model config the resolver reads: the Default row, the kinds of work's
+ * rows and the roster. `models` is optional so a caller holding only the table
+ * still typechecks; an absent roster simply means "curated only".
  */
-export function resolveModel(
-  step: ModelStep,
-  config: ModelConfig,
-  project?: { model?: string | null } | null,
-  runOverride?: string | null,
-): string {
-  return resolveModelEntry(step, config, project, runOverride).id
-}
-
-/**
- * The model config {@link resolveModel} and friends read. `models` is optional
- * so a caller holding only the two model fields (tests, and the settings view's
- * partial shapes) still typechecks; an absent roster simply means "curated only".
- */
-export type ModelConfig = Pick<RuncastleConfig, 'model' | 'stepModels'> & {
-  models?: readonly ModelEntry[]
-  discovered: readonly ModelEntry[]
-}
+export type ModelConfig = Pick<RuncastleConfig, 'model' | 'steps'> &
+  Partial<Pick<RuncastleConfig, 'effort' | 'fast'>> & {
+    models?: readonly ModelEntry[]
+    discovered: readonly ModelEntry[]
+  }
 
 /** What a config knows about models: its own roster, or none. */
 export type ModelRosterConfig = {
@@ -403,6 +390,36 @@ export function modelRoster(config: ModelRosterConfig): ModelEntry[] {
   )
 }
 
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
+
+/**
+ * A roster id as its adapter would name the model: Claude's
+ * `claude-opus-4-8` → "Opus 4.8" (a dated snapshot without its date, a `[1m]`
+ * id as "(1M)"); Codex's `gpt-5.6-sol` → "5.6 Sol", as codex-acp writes them.
+ * Lives in core so Settings names models as the chats' picker does.
+ */
+export function rosterLabel(id: string, runtime: AgentRuntime): string {
+  if (runtime === 'codex') {
+    if (!/^gpt-/i.test(id)) return id
+    return id.replace(/^gpt-/i, '').split(/[-/]+/).filter(Boolean).map(capitalize).join(' ')
+  }
+  const claude = /^claude-([a-z]+)-(\d+(?:-\d{1,2})*)(?:-\d{8})?(\[1m\])?$/i.exec(id)
+  if (!claude) return id
+  const [, family, version, long] = claude
+  return `${capitalize(family.toLowerCase())} ${version.replaceAll('-', '.')}${long ? ' (1M)' : ''}`
+}
+
+/** A model's readable name in Settings (decision 3): "Opus 5.5 · 1M", never the raw id. */
+export function modelName(id: string, runtime: AgentRuntime): string {
+  return rosterLabel(id, runtime).replace(/ \(1M\)$/, ' · 1M')
+}
+
+/**
+ * Models known to offer fast mode before any chat has run them (decision 12):
+ * a short built-in list. Runcastle learns the rest from the chats that run them.
+ */
+export const FAST_MODE_MODELS: readonly string[] = ['claude-opus-5-5', 'claude-opus-5-5[1m]']
+
 /** Flatten a discovery snapshot to roster entries in canonical runtime order. */
 export function discoveredEntries(
   snapshot: import('./schemas').DiscoverySnapshot,
@@ -421,14 +438,14 @@ export function modelEntryFor(id: string, config: ModelRosterConfig): ModelEntry
 }
 
 /**
- * Every runtime some CONFIGURED model resolves to — the global default, every
- * per-step override, and whatever extra ids the caller holds (per-project
- * overrides, per-ticket assignments). Pure.
+ * Every runtime some CONFIGURED model resolves to — the Default row, every
+ * kind of work's row, and whatever extra ids the caller holds (a project's
+ * rows, a lead's pick). Pure.
  *
  * This is what makes a runtime's readiness conditional: a host with no `codex`
  * binary is perfectly healthy until some model the operator actually configured
  * runs on Codex, at which point the missing CLI is a real, fixable error. Blank
- * ids are ignored (an unset override inherits rather than selecting a runtime),
+ * ids are ignored (an unset cell follows rather than selecting a runtime),
  * and the result is ordered by {@link AGENT_RUNTIMES} so a report's runtime
  * sections never shuffle between calls.
  */
@@ -436,7 +453,7 @@ export function configuredRuntimes(
   config: ModelConfig,
   extraModelIds: readonly (string | null | undefined)[] = [],
 ): AgentRuntime[] {
-  const ids = [config.model, ...Object.values(config.stepModels), ...extraModelIds]
+  const ids = [config.model, ...Object.values(config.steps).map((row) => row?.model), ...extraModelIds]
   const found = new Set<AgentRuntime>()
   for (const id of ids) {
     if (id) found.add(modelEntryFor(id, config).runtime)
@@ -444,34 +461,92 @@ export function configuredRuntimes(
   return AGENT_RUNTIMES.filter((r) => found.has(r))
 }
 
-/**
- * {@link resolveModel}'s chain, resolved all the way to the `{ id, runtime }`
- * pair a launch needs — the runtime a session or burn runs on is a property of
- * whichever model won the chain, never a knob of its own. Pure.
- */
-export function resolveModelEntry(
-  step: ModelStep,
-  config: ModelConfig,
-  project?: { model?: string | null } | null,
-  runOverride?: string | null,
-): ModelEntry {
-  const id =
-    runOverride ?? project?.model ?? config.stepModels[step] ?? stepDefaultModel(step, config)
-  return modelEntryFor(id, config)
+/** What a kind of work runs on: the model (with its runtime), and the effort and fast mode to apply, if any. */
+export interface ModelRun {
+  id: string
+  runtime: AgentRuntime
+  /** Unset: the model starts on its own level. */
+  effort?: EffortLevel
+  /** Unset: fast mode is left as the runtime has it. */
+  fast?: boolean
+}
+
+/** A pick for one feature or one worker, which wins over every row: an epic's for its feature, a lead's for a worker. */
+export interface ModelPick {
+  model?: string | null
+  effort?: EffortLevel | null
 }
 
 /**
- * The model a step falls to when nothing in its chain is set. Pure. Every step
- * but `review` inherits the global `model`; `review` takes the
- * {@link RUNTIME_DEFAULT_MODELS} review default of the runtime the global model
- * runs on, so a Codex-only install never gets a Claude reviewer. Computed at
- * resolve time rather than as a zod default, so a config file whose `stepModels`
- * object has no `review` key still gets it.
+ * What one kind of work runs on in a project (a-models-page-you-can-scan,
+ * decisions 10 and 13). Pure. Each cell — model, effort, fast — resolves on its
+ * own, the first set of:
+ *
+ * 1. `pick`: a feature's own model and effort (the epic's pick), a worker's model (the lead's);
+ * 2. the project's own row for this kind of work;
+ * 3. the project's Default row;
+ * 4. the global row for this kind of work;
+ * 5. the global Default row (whose model is always set).
+ *
+ * So a project that sets only its Default runs everything on it, as a
+ * project's single model did before. An effort the landed model does not offer
+ * (`effortsOf` says which it does, when known) is dropped, so the model starts
+ * on its own default level.
  */
-export function stepDefaultModel(
-  step: ModelStep,
-  config: Pick<RuncastleConfig, 'model'> & ModelRosterConfig,
-): string {
-  if (step !== 'review') return config.model
-  return RUNTIME_DEFAULT_MODELS[modelEntryFor(config.model, config).runtime].review
+export function resolveModelRun(
+  kind: ModelStep,
+  config: ModelConfig,
+  project?: { modelRows?: ModelRows | null } | null,
+  opts: { pick?: ModelPick | null; effortsOf?: (entry: ModelEntry) => readonly string[] | undefined } = {},
+): ModelRun {
+  const own = project?.modelRows ?? {}
+  const layers: (ModelRow | undefined)[] = [
+    {
+      ...(opts.pick?.model ? { model: opts.pick.model } : {}),
+      ...(opts.pick?.effort ? { effort: opts.pick.effort } : {}),
+    },
+    own[kind],
+    own.default,
+    config.steps[kind],
+    { model: config.model, ...(config.effort ? { effort: config.effort } : {}), ...(config.fast !== undefined ? { fast: config.fast } : {}) },
+  ]
+  const first = <K extends keyof ModelRow>(key: K): ModelRow[K] => layers.find((l) => l?.[key] !== undefined)?.[key]
+  const entry = modelEntryFor(first('model') ?? config.model, config)
+  const effort = first('effort')
+  const offered = effort ? opts.effortsOf?.(entry) : undefined
+  const fast = first('fast')
+  return {
+    id: entry.id,
+    runtime: entry.runtime,
+    ...(effort && (!offered || offered.includes(effort)) ? { effort } : {}),
+    ...(fast !== undefined ? { fast } : {}),
+  }
+}
+
+/**
+ * The models agents choose from in a project (decisions 4 and 20), in roster
+ * order: every model with a global note, minus those the project does not
+ * offer, each with the project's own note where it wrote one; then the models
+ * the project offers only itself. A blank note is no note. Pure.
+ */
+export function offeredModels(
+  config: ModelRosterConfig,
+  projectNotes?: ModelNotes | null,
+): { id: string; runtime: AgentRuntime; note: string }[] {
+  const changes = projectNotes ?? {}
+  const roster = modelRoster(config)
+  const global = roster.flatMap((m) => (m.note?.trim() ? [{ id: m.id, runtime: m.runtime, note: m.note.trim() }] : []))
+  const globalIds = new Set(global.map((m) => m.id))
+  const kept = global.flatMap((m) => {
+    const change = changes[m.id]
+    if (change?.hidden) return []
+    const note = change?.note?.trim()
+    return [note ? { ...m, note } : m]
+  })
+  const own = Object.entries(changes).flatMap(([id, change]) => {
+    const note = change.note?.trim()
+    if (globalIds.has(id) || change.hidden || !note) return []
+    return [{ id, runtime: modelEntryFor(id, config).runtime, note }]
+  })
+  return [...kept, ...own]
 }

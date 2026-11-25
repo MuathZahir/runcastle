@@ -65,6 +65,8 @@ const thread = (state: ThreadEntry['state'], updatedAt = 0): ThreadEntry => ({
   updatedAt,
   runtime: 'claude-code',
   need: null,
+  // Named by its orchestrator: an epic, not a New chat still routing.
+  epicNamed: true,
 })
 
 const { Sidebar } = await import('../src/components/Sidebar')
@@ -208,14 +210,14 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     const onOpenWorkerChat = vi.fn()
     data.features = [titled('Loose', { need: need('Which header?', { threadId: 'worker-7' }) })]
     rail({ onOpenWorkerChat })
-    fireEvent.click(within(screen.getByRole('group', { name: 'Other features' })).getByRole('button', { name: 'Loose' }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Quick features' })).getByRole('button', { name: 'Loose' }))
     expect(onOpenWorkerChat).toHaveBeenCalledWith('Loose', 'worker-7')
   })
 
-  it('puts a feature with no epic under Other features', () => {
+  it('puts a feature with no epic under Quick features (new-work-finds-its-own-home decision 7)', () => {
     data.features = [titled('Loose', { need: need('Ready to test') })]
     rail()
-    expect(within(screen.getByRole('group', { name: 'Other features' })).getByText('Loose')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Quick features' })).getByText('Loose')).toBeTruthy()
   })
 
   it('leaves a quiet chat out, for "All N epics"', () => {
@@ -228,7 +230,7 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(onOpenConversations).toHaveBeenCalledOnce()
   })
 
-  it('gives an idle epic’s slim row a shipped token that opens All features on Shipped, the time hiding when narrow', () => {
+  it('gives an idle epic the same card, its shipped token opening All features on Shipped (new-work-finds-its-own-home decision 7)', () => {
     const onOpenAllFeatures = vi.fn()
     data.threads = [epic('dark', 'Dark Mode', { lastHumanAt: Date.now() })]
     data.features = [
@@ -236,10 +238,8 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
       titled('Contrast pass', { chatId: 'dark', status: 'shipped' }),
     ]
     rail({ onOpenAllFeatures })
+    expect(screen.getByRole('group', { name: 'Dark Mode' })).toBeTruthy()
     const token = screen.getByRole('button', { name: 'Dark Mode: 2 shipped, open the list' })
-    expect(token.textContent).toBe('2')
-    // Narrow, the tokens take the time's place, never the other way round.
-    expect(document.querySelector('[data-epic="dark"] .\\@max-\\[300px\\]\\/slim\\:hidden')).toBeTruthy()
     fireEvent.click(token)
     expect(onOpenAllFeatures).toHaveBeenCalledWith({ shelf: 'shipped', epicId: 'dark' })
   })
@@ -308,7 +308,7 @@ describe('each epic’s tray and the All features row (epics-hold-their-own-work
     expect(within(screen.getByRole('group', { name: 'Dark Mode · parked' })).getByText('Contrast idea')).toBeTruthy()
   })
 
-  it('keeps no Backlog, Shipped or Archived shelf, and no parked draft of no epic in Other features', () => {
+  it('keeps no Backlog, Shipped or Archived shelf, and no parked draft of no epic in Quick features', () => {
     data.features = [
       titled('Loose idea', { status: 'draft', upNext: false }),
       titled('Moving', { working: true }),
@@ -318,8 +318,9 @@ describe('each epic’s tray and the All features row (epics-hold-their-own-work
     rail({ onOpenAllFeatures: vi.fn() })
     for (const gone of ['Backlog', 'Shipped', 'Archived'])
       expect(screen.queryByRole('region', { name: gone })).toBeNull()
-    const other = screen.getByRole('group', { name: 'Other features' })
-    expect(within(other).queryByText('Loose idea')).toBeNull()
+    const quick = screen.getByRole('region', { name: 'Quick features' })
+    expect(within(quick).getByText('Moving')).toBeTruthy()
+    expect(within(quick).queryByText('Loose idea')).toBeNull()
     for (const gone of ['Loose idea', 'Done', 'Old']) expect(screen.queryByText(gone)).toBeNull()
   })
 

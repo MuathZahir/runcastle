@@ -116,6 +116,27 @@ describe('the details', () => {
     expect(screen.getByRole('button', { name: 'feature/demo' }).getAttribute('title')).toBe('Copy branch name')
   })
 
+  it('links a quick feature to the New chat it was routed from (new-work-finds-its-own-home decision 6)', () => {
+    const onOpenThread = vi.fn()
+    const facts = (open?: (id: string) => void) =>
+      render(
+        createElement(FeatureFacts, {
+          feature: { branch: 'feature/quick', startedInThreadId: 'th_new' } as FeatureFull['feature'],
+          when: { label: 'Started', value: '1h ago' },
+          dependsOn: [],
+          blocks: [],
+          ...(open ? { onOpenThread: open } : {}),
+        }),
+      )
+    facts(onOpenThread)
+    fireEvent.click(screen.getByRole('button', { name: 'The chat it came from' }))
+    expect(onOpenThread).toHaveBeenCalledWith('th_new')
+    cleanup()
+    facts()
+    expect(screen.queryByRole('button', { name: 'The chat it came from' })).toBeNull()
+    expect(screen.getByText('The chat it came from')).toBeTruthy()
+  })
+
   it('opens a doc by its relPath for the panel to read, the facts above and Activity closed below', () => {
     store.docs = [doc('spec.md', 'Spec')]
     const opened: string[] = []

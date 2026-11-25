@@ -7,7 +7,10 @@ import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
   epicNameOf,
   epicsFrom,
+  isNewChat,
+  isRouting,
   orderEpicList,
+  orderLone,
   shelfFeatureWords,
   type Epic,
 } from '../src/lib/feature-ui/epics'
@@ -129,24 +132,22 @@ describe('the order (decision 8)', () => {
 
   it('puts epics with something yellow first, the rest newest started first', () => {
     const features = [feature('wants', 'needs', { need: asking('Which retry policy?') })]
-    const { epics, other } = epicsFrom([quiet, asks, needs], features, everyone)
-    const groups = orderEpicList(epics, other)
-    expect(groups.map((g) => (g.kind === 'epic' ? g.epic.chat.id : 'other'))).toEqual(['needs', 'asks', 'quiet'])
+    const { epics } = epicsFrom([quiet, asks, needs], features, everyone)
+    const groups = orderEpicList(epics)
+    expect(groups.map((g) => g.epic.chat.id)).toEqual(['needs', 'asks', 'quiet'])
   })
 
   it('puts epics in motion above idle ones, even when the idle one is newer', () => {
     const working = chat('working', 'Working', { createdAt: 1, state: 'working' })
-    const groups = orderEpicList(epicsFrom([quiet, working], [], everyone).epics, [])
-    expect(groups.map((g) => (g.kind === 'epic' ? g.epic.chat.id : 'other'))).toEqual(['working', 'quiet'])
+    const groups = orderEpicList(epicsFrom([quiet, working], [], everyone).epics)
+    expect(groups.map((g) => g.epic.chat.id)).toEqual(['working', 'quiet'])
   })
 
-  it('floats Other features with the yellow epics only when something in it is yellow', () => {
-    const calm = orderEpicList(epicsFrom([quiet, asks], [feature('loose', null)], everyone).epics, [feature('loose', null)])
-    // Other features is in motion, so it sits above an idle epic either way.
-    expect(calm.map((g) => (g.kind === 'epic' ? g.epic.chat.id : 'other'))).toEqual(['asks', 'other', 'quiet'])
-    const loud = [feature('loose', null, { need: asking('Which retry policy?') })]
-    const lit = orderEpicList(epicsFrom([quiet, asks], loud, everyone).epics, loud)
-    expect(lit.map((g) => (g.kind === 'epic' ? g.epic.chat.id : 'other'))).toEqual(['asks', 'other', 'quiet'])
+  it('keeps features with no epic out of the epics, in their own order: needs you first (new-work-finds-its-own-home decision 7)', () => {
+    const loose = [feature('calm', null), feature('loud', null, { need: asking('Which retry policy?') })]
+    const { epics, other } = epicsFrom([quiet, asks], loose, everyone)
+    expect(orderEpicList(epics).map((g) => g.epic.chat.id)).toEqual(['asks', 'quiet'])
+    expect(orderLone(other).map((f) => f.id)).toEqual(['loud', 'calm'])
   })
 
   it('puts the features that need you first inside an epic', () => {
@@ -168,11 +169,11 @@ describe('the shelves name their epic (decision 21)', () => {
 })
 
 describe('the list (SidebarEpics, static markup)', () => {
-  const render = (epics: Epic[], other: FeatureListItem[] = [], total = epics.length) =>
+  const render = (epics: Epic[], lone: FeatureListItem[] = [], total = epics.length) =>
     renderToStaticMarkup(
       createElement(SidebarEpics, {
         epics,
-        other,
+        lone,
         total,
         currentChat: null,
         currentFeature: null,
@@ -191,8 +192,8 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(html).not.toContain('Orchestrator')
   })
 
-  it('tops the list with the dotted New epic slot, open with "Not sent yet" while the new epic is in front (epics-that-look-alive decision 5)', () => {
-    const slot = (open: boolean) =>
+  it('tops the list with New, the Ask box, which steps out while New is open and holds its unsent words (new-work-finds-its-own-home decision 9)', () => {
+    const box = (open: boolean, newDraft = '') =>
       renderToStaticMarkup(
         createElement(SidebarEpics, {
           epics: epicsFrom([pay], [], everyone).epics,
@@ -204,17 +205,23 @@ describe('the list (SidebarEpics, static markup)', () => {
           onAllEpics: () => {},
           onNewEpic: () => {},
           newEpicOpen: open,
+          newDraft,
         }),
       )
-    const closed = slot(false)
-    expect(closed).toContain('border-dashed')
-    expect(closed.indexOf('New epic')).toBeLessThan(closed.indexOf('Payment System'))
-    expect(closed).not.toContain('Not sent yet')
-    expect(slot(true)).toContain('Not sent yet')
-    expect(render(epicsFrom([pay], [], everyone).epics)).not.toContain('New epic')
+    const closed = box(false)
+    expect(closed).toContain('aria-label="New: What are we building?"')
+    expect(closed).not.toContain('New epic')
+    expect(closed.indexOf('What are we building?')).toBeLessThan(closed.indexOf('Payment System'))
+    expect(closed).toContain('It finds its own home')
+    expect(box(true)).toContain('data-ask-new="open"')
+    expect(box(true)).not.toContain('<button type="button" aria-label="New:')
+    const held = box(false, 'Make the export faster\nand smaller')
+    expect(held).toContain('Make the export faster')
+    expect(held).toContain('Not sent yet')
+    expect(render(epicsFrom([pay], [], everyone).epics)).not.toContain('What are we building?')
   })
 
-  it("paints each epic in its colour and icon, an idle one as a tinted slim row with what it shipped", () => {
+  it("paints each epic in its colour and icon, an idle one as the same card with what it shipped (new-work-finds-its-own-home decision 7)", () => {
     const idle = chat('idle', 'Old Work', { color: 'rust', icon: 'wrench', updatedAt: Date.now() - 2 * 3600_000 })
     const features = [feature('done', 'idle', { status: 'shipped' }), feature('also', 'idle', { status: 'shipped' })]
     const html = render(epicsFrom([pay, idle], features, everyone).epics)
@@ -240,7 +247,7 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(html).not.toContain('Asking')
   })
 
-  it('folds the features that don’t need you into one line, with no owner prefix, then Other features', () => {
+  it('folds the features that don’t need you into one line, with no owner prefix, then Quick features under an Epics heading (new-work-finds-its-own-home decision 7)', () => {
     const features = [
       feature('Retry policy', 'pay'),
       feature('Labels', 'pay', { working: true }),
@@ -255,8 +262,58 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(html).not.toContain('>Retry policy<')
     expect(html).not.toContain('Yours ·')
     expect(html).not.toContain('With Shipping')
-    expect(html).toContain('Other features')
-    expect(html.indexOf('Payment System')).toBeLessThan(html.indexOf('Other features'))
+    expect(html).not.toContain('Other features')
+    expect(html).toContain('>Epics</h2>')
+    expect(html).toContain('>Quick features</h2>')
+    expect(html).toContain('>Loose<')
+    expect(html.indexOf('>Epics</h2>')).toBeLessThan(html.indexOf('Payment System'))
+    expect(html.indexOf('Payment System')).toBeLessThan(html.indexOf('Quick features'))
   })
 })
 
+
+describe('a New chat still routing (new-work-finds-its-own-home decision 14)', () => {
+  const named = chat('pay', 'Payment System', { epicNamed: true })
+  const renamed = chat('mine', 'Mine', { humanNamed: true })
+  const fresh = chat('new', 'CSV export for invoices', { state: 'waiting', need: need('Where the work goes', { threadId: 'new' }) })
+  const cut = chat('cut', 'Old unnamed epic')
+
+  it('is a project chat nobody named that cut no feature', () => {
+    const features = [feature('a', 'cut')]
+    expect(isRouting(fresh, features)).toBe(true)
+    expect(isRouting(named, features)).toBe(false)
+    expect(isRouting(renamed, features)).toBe(false)
+    expect(isRouting(cut, features)).toBe(false)
+    expect(isRouting(chat('w', 'Worker', { role: 'worker' }), features)).toBe(false)
+  })
+
+  it('is over once routed: a hidden New chat is neither routing nor an epic', () => {
+    const routed = chat('kept', 'Notes list timestamp', { hidden: true })
+    expect(isRouting(routed, [])).toBe(false)
+    expect(isNewChat(routed, [])).toBe(true)
+    expect(isNewChat(fresh, [])).toBe(true)
+    expect(isNewChat(named, [])).toBe(false)
+  })
+
+  it('is no epic card: the Ask box wears its words instead (decision 15)', () => {
+    const html = renderToStaticMarkup(
+      createElement(SidebarEpics, {
+        epics: epicsFrom([named, fresh], [], (t) => !isRouting(t, [])).epics,
+        routing: [fresh],
+        total: 2,
+        currentChat: null,
+        currentFeature: null,
+        onOpenEpic: () => {},
+        onSelectFeature: () => {},
+        onAllEpics: () => {},
+        onNewEpic: () => {},
+      }),
+    )
+    expect(html).toContain('data-routing="new"')
+    expect(html).toContain('Waiting for you · where it goes')
+    expect(html).not.toContain('data-epic="new"')
+    expect(html).toContain('data-epic="pay"')
+    expect(html).not.toContain('What are we building?')
+    expect(html.indexOf('CSV export for invoices')).toBeLessThan(html.indexOf('Payment System'))
+  })
+})

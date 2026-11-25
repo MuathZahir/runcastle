@@ -28,11 +28,11 @@ export const setupRouter = router({
     // configured model resolves to. Per-project overrides join the global
     // default and the step matrix here.
     const projectModels = ctx.db
-      .select({ model: projects.model })
+      .select({ rows: projects.modelRows })
       .from(projects)
-      .where(isNotNull(projects.model))
+      .where(isNotNull(projects.modelRows))
       .all()
-      .map((p) => p.model)
+      .flatMap((p) => Object.values(p.rows ?? {}).map((row) => row?.model))
     return runDoctor({
       // The app's first screen waits on this report, so each probe gets a short leash.
       exec: createSystemExec({ timeoutMs: DOCTOR_PROBE_TIMEOUT_MS }),

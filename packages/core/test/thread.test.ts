@@ -128,6 +128,56 @@ describe('foldThread: workers card', () => {
   })
 })
 
+describe('foldThread: a review package posted again', () => {
+  const running: ThreadEventBody[] = [prompt('p1'), { type: 'process', state: 'running' }, { type: 'turn_started' }]
+  const ready: ThreadEventBody = { type: 'tool', call: { id: 'c9', kind: 'other', title: 'mcp__runcastle__declare_ready', status: 'completed' } }
+  const tool = (id: string): ThreadEventBody => ({ type: 'tool', call: { id, kind: 'other', title: 'Bash', status: 'completed' } })
+  const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
+  const end: ThreadEventBody = { type: 'turn_ended', reason: 'end_turn' }
+  const pack = (ticketId: string, featureId = 'f1'): ThreadEventBody => ({ type: 'review_package', ticketId, featureId })
+  const handback = (id: string, workerId: string): ThreadEventBody =>
+    prompt(id, `[runcastle] Review worker handed back (worker ${workerId})`, { source: 'runcastle', display: { reviewPackage: { workerId, label: 'Review' } } })
+  const packages = (v: ReturnType<typeof foldThread>) =>
+    v.items.flatMap((x) =>
+      x.kind === 'review_package' ? [[x.ticketId, !!x.older]] : x.kind === 'user' && x.display && 'reviewPackage' in x.display ? [[`handback:${x.display.reviewPackage.workerId}`, !!x.older]] : [],
+    )
+
+  it('ends the ready turn with the package, after the lead’s last words and the workers card', () => {
+    const started: ThreadEventBody = { type: 'worker_started', workerId: 'w', label: 'W', purpose: 'p', kind: 'on-its-own' }
+    const v = foldThread(log(...running, tool('c1'), say('m1', 'Ready.'), ready, pack('r1'), started, say('m2', 'Drive the empty note first.'), end))
+    expect(kinds(v.items)).toEqual(['user', 'work', 'agent', 'workers_card', 'review_package'])
+  })
+
+  it('lays the package last while the turn still runs too', () => {
+    const v = foldThread(log(...running, ready, pack('r1'), say('m1', 'Ready for you.')))
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'review_package'])
+  })
+
+  it('stays where it was posted when no turn is open', () => {
+    const v = foldThread(log(...running, say('m1', 'Done.'), end, pack('r1')))
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'review_package'])
+  })
+
+  it('shrinks every earlier copy of the same pass, the handback card included', () => {
+    const v = foldThread(
+      log(handback('h1', 'r1'), ...running, ready, pack('r1'), say('m1', 'Ready.'), end, prompt('p2'), { type: 'turn_started' }, ready, pack('r1'), say('m2', 'Again.'), end),
+    )
+    expect(packages(v)).toEqual([
+      ['handback:r1', true],
+      ['r1', true],
+      ['r1', false],
+    ])
+  })
+
+  it('keeps another pass’s package whole', () => {
+    const v = foldThread(log(handback('h1', 'r1'), ...running, ready, pack('r2'), say('m1', 'Ready.'), end))
+    expect(packages(v)).toEqual([
+      ['handback:r1', false],
+      ['r2', false],
+    ])
+  })
+})
+
 describe('foldThread: shown files', () => {
   const file = (id: string): ShownFile => ({ id, src: `/f/${id}.png`, name: `${id}.png`, path: `${id}.png`, size: 1, as: 'image' })
   const shown = (id: string): ThreadEventBody => ({ type: 'file_shown', file: file(id) })
@@ -136,9 +186,9 @@ describe('foldThread: shown files', () => {
   const running: ThreadEventBody[] = [prompt('p1'), { type: 'process', state: 'running' }, { type: 'turn_started' }]
   const names = (item: ThreadItem | undefined) => (item?.kind === 'shown' ? item.files.map((f) => f.id) : null)
 
-  it('places a review package as it places a file, between the work and the final words', () => {
+  it('places a review package last in its turn, after the final words (ready-hands-you-what-to-test decision 6)', () => {
     const v = foldThread(log(...running, tool('c1'), { type: 'review_package', ticketId: 't1' }, say('m2', 'Merge it?'), { type: 'turn_ended', reason: 'end_turn' }))
-    expect(kinds(v.items)).toEqual(['user', 'work', 'review_package', 'agent'])
+    expect(kinds(v.items)).toEqual(['user', 'work', 'agent', 'review_package'])
   })
 
   it('places a plan card and a group of design cards where they were shown, in order with the work and the words', () => {
@@ -1397,5 +1447,48 @@ describe('awaitsHuman', () => {
 
   it('an empty thread waits on nobody', () => {
     expect(awaitsHuman([], false)).toBe(false)
+  })
+})
+
+describe('foldThread: the routing card (new-work-finds-its-own-home)', () => {
+  const piece = (id: string) => ({
+    id,
+    title: `Piece ${id}`,
+    why: 'fits',
+    words: 'do the thing',
+    brief: '## Purpose\n\nThe thing.',
+    oneLiner: 'The thing.',
+    epicName: 'The thing',
+    home: { kind: 'quick' as const },
+  })
+
+  it('docks the newest proposal and waits on it once the turn ends', () => {
+    const v = foldThread(
+      log(
+        prompt('p1'),
+        { type: 'turn_started' },
+        { type: 'routing_proposed', routingId: 'r1', pieces: [piece('a')], notes: false },
+        { type: 'routing_proposed', routingId: 'r2', pieces: [piece('a'), piece('b')], notes: false },
+        { type: 'turn_ended', reason: 'end_turn' },
+      ),
+    )
+    expect(v.routing?.routingId).toBe('r2')
+    expect(v.routing?.pieces.map((p) => p.id)).toEqual(['a', 'b'])
+    expect(v.state).toBe('waiting')
+  })
+
+  it('closes the card when it is routed', () => {
+    const v = foldThread(
+      log(
+        { type: 'routing_proposed', routingId: 'r1', pieces: [piece('a')], notes: true },
+        { type: 'routing_done', routingId: 'r1', routed: [{ pieceId: 'a', title: 'Piece a', home: { kind: 'quick' }, featureId: 'f1' }] },
+      ),
+    )
+    expect(v.routing).toBeUndefined()
+    expect(v.state).toBe('idle')
+  })
+
+  it('rejects a card with no pieces', () => {
+    expect(ThreadEventBodySchema.safeParse({ type: 'routing_proposed', routingId: 'r', pieces: [], notes: false }).success).toBe(false)
   })
 })

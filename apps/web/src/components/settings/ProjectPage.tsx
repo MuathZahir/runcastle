@@ -4,8 +4,12 @@ import { pageRows, type SettingRow as Row, type SettingsGroup } from '../../lib/
 import type { ProjectFinding } from '../../lib/api'
 import { DimLine } from '../../ui'
 import { EvidencePopover } from './EvidencePopover'
+import { ProjectModels } from './ModelsPage'
 import { SettingGroup, SettingsSkeleton } from './SettingRow'
-import type { SettingsPageProps } from './types'
+import type { FilterState, SettingsPageProps } from './types'
+
+/** The model table stands while nothing is searched: its rows are not `settings.get` fields the filter knows. */
+const showsModels = (filter: FilterState) => filter.query.trim() === ''
 
 /**
  * This project: the fields a project may set for itself, grouped by task
@@ -23,9 +27,12 @@ import type { SettingsPageProps } from './types'
  * popover, never the paragraphs it used to be.
  */
 
-/** The three sections, in render order, with the heading each one carries. */
+/**
+ * The sections after the model table, in render order, with the heading each
+ * one carries. The model section is the model table (`ProjectModels`), the
+ * same one Settings → Models shows, over this project's own rows and notes.
+ */
 const GROUPS: readonly { group: SettingsGroup; title: string }[] = [
-  { group: 'model', title: 'Model' },
   { group: 'commands', title: 'Commands' },
   { group: 'chat', title: 'Epics' },
 ]
@@ -63,6 +70,7 @@ export function ProjectPage({ scoped, projectId, filter, highlightField }: Setti
 
   return (
     <>
+      {showsModels(filter) && <ProjectModels projectId={projectId} />}
       {GROUPS.map(({ group, title }) => (
         <SettingGroup
           key={group}

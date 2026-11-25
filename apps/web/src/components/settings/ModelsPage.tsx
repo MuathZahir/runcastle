@@ -1,303 +1,211 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ModelEntry, ModelStep } from '@runcastle/core'
+import type { ModelRowKey } from '@runcastle/core'
 import { trpc } from '../../trpc'
+import type { ModelTableView } from '../../lib/api'
 import { apiKeyBillingNote } from '../../lib/first-run'
 import {
-  customModelsFromView,
-  defaultModelOf,
-  discoveryStatusLines,
-  modelOptionGroups,
-  projectModelWarning,
-  rosterFromView,
-  rosterRows,
-  stepModelKey,
-  stepRows,
-  type ModelOptionGroup,
-} from '../../lib/settings'
-import type { SettingsView } from '../../lib/api'
-import { Button, cx, DimLine } from '../../ui'
-import { SELECT_FIELD, Select, SelectContent, SelectTrigger, SelectValue } from '../../ui/select'
-import { IconRefresh } from '../../icons'
-import { useHighlight } from './highlight'
-import { ModelOptions, Refusal, RosterTable, RuntimeIcon } from './RosterTable'
-import { SaveMark, SettingLine, SettingSection, SettingsSkeleton } from './SettingRow'
-import { StepTable } from './StepTable'
-import { showsSetting, type SettingsPageProps } from './types'
+  addedByHand,
+  globalTableRows,
+  offeredGlobal,
+  offeredGlobally,
+  offeredProject,
+  projectTableRows,
+  rowWrite,
+  runtimeTroubles,
+  sourceLines,
+  tableModels,
+  withRowChange,
+} from '../../lib/model-table'
+import { DimLine } from '../../ui'
+import { ModelTable, RuntimeTrouble, type RowChange } from './ModelTable'
+import { ModelSources, OfferedRows } from './OfferedModels'
+import { SettingSection, SettingsSkeleton } from './SettingRow'
+import type { FilterState, SettingsPageProps } from './types'
 
 /**
- * Models (flow-redesign-settings, decisions 6 / 15 / 16): the default model, the
- * roster of models this machine offers, and which model runs each step —
- * machine-wide, all of it read off the global `settings.get` view.
+ * Settings → Models (a-models-page-you-can-scan): one table of which model,
+ * effort and fast mode each kind of work runs on, under a Default row; in the
+ * same table, the models agents choose from, each beside the note that offers
+ * it; and one quiet line under it saying where the models come from. The model
+ * part of "This project" ({@link ProjectModels}) is the same table over the
+ * project's own rows and notes.
  *
- * The page exists because the multi-model flow the tickets agent depends on was
- * invisible: a use-case note could only be typed into the "Custom…" branch of a
- * dropdown, and a curated model could not be annotated at all. Here, annotating
- * any model is typing in its note cell, and the default is stated twice — the
- * row at the top and the roster's Default column — because a reader should not
- * have to read a note to find out what "default" means.
+ * The components are presentational and approved as designed
+ * (`preview/models-page.html`, `preview/project-models.html`); this file only
+ * feeds them `settings.modelTable` and sends their changes back.
  */
 
-/** How long "Saved" stays up after a commit, as on the shared setting row. */
+/** How long "Saved" stays up after a write lands, as on the shared setting row. */
 const SAVED_MS = 1400
 
-/** The default card's feedback slot; its key is the setting it writes. */
-const DEFAULT_CELL = 'model'
-
-/** What a settings write on this page may carry: a model id, or the roster. */
-type SettingValue = ModelEntry[] | string | null
+/** Placeholder rows while the table loads: the Default row and five kinds of work, then the models agents choose from. */
+export const MODELS_SKELETON = [['w-16', 'w-24', 'w-28', 'w-28', 'w-20', 'w-24'], ['w-32']] as const
 
 /**
- * The page's write channel. Every control here autosaves the moment it commits,
- * so several writes can be in flight at once — and the config file is
- * read-modify-write, so two overlapping writes lose one of them. They are
- * therefore queued and chained: one request at a time, the next going out only
- * once the last has landed.
- *
- * `cell` is what a write is attributed to, so the "Saved ✓" and any refusal land
- * beside the control that issued it rather than at the top of the page.
+ * The table's reads and writes, globally or for one project: the view, each
+ * write with its "Saved" mark and refusal, and the row changes shown at once
+ * rather than after the round trip.
  */
-export interface SettingWrites {
-  /** Queue a global write, attributed to `cell`. */
-  save: (cell: string, key: string, value: SettingValue) => void
-  /** Refuse locally, in the same place a server refusal would appear. */
-  refuse: (cell: string, message: string) => void
-  /** The cell whose write just landed. */
-  saved: string | null
-  /** The cell whose write was refused, and why. */
-  error: { cell: string; message: string } | null
-}
-
-function useSettingWrites(): SettingWrites {
+function useModelTable(projectId?: string) {
   const utils = trpc.useUtils()
+  const input = projectId ? { projectId } : undefined
+  const table = trpc.settings.modelTable.useQuery(input)
   const [saved, setSaved] = useState<string | null>(null)
-  const [error, setError] = useState<{ cell: string; message: string } | null>(null)
-  const queued = useRef<{ cell: string; key: string; value: SettingValue }[]>([])
-  const inFlight = useRef<string | null>(null)
-  const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [refusal, setRefusal] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
 
-  useEffect(() => () => clearTimeout(savedTimer.current), [])
-
-  const next = () => {
-    const write = queued.current.shift()
-    if (!write) {
-      inFlight.current = null
-      return
-    }
-    inFlight.current = write.cell
-    update.mutate({ key: write.key, value: write.value })
+  const landed = (key: string) => {
+    setRefusal(null)
+    setSaved(key)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setSaved(null), SAVED_MS)
+    void utils.settings.modelTable.invalidate()
+    // The chats' pickers start on what the table sets, and list the same models.
+    void utils.thread.models.invalidate()
+    void utils.settings.get.invalidate()
   }
+  const refused = (e: { message: string }) => {
+    setRefusal(e.message)
+    void utils.settings.modelTable.invalidate()
+  }
+  const opts = (key: string) => ({ onSuccess: () => landed(key), onError: refused })
 
-  const update = trpc.settings.update.useMutation({
+  const setRow = trpc.settings.setModelRow.useMutation()
+  const setNote = trpc.settings.setModelNote.useMutation()
+  const add = trpc.settings.addModel.useMutation()
+  const remove = trpc.settings.removeModel.useMutation()
+  const refresh = trpc.settings.refreshModels.useMutation({
     onSuccess: () => {
-      setSaved(inFlight.current)
-      clearTimeout(savedTimer.current)
-      savedTimer.current = setTimeout(() => setSaved(null), SAVED_MS)
-      void utils.settings.get.invalidate()
-      // The picker lists every model Settings does: an open one picks up the change.
+      void utils.settings.modelTable.invalidate()
       void utils.thread.models.invalidate()
-      next()
     },
-    onError: (e) => {
-      const cell = inFlight.current
-      if (cell) setError({ cell, message: e.message })
-      // A refusal is a question about the value just typed; sending the writes
-      // stacked up behind it would answer it with unrelated ones.
-      queued.current = []
-      inFlight.current = null
-    },
+    onError: refused,
   })
 
-  /** A new write to a cell is the answer to whatever was refused there. */
-  const forget = (cell: string) => setError((e) => (e && e.cell === cell ? null : e))
-
   return {
+    table,
     saved,
-    error,
-    save: (cell, key, value) => {
-      forget(cell)
-      queued.current.push({ cell, key, value })
-      if (inFlight.current === null) next()
+    refusal,
+    refreshing: refresh.isPending,
+    refresh: () => refresh.mutate(),
+    row: (row: string, change: RowChange) => {
+      const key = row as ModelRowKey
+      // Shown at once; the write's answer (or its refusal) settles it.
+      utils.settings.modelTable.setData(input, (view) => (view ? withRowChange(view, key, change) : view))
+      setRow.mutate({ ...input, row: key, change: rowWrite(change) }, opts(row))
     },
-    refuse: (cell, message) => setError({ cell, message }),
+    note: (id: string, note: string | null, hidden?: boolean) =>
+      setNote.mutate({ ...input, id, note, ...(hidden ? { hidden } : {}) }, opts(id)),
+    addModel: (entry: { id: string; runtime: 'claude-code' | 'codex' }) => add.mutate(entry, opts(entry.id)),
+    removeModel: (id: string) => remove.mutate({ id }, opts(id)),
   }
 }
 
-/** Label widths for the placeholder rows: the default model · Roster · Per step. */
-export const MODELS_SKELETON = [['w-28'], ['w-32', 'w-24', 'w-28'], ['w-20', 'w-28', 'w-24']] as const
+type Table = ReturnType<typeof useModelTable>
 
-export function ModelsPage({ globals, scoped, filter, highlightField }: SettingsPageProps) {
-  const writes = useSettingWrites()
-
-  if (globals.isLoading) return <SettingsSkeleton groups={MODELS_SKELETON} />
-  if (globals.error) return <DimLine>Could not load settings: {globals.error.message}</DimLine>
-  if (!globals.data) return null
-
-  const view = globals.data
-  const roster = rosterRows(view)
-  const steps = stepRows(view)
-  const groups = modelOptionGroups(rosterFromView(view))
-  const defaultModel = defaultModelOf(view)
-  // The roster's "Used for" column names steps, which only the step table knows
-  // the human wording for.
-  const stepLabels = new Map<ModelStep, string>(steps.map((s) => [s.step, s.label]))
-
+/** A refused write, said where the table ends: which row runs on the model, which value it would not take. */
+function Refusal({ message }: { message: string | null }) {
+  if (!message) return null
   return (
-    <>
-      {showsSetting(filter, 'model') && (
-        // No heading of its own: the row's label already says it all.
-        <div className="-mt-3.5">
-          <DefaultModelRow
-            value={defaultModel}
-            groups={groups}
-            writes={writes}
-            highlight={highlightField === 'model'}
-          />
-        </div>
-      )}
-      {roster.some((row) => showsSetting(filter, row.id)) && (
-        <SettingSection
-          title="Roster"
-          action={<RefreshModels />}
-          description={
-            <>
-              A model with a <span className="text-text-secondary">use-case note</span> is offered
-              to the tickets agent, which may pick it per ticket; models without a note are never
-              picked automatically.
-            </>
-          }
-        >
-          <DiscoveryStatus view={view} />
-          <RosterTable
-            rows={roster}
-            stepLabels={stepLabels}
-            customModels={customModelsFromView(view)}
-            filter={filter}
-            writes={writes}
-          />
-        </SettingSection>
-      )}
-      {steps.some((step) => showsSetting(filter, stepModelKey(step.step))) && (
-        <SettingSection
-          title="Per step"
-          description="Every step runs the default unless it names a model of its own."
-        >
-          <StepTable
-            rows={steps}
-            groups={groups}
-            projectModel={projectModelWarning(scoped.data)}
-            filter={filter}
-            writes={writes}
-          />
-        </SettingSection>
-      )}
-    </>
+    <p role="alert" className="m-0 mt-2 px-2 text-xs text-danger-text">
+      {message}
+    </p>
   )
 }
 
-/**
- * Where the discovered models came from: one line per source — how many and how
- * long ago, or why it failed. A failed source is quiet: it keeps its last good
- * models, so its line is information, not an error to act on.
- */
-function DiscoveryStatus({ view }: { view: SettingsView }) {
+/** Whether the filter box leaves the Models page's table standing. */
+function tableShown(filter: FilterState): boolean {
+  return filter.query.trim() === '' || filter.counts.models > 0
+}
+
+export function ModelsPage({ filter }: SettingsPageProps) {
+  const t = useModelTable()
+  if (t.table.isLoading) return <SettingsSkeleton groups={MODELS_SKELETON} />
+  if (t.table.error) return <DimLine>Could not load the models: {t.table.error.message}</DimLine>
+  if (!t.table.data || !tableShown(filter)) return null
+  return <GlobalModels view={t.table.data} t={t} />
+}
+
+function GlobalModels({ view, t }: { view: ModelTableView; t: Table }) {
   // The same report the shell already asked for: a cached read, not a new run.
   const doctor = trpc.setup.doctor.useQuery(undefined, { refetchOnWindowFocus: false })
   const apiKeyNote = apiKeyBillingNote(doctor.data?.results ?? [])
-  return (
-    <ul
-      aria-label="Model discovery"
-      className="m-0 mt-1.5 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs"
-    >
-      {discoveryStatusLines(view).map((line) => (
-        <li
-          key={line.runtime}
-          className={cx(
-            'inline-flex items-center gap-1.5',
-            line.failed ? 'text-warning-text' : 'text-text-tertiary',
-          )}
-        >
-          <RuntimeIcon runtime={line.runtime} />
-          {line.text}
-        </li>
-      ))}
-      {apiKeyNote && (
-        <li className="inline-flex basis-full items-center gap-1.5 text-warning-text">
-          <RuntimeIcon runtime="claude-code" />
-          {apiKeyNote}
-        </li>
-      )}
-    </ul>
+  const rows = globalTableRows(view)
+  const models = tableModels(view)
+  const troubles = runtimeTroubles(view, rows)
+  // Claude Code billing an API key is worth a word on its line (sessions-never-pick-up-a-project-s-api-key decision 6).
+  const lines = sourceLines(view).map((line) =>
+    line.runtime === 'claude-code' && apiKeyNote ? { ...line, text: `${line.text} · ${apiKeyNote}`, trouble: true } : line,
   )
-}
-
-/**
- * Re-asks both sources now, for the "a model just shipped" moment (decision 3).
- * Sits on the Roster heading, the one thing it changes.
- */
-function RefreshModels() {
-  const utils = trpc.useUtils()
-  const refresh = trpc.settings.refreshModels.useMutation({
-    onSuccess: () => {
-      void utils.settings.get.invalidate()
-      void utils.thread.models.invalidate()
-    },
-  })
   return (
     <>
-      {refresh.error && (
-        <span role="alert" className="text-xs text-danger-text">
-          Refresh failed: {refresh.error.message}
-        </span>
-      )}
-      <Button
-        variant="ghost"
-        size="sm"
-        icon={<IconRefresh />}
-        loading={refresh.isPending}
-        onClick={() => refresh.mutate()}
+      <ModelTable
+        rows={rows}
+        models={models}
+        saved={t.saved}
+        onChange={t.row}
+        notice={
+          troubles.length > 0 && (
+            <>
+              {troubles.map((trouble) => (
+                <RuntimeTrouble key={trouble.runtime} runtime={trouble.runtime} rows={trouble.rows} error={trouble.error} />
+              ))}
+            </>
+          )
+        }
       >
-        {refresh.isPending ? 'Refreshing…' : 'Refresh'}
-      </Button>
+        <OfferedRows
+          offered={offeredGlobal(view)}
+          models={models}
+          saved={t.saved}
+          onNote={(id, note) => t.note(id, note)}
+          onRemove={(id) => t.note(id, null)}
+          onAdd={(entry) => t.note(entry.id, entry.note)}
+        />
+      </ModelTable>
+      <ModelSources
+        lines={lines}
+        added={addedByHand(view)}
+        refreshing={t.refreshing}
+        onRefresh={t.refresh}
+        onAddById={t.addModel}
+        onRemove={t.removeModel}
+      />
+      <Refusal message={t.refusal} />
     </>
   )
 }
 
 /**
- * What the default model is, in the one place a reader looks first. It is stated
- * again in the roster, and the two are the same value: changing either writes
- * `model` and the other follows.
+ * The model part of "This project" (decisions 6, 13 and 20): the same table,
+ * each row following the global one until the project sets it, and the models
+ * agents choose from with the project's own changes.
  */
-function DefaultModelRow({
-  value,
-  groups,
-  writes,
-  highlight,
-}: {
-  value: string
-  groups: ModelOptionGroup[]
-  writes: SettingWrites
-  highlight: boolean
-}) {
-  const { ref, flash } = useHighlight<HTMLDivElement>(highlight)
+export function ProjectModels({ projectId }: { projectId: string }) {
+  const t = useModelTable(projectId)
+  if (t.table.isLoading) return <SettingsSkeleton groups={[MODELS_SKELETON[0]]} />
+  if (t.table.error) return <DimLine>Could not load the models: {t.table.error.message}</DimLine>
+  const view = t.table.data
+  if (!view) return null
+  const models = tableModels(view)
   return (
-    <SettingLine
-      rowRef={ref}
-      flash={flash}
-      label="Default model"
-      htmlFor="settings-default-model"
-      description="Runs every step that has no model of its own below — and every project that has not set one."
-      aside={writes.saved === DEFAULT_CELL && <SaveMark />}
-      control={
-        <Select value={value} onValueChange={(next) => writes.save(DEFAULT_CELL, 'model', next)}>
-          <SelectTrigger id="settings-default-model" className={cx(SELECT_FIELD, 'w-full')}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <ModelOptions groups={groups} />
-          </SelectContent>
-        </Select>
-      }
-      below={<Refusal writes={writes} cell={DEFAULT_CELL} className="" />}
-    />
+    <SettingSection title="Model" description="Anything left unset follows Models. This project’s Default covers every row it does not set.">
+      <div className="mt-2">
+        <ModelTable rows={projectTableRows(view)} models={models} saved={t.saved} onChange={t.row}>
+          <OfferedRows
+            offered={offeredProject(view)}
+            models={models}
+            saved={t.saved}
+            description="The global list, with this project’s changes. Reword a note, stop offering a model here, or offer one only here."
+            onNote={(id, note) => t.note(id, note)}
+            onRemove={(id) => (offeredGlobally(view, id) ? t.note(id, null, true) : t.note(id, null))}
+            onReset={(id) => t.note(id, null)}
+            onAdd={(entry) => t.note(entry.id, entry.note)}
+          />
+        </ModelTable>
+        <Refusal message={t.refusal} />
+      </div>
+    </SettingSection>
   )
 }

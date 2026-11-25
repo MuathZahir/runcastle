@@ -6,6 +6,10 @@
  *   feature:<slug>/plan     its Details tab (the retired Plan tab's name)
  *   feature:<slug>/design   its Design tab
  *   worker:<worker id>      that worker's chat, in its feature
+ *   new:<words>             the New screen with those words in its composer
+ *                           (`encodeURIComponent` of them): an epic's agent
+ *                           hands on work that is not its own
+ *                           (new-work-finds-its-own-home decision 3)
  *
  * This module is the pure half: which hrefs are ours and what they name.
  */
@@ -13,16 +17,18 @@
 export type ChatLinkTarget =
   | { kind: 'feature'; slug: string; view?: 'details' | 'design' }
   | { kind: 'worker'; id: string }
+  | { kind: 'new'; words: string }
 
 const FEATURE = 'feature:'
 const WORKER = 'worker:'
+const NEW = 'new:'
 
 /** One name in a target: non-empty, no slash, no whitespace. */
 const NAME = /^[^\s/]+$/
 
 /** Whether an href uses one of our schemes, well-formed or not — such a link never reaches the browser. */
 export function isChatLinkHref(href: string): boolean {
-  return href.startsWith(FEATURE) || href.startsWith(WORKER)
+  return href.startsWith(FEATURE) || href.startsWith(WORKER) || href.startsWith(NEW)
 }
 
 function decoded(part: string): string | null {
@@ -33,8 +39,12 @@ function decoded(part: string): string | null {
   }
 }
 
-/** What an href names, or null for any other link and for a malformed target (`feature:`, `feature:x/drive`, `worker:`). */
+/** What an href names, or null for any other link and for a malformed target (`feature:`, `feature:x/drive`, `worker:`, `new:`). */
 export function parseChatLink(href: string): ChatLinkTarget | null {
+  if (href.startsWith(NEW)) {
+    const words = decoded(href.slice(NEW.length))?.trim()
+    return words ? { kind: 'new', words } : null
+  }
   if (href.startsWith(WORKER)) {
     const id = decoded(href.slice(WORKER.length))
     return id !== null && NAME.test(id) ? { kind: 'worker', id } : null

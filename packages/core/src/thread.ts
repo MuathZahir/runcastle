@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { EffortLevel } from './config'
 import { WorkerKind } from './schemas'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
@@ -176,9 +177,9 @@ export type PlanEntry = z.infer<typeof PlanEntry>
 export const BackgroundTask = z.object({ id: z.string(), title: z.string(), startedAt: z.number() })
 export type BackgroundTask = z.infer<typeof BackgroundTask>
 
-/** How hard the model thinks; the runtime's own levels. */
-export const Effort = z.enum(['low', 'medium', 'high', 'max'])
-export type Effort = z.infer<typeof Effort>
+/** How hard the model thinks: every level the runtimes' models report, `xhigh` included (see {@link EFFORT_LEVELS}). */
+export const Effort = EffortLevel
+export type Effort = EffortLevel
 
 /** How full the context window is, from ACP's usage updates. */
 export const ContextUsage = z.object({
@@ -348,6 +349,80 @@ export type PromptDisplay = z.infer<typeof PromptDisplay>
  */
 export const CompactTrigger = z.enum(['planned', 'idle', 'resume', 'manual'])
 export type CompactTrigger = z.infer<typeof CompactTrigger>
+
+// ---- routing: where the New screen's work goes (new-work-finds-its-own-home decisions 11-13) ----
+
+/**
+ * Where one piece of routed work goes: an open epic's chat (the human's words
+ * are sent there as their message), a quick feature (no epic), a new epic, or
+ * nowhere (a triaged note set aside).
+ */
+export const RouteHome = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('epic'), chatId: z.string() }),
+  z.object({ kind: z.literal('quick') }),
+  z.object({ kind: z.literal('new') }),
+  z.object({ kind: z.literal('dismiss') }),
+])
+export type RouteHome = z.infer<typeof RouteHome>
+
+/** One row of a routing card: a piece of the human's message (or one note), and its proposed home. */
+export const RoutePiece = z.object({
+  /** Unique within its card. */
+  id: z.string().min(1),
+  /** The row's title. */
+  title: z.string().min(1),
+  /** One line on why the proposed home. */
+  why: z.string(),
+  /** The human's own words for this piece: what an epic receives, what a new epic starts with. */
+  words: z.string().min(1),
+  /** The brief a quick feature is created with (markdown), shown when the row expands. */
+  brief: z.string().min(1),
+  /** The quick feature's one-liner. */
+  oneLiner: z.string().min(1),
+  /** The epic's name, if this piece becomes a new epic. */
+  epicName: z.string().min(1),
+  home: RouteHome,
+  /** The project notes this piece routes (notes triage): each is marked handled when routed. */
+  noteIds: z.array(z.string()).optional(),
+  /** The model and effort a quick feature's lead runs on (the skill's model rule). */
+  model: z.string().optional(),
+  effort: EffortLevel.optional(),
+})
+export type RoutePiece = z.infer<typeof RoutePiece>
+
+/** Where a routed piece went, and the place it made. */
+export const RoutedPiece = z.object({
+  pieceId: z.string(),
+  title: z.string(),
+  home: RouteHome,
+  /** The chat it went to: the open epic's, or the new epic's. */
+  chatId: z.string().optional(),
+  /** The quick feature it became. */
+  featureId: z.string().optional(),
+})
+export type RoutedPiece = z.infer<typeof RoutedPiece>
+
+/** Where accepting a routing card leaves the human (decision 13). */
+export const RouteLanding = z.discriminatedUnion('kind', [
+  /** An epic's chat: an open one the words went to, a new epic, or this chat become the epic. */
+  z.object({ kind: z.literal('chat'), chatId: z.string() }),
+  z.object({ kind: z.literal('feature'), featureId: z.string() }),
+  /** A fresh New screen, with the "N pieces routed" pop-up. */
+  z.object({ kind: z.literal('new') }),
+])
+export type RouteLanding = z.infer<typeof RouteLanding>
+
+/** `thread.route`'s input: accept a routing card, with the homes the human picked (by piece id; absent = as proposed). */
+export const RouteInput = z.object({
+  threadId: z.string(),
+  routingId: z.string(),
+  homes: z.record(z.string(), RouteHome).default({}),
+})
+export type RouteInput = z.infer<typeof RouteInput>
+
+/** `thread.route`'s result. */
+export const RouteResult = z.object({ landing: RouteLanding, routed: z.array(RoutedPiece), notes: z.boolean() })
+export type RouteResult = z.infer<typeof RouteResult>
 
 export const ThreadEventBody = z.discriminatedUnion('type', [
   /** A prompt sent to the agent: the human's, or runcastle's own (a kickoff, a wake, an orchestrator line). */
@@ -564,6 +639,25 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
    * keeps the runtime's generated title, made of those words, from naming the thread.
    */
   z.object({ type: z.literal('briefed') }),
+  /**
+   * The New chat's agent proposed where the work goes (`propose_routing`): the
+   * routing card, docked until accepted or replaced by a newer proposal.
+   */
+  z.object({
+    type: z.literal('routing_proposed'),
+    routingId: z.string(),
+    pieces: z.array(RoutePiece).min(1),
+    /** The pieces are project notes (Triage notes), not parts of one message. */
+    notes: z.boolean(),
+  }),
+  /** The human accepted the routing card and every piece went to its home. */
+  z.object({
+    type: z.literal('routing_done'),
+    routingId: z.string(),
+    routed: z.array(RoutedPiece),
+    /** This chat became the epic (a lone new-epic piece). */
+    becameEpic: z.boolean().optional(),
+  }),
 ])
 export type ThreadEventBody = z.infer<typeof ThreadEventBody>
 
@@ -598,6 +692,8 @@ export type ThreadItem =
       held?: boolean
       /** When the line arrived; carried with `display`, for a news block's "6m ago". */
       at?: number
+      /** A review package `display` whose package was posted again further down: it shows as one line. */
+      older?: boolean
     }
   /**
    * One run of a turn's work, between two stretches of its words. While it is
@@ -623,7 +719,8 @@ export type ThreadItem =
   /** The files a turn showed. It stays in view when the turn's work folds. */
   | { kind: 'shown'; id: string; files: ShownFile[] }
   /** A review pass's package: one attachment that opens everything the pass left. */
-  | { kind: 'review_package'; id: string; ticketId: string; featureId?: string }
+  /** `older`: the same package was posted again further down, so this copy is one line. */
+  | { kind: 'review_package'; id: string; ticketId: string; featureId?: string; older?: boolean }
   /**
    * The plan, shown as a card; `older` when a later plan card of the same feature follows it
    * (it still opens the current plan). `featureId`: the feature, when an orchestrator chat showed it.
@@ -678,6 +775,8 @@ export interface ThreadView {
   state: ThreadState
   /** What the agent waits on the human for, when `state` is `waiting`. */
   ask?: Ask
+  /** The open routing card (new-work-finds-its-own-home): docked until accepted; the thread waits on it once the turn ends. */
+  routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean }
   /** The turn's task list; empty once the thread is idle. */
   plan: PlanEntry[]
   tasks: BackgroundTask[]
@@ -731,6 +830,11 @@ export interface ThreadEntry {
   icon?: EpicIconId
   /** The human picked the icon (decision 3): the orchestrator no longer changes it. */
   iconByHuman?: boolean
+  /**
+   * A New chat routing hid (new-work-finds-its-own-home decision 6): never
+   * listed, only read by id ("Where this started"). Neither an epic nor still routing.
+   */
+  hidden?: boolean
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */
@@ -915,6 +1019,7 @@ export type ThreadActivity =
  * it is listed; a background command only until {@link BACKGROUND_WINDOW_MS} has
  * passed since the turn ended. A turn still open while a subagent is listed reads
  * the same: Claude Code holds the turn open until its background subagents end.
+ * An open routing card waits on the human once the turn that proposed it ended.
  * The chat's own `foldThread` state knows none of this: the
  * turn is over, and the composer treats it so.
  */
@@ -923,6 +1028,8 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
   let replied = false
   let asking = false
   let inTurn = false
+  /** A routing card stands open: the human accepts or changes it (new-work-finds-its-own-home decision 11). */
+  let card = false
   let commands = 0
   let subagents = 0
   let endedAt = 0
@@ -962,6 +1069,10 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       asking = e.ask.kind !== 'approval'
     } else if (e.type === 'ask_resolved') {
       asking = false
+    } else if (e.type === 'routing_proposed') {
+      card = true
+    } else if (e.type === 'routing_done') {
+      card = false
     } else if (e.type === 'process' && e.state === 'stopped') {
       asking = false
       inTurn = false
@@ -976,6 +1087,8 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       .findLast((words) => words.trim()) ?? ''
   if (running && asking) return 'asking'
   if (inTurn) return running && subagents > 0 && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'turn'
+  // An open routing card waits on the human, whatever runs behind it and whether or not its process is up.
+  if (card) return 'replied'
   if (!replied) return 'idle'
   const stillWorking = running && (subagents > 0 || (commands > 0 && now - endedAt < BACKGROUND_WINDOW_MS))
   return stillWorking && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'replied'
@@ -1011,6 +1124,12 @@ interface Turn {
   started: boolean
   /** The workers this part of the turn started: one card, laid out after everything else in the part. */
   workers?: Extract<ThreadItem, { kind: 'workers_card' }>
+  /**
+   * The review packages this part of the turn posted, laid out last, after the
+   * workers card, so a ready message ends with its package
+   * (ready-hands-you-what-to-test decision 6).
+   */
+  packages?: Extract<ThreadItem, { kind: 'review_package' }>[]
 }
 
 const BLANK_CALL: Omit<ToolCall, 'id'> = { kind: 'other', title: '', status: 'pending' }
@@ -1073,17 +1192,24 @@ export function lastAnsweredModel(log: readonly ThreadEvent[]): Extract<ThreadEv
 }
 
 /**
- * Mark every plan card a later plan card follows, and every design a later card
- * for the same design follows (decision 19): walked newest first, so the newest
- * card for each stays unmarked.
+ * Mark every plan card a later plan card follows, every design a later card
+ * for the same design follows (decision 19), and every review package the same
+ * pass's package follows further down, whether it came as a package item or a
+ * Review worker's handback (ready-hands-you-what-to-test decision 6): walked
+ * newest first, so the newest card for each stays unmarked.
  */
 function markOlderCards(items: ThreadItem[]): void {
   // Per feature: an orchestrator chat can show several features' plans.
   const plansSeen = new Set<string>()
   const designsSeen = new Set<string>()
+  const packagesSeen = new Set<string>()
   for (let n = items.length - 1; n >= 0; n--) {
     const item = items[n]
-    if (item.kind === 'plan_card') {
+    const pass = item.kind === 'review_package' ? item.ticketId : item.kind === 'user' && item.display && 'reviewPackage' in item.display ? item.display.reviewPackage.workerId : undefined
+    if (pass !== undefined && (item.kind === 'review_package' || item.kind === 'user')) {
+      if (packagesSeen.has(pass)) item.older = true
+      packagesSeen.add(pass)
+    } else if (item.kind === 'plan_card') {
       const key = item.featureId ?? ''
       if (plansSeen.has(key)) item.older = true
       plansSeen.add(key)
@@ -1343,6 +1469,8 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     flushRun(live ? undefined : (endedAt ?? t.startedAt))
     // The workers card closes the part: the lead's words about its workers sit above it, and no run of work holds it.
     if (t.workers) out.push(t.workers)
+    // A package closes it after that: the lead's words lead up to it, whenever in the turn it was posted.
+    if (t.packages) out.push(...t.packages)
     items.splice(t.regionStart, items.length - t.regionStart, ...out)
   }
 
@@ -1448,6 +1576,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     turn.segments = []
     turn.regionStart = -1
     turn.workers = undefined
+    turn.packages = undefined
   }
 
   /** A call first seen: under its subagent, else in the turn's run of tool calls. */
@@ -1725,9 +1854,18 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
         } else add({ kind: 'shown', id: `shown:${e.i}`, files: [e.file] }, e.at)
         break
       }
-      case 'review_package':
-        add({ kind: 'review_package', id: `review_package:${e.i}`, ticketId: e.ticketId, ...(e.featureId ? { featureId: e.featureId } : {}) }, e.at)
+      case 'review_package': {
+        const item: Extract<ThreadItem, { kind: 'review_package' }> = { kind: 'review_package', id: `review_package:${e.i}`, ticketId: e.ticketId, ...(e.featureId ? { featureId: e.featureId } : {}) }
+        const open = turn as Turn | null
+        if (open) {
+          open.packages = [...(open.packages ?? []), item]
+          render(true)
+        } else {
+          sync()
+          items.push(item)
+        }
         break
+      }
       case 'plan_shown':
         add({ kind: 'plan_card', id: `plan_card:${e.i}`, ...(e.featureId ? { featureId: e.featureId } : {}) }, e.at)
         break
@@ -1777,6 +1915,12 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
       case 'suggestion':
         view.suggestion = e.text ?? undefined
         break
+      case 'routing_proposed':
+        view.routing = { routingId: e.routingId, pieces: e.pieces, notes: e.notes }
+        break
+      case 'routing_done':
+        if (view.routing?.routingId === e.routingId) view.routing = undefined
+        break
       case 'error':
         sync()
         items.push({ kind: 'error', id: `error:${e.i}`, message: e.message })
@@ -1804,7 +1948,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
   // An old log's approval left open never docks: nothing answers one any more.
   const live = ask?.kind === 'approval' ? undefined : ask
   view.ask = live
-  view.state = live ? 'waiting' : turn ? 'working' : 'idle'
+  view.state = live ? 'waiting' : turn ? 'working' : view.routing ? 'waiting' : 'idle'
   if (view.state === 'idle') view.plan = []
   return view
 }

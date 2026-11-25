@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import {
   decidedWithoutYou,
+  handedGroups,
   noPicturesLine,
   orderedFindings,
   packageGroups,
@@ -18,6 +19,7 @@ import type { AppCtx } from '../db/types'
 import { commitsSince, fileAtRef } from './git'
 import { listByFeature as listFindings } from './review-findings'
 import { readSaw } from './review-saw'
+import { latestReadyScenarios, scenarioName } from './scenarios'
 import { listRounds } from './runs'
 import { listByIds, listByFeature as listTickets } from './tickets'
 
@@ -72,7 +74,7 @@ export function workerPass(w: WorkerRow): ReviewPass {
     failed: w.status === 'failed',
     account: w.handbackSummary ?? w.failure,
     reviewMode: w.reviewMode,
-    reviewedCommit: null,
+    reviewedCommit: w.reviewedCommit ?? null,
     reported: (finding) => finding.reviewWorkerId === w.id,
   }
 }
@@ -129,9 +131,14 @@ function splitAccount(account: string | null | undefined): { verdict: string; ac
   return { verdict: first.replace(/^\*\*(.*)\*\*$/, '$1').trim(), account: end < 0 ? '' : text.slice(end).trim() }
 }
 
-/** Everything one review pass left. An older pass with no log still has its video and findings. */
+/**
+ * Everything one review pass left. An older pass with no log still has its
+ * video and findings. The scenarios the feature's latest ready handed the
+ * human lead its groups (ready-hands-you-what-to-test decision 11).
+ */
 export async function reviewPackage(ctx: AppCtx, pass: ReviewPass, feature: Feature, repoPath: string): Promise<ReviewPackage> {
-  const groups = packageGroups(pass.id, readSaw(pass.id))
+  const ran = packageGroups(pass.id, readSaw(pass.id))
+  const groups = handedGroups(ran, latestReadyScenarios(ctx, feature.id) ?? [], scenarioName)
   const pictures = groups.some((group) => group.shots.length > 0)
   const since = pass.reviewedCommit ? await commitsSince(repoPath, pass.reviewedCommit, feature.branch) : undefined
   const { verdict, account } = splitAccount(pass.account)

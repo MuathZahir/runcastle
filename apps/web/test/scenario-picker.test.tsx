@@ -60,6 +60,18 @@ describe('the list', () => {
     expect(openList(screen.getByText('Open'))).toEqual(['Signed out', 'Blank app'])
   })
 
+  it('shows the lead’s line on what to check under a handed scenario’s name', () => {
+    const handed = { ...entry('Expired coupon', 'Checkout', true), handed: { order: 0, check: 'The coupon is refused with a line saying why.' } }
+    render(
+      <Combobox>
+        <ComboboxTrigger>Open</ComboboxTrigger>
+        <ScenarioPickerContent menu={scenarioMenu([entry('Full cart', 'Checkout', true), handed], { withOwnSection: true, runnerConfigured: true, handedAtReady: true })} onPick={vi.fn()} />
+      </Combobox>,
+    )
+    expect(openList(screen.getByText('Open'))).toEqual(['Expired couponThe coupon is refused with a line saying why.', 'Full cart', 'Blank app'])
+    expect(screen.getByText('The coupon is refused with a line saying why.').className).toContain('text-xs')
+  })
+
   it('says a scenario is an API call too', () => {
     picker([entry('Fetch order', 'Orders', false, true)])
     expect(openList(screen.getByText('Open'))[0]).toBe('Fetch orderAPI')

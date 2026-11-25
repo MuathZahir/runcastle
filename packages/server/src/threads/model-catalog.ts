@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { modelFamily, type AgentRuntime, type Effort, type ModelChoice, type ModelEntry, type ThreadModels } from '@runcastle/core'
+import { FAST_MODE_MODELS, modelFamily, rosterLabel, type AgentRuntime, type Effort, type ModelChoice, type ModelEntry, type ThreadModels } from '@runcastle/core'
 import { modelCatalogPath } from '@runcastle/core/paths'
 import type { ModelCatalog } from './controls'
 
@@ -39,24 +39,6 @@ export function writeModelCatalog(runtime: AgentRuntime, catalog: ModelCatalog):
   }
 }
 
-const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1)
-
-/**
- * A roster id as its adapter would name the model: Claude's
- * `claude-opus-4-8` → "Opus 4.8" (a dated snapshot without its date, a `[1m]`
- * id as "(1M)"); Codex's `gpt-5.6-sol` → "5.6 Sol", as codex-acp writes them.
- */
-export function rosterLabel(id: string, runtime: AgentRuntime): string {
-  if (runtime === 'codex') {
-    if (!/^gpt-/i.test(id)) return id
-    return id.replace(/^gpt-/i, '').split(/[-/]+/).filter(Boolean).map(capitalize).join(' ')
-  }
-  const claude = /^claude-([a-z]+)-(\d+(?:-\d{1,2})*)(?:-\d{8})?(\[1m\])?$/i.exec(id)
-  if (!claude) return id
-  const [, family, version, long] = claude
-  return `${capitalize(family.toLowerCase())} ${version.replaceAll('-', '.')}${long ? ' (1M)' : ''}`
-}
-
 /**
  * Two names for one model: compared without case, spaces or punctuation, and
  * whichever way a 1M one spells its context ("(1M)", "(1M context)").
@@ -78,8 +60,8 @@ function entryFor(models: readonly ModelChoice[], id: string, runtime: AgentRunt
 
 /**
  * The effort levels each runtime's models take, for a model no session has run
- * on yet nor any of its family: Claude Code's levels, and Codex's that
- * runcastle offers (its `minimal` and `xhigh` are not).
+ * on yet nor any of its family. A session's own options say the rest,
+ * `xhigh` and `minimal` included where a model offers them.
  */
 const RUNTIME_EFFORTS: Record<AgentRuntime, Effort[]> = {
   'claude-code': ['low', 'medium', 'high', 'max'],
@@ -200,4 +182,18 @@ export function adapterLists(runtime: AgentRuntime, id: string): boolean {
 /** The catalog's entry for the model `named` names (its id, or a roster id), so a thread logs the id and label its picker offers. */
 export function catalogEntry(runtime: AgentRuntime, roster: readonly ModelEntry[], named: string): ModelChoice | undefined {
   return entryFor(modelCatalog(runtime, roster).models, named, runtime)
+}
+
+/**
+ * What Settings offers for one model (a-models-page-you-can-scan, decisions
+ * 11, 12 and 16): the effort levels it takes, as a session on it (or on its
+ * family) said, else its runtime's; and whether it is known to have fast mode,
+ * from a session that ran it or the short built-in list. A family's fast mode
+ * is not taken for the model's own: a toggle must not promise what it refuses.
+ */
+export function modelControls(runtime: AgentRuntime, roster: readonly ModelEntry[], id: string): { efforts: Effort[]; fast: boolean } {
+  const catalog = modelCatalog(runtime, roster)
+  const known = entryFor(withKnownControls(catalog.models, runtime), id, runtime)
+  const said = entryFor(catalog.models, id, runtime)
+  return { efforts: known?.efforts ?? RUNTIME_EFFORTS[runtime], fast: said?.fast === true || FAST_MODE_MODELS.includes(id) }
 }

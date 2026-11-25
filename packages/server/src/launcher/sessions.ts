@@ -512,6 +512,8 @@ export function activeProjectSession(
         eq(sessions.projectId, projectId),
         eq(sessions.kind, kind),
         inArray(sessions.status, ['launching', 'live']),
+        // A routed New chat kept out of the lists is no chat to bring forward (new-work-finds-its-own-home decision 6).
+        eq(sessions.hidden, false),
       ),
     )
     .orderBy(desc(sql`rowid`))

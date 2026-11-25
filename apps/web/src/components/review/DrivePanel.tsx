@@ -11,6 +11,7 @@ import {
 } from '../../lib/capture'
 import { frameSize, readPreviewWidth, writePreviewWidth, type PreviewWidth } from '../../lib/preview-width'
 import { WidthMenu } from './WidthMenu'
+import { useKeptFrame, type FrameKeep } from '../../lib/kept-frame'
 
 /**
  * The app itself, in the drive's window, with the video's annotate-and-attach
@@ -112,6 +113,9 @@ export function DrivePanel({
   onCapture,
   copy = 'note',
   frameRef,
+  keep,
+  reload,
+  openLabel,
 }: {
   url: string
   agentDriving?: boolean | string
@@ -140,6 +144,16 @@ export function DrivePanel({
   copy?: keyof typeof CAPTURE_COPY
   /** Given the page's frame, for a caller that listens to it (the design view's reports). */
   frameRef?: RefObject<HTMLIFrameElement | null>
+  /**
+   * The project drive this frame belongs to: the app keeps running, parked,
+   * while the human is elsewhere, and comes back as they left it
+   * (the-drive-keeps-your-place decision 1). Without it the frame dies with the panel.
+   */
+  keep?: FrameKeep
+  /** Reload's place taken by another action: a scenario's Restart scenario (decision 4). */
+  reload?: { label: string; onReload: () => void; busy?: boolean }
+  /** The new-tab button's words, over the copy's (decision 5). */
+  openLabel?: string
 }) {
   const toast = useToast()
   const words = CAPTURE_COPY[copy]
@@ -160,22 +174,56 @@ export function DrivePanel({
   const [selecting, setSelecting] = useState(false)
   const [marquee, setMarquee] = useState<Rect | null>(null)
   const anchor = useRef<{ x: number; y: number } | null>(null)
-  const [loaded, setLoaded] = useState(false)
-  const [slow, setSlow] = useState(false)
-  // The iframe reloads by remount: `location.reload()` across origins throws,
+  // A drive's frame lives in the kept-frame store and is lent the stage. A
+  // frame reloads by replacement: `location.reload()` across origins throws,
   // and re-setting `src` on a navigated frame pushes history entries.
+  const look = {
+    title: words.frameTitle,
+    sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups',
+    className: frame.chosen === 'fit' ? 'min-h-0 flex-1 border-0' : 'absolute top-0 origin-top-left border-0',
+    style:
+      frame.chosen === 'fit'
+        ? undefined
+        : {
+            left: frame.size.left,
+            width: frame.size.width,
+            height: frame.size.height,
+            transform: `scale(${frame.size.scale})`,
+          },
+  }
+  const kept = useKeptFrame({
+    slotRef: panelRef,
+    keep,
+    url,
+    frameKey,
+    frameRef,
+    look,
+  })
+  // Without `keep` (the design view) the panel renders its own frame, which
+  // reloads by remount.
   const [generation, setGeneration] = useState(0)
+  const [ownLoaded, setOwnLoaded] = useState(false)
+  const [ownStartedAt, setOwnStartedAt] = useState(() => Date.now())
+  useEffect(() => {
+    setOwnLoaded(false)
+    setOwnStartedAt(Date.now())
+  }, [url, frameKey, generation])
+  const loaded = keep ? kept.loaded : ownLoaded
+  const startedAt = keep ? kept.startedAt : ownStartedAt
+  const reloadFrame = keep ? kept.reload : () => setGeneration((g) => g + 1)
+  const [slowSince, setSlowSince] = useState<number | null>(null)
+  const slow = !loaded && slowSince === startedAt
 
   // An app sending `X-Frame-Options`/`frame-ancestors: deny` fails to embed with
   // nothing observable from here — no error event, no reachable document. A
   // frame that has not loaded by now gets the fallback said out loud; the
-  // `Open app ↗` beside it was always there.
+  // `Open app ↗` beside it was always there. Counted from when the page began
+  // loading, so a frame kept from before is judged by its own clock.
   useEffect(() => {
-    setLoaded(false)
-    setSlow(false)
-    const timer = setTimeout(() => setSlow(true), EMBED_TIMEOUT_MS)
+    if (loaded || !startedAt) return
+    const timer = setTimeout(() => setSlowSince(startedAt), Math.max(0, startedAt + EMBED_TIMEOUT_MS - Date.now()))
     return () => clearTimeout(timer)
-  }, [url, frameKey, generation])
+  }, [loaded, startedAt])
 
   // The stream outlives every capture and dies with the panel — a drive that
   // ended still sharing the tab is a browser indicator over nothing.
@@ -329,13 +377,14 @@ export function DrivePanel({
               />
             ) : null}
             <IconButton
-              label="Reload"
+              label={reload?.label ?? 'Reload'}
               icon={<IconRefresh />}
               tooltipSide="bottom"
-              onClick={() => setGeneration((g) => g + 1)}
+              disabled={reload?.busy}
+              onClick={reload ? reload.onReload : reloadFrame}
             />
             <WidthMenu width={frame.chosen} scale={frame.size.scale} onPick={frame.pick} />
-            <IconButton label={words.open} href={url} target="_blank" icon={<IconExternalLink />} tooltipSide="bottom" />
+            <IconButton label={openLabel ?? words.open} href={url} target="_blank" icon={<IconExternalLink />} tooltipSide="bottom" />
           </div>
         )}
         {trailing}
@@ -347,30 +396,27 @@ export function DrivePanel({
           since a crop reads on-screen pixels, of the frame as drawn, scaled. */}
       <div
         ref={panelRef}
+        data-drive-frame=""
         className={cx('relative min-h-0 flex-1 flex-col overflow-hidden bg-surface-inset', cover ? 'hidden' : 'flex')}
       >
         {/* At a screen width the page lays out at that width and is drawn
             shrunk to the pane, so it wraps as it would on that screen; at Fit
             it lays out at the pane's own width. */}
-        <iframe
-          key={`${frameKey}:${generation}`}
-          ref={frameRef}
-          className={frame.chosen === 'fit' ? 'min-h-0 flex-1 border-0' : 'absolute top-0 origin-top-left border-0'}
-          style={
-            frame.chosen === 'fit'
-              ? undefined
-              : {
-                  left: frame.size.left,
-                  width: frame.size.width,
-                  height: frame.size.height,
-                  transform: `scale(${frame.size.scale})`,
-                }
-          }
-          src={url}
-          title={words.frameTitle}
-          sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-          onLoad={() => setLoaded(true)}
-        />
+        {/* A drive's frame is the stage's first child, put there by the
+            kept-frame store rather than rendered here: it outlives this panel
+            while the drive runs. */}
+        {!keep && (
+          <iframe
+            key={`${frameKey}:${generation}`}
+            ref={frameRef}
+            className={look.className}
+            style={look.style}
+            src={url}
+            title={look.title}
+            sandbox={look.sandbox}
+            onLoad={() => setOwnLoaded(true)}
+          />
+        )}
 
         {selecting && (
           <div

@@ -1,15 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
+import type { RouteHome, RouteResult, ThreadView } from '@runcastle/core'
 import type { ThreadEntry } from '../../lib/chat-thread'
+import { trpc } from '../../trpc'
+import { useToast } from '../../lib/toast'
 import { subscribeInbox, takeFromInbox } from '../../lib/composer-inbox'
 import { useIsPhone } from '../../lib/use-phone'
-import { useDraft } from '../../lib/drafts'
+import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
 import { ContextMeter, ModelControls, PlanStrip } from './thread/ComposerParts'
+import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
+
+/** What a New chat needs to dock its routing card (new-work-finds-its-own-home decisions 11, 13). */
+export interface RoutingDockProps {
+  /** Every open epic, for the rows' pickers. */
+  epics: readonly RouteEpic[]
+  /** The card was accepted: where the human lands, and where each piece went. */
+  onRouted: (result: RouteResult) => void
+}
 
 /**
  * The column while the thread a link names waits on the page's thread list to
@@ -65,6 +77,8 @@ export function ThreadColumn({
   label = 'Chat',
   children,
   composerStrip,
+  routing,
+  door = false,
 }: {
   threadId: string | null
   /** The thread's runtime, until its models (which know it, unstarted or not) say. */
@@ -106,6 +120,14 @@ export function ThreadColumn({
   children?: ReactNode
   /** A line right above the composer, only while it shows: the owner strip (every-feature-has-one-owner decision 23). */
   composerStrip?: ReactNode
+  /** A New chat: its agent's routing card docks where the composer is. */
+  routing?: RoutingDockProps
+  /**
+   * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
+   * decision 9): the composer arrives from the column's left edge, as the box
+   * leaves the sidebar's, and takes the focus with the caret after what it holds.
+   */
+  door?: boolean
 }) {
   const t = useThread({ threadId, draftKey, start, onStarted, ...(startsAs ? { startsAs } : {}), ...(onPick ? { onPick } : {}) })
   const root = useRef<HTMLElement>(null)
@@ -127,6 +149,24 @@ export function ThreadColumn({
     return subscribeInbox(inbox, take)
   }, [inbox, attach])
 
+  // Opened through the door, which may have carried words: typing carries
+  // straight on after them. Once, as the column opens.
+  useEffect(() => {
+    if (!door) return
+    const el = root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+    if (!el) return
+    el.focus()
+    el.setSelectionRange(el.value.length, el.value.length)
+  }, [])
+  // …and the composer starts just past the column's left edge, wherever the column sits.
+  const arriving = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const el = arriving.current
+    const edge = root.current?.getBoundingClientRect().left
+    if (!el || edge === undefined) return
+    el.style.setProperty('--from', `${edge - el.getBoundingClientRect().right - 8}px`)
+  }, [])
+
   // A phone's composer is the preview's (runcastle-on-your-phone): no quiet line
   // under it, and no model controls while the agent works, so
   // "Working 1m 14s" fits beside Stop and Send.
@@ -134,8 +174,22 @@ export function ThreadColumn({
   const ask = view.ask
   const line = phone ? null : startMeta && !t.loading && view.items.length === 0 ? startMeta : meta
   const decline = () => ask && t.answer(ask, { kind: 'decline' })
-  const footer = closed && !ask ? (
+  const card = routing && threadId ? view.routing : undefined
+  const docked = !!ask || !!card
+  const footer = closed && !docked ? (
     closed
+  ) : card && !ask ? (
+    <RoutingDock
+      key={card.routingId}
+      threadId={threadId!}
+      card={card}
+      epics={routing!.epics}
+      onRouted={routing!.onRouted}
+      onSay={(words) => {
+        writeDraft(t.draftAt, words, true)
+        void t.send()
+      }}
+    />
   ) : ask ? (
     ask.kind === 'question' ? (
       <QuestionDock key={ask.id} questions={ask.questions} onAnswer={(answers) => t.answer(ask, { kind: 'question', answers })} />
@@ -244,14 +298,52 @@ export function ThreadColumn({
           footer={
             <div className="flex flex-col gap-1.5">
               {children && <div className="mb-0.5 empty:hidden">{children}</div>}
-              {!ask && !closed && composerStrip}
-              {footer}
-              {!ask && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
+              {!docked && !closed && composerStrip}
+              {door && !docked ? (
+                <div ref={arriving} className="animate-composer-in">
+                  {footer}
+                </div>
+              ) : (
+                footer
+              )}
+              {card && !ask && <span className="px-4 text-xs text-text-tertiary">Nothing moves until you accept</span>}
+              {!docked && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
           }
         />
       </div>
     </section>
+  )
+}
+
+/** The routing card, docked: accepting it calls `thread.route` with the homes the human changed. */
+function RoutingDock({
+  threadId,
+  card,
+  epics,
+  onRouted,
+  onSay,
+}: {
+  threadId: string
+  card: NonNullable<ThreadView['routing']>
+  epics: readonly RouteEpic[]
+  onRouted: (result: RouteResult) => void
+  onSay: (words: string) => void
+}) {
+  const toast = useToast()
+  const route = trpc.thread.route.useMutation({
+    onSuccess: (result) => onRouted(result),
+    onError: (e) => toast.push(e.message),
+  })
+  return (
+    <RoutingCard
+      pieces={card.pieces}
+      notes={card.notes}
+      epics={epics}
+      routing={route.isPending}
+      onRoute={(homes: Record<string, RouteHome>) => route.mutate({ threadId, routingId: card.routingId, homes })}
+      onSay={onSay}
+    />
   )
 }
 

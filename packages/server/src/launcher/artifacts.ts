@@ -580,8 +580,9 @@ export function renderScenarioPrompt(brief: ScenarioBrief): string {
     'drive-only route, e.g. `/__drive/login?token=…&to=…`:',
     '- it exists only when the drive environment is set (a `RUNCASTLE_*` variable is present), and',
     '  never in production;',
-    '- the scenario seeds the user like any other entity and mints a one-time token for it;',
-    "- the route checks the token, signs in through the app's own sign-in code, and redirects to `to`.",
+    '- the scenario seeds the user like any other entity and mints a token for it;',
+    "- the route checks the token, signs in through the app's own sign-in code, and redirects to `to`;",
+    '- the login link must keep working for the whole drive, never just once: Open in a new tab loads it again.',
     'An app without sign-in, or a scenario meant to land signed out, prints a plain `ENTRY_URL`.',
     '',
     ...(feature
@@ -766,8 +767,9 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // The designs: a card and a record, never anything to answer.
   'mcp__runcastle__show_design',
   'mcp__runcastle__set_design_state',
-  // An orchestrator names its epic on its first reply, a headless wake's included.
+  // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
   'mcp__runcastle__name_epic',
+  'mcp__runcastle__propose_routing',
 ]
 
 /**

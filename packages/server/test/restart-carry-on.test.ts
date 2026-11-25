@@ -318,10 +318,10 @@ describe('after a normal stop and start', { timeout: 20_000 }, () => {
     }
   })
 
-  it('does not mark a turn still waiting for its slot, whose message never reached the agent', async () => {
+  it('does not mark a turn still held before it starts (an account hold), whose message never reached the agent', async () => {
     const row = lead('waits-for-a-slot')
     await host.stopAll('shutdown')
-    // Every slot is taken: the turn waits for one that never comes.
+    // Its account is held: the turn waits for a lift that never comes.
     let asked = false
     host = runningHost({
       turnSlot: () => {

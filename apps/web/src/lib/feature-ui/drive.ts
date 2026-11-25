@@ -266,3 +266,17 @@ export function driveView(state: DriveState, _info: object = {}): DriveView {
  * read, not failures (decisions #6) — and so is a review that could not run,
  * which merely leaves the human where they stood before any of this existed.
  */
+
+/**
+ * What "Drive this" on a review package does (ready-hands-you-what-to-test
+ * decision 12), as the drive's own picker would: refused while an agent's
+ * drive holds the slot (the Test drive button's reason), a switch of this
+ * feature's running drive, else a new drive started at the scenario.
+ */
+export function packageDriveAction({ refusal, driving }: { refusal: string | undefined; driving: boolean }):
+  | { kind: 'refuse'; reason: string }
+  | { kind: 'switch' }
+  | { kind: 'start' } {
+  if (refusal) return { kind: 'refuse', reason: refusal }
+  return driving ? { kind: 'switch' } : { kind: 'start' }
+}

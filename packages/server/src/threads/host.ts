@@ -23,6 +23,7 @@ import {
   type Attachment,
   type BackgroundTask,
   type CompactTrigger,
+  type Effort,
   type FileChange,
   type PromptDisplay,
   type SessionRow,
@@ -30,6 +31,7 @@ import {
   type ThreadEventBody,
   type ThreadModels,
   type UsageReport,
+  rosterLabel,
 } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
@@ -93,11 +95,11 @@ import { permissionAnswer } from './permission-policy'
 import { forgetWorktreeFiles } from './files'
 import { saveThreadImage } from './images'
 import { workerStallBounds, workerTurnSlot } from '../workers/service'
-import { acpLaunchFor, resolvedThreadModel } from './launch'
+import { acpLaunchFor, resolvedThreadRun } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
-import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, rosterLabel, threadModels, writeModelCatalog } from './model-catalog'
+import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, threadModels, writeModelCatalog } from './model-catalog'
 import { namesItsSubject, runtimeMayName, threadAbout, threadName } from './naming'
 import { seedFromTranscript } from './read'
 import type { AgentHost, PromptInput, PromptOptions, StopReason } from './types'
@@ -159,11 +161,12 @@ export interface AgentHostDeps {
   /** How long background work counts after a turn ends; {@link BACKGROUND_WINDOW_MS} by default. */
   backgroundWindowMs?: number
   /**
-   * The slot a thread's turn must hold to run, under the machine's limit of
-   * agents working at once (interactive-workers decision 14): resolves, maybe
-   * later, with the slot's release, which the host calls as the turn ends.
-   * Undefined for a thread that needs none. `withdraw` aborts when the turn
-   * ends before its slot comes (a cancel, a stop): it leaves the line then.
+   * What a thread's turn must wait for before it runs: today only a worker on
+   * an account whose usage limit holds it (there is no limit on agents working
+   * at once: no-worker-limit-and-the-foot-shows-everyone-working decision 1).
+   * Resolves, maybe later, with a release the host calls as the turn ends.
+   * Undefined for a thread that waits for nothing. `withdraw` aborts when the
+   * turn ends before it may start (a cancel, a stop).
    */
   turnSlot?: (row: SessionRow, withdraw: AbortSignal) => Promise<() => void> | undefined
   /**
@@ -537,9 +540,9 @@ interface Turn {
   compaction?: { trigger: CompactTrigger; before?: number }
   /** Gives back the turn's slot ({@link AgentHostDeps.turnSlot}); called once, as the turn ends or the process stops. */
   release?: () => void
-  /** The prompt of a turn still waiting for its slot: the agent has not heard it yet. */
+  /** The prompt of a turn still waiting to start ({@link AgentHostDeps.turnSlot}): the agent has not heard it yet. */
   waiting?: Queued
-  /** Takes a turn still waiting for its slot out of the line. */
+  /** Stops a turn still waiting to start from waiting. */
   withdraw?: AbortController
   /** The stall watch on a prompted turn ({@link AgentHostDeps.stallBounds}). */
   watch?: StallWatch
@@ -873,7 +876,7 @@ class Host implements AgentHost {
 
   async cancel(threadId: string): Promise<void> {
     const t = this.threads.get(threadId)
-    // A turn still waiting for its slot never reached the agent: it ends here.
+    // A turn still waiting to start never reached the agent: it ends here.
     if (t?.turn?.waiting) return this.endWaitingTurn(t, t.turn, t.turn.waiting)
     if (!t?.turn || !t.conn || !t.sessionId) return
     // ACP: a cancelled turn's open permission request is answered `cancelled`.
@@ -976,7 +979,7 @@ class Host implements AgentHost {
     this.detach(t)
     await this.endProcess(t, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
     // A shutdown cut the turn off: the next boot wakes the chat to carry on (a-restart-wakes-the-chats-it-cut-off).
-    // A turn still waiting for its slot never reached the agent: the boot resends its message instead.
+    // A turn still waiting to start never reached the agent: the boot resends its message instead.
     const cutOff = turn !== null && !turn.waiting && reason === 'shutdown'
     if (turn) {
       // The turn is over, and says so: "Stopped by you" (or the restart, for a shutdown), with what it changed by then.
@@ -1001,6 +1004,10 @@ class Host implements AgentHost {
 
   isRunning(threadId: string): boolean {
     return this.threads.has(threadId)
+  }
+
+  runningIds(): string[] {
+    return [...this.threads.keys()]
   }
 
   // ---- controls ----
@@ -1188,9 +1195,10 @@ class Host implements AgentHost {
     // offer it (a reroute, a model the catalog has not learned): never another in its place.
     const on = chosen?.model === undefined ? (running ? { id: running.id, label: running.label } : answered ? { id: answered.model, label: answered.label } : undefined) : undefined
     const unlisted = on && !catalogEntry(runtime, roster, on.id) ? on : undefined
-    // Nobody picked an effort: a thread not running starts on the level its model starts on.
-    const effort = chosen?.effort ?? picked?.effort ?? (running ? undefined : startEffort)
-    const fast = chosen?.fast ?? picked?.fast
+    // Nobody picked an effort: a thread not running starts on its row's, else the level its model starts on.
+    const table = running || picked ? {} : this.tableDefaults(row)
+    const effort = chosen?.effort ?? picked?.effort ?? (running ? undefined : (table.effort ?? startEffort))
+    const fast = chosen?.fast ?? picked?.fast ?? table.fast
     return {
       ...models,
       ...(unlisted ? { models: [...models.models, unlisted], current: unlisted.id } : {}),
@@ -1213,7 +1221,7 @@ class Host implements AgentHost {
   private startModel(row: SessionRow, log: readonly ThreadEvent[]): string | undefined {
     const picked = lastPickedModel(log)
     if (picked) return picked.model
-    const resolved = resolvedThreadModel(this.ctx, row)
+    const resolved = resolvedThreadRun(this.ctx, row)
     return resolved.runtime === (row.runtime ?? DEFAULT_RUNTIME) ? resolved.id : row.model
   }
 
@@ -1245,16 +1253,31 @@ class Host implements AgentHost {
    * What a session opening for the thread must run on, whoever sent the prompt
    * that starts it: the model (and effort, fast mode) the human last picked,
    * kept across idle stops and restarts, else its row's, which `followSettings`
-   * pointed at what runcastle resolves now. A model the log records unpicked is
-   * only what an adapter reported on its own (the model a session opened or
-   * started on), never the thread's model. The adapter opens on
-   * its own choice (the CLI's settings, a resumed conversation's last model)
-   * whatever the launch names.
+   * pointed at what runcastle resolves now, with the effort and fast mode the
+   * model table sets for its kind of work (a-models-page-you-can-scan decision
+   * 18). A model the log records unpicked is only what an adapter reported on
+   * its own (the model a session opened or started on), never the thread's
+   * model. The adapter opens on its own choice (the CLI's settings, a resumed
+   * conversation's last model) whatever the launch names.
    */
   private intendedConfig(threadId: string, row: SessionRow): ConfigChoice {
     const picked = lastPickedModel(readThreadEvents(threadId))
-    if (!picked) return row.model ? { model: row.model } : {}
-    return { model: picked.model, ...(picked.effort ? { effort: picked.effort } : {}), ...(picked.fast !== undefined ? { fast: picked.fast } : {}) }
+    if (picked) {
+      return { model: picked.model, ...(picked.effort ? { effort: picked.effort } : {}), ...(picked.fast !== undefined ? { fast: picked.fast } : {}) }
+    }
+    const { effort, fast } = this.tableDefaults(row)
+    return { ...(row.model ? { model: row.model } : {}), ...(effort ? { effort } : {}), ...(fast !== undefined ? { fast } : {}) }
+  }
+
+  /**
+   * The effort and fast mode the model table sets for the thread's kind of
+   * work; none when the thread runs another runtime's model than the table
+   * resolves (its effort levels are another model's).
+   */
+  private tableDefaults(row: SessionRow): { effort?: Effort; fast?: boolean } {
+    const run = resolvedThreadRun(this.ctx, row)
+    if (run.runtime !== (row.runtime ?? DEFAULT_RUNTIME)) return {}
+    return { ...(run.effort ? { effort: run.effort } : {}), ...(run.fast !== undefined ? { fast: run.fast } : {}) }
   }
 
   /**
@@ -1974,7 +1997,7 @@ class Host implements AgentHost {
       turn.compaction = { trigger: item.compaction, ...(before !== undefined ? { before } : {}) }
     }
     t.turn = turn
-    // A turn over the limit of agents working at once waits here for a slot, its prompt logged.
+    // A turn held by its account's usage limit waits here, its prompt logged.
     const slotRow = getSessionRow(this.ctx, t.id)
     turn.withdraw = new AbortController()
     const slot = slotRow ? this.turnSlot(slotRow, turn.withdraw.signal) : undefined

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { dirname, join } from 'node:path'
-import { type Feature, type PreparedKey, type Project, resolveModelEntry } from '@runcastle/core'
+import { type Feature, type PreparedKey, type Project } from '@runcastle/core'
 import { simpleGit, type SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
@@ -19,7 +19,7 @@ import {
   recordDriveUrl,
   testDrive,
 } from '../src/services/git'
-import { rosterConfig } from '../src/services/model-discovery'
+import { modelRunFor } from '../src/services/model-settings'
 import { getProjectById } from '../src/services/repo'
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
@@ -169,7 +169,7 @@ describe('Fix drive', () => {
       projectId: project.id,
       startedBy: 'human',
       featureBranch: 'feature/drive-me',
-      model: resolveModelEntry('prepare', rosterConfig(ctx), project).id,
+      model: modelRunFor(ctx, 'prepare', project).id,
     })
     expect(getSessionRow(ctx, sessionId)).toMatchObject({ kind: 'worker', worktreePath: repo })
     const first = promptsOf(sessionId)[0]?.text ?? ''

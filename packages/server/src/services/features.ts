@@ -4,15 +4,17 @@ import type {
   Feature,
   Need,
   FeatureStatus,
+  EffortLevel,
   Involvement,
   Project,
   ReadyDeclaration,
+  ReadyScenario,
   Run,
   SessionRow,
   SessionStatus,
   Ticket,
 } from '@runcastle/core'
-import { DEFAULT_INVOLVEMENT, humanMerges, newId, readyToTestWhy } from '@runcastle/core'
+import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
 import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
 import { asc, desc, eq, or } from 'drizzle-orm'
 import { rmSync } from 'node:fs'
@@ -45,6 +47,8 @@ import { deliverToLead } from './lead-delivery'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
 import { mergeFeatureFlow } from './merge'
 import { openDefects } from './review-findings'
+import { finishedReviewPasses } from './review-package'
+import { listFeatureScenarios, SCENARIOS_DIR } from './scenarios'
 import { clearFeatureWaits, setWait, waitsByFeature } from './waits'
 import { refreshFeatureTokens } from './usage'
 import type { DocSummary, PreviewSummary, ScaffoldOptions } from './knowledge'
@@ -183,11 +187,21 @@ export interface CreateFeatureInput {
   /**
    * The orchestrator chat creating it: it becomes the feature's epic, and
    * `feature.created` names it as `createdBy`.
-   * Absent for New feature and for a draft a feature's agent parks.
+   * Absent for New feature, a quick feature and a draft a feature's agent parks.
    */
   chat?: { threadId: string }
+  /**
+   * The epic a draft a feature's agent parks joins: its own feature's
+   * (new-work-finds-its-own-home decision 4). Only when `chat` is absent.
+   */
+  epicId?: string
+  /** The hidden New chat a quick feature was routed from (decision 6). */
+  startedInThreadId?: string
   /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
   involvement?: Involvement
+  /** The epic's pick (a-models-page-you-can-scan decision 8), already checked against the noted models. */
+  model?: string
+  effort?: EffortLevel
 }
 
 export async function createFeature(
@@ -215,8 +229,11 @@ export async function createFeature(
     baseBranch,
     status,
     createdAt: Date.now(),
-    chatId: input.chat?.threadId ?? null,
+    chatId: input.chat?.threadId ?? input.epicId ?? null,
     involvement: input.involvement ?? DEFAULT_INVOLVEMENT,
+    model: input.model ?? null,
+    effort: input.effort ?? null,
+    startedInThreadId: input.startedInThreadId ?? null,
   }
   const inserted = ctx.db.insert(features).values(row).returning().get()
   const feature = rowToFeature(inserted)
@@ -598,34 +615,50 @@ export function listReadyDeclarations(ctx: AppCtx, featureId: string): ReadyDecl
 /** What runcastle did with a ready declaration at "Involve me in: Nothing": merged it, or why not. */
 export type ReadyAutoMerge = { merged: true; base: string } | { merged: false; why: string }
 
+/** A ready call's input: the scenarios it hands the human, in order, and whether the lead's checks passed. */
+export interface DeclareReadyInput {
+  scenarios: readonly ReadyScenario[]
+  checksPassed?: boolean
+}
+
 /**
  * The lead declares the feature ready for the human: the record goes on the
  * trail and the lead's chat (`leadSessionId`, its newest chat when absent)
- * waits on the human with "Ready to test · <scenario>", which clears like any
- * wait — on their next message in that chat. What to test and how the work was
- * checked the lead says in chat; the declaration carries only the scenario the
- * Test drive button starts. A declaration, never a gate.
+ * waits on the human with "Ready to test · <first scenario>", which clears like
+ * any wait — on their next message in that chat. The declaration carries the
+ * scenarios the lead hands over, each with one line on what to check
+ * (ready-hands-you-what-to-test decision 8): the first is what Start test drive
+ * opens, and an empty list means the opening page. Each file must be one the
+ * branch's committed scenario listing holds. A declaration, never a gate.
  *
- * At "Involve me in: Nothing" (how-involved-am-i) runcastle merges it instead,
- * once the record is written, when the review is clean (`autopilot-retires`
- * decision 11): the lead says its checks passed (`checksPassed`) and no defect
- * of any severity is open, whoever reported it; no review worker is required.
- * A merge that is refused or fails falls back to the wait above, and the lead
- * is told why; `autoMerge` says which happened.
+ * When it waits on the human and a review ran, runcastle posts the review
+ * package again in the lead's chat, so the ready message ends with it
+ * (decisions 6, 14).
+ *
+ * At "Involve me in: Nothing" (how-involved-am-i) nobody drives, so the
+ * scenarios are ignored, and runcastle merges it instead, once the record is
+ * written, when the review is clean (`autopilot-retires` decision 11): the lead
+ * says its checks passed (`checksPassed`) and no defect of any severity is
+ * open, whoever reported it; no review worker is required. A merge that is
+ * refused or fails falls back to the wait above, and the lead is told why;
+ * `autoMerge` says which happened.
  */
 export async function declareReady(
   ctx: AppCtx,
   featureId: string,
-  input: { scenario: string; checksPassed?: boolean },
+  input: DeclareReadyInput,
   leadSessionId?: string,
 ): Promise<{ declaration: ReadyDeclaration; autoMerge?: ReadyAutoMerge }> {
   const feature = getFeatureRow(ctx, featureId)
   requireNotDraft(feature)
   if (feature.status === 'shipped') throw new GateError(`\`${feature.slug}\` has already shipped`)
-  const scenario = input.scenario.trim()
-  if (!scenario) throw new InvalidInputError('a ready declaration needs a scenario')
+  const human = humanMerges(feature.involvement)
+  // At "Nothing" nobody drives, so the hand-off is skipped (decision 3).
+  const handed = human ? await handedScenarios(ctx, feature, input.scenarios) : []
   refuseWhileWorkersOpen(ctx, featureId)
 
+  const scenario = handed[0]?.name ?? ''
+  const scenarios = handed.map(({ file, check }) => ({ file, check }))
   const declaration = ctx.db
     .insert(readyDeclarations)
     .values({
@@ -633,16 +666,17 @@ export async function declareReady(
       featureId,
       runId: null,
       scenario,
+      scenarios,
       createdAt: Date.now(),
     })
     .returning()
     .get()
   emit(ctx, featureId, {
     type: 'feature.ready_declared',
-    message: `ready for you · test drive ▸ ${scenario}`,
-    data: { declarationId: declaration.id, runId: null, scenario },
+    message: scenario ? `ready for you · test drive ▸ ${scenario}` : 'ready for you',
+    data: { declarationId: declaration.id, runId: null, scenario, scenarios },
   })
-  if (humanMerges(feature.involvement)) {
+  if (human) {
     waitForTheHuman(ctx, feature, scenario, leadSessionId)
     return { declaration }
   }
@@ -657,11 +691,59 @@ export async function declareReady(
   return { declaration, autoMerge }
 }
 
-/** Today's "ready": the lead's chat waits on the human. */
+/**
+ * The scenarios a ready call hands over, checked against the branch's committed
+ * scenario listing (decision 8) and named as the listing names them. A file
+ * may be given with or without its `.runcastle/scenarios/` prefix; each check
+ * is one line, its whitespace collapsed.
+ */
+async function handedScenarios(
+  ctx: AppCtx,
+  feature: Feature,
+  given: readonly ReadyScenario[],
+): Promise<{ file: string; name: string; check: string }[]> {
+  if (given.length === 0) return []
+  if (given.length > READY_SCENARIOS_MAX) {
+    throw new InvalidInputError(`hand the human at most ${READY_SCENARIOS_MAX} scenarios; split the rest into a later ready`)
+  }
+  const { scenarios: listed } = await listFeatureScenarios(projectForFeature(ctx, feature), feature)
+  const byFile = new Map(listed.map((entry) => [entry.file, entry]))
+  const seen = new Set<string>()
+  return given.map(({ file: raw, check: rawCheck }) => {
+    const trimmed = raw.trim().replace(/^\.\//, '')
+    const file = trimmed.startsWith(`${SCENARIOS_DIR}/`) ? trimmed : `${SCENARIOS_DIR}/${trimmed}`
+    const entry = byFile.get(file)
+    if (!entry) {
+      throw new InvalidInputError(
+        `${file} is not a scenario on ${feature.branch}: commit it first (runcastle lists scenarios from the branch's commits)` +
+          (listed.length ? `. The branch holds: ${listed.map((e) => e.file).join(', ')}` : ', which holds none yet'),
+      )
+    }
+    if (seen.has(file)) throw new InvalidInputError(`${file} is listed twice; hand each scenario once`)
+    seen.add(file)
+    const check = rawCheck.replace(/\s+/g, ' ').trim()
+    if (!check) throw new InvalidInputError(`${file} needs a line on what to check`)
+    if (check.length > READY_CHECK_MAX) {
+      throw new InvalidInputError(`the check for ${file} is ${check.length} characters; keep it to one line of at most ${READY_CHECK_MAX}`)
+    }
+    return { file, name: entry.name, check }
+  })
+}
+
+/**
+ * Today's "ready": the lead's chat waits on the human, and ends with the
+ * feature's newest review package when a review ran (decisions 6, 14).
+ */
 function waitForTheHuman(ctx: AppCtx, feature: Feature, scenario: string, leadSessionId?: string): void {
   // Needs you until the human writes in the lead's chat (needs-you decision 8).
   const lead = leadSessionId ?? newestThread(ctx, { featureId: feature.id }, 'chat')?.id
-  if (lead) setWait(ctx, lead, readyToTestWhy(scenario), 'agent')
+  if (!lead) return
+  setWait(ctx, lead, readyToTestWhy(scenario), 'agent')
+  const pass = finishedReviewPasses(ctx, feature.id)[0]
+  if (!pass) return
+  seedFromTranscript(ctx, lead)
+  appendThreadEvent(lead, { type: 'review_package', ticketId: pass.id, featureId: feature.id })
+  emit(ctx, feature.id, { type: 'review.package_posted', message: 'review package posted again at ready', ticketId: pass.id })
 }
 
 /**

@@ -18,7 +18,7 @@ import {
   toolsForAudience,
 } from '../src/mcp/server'
 import hooksApp from '../src/routes/hooks'
-import { agentSlots, resetAgentSlotsForTests } from '../src/services/agent-slots'
+import { accountHolds, resetAccountHoldsForTests } from '../src/services/account-holds'
 import { acpLaunchInput } from '../src/threads/launch'
 import { isHostWorker } from '../src/workers/drive'
 import { takeHostHandback } from '../src/workers/review'
@@ -62,7 +62,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   clearRuntimeCtx()
-  resetAgentSlotsForTests()
+  resetAccountHoldsForTests()
   restoreDataDir()
   rmTemp(repo)
 })
@@ -108,19 +108,22 @@ describe('host placement', () => {
   })
 })
 
-describe('the agents-at-once slots', () => {
-  it('gives a drive worker turn no slot, while a build worker turn takes one', () => {
-    ctx.config = { ...ctx.config, burnConcurrency: 1 }
+describe('the account hold, the one gate left before a worker turn', () => {
+  it('lets every turn go at once while no account is held, and holds a build worker but never a drive worker', () => {
+    const go = new AbortController().signal
     const drive = seedDriveWorker(ctx, { feature }, 'fix-drive', repo)
-    expect(workerTurnSlot(ctx)(drive)).toBeUndefined()
     const review = seedHostReview(ctx, feature, repo)
-    expect(workerTurnSlot(ctx)(review)).toBeInstanceOf(Promise)
+    expect(workerTurnSlot(ctx)(drive, go)).toBeUndefined()
+    expect(workerTurnSlot(ctx)(review, go)).toBeUndefined()
+    accountHolds().hold('claude-code', 'usage limit')
+    expect(workerTurnSlot(ctx)(drive, go)).toBeUndefined()
+    expect(workerTurnSlot(ctx)(review, go)).toBeInstanceOf(Promise)
   })
 
   it('never holds a drive worker behind an account hold', () => {
     const drive = seedDriveWorker(ctx, { feature }, 'scenario', repo, { status: 'queued' })
     const review = seedHostReview(ctx, feature, repo, 'queued')
-    agentSlots(ctx.config.burnConcurrency).hold('claude-code', 'usage limit')
+    accountHolds().hold('claude-code', 'usage limit')
     expect(queueHoldOf(ctx, getWorker(ctx, drive.id)!)).toBeNull()
     expect(queueHoldOf(ctx, getWorker(ctx, review.id)!)).toBe('usage limit')
   })

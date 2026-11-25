@@ -48,9 +48,12 @@ import type {
   WorkerRow,
 } from '@runcastle/core'
 import {
+  EffortLevel,
   InvolvementSchema,
   PreparedKey,
   ReviewFindingInput,
+  RouteHome,
+  RoutePiece,
   WITHHELD_FEATURE_DOCS,
   agentDigestFillRank,
   isAgentDigestDoc,
@@ -59,6 +62,8 @@ import {
   startPurposeFor,
   unstartedState,
   SAW_MAX_SHOTS,
+  READY_CHECK_MAX,
+  READY_SCENARIOS_MAX,
   maskedCall,
   workerFeatureId,
 } from '@runcastle/core'
@@ -87,6 +92,7 @@ import { getSessionRow, landProjectBranchNow, mostRecentLiveSession } from '../l
 import {
   createFeature,
   declareReady,
+  type DeclareReadyInput,
   type FeatureListItem,
   list as listFeatures,
   listReadyDeclarations,
@@ -136,11 +142,13 @@ import {
 } from '../services/project-notes'
 import {
   getFeatureRow,
+  tryGetFeature,
   getProjectById,
   listRunsByFeature,
   projectForFeature,
 } from '../services/repo'
-import { type AnnotatedModel, annotatedModels, listByFeature } from '../services/tickets'
+import { listByFeature } from '../services/tickets'
+import { type AnnotatedModel, annotatedModels, requireAnnotatedModels } from '../services/model-settings'
 import { sendDriveCall } from '../services/drive-call'
 import {
   SCENARIO_FILE_PLACEHOLDER,
@@ -152,6 +160,8 @@ import { updateSettings } from '../services/settings'
 import { NOTIFY_MAX_CHARS, toolNotifyHuman } from './notify-tool'
 import { registerOrchestratorRunTools } from './orchestrator-run-tools'
 import { recordFeatureAction, registerOrchestratorTools, requireProjectFeature } from './orchestrator-tools'
+import { type OpenEpic, openEpics } from '../services/routing'
+import { toolProposeRouting } from './routing-tool'
 import { MCP_READ_CEILING_CHARS, serializedLength } from './read-ceiling'
 import { CHARTER_DOC_KEY, contentSha, featureDocKey, recordSent, sentSha, tellOnce } from './sent-memory'
 
@@ -422,9 +432,9 @@ export interface FeatureContext {
    */
   findings: ReviewFinding[]
   /**
-   * The models the operator annotated with a use-case note, and the only ones a
-   * worker may be assigned. Notes ARE the opt-in: an operator who annotated
-   * nothing gets an empty array here, and the lead then never assigns a model.
+   * The models agents choose from in the feature's project: the global notes
+   * with the project's changes, and the only ones a worker may be given. A note
+   * IS the opt-in: with none, this is empty and the lead never picks a model.
    */
   annotatedModels: AnnotatedModel[]
   /**
@@ -577,7 +587,7 @@ export function featureContext(
     blocks: blocksOf(ctx, feature.id).map((b) => ({ slug: b.slug, upNext: b.upNext })),
     upNext: feature.upNext,
     involvement: involvementView(feature.involvement),
-    annotatedModels: annotatedModels(ctx),
+    annotatedModels: annotatedModels(ctx, project),
     ...(scenarios ? { scenarios } : {}),
     reviewEvidence: latestReviewWorker ? workerReviewEvidenceOf(latestReviewWorker) : null,
     reviewShots: reviewShots(ctx, feature.id),
@@ -881,7 +891,7 @@ export async function toolDropWorker(ctx: AppCtx, session: SessionRow, input: { 
 export async function toolDeclareReady(
   ctx: AppCtx,
   session: SessionRow,
-  input: { scenario: string; checksPassed?: boolean },
+  input: DeclareReadyInput,
 ): Promise<{ ok: true; need: Need | null; autoMerge?: ReadyAutoMerge }> {
   const featureId = requireLeadFeatureId(session)
   const { autoMerge } = await declareReady(ctx, featureId, input, session.id)
@@ -1783,6 +1793,21 @@ export interface CreateFeatureResult {
   lead?: 'asksFirst' | 'plansAlone'
 }
 
+/** A routing card's row as `propose_routing` takes it: the contract's piece, each field said for the agent. */
+const RoutePieceInput = RoutePiece.extend({
+  id: z.string().min(1).describe('Unique within the card, e.g. "p1".'),
+  title: z.string().min(1).describe('The row’s title: a few words.'),
+  why: z.string().describe('One line on why this home.'),
+  words: z.string().min(1).describe('The human’s own words for this piece: what an epic receives as their message.'),
+  brief: z.string().min(1).describe('The quick feature’s brief (markdown), shown when the row expands.'),
+  oneLiner: z.string().min(1).describe('The quick feature’s one line.'),
+  epicName: z.string().min(1).describe('Its name if it becomes a new epic: 1–3 words, Title Case.'),
+  home: RouteHome.describe('Where it goes: { kind: "epic", chatId }, { kind: "quick" }, { kind: "new" } or { kind: "dismiss" }.'),
+  noteIds: z.array(z.string()).optional().describe('The notes this piece routes (notes triage).'),
+  model: z.string().optional().describe('A quick feature’s model: an id from annotatedModels.'),
+  effort: EffortLevel.optional().describe('A quick feature’s effort, with its model.'),
+})
+
 /** The feature-scoped talk kinds that may park a draft (draft-features decision 6). */
 const DRAFTING_KINDS: readonly SessionKindT[] = ['chat', 'side']
 
@@ -1851,7 +1876,9 @@ export async function toolCreateFeature(
   launch: LaunchSessionOptions = {},
 ): Promise<CreateFeatureResult> {
   if (session.kind !== 'project') {
-    const created = await createFeatureFor(ctx, session, input)
+    // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4).
+    const epicId = session.featureId ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
+    const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : {})
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     return created
   }
@@ -1869,7 +1896,7 @@ export async function toolCreateFeature(
       ctx,
       session,
       { ...input, brief: briefWithInvolvement(input) },
-      { threadId: session.id },
+      { chat: { threadId: session.id } },
     )
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     if (input.draft) return created
@@ -1914,13 +1941,17 @@ interface CreateFeatureInput {
   upNext?: boolean
   /** From an orchestrator chat: the level it recommends ("Involve me in"). */
   involvement?: Involvement
+  /** The epic's pick (a-models-page-you-can-scan decision 8): one of the project's noted models. */
+  model?: string
+  /** The effort the epic picks with it. */
+  effort?: EffortLevel
 }
 
 async function createFeatureFor(
   ctx: AppCtx,
   session: SessionRow,
   input: CreateFeatureInput,
-  chat?: { threadId: string },
+  place: { chat?: { threadId: string }; epicId?: string } = {},
 ): Promise<CreateFeatureResult> {
   const project = createFeatureProject(ctx, session, input)
   const dependsOn = input.dependsOn ?? []
@@ -1952,6 +1983,9 @@ async function createFeatureFor(
   if (!oneLiner) {
     throw new InvalidInputError('create_feature needs a oneLiner — one line saying what this feature is.')
   }
+  // Only a noted model may be picked by an agent (decision 4); refused before the row exists.
+  const model = input.model?.trim() || undefined
+  requireAnnotatedModels(ctx, project, [model])
   const feature = await createFeature(ctx, {
     projectId: project.id,
     title: input.title,
@@ -1959,8 +1993,11 @@ async function createFeatureFor(
     baseBranch: input.baseBranch,
     brief: input.brief,
     draft: input.draft,
-    ...(chat ? { chat } : {}),
+    ...(place.chat ? { chat: place.chat } : {}),
+    ...(place.epicId ? { epicId: place.epicId } : {}),
     ...(input.involvement ? { involvement: input.involvement } : {}),
+    ...(model ? { model } : {}),
+    ...(input.effort ? { effort: input.effort } : {}),
   })
   if (dependencyIds.length === 0) {
     return { id: feature.id, slug: feature.slug, branch: feature.branch, status: feature.status }
@@ -2078,6 +2115,18 @@ export interface ProjectContext {
   featureIndex: string[]
   /** Says where shipped features' docs live and how to reach an unlisted one. */
   featureIndexNote: string
+  /**
+   * The open epics a New chat may route work to (new-work-finds-its-own-home
+   * decision 1): each chat's id, name and its features' titles; the caller's
+   * own chat left out.
+   */
+  openEpics: OpenEpic[]
+  /**
+   * The models an epic may pick for a feature (a-models-page-you-can-scan
+   * decision 8): the project's noted models, each with the note that says when.
+   * Empty when no model has a note, and then `create_feature` takes no model.
+   */
+  annotatedModels: AnnotatedModel[]
 }
 
 /**
@@ -2155,6 +2204,8 @@ export async function toolGetProjectContext(
     adrsNote: ADRS_NOTE,
     featureIndex: featureIndex(ctx, project.id, session.id),
     featureIndexNote: FEATURE_INDEX_NOTE,
+    openEpics: openEpics(ctx, project.id, session.id),
+    annotatedModels: annotatedModels(ctx, project),
   }
 }
 
@@ -2758,6 +2809,8 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   add_to_brief: ['project'],
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
+  // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
+  propose_routing: ['project'],
 }
 
 /**
@@ -3079,6 +3132,13 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           involvement: InvolvementSchema.optional().describe(
             'Involve me in: the level you recommend for this feature; default everything.',
           ),
+          model: z
+            .string()
+            .optional()
+            .describe(
+              'The model you recommend, an id from get_project_context’s annotatedModels; omit for the Running a feature model.',
+            ),
+          effort: EffortLevel.optional().describe('The effort you recommend with it.'),
         },
       },
       async (args, extra) => {
@@ -3095,7 +3155,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Get project context',
         description:
-          'The project: base branch state, the charter, an index of live ADRs and a feature index. ' +
+          'The project: base branch state, the charter, an index of live ADRs, a feature index, the open ' +
+          'epics work may be routed to, and the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {
           full: z.boolean().optional().describe('Return the whole project row, every selectable base and the charter.'),
@@ -3105,6 +3166,29 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(await toolGetProjectContext(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('propose_routing')) {
+    server.registerTool(
+      'propose_routing',
+      {
+        title: 'Propose where the work goes',
+        description:
+          'Show the routing card in this New chat: one row per piece of the human’s message (or per note), each ' +
+          'with its home: an open epic from get_project_context’s openEpics, a quick feature, a new epic, or ' +
+          'dismiss for a note. The human accepts or changes it; accepting routes every piece. A newer card ' +
+          'replaces the open one. Refused once this chat is an epic.',
+        inputSchema: {
+          pieces: z.array(RoutePieceInput).min(1).describe('One row per piece of work, in the order the human wrote them.'),
+          notes: z.boolean().optional().describe('The pieces are project notes (triage): each carries its noteIds.'),
+        },
+      },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolProposeRouting(rs.ctx, rs.session, args))
       },
     )
   }
@@ -3392,12 +3476,27 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Declare the feature ready for the human',
         description:
-          'Put a test drive in front of the human and mark the feature ready to test: it waits on the human ' +
-          'until they write. At "Involve me in: Nothing" runcastle merges it instead when the review is clean: ' +
-          '`checksPassed: true` and no open defect of any severity (`autoMerge` says what happened). Refused ' +
-          'while a worker is working or holds work that has not landed.',
+          'Mark the feature ready: it waits on the human, and the review package is posted again under your ' +
+          'message. Start test drive opens the first of `scenarios` (committed files). At "Involve me in: Nothing" ' +
+          'runcastle merges instead when `checksPassed` and no defect is open (`autoMerge` says). Refused while a ' +
+          'worker has work not landed.',
         inputSchema: {
-          scenario: z.string().min(1).describe('The title of the drive Test drive starts, e.g. "Checkout with a coupon".'),
+          scenarios: z
+            .array(
+              z.object({
+                file: z
+                  .string()
+                  .min(1)
+                  .describe('The scenario file as get_feature_context lists it, e.g. ".runcastle/scenarios/checkout/expired-coupon.ts".'),
+                check: z
+                  .string()
+                  .min(1)
+                  .max(READY_CHECK_MAX)
+                  .describe('One line on what the human should check there, e.g. "The coupon is refused with a line saying why."'),
+              }),
+            )
+            .max(READY_SCENARIOS_MAX)
+            .describe('The scenarios to hand the human, most important first; [] when the state is on the opening page.'),
           checksPassed: z
             .boolean()
             .optional()
@@ -3421,8 +3520,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         description:
           'Start a worker on this machine with one assignment. The first builds in your folder, on the feature branch; one ' +
           'started while it works gets its own folder and branch. `with-you`: taste work the human iterates on (never a ' +
-          'design: that is yours); `on-its-own`: hands back when done. Past the agent limit it queues. Refused after Stop ' +
-          'until the human replies.',
+          'design: that is yours); `on-its-own`: hands back when done. Refused after Stop until the human replies.',
         inputSchema: {
           label: z.string().min(1).max(60).describe('A short name for the worker, e.g. "Header".'),
           purpose: z.string().min(1).max(160).describe('One line on what it does, shown under its label.'),
@@ -3432,7 +3530,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           model: z
             .string()
             .optional()
-            .describe('An id from get_feature_context’s annotatedModels; omit for the feature chat’s model.'),
+            .describe('An id from get_feature_context’s annotatedModels; omit for the Building parts model set in Settings.'),
         },
       },
       async (args, extra) => {
@@ -3465,7 +3563,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           model: z
             .string()
             .optional()
-            .describe('An id from get_feature_context’s annotatedModels; omit it for the Review model set in Settings.'),
+            .describe('An id from get_feature_context’s annotatedModels; omit it for the Reviewing model set in Settings.'),
           checksPassed: z
             .object({
               commit: z

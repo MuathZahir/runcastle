@@ -137,7 +137,10 @@ export function kickoffLinesFor(runtime: AgentRuntime): Record<SessionKind, stri
     // A chat launched through `launchSession` gets this line followed by the
     // feature's state (`chatKickoffHeader`).
     chat: chatKickoffFor(runtime),
-    project: `Proceed with your task: invoke the ${skill('project')} skill and drive the orchestrator.`,
+    // A new project chat is a New chat (new-work-finds-its-own-home decision 1): its first reply routes.
+    project:
+      `Proceed with your task: invoke the ${skill('project')} skill. This is a New chat: your first reply ` +
+      'routes the human’s message with propose_routing.',
     // No skill: the failure, the drive's own environment and the branch
     // delta all arrive as the appended system prompt (renderDriveFixPrompt), so
     // the line only has to point at the first move — read the failure, do not
@@ -166,17 +169,31 @@ export function kickoffLinesFor(runtime: AgentRuntime): Record<SessionKind, stri
 }
 
 /**
- * The kickoff for an orchestrator opened from the Notes card's Triage button.
+ * The kickoff for a New chat opened from the Notes card's Triage button
+ * (new-work-finds-its-own-home decision 12): it holds the open notes and routes
+ * them through one routing card, one piece per note, each to its own home.
  *
  * An EXPLICIT briefing, which per ADR-0009 #4 is why such a launch is always
- * fresh: it is this session's opening move, not a nudge to carry on. It names
- * the tool rather than the note texts — the pile changes the moment a note is
- * jotted mid-chat, so the session reads it live (decisions.md #6).
+ * fresh: it is this session's opening move, not a nudge to carry on.
  */
-export function projectTriageKickoffFor(runtime: AgentRuntime): string {
+export function projectTriageKickoffFor(runtime: AgentRuntime, notes: ReadonlyArray<{ id: string; text: string }>): string {
+  const listed = notes.length
+    ? notes.map((n) => `- ${n.id}: ${n.text.replace(/\s+/g, ' ').trim()}`).join('\n')
+    : '(none open now)'
   return (
-    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill and triage this ` +
-    "project's open notes (list them with list_project_notes)."
+    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill and route this project's open ` +
+    'notes: call propose_routing with `notes: true` and one piece per note, carrying its noteIds; `dismiss` ' +
+    'sets a note aside. list_project_notes has their screenshots. The notes:\n' +
+    listed
+  )
+}
+
+/** The opening of an epic a routing card made (new-work-finds-its-own-home decision 11), ahead of the human's words. */
+export function routedEpicKickoffFor(runtime: AgentRuntime, name: string): string {
+  return (
+    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill. This chat is the epic "${name}", ` +
+    'made from a routing card: the human’s message below is its work. Carry on as that epic, and set its icon ' +
+    'with name_epic, keeping the name.'
   )
 }
 

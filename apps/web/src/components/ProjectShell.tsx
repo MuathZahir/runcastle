@@ -25,7 +25,7 @@ import { FeatureCommandsProvider } from '../lib/feature-commands'
 import { useIsPhone } from '../lib/use-phone'
 import type { FeatureListItem, PrepView } from '../lib/api'
 import { Sidebar } from './Sidebar'
-import { LiveWorkQueue, type LiveQueueEntry } from './LiveWorkQueue'
+import { LiveWorkingNow, type LiveWorkingEntry } from './LiveWorkingNow'
 import { setPendingWorker, takePendingWorker } from '../lib/pending-worker'
 import { Frame, useFrame } from './Frame'
 import { FeatureCrash, Workspace } from './Workspace'
@@ -42,6 +42,7 @@ import { useOpenGlossary } from './GlossaryDialog'
 import { FeatureLinksContext, type FeatureLinks } from './chat/thread/FeatureCardItems'
 import { useSetInvolvement } from './involvement/InvolvementControls'
 import { ChatLinksContext, type ChatLinks, type WorkerPlace } from './chat/ChatLink'
+import { seedNewChat } from '../lib/new-door'
 
 /** A worker's feature, for a `worker:` link: read once per id, since a worker never changes feature. */
 function useWorkerPlace(projectId: string, workerId: string): WorkerPlace | null {
@@ -181,10 +182,26 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     () => ({ features: features ?? [], openFeature: openChosen, involvement }),
     [features, openChosen, involvement],
   )
+  // The New door (decisions.md #12): open the project workspace on a FRESH
+  // conversation — an empty thread its first message starts, as the New chat
+  // card opens one, whatever else is running (chat-as-web-components decision 14).
+  const newChat = useCallback(() => {
+    selectProject()
+    setNewChatRequest((request) => request + 1)
+  }, [selectProject])
+  // An epic agent's `new:` link: the New screen, its words in the composer
+  // after any left unsent there (new-work-finds-its-own-home decision 3).
+  const openNew = useCallback(
+    (words: string) => {
+      seedNewChat(projectId, words, [], true)
+      newChat()
+    },
+    [projectId, newChat],
+  )
   // …and so do the links an agent writes in its own words (chats-link-to-what-they-name).
   const chatLinks = useMemo<ChatLinks>(
-    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace }),
-    [projectId, features, openChosen, openWorkerChat],
+    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew }),
+    [projectId, features, openChosen, openWorkerChat, openNew],
   )
 
   // Every session launch under this shell lands on its feature's chat. On the
@@ -270,13 +287,22 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     if (asked) openWorkerChat(asked.featureId, asked.workerId)
   }, [landed, projectId, openWorkerChat])
 
-  // An entry in the machine's line (one-number-for-how-many-build-at-once
-  // decision 8): its worker's chat, entering its project first when another's.
-  const openQueueEntry = (e: LiveQueueEntry) => {
+  // A row in the foot's list of who is working
+  // (no-worker-limit-and-the-foot-shows-everyone-working decision 5): that
+  // agent's chat, entering its project first when it is another's.
+  const openWorkingEntry = (e: LiveWorkingEntry) => {
+    const isWorker = e.role === 'worker' || e.role === 'review'
+    if (e.projectId !== projectId) {
+      if (isWorker && e.featureId) setPendingWorker({ projectId: e.projectId, featureId: e.featureId, workerId: e.id })
+      return nav.enterProject(e.projectId, e.featureSlug ?? undefined)
+    }
+    if (e.role === 'orchestrator') {
+      setThreadRequest(e.id)
+      return ws.selectProject()
+    }
     if (!e.featureId) return
-    if (e.projectId === projectId) return openWorkerChat(e.featureId, e.id)
-    setPendingWorker({ projectId: e.projectId, featureId: e.featureId, workerId: e.id })
-    nav.enterProject(e.projectId, e.featureSlug ?? undefined)
+    if (isWorker) return openWorkerChat(e.featureId, e.id)
+    openChosen(e.featureId)
   }
 
   // The address this shell is showing, and the setters a Back or Forward drives.
@@ -322,14 +348,6 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
       else openFeature(phone ? null : (landingFeature(features ?? [])?.id ?? null))
     }
   })
-
-  // The New door (decisions.md #12): open the project workspace on a FRESH
-  // conversation — an empty thread its first message starts, as the New chat
-  // card opens one, whatever else is running (chat-as-web-components decision 14).
-  const newChat = () => {
-    selectProject()
-    setNewChatRequest((request) => request + 1)
-  }
 
   // Global ⌘K / Ctrl-K → command palette, ⌘/Ctrl+J → jot a note.
   //
@@ -401,6 +419,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         driveRequest={driveRequest}
         onConsumeDriveRequest={consumeDriveRequest}
         onBackToList={backToList}
+        onOpenFeature={(featureId) => openChosen(featureId)}
       />
     ) : view === 'feature' && selectedFeatureId ? (
       // The feature view is the app's one unbounded render surface — it
@@ -475,13 +494,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onOpenWorkerChat={openWorkerChat}
             driving={driving}
             onDriveChange={setDriving}
-            queue={
-              <LiveWorkQueue
-                projectId={projectId}
-                onOpen={openQueueEntry}
-                onOpenSettings={() => ws.openSettings({ page: 'general', field: 'burnConcurrency' })}
-              />
-            }
+            workingNow={<LiveWorkingNow projectId={projectId} onOpen={openWorkingEntry} />}
           />
         }
       >

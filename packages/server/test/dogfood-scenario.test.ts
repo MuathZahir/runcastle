@@ -122,7 +122,7 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     const leadLog = readFileSync(join(dataDir, 'sessions', lead.id, 'thread.jsonl'), 'utf8')
     expect(leadLog).toContain(`"reviewPackage":{"workerId":"${review!.id}","label":"Review"}`)
     const declared = ctx.db.select().from(readyDeclarations).where(eq(readyDeclarations.featureId, feature!.id)).all()
-    expect(declared).toEqual([expect.objectContaining({ scenario: 'review/feature-at-review.ts' })])
+    expect(declared).toEqual([expect.objectContaining({ scenario: '', scenarios: [] })])
 
     const branches = await simpleGit(repoPath).branchLocal()
     expect(branches.all).toContain('feature/scenario-feature-abc123')
@@ -144,7 +144,7 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     const feature = ctx.db.select().from(features).where(eq(features.slug, 'workers-feature-abc123')).get()
     const rows = ctx.db.select().from(workers).where(eq(workers.featureId, feature!.id)).all()
     expect(rows.map((w) => w.status).sort()).toEqual(
-      ['dropped', 'failed', 'handed-back', 'landed', 'needs-you', 'needs-you', 'queued', 'working', 'working'],
+      ['dropped', 'failed', 'handed-back', 'landed', 'needs-you', 'needs-you', 'working', 'working', 'working'],
     )
     expect(rows.filter((w) => w.handbackSummary).length).toBe(3)
     const kinds = ctx.db.select().from(sessions).where(eq(sessions.featureId, feature!.id)).all().map((s) => s.kind)
@@ -173,7 +173,7 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     const { ctx } = await openDbFile(join(dataDir, 'runcastle.db'))
     const feature = ctx.db.select().from(features).where(eq(features.slug, 'workers-at-work-abc123')).get()
     const rows = ctx.db.select().from(workers).where(eq(workers.featureId, feature!.id)).all()
-    expect(rows.map((w) => w.status).sort()).toEqual(['queued', 'working', 'working'])
+    expect(rows.map((w) => w.status).sort()).toEqual(['working', 'working', 'working'])
     const kinds = ctx.db.select().from(sessions).where(eq(sessions.featureId, feature!.id)).all().map((s) => s.kind)
     expect(kinds.filter((k) => k === 'side')).toHaveLength(0)
     // The lead's last turn is a plain reply with no handback after it: the quiet "replied" state.

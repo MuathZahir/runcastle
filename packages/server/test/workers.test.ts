@@ -2,8 +2,11 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Feature } from '@runcastle/core'
+import { eq } from 'drizzle-orm'
+import { features } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
+import { resolvedThreadRun } from '../src/threads/launch'
 import {
   featureContext,
   toolDropWorker,
@@ -373,16 +376,47 @@ describe("the lead's workers card", () => {
 })
 
 describe('starting a worker', () => {
-  it('runs an ordinary worker with no model on the chat step, never the review step', async () => {
-    ctx.config.stepModels = { ...ctx.config.stepModels, chat: 'claude-sonnet-5', review: 'claude-haiku-4-5' }
+  it('runs an ordinary worker with no model on the Building parts row, never the chat’s or the review’s', async () => {
+    ctx.config.steps = { chat: { model: 'claude-fable-5' }, worker: { model: 'claude-sonnet-5' }, review: { model: 'claude-haiku-4-5' } }
     const id = await startHeader()
-    expect(getWorker(ctx, id)?.model).toBe('claude-sonnet-5')
+    expect(getWorker(ctx, id)).toMatchObject({ model: 'claude-sonnet-5', modelPicked: false })
   })
 
-  it('refuses a model the human did not annotate', async () => {
+  it('keeps a noted model the lead picks', async () => {
+    ctx.config.models = [{ id: 'claude-haiku-4-5', runtime: 'claude-code', note: 'Mechanical work' }]
+    const { workerId } = await toolStartWorker(ctx, leadSession(), { label: 'X', purpose: 'x', kind: 'on-its-own', goal: 'g', doneWhen: 'd', model: 'claude-haiku-4-5' })
+    expect(getWorker(ctx, workerId)).toMatchObject({ model: 'claude-haiku-4-5', modelPicked: true })
+    // Each time it starts: the pick, with the Building parts row's effort and fast mode.
+    ctx.config.steps = { worker: { model: 'claude-sonnet-5', effort: 'high', fast: true } }
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, workerId)!)).toEqual({ id: 'claude-haiku-4-5', runtime: 'claude-code', effort: 'high', fast: true })
+  })
+
+  it('starts a worker nobody picked a model for on the Building parts row as it is now', async () => {
+    const id = await startHeader()
+    ctx.config.steps = { worker: { model: 'claude-sonnet-5', effort: 'low', fast: false } }
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, id)!)).toEqual({ id: 'claude-sonnet-5', runtime: 'claude-code', effort: 'low', fast: false })
+  })
+
+  it("starts the feature's lead on the epic's pick before its row, and never its workers or reviews (a-models-page-you-can-scan decision 8)", async () => {
+    ctx.config.steps = { chat: { model: 'claude-fable-5' }, worker: { model: 'claude-sonnet-5' }, review: { model: 'claude-haiku-4-5' } }
+    ctx.db.update(features).set({ model: 'claude-opus-5', effort: 'high' }).where(eq(features.id, feature.id)).run()
+    expect(resolvedThreadRun(ctx, leadSession())).toMatchObject({ id: 'claude-opus-5', effort: 'high' })
+    const worker = await startHeader()
+    const review = await startWorker(ctx, feature, {
+      label: 'Review',
+      purpose: 'Reads the feature for review',
+      kind: 'review',
+      startedBy: 'lead',
+      review: { verify: null, assignment: 'Review the feature.' },
+    })
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, worker)!)).toEqual({ id: 'claude-sonnet-5', runtime: 'claude-code' })
+    expect(resolvedThreadRun(ctx, getSessionRow(ctx, review.workerId)!)).toEqual({ id: 'claude-haiku-4-5', runtime: 'claude-code' })
+  })
+
+  it('refuses a model with no note', async () => {
     await expect(
       toolStartWorker(ctx, leadSession(), { label: 'X', purpose: 'x', kind: 'on-its-own', goal: 'g', doneWhen: 'd', model: 'not-a-model' }),
-    ).rejects.toThrow(/not annotated/)
+    ).rejects.toThrow(/has no note/)
   })
 })
 

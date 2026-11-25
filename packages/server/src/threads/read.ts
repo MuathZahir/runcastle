@@ -14,7 +14,9 @@ import {
   type ThreadEvent,
   type ThreadView,
 } from '@runcastle/core'
+import { eq, inArray } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
+import { features, projects, sessions, workers } from '../db/schema'
 import { GateError } from '../errors'
 import { featureSessions, getSessionRow, projectSessions, setSessionTitle } from '../launcher/sessions'
 import { conversationTranscript, deriveTitle } from '../services/conversations'
@@ -24,6 +26,7 @@ import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threa
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { waitOf } from '../services/waits'
+import { rowToSession } from '../services/repo'
 
 /**
  * The thread router's reads (chat-as-web-components; ADR-0015): the thread
@@ -183,8 +186,8 @@ function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEn
     epicNamed: given.epicName !== undefined,
     humanNamed: given.renamed !== undefined,
     role: ROLE[row.kind],
-    // No process survives a restart: a log cut off mid-turn is not working.
-    state: background ? 'working' : running ? view.state : 'idle',
+    // No process survives a restart: a log cut off mid-turn is not working. An open routing card waits on the human.
+    state: background ? 'working' : running ? view.state : view.routing ? 'waiting' : 'idle',
     need: threadNeed(ctx, row),
     createdAt: row.createdAt ?? 0,
     updatedAt: events.at(-1)?.at ?? row.createdAt ?? 0,
@@ -280,9 +283,27 @@ export function openAskNeed(ctx: AppCtx, threadId: string): Need | null {
   return { why, since, threadId, by: 'agent' }
 }
 
-/** What the thread needs from the human: the newest of its agent's wait and its open ask; null when nothing. */
+/** The line an open routing card waits on the human with. */
+export const ROUTING_NEED_WHY = 'Where the work goes'
+
+/**
+ * The open routing card in the thread, as a need (new-work-finds-its-own-home
+ * decision 11): it waits on the human once the turn that proposed it ended,
+ * with or without a process, until they accept it.
+ */
+export function routingNeed(ctx: AppCtx, threadId: string): Need | null {
+  if (!hasThreadLog(threadId)) return null
+  const { view, events } = foldedLog(threadId)
+  // A turn cut off with its process is over: the card waits all the same.
+  if (!view.routing || (view.state === 'working' && agentHost(ctx).isRunning(threadId))) return null
+  const routingId = view.routing.routingId
+  const since = events.findLast((e) => e.type === 'routing_proposed' && e.routingId === routingId)?.at ?? 0
+  return { why: ROUTING_NEED_WHY, since, threadId, by: 'agent' }
+}
+
+/** What the thread needs from the human: the newest of its agent's wait, its open ask and its open routing card; null when nothing. */
 export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | null {
-  return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id)])
+  return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id)])
 }
 
 /** A project chat's epic look, as its row stores it (epics-that-look-alive decisions 1–3); nothing for other kinds. */
@@ -338,8 +359,23 @@ function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): Thre
  * conversation spans many rows (each relaunch resumed it on a new one), so it
  * is listed once, by its newest row; once continued it has a log and is a
  * thread like any other. A row with neither a log nor a transcript is listed
- * only while it is not ended: an ended one never said anything.
+ * only while it is not ended: an ended one never said anything. A hidden row
+ * (a routed New chat) is never listed.
  */
+/**
+ * One project chat's row, hidden or not: a routed New chat the lists leave out
+ * still opens by its address or from "Where this started", under its own name
+ * (new-work-finds-its-own-home decision 6). Null for no chat of this project.
+ */
+export function projectThreadEntry(ctx: AppCtx, projectId: string, threadId: string): ThreadEntry | null {
+  const row = getSessionRow(ctx, threadId)
+  if (!row || row.kind !== 'project' || row.projectId !== projectId) return null
+  const about = threadAbout(ctx, null)
+  const source = hasThreadLog(row.id) ? null : transcriptRow(ctx, row)
+  const entry = hasThreadLog(row.id) ? loggedEntry(ctx, row, about) : source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about)
+  return row.hidden ? { ...entry, hidden: true } : entry
+}
+
 export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projectId: string }): ThreadEntry[] {
   const rows =
     'featureId' in scope
@@ -349,6 +385,8 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
   const conversations = new Set<string>()
   const entries: ThreadEntry[] = []
   for (const row of rows) {
+    // A routed New chat is kept out of the lists (new-work-finds-its-own-home decisions 5, 6).
+    if (row.hidden) continue
     if (row.ccSessionId && conversations.has(row.ccSessionId)) continue
     if (row.ccSessionId) conversations.add(row.ccSessionId)
     if (hasThreadLog(row.id)) {
@@ -360,4 +398,84 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
     else if (row.status !== 'ended') entries.push(freshEntry(ctx, row, about))
   }
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** What a working agent is, as the sidebar's foot names it. */
+export type WorkingAgentRole = 'lead' | 'orchestrator' | 'worker' | 'review'
+
+/** One agent whose turn runs now (no-worker-limit-and-the-foot-shows-everyone-working decisions 4 and 5). */
+export interface WorkingAgent {
+  /** Its thread: the chat a click opens. */
+  threadId: string
+  role: WorkingAgentRole
+  /** The feature's title for a lead, the chat's name for the orchestrator, the label for a worker or review. */
+  name: string
+  featureId: string | null
+  /** For opening its feature from another project's sidebar. */
+  featureSlug: string | null
+  featureTitle: string | null
+  projectId: string
+  projectName: string
+  /** When its current turn started, epoch ms. */
+  since: number
+}
+
+/**
+ * Every agent on this machine whose turn runs now, across every project,
+ * longest-running first: the running threads {@link threadBusy} calls busy —
+ * the same fact the sidebar's spinners read — joined to their feature,
+ * project and, for a worker, its label and kind. A thread of an old kind
+ * (side chats, old drive chats) never runs, and is left out if one somehow does.
+ */
+export function workingAgents(ctx: AppCtx): WorkingAgent[] {
+  const ids = agentHost(ctx).runningIds().filter((id) => threadBusy(ctx, id))
+  if (ids.length === 0) return []
+  const rows = ctx.db
+    .select({ s: sessions, featureSlug: features.slug, featureTitle: features.title, featureProject: features.projectId })
+    .from(sessions)
+    .leftJoin(features, eq(features.id, sessions.featureId))
+    .where(inArray(sessions.id, ids))
+    .all()
+  const workerRows = new Map(
+    ctx.db
+      .select({ id: workers.id, label: workers.label, kind: workers.kind })
+      .from(workers)
+      .where(inArray(workers.id, ids))
+      .all()
+      .map((w) => [w.id, w]),
+  )
+  const projectNames = new Map(ctx.db.select({ id: projects.id, name: projects.name }).from(projects).all().map((p) => [p.id, p.name]))
+  const out: WorkingAgent[] = []
+  for (const { s: raw, featureSlug, featureTitle, featureProject } of rows) {
+    const s = rowToSession(raw)
+    const projectId = featureProject ?? s.projectId
+    if (!projectId) continue
+    const events = hasThreadLog(s.id) ? foldedLog(s.id).events : []
+    const since = events.findLast((e) => e.type === 'turn_started')?.at ?? s.createdAt ?? Date.now()
+    const w = workerRows.get(s.id)
+    let role: WorkingAgentRole
+    let name: string
+    if (s.kind === 'worker' && w) {
+      role = w.kind === 'review' ? 'review' : 'worker'
+      name = w.label
+    } else if (s.kind === 'project') {
+      role = 'orchestrator'
+      name = threadName(s, events)
+    } else if (s.kind === 'chat' && featureTitle) {
+      role = 'lead'
+      name = featureTitle
+    } else continue
+    out.push({
+      threadId: s.id,
+      role,
+      name,
+      featureId: s.featureId ?? null,
+      featureSlug,
+      featureTitle,
+      projectId,
+      projectName: projectNames.get(projectId) ?? projectId,
+      since,
+    })
+  }
+  return out.sort((a, b) => a.since - b.since)
 }

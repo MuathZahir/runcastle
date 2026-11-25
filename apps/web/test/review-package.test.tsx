@@ -4,7 +4,7 @@ import type { ReviewPackage } from '@runcastle/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ReviewPackageCard } from '../src/components/review/ReviewPackageCard'
 import { ReviewPackagePage } from '../src/components/review/ReviewPackagePage'
-import { packageBuild, packageHolds, packageStops } from '../src/lib/feature-ui/review-package'
+import { packageScenarios, packageStale, packageStops } from '../src/lib/feature-ui/review-package'
 import { atWidth } from './phone-width'
 
 vi.mock('../src/components/Markdown', () => ({ Markdown: ({ source }: { source: string }) => <p>{source}</p> }))
@@ -53,11 +53,18 @@ afterEach(() => {
 })
 
 describe('what a package says about itself', () => {
-  it('says what it holds, and how it stands against the branch', () => {
-    expect(packageHolds(pack())).toBe('2 screenshots · walkthrough · 1 defect')
-    expect(packageBuild(pack())).toBe('This build')
-    expect(packageBuild(pack({ commitsSince: 1 }))).toBe('1 commit behind')
-    expect(packageBuild(pack({ commitsSince: null }))).toBeNull()
+  it('warns only when the branch moved on since the pictures', () => {
+    expect(packageStale(pack())).toBeNull()
+    expect(packageStale(pack({ commitsSince: null }))).toBeNull()
+    expect(packageStale(pack({ commitsSince: 1 }))).toBe('1 commit since these pictures. They may be out of date.')
+  })
+
+  it('offers to drive only the groups that are scenarios', () => {
+    const groups = [
+      { id: 'a.ts', file: 'a.ts', name: 'A', check: 'Look at A.', shots: [], calls: [] },
+      { id: 'others', name: 'Other checks', shots: [], calls: [] },
+    ]
+    expect(packageScenarios(pack({ groups })).map((g) => g.file)).toEqual(['a.ts'])
   })
 
   it('lists one findings stop, however many findings', () => {
@@ -74,8 +81,22 @@ describe('the card', () => {
   })
 
   it('says why a pass that drove has no pictures', () => {
-    render(<ReviewPackageCard pack={pack({ groups: [], findings: [], empty: 'The review took no screenshots.' })} onOpen={() => undefined} />)
-    expect(screen.getByRole('button').textContent).toContain('walkthrough · The review took no screenshots.')
+    render(<ReviewPackageCard pack={pack({ groups: [], findings: [], hasWalkthrough: false, empty: 'The review took no screenshots.' })} onOpen={() => undefined} />)
+    expect(screen.getByRole('button', { name: 'Open the review package' }).textContent).toContain('The review took no screenshots.')
+  })
+
+  it('lists each scenario with its line, and drives it', () => {
+    const onDrive = vi.fn()
+    const groups = [{ id: 'cart/empty.ts', file: 'cart/empty.ts', name: 'Empty cart', check: 'Checkout is off.', shots: [], calls: [] }]
+    render(<ReviewPackageCard pack={pack({ groups })} onOpen={() => undefined} onDrive={onDrive} />)
+    expect(screen.getByText('Checkout is off.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Drive Empty cart' }))
+    expect(onDrive).toHaveBeenCalledWith('cart/empty.ts')
+  })
+
+  it('warns above the pictures when commits came after the review', () => {
+    render(<ReviewPackageCard pack={pack({ commitsSince: 3 })} onOpen={() => undefined} />)
+    expect(screen.getByRole('note').textContent).toBe('3 commits since these pictures. They may be out of date.')
   })
 })
 
@@ -94,13 +115,14 @@ describe('the page', () => {
     expect(stage().getByText('2 of 4')).toBeTruthy()
   })
 
-  it('names a review ticket’s round, and a Review worker’s pass by its build alone', () => {
+  it('names no round, ticket or build in its header', () => {
     open()
-    expect(screen.getByText('Round 2, this build')).toBeTruthy()
-    cleanup()
-    open(pack({ seq: null, round: null }))
-    expect(screen.getByText('this build')).toBeTruthy()
-    expect(screen.queryByText(/Ticket #/)).toBeNull()
+    expect(screen.queryByText(/Round 2|Ticket #|this build/i)).toBeNull()
+  })
+
+  it('warns over the stage when commits came after the review', () => {
+    open(pack({ commitsSince: 2 }))
+    expect(stage().getByRole('note').textContent).toBe('2 commits since these pictures. They may be out of date.')
   })
 
   it('shows every finding on one page, in full, defects first', () => {

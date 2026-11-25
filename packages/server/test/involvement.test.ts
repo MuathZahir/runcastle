@@ -318,7 +318,7 @@ describe('with a real repo', () => {
       const f = await mergeable('export-csv', { involvement: 'nothing' })
       const lead = leadOf(f)
 
-      const out = await toolDeclareReady(ctx, lead, { scenario: 'export', checksPassed: true })
+      const out = await toolDeclareReady(ctx, lead, { scenarios: [], checksPassed: true })
 
       expect(out).toMatchObject({ ok: true, need: null, autoMerge: { merged: true, base: 'main' } })
       expect(getFeatureRow(ctx, f.id).status).toBe('shipped')
@@ -335,10 +335,10 @@ describe('with a real repo', () => {
       const f = await mergeable('export-csv', { involvement: 'nothing' })
       const lead = leadOf(f)
 
-      const out = await toolDeclareReady(ctx, lead, { scenario: 'export' })
+      const out = await toolDeclareReady(ctx, lead, { scenarios: [] })
 
       expect(out.autoMerge).toEqual({ merged: false, why: expect.stringContaining('checksPassed: true') })
-      expect(out.need?.why).toBe(readyToTestWhy('export'))
+      expect(out.need?.why).toBe(readyToTestWhy(''))
       expect(getFeatureRow(ctx, f.id).status).toBe('active')
       expect(promptsOf(lead.id).map((p) => p.text)).toEqual([expect.stringContaining('runcastle did not merge it: the call did not say your checks passed')])
     })
@@ -350,10 +350,10 @@ describe('with a real repo', () => {
         const review = seedHostReview(ctx, f, repoPath, 'handed-back')
         reportFinding(ctx, { featureId: f.id, reviewWorker: getWorker(ctx, review.id)!, input: defect('The export is empty', severity) })
 
-        const out = await toolDeclareReady(ctx, lead, { scenario: 'export', checksPassed: true })
+        const out = await toolDeclareReady(ctx, lead, { scenarios: [], checksPassed: true })
 
         expect(out.autoMerge).toEqual({ merged: false, why: expect.stringContaining('"The export is empty"') })
-        expect(out.need?.why).toBe(readyToTestWhy('export'))
+        expect(out.need?.why).toBe(readyToTestWhy(''))
         expect(getFeatureRow(ctx, f.id).status).toBe('active')
         expect(listAfter(ctx, f.id, 0).some((e) => e.type === 'feature.shipped')).toBe(false)
         const told = promptsOf(lead.id).map((p) => p.text)
@@ -366,11 +366,11 @@ describe('with a real repo', () => {
       const lead = leadOf(f)
       const { findingId } = toolReportFinding(ctx, { session: lead }, defect('The header is wrong', 'low'))
 
-      const refused = await toolDeclareReady(ctx, lead, { scenario: 'export', checksPassed: true })
+      const refused = await toolDeclareReady(ctx, lead, { scenarios: [], checksPassed: true })
       expect(refused.autoMerge).toEqual({ merged: false, why: expect.stringContaining('"The header is wrong"') })
 
       dismissAsAgent(ctx, f.id, findingId, 'cosmetic, out of scope')
-      const merged = await toolDeclareReady(ctx, lead, { scenario: 'export', checksPassed: true })
+      const merged = await toolDeclareReady(ctx, lead, { scenarios: [], checksPassed: true })
       expect(merged.autoMerge).toEqual({ merged: true, base: 'main' })
     })
 
@@ -378,10 +378,10 @@ describe('with a real repo', () => {
       const f = await mergeable('export-csv', { involvement: 'resultOnly' })
       const lead = leadOf(f)
 
-      const out = await toolDeclareReady(ctx, lead, { scenario: 'export' })
+      const out = await toolDeclareReady(ctx, lead, { scenarios: [] })
 
       expect(out.autoMerge).toBeUndefined()
-      expect(out.need?.why).toBe(readyToTestWhy('export'))
+      expect(out.need?.why).toBe(readyToTestWhy(''))
       expect(getFeatureRow(ctx, f.id).status).toBe('active')
     })
   })

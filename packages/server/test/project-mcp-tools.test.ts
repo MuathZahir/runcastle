@@ -270,6 +270,44 @@ describe('project-session MCP tools', () => {
     expect(listSessionsByFeature(ctx, out.id).map((s) => [s.id, s.kind])).toEqual([[out.sessionId, 'chat']])
   })
 
+  it('create_feature stores the epic’s pick of a noted model and effort', async () => {
+    ctx.config.models = [{ id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Most work' }]
+    const out = await toolCreateFeature(
+      ctx,
+      session,
+      { title: 'Picked', oneLiner: 'p', model: 'claude-sonnet-5', effort: 'high' },
+      { spawn: false },
+    )
+    const feature = getFeatureRow(ctx, out.id)
+    expect([feature.model, feature.effort]).toEqual(['claude-sonnet-5', 'high'])
+  })
+
+  it('create_feature refuses a model without a note, naming the noted ones, and makes nothing', async () => {
+    ctx.config.models = [{ id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Most work' }]
+    const thrown = await toolCreateFeature(
+      ctx,
+      session,
+      { title: 'Unnoted', oneLiner: 'u', model: 'claude-opus-5' },
+      { spawn: false },
+    ).catch((e: unknown) => e)
+    expect(thrown).toBeInstanceOf(InvalidInputError)
+    expect((thrown as Error).message).toMatch(/"claude-opus-5" has no note/)
+    expect((thrown as Error).message).toMatch(/claude-sonnet-5/)
+    expect(listFeatures(ctx, projectId).map((f) => f.slug)).not.toContain('unnoted')
+  })
+
+  it('a feature created with no pick stores none', async () => {
+    const out = await toolCreateFeature(ctx, session, { title: 'Unpicked', oneLiner: 'u' }, { spawn: false })
+    const feature = getFeatureRow(ctx, out.id)
+    expect([feature.model, feature.effort]).toEqual([null, null])
+  })
+
+  it('get_project_context lists the noted models an epic may pick, with their notes', async () => {
+    ctx.config.models = [{ id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Most work' }]
+    const out = await toolGetProjectContext(ctx, session)
+    expect(out.annotatedModels).toEqual([{ id: 'claude-sonnet-5', runtime: 'claude-code', note: 'Most work' }])
+  })
+
   it('create_feature below Everything launches a lead that plans alone', async () => {
     const out = await toolCreateFeature(
       ctx,
@@ -508,6 +546,8 @@ describe('project-session MCP tools', () => {
       'adrsNote',
       'featureIndex',
       'featureIndexNote',
+      'openEpics',
+      'annotatedModels',
     ])
   })
 

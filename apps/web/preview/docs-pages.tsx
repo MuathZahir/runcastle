@@ -31,10 +31,7 @@ import { DriveNotes } from '../src/components/review/DriveNotes'
 import { Term } from '../src/components/Term'
 import { Checklist, ChecklistRow } from '../src/components/Checklist'
 import { StepActions, StepHeading } from '../src/components/first-run/StepLayout'
-import { StepTable } from '../src/components/settings/StepTable'
-import type { FilterState } from '../src/components/settings/types'
-import type { SettingWrites } from '../src/components/settings/ModelsPage'
-import type { ModelOptionGroup, StepRow } from '../src/lib/settings'
+import { ModelTable, effortLabel, type TableModel, type TableRow } from '../src/components/settings/ModelTable'
 import { NoteDot, NoteRow } from '../src/components/project/NoteRow'
 import { IconArrowRight, IconSparkle, IconTerminal } from '../src/icons'
 import { TAGS_PACKAGE } from './readme-shots-data'
@@ -145,19 +142,20 @@ const CONTROLS = {
 // ---------------------------------------------------------------- the models table
 
 const OPUS = 'claude-opus-5-5'
-const STEPS: StepRow[] = [
-  { step: 'chat', label: 'Chat', description: 'The feature chat', group: 'sessions', value: null, effectiveModel: OPUS, effectiveRuntime: 'claude-code' },
-  { step: 'project', label: 'Orchestrator chat', description: 'The project-level chat', group: 'sessions', value: null, effectiveModel: OPUS, effectiveRuntime: 'claude-code' },
-  { step: 'implement', label: 'Implement', description: 'Works a ticket', group: 'unattended', value: 'gpt-6-sol', effectiveModel: 'gpt-6-sol', effectiveRuntime: 'codex' },
-  { step: 'review', label: 'Review', description: 'The Review worker’s model', group: 'unattended', value: 'claude-sonnet-5-5', effectiveModel: 'claude-sonnet-5-5', effectiveRuntime: 'claude-code' },
-] as StepRow[]
-const GROUPS: ModelOptionGroup[] = [
-  { runtime: 'claude-code', label: 'Claude Code', entries: [{ id: OPUS, runtime: 'claude-code' }, { id: 'claude-sonnet-5-5', runtime: 'claude-code' }] },
-  { runtime: 'codex', label: 'Codex', entries: [{ id: 'gpt-6-sol', runtime: 'codex' }] },
-] as ModelOptionGroup[]
-// Nothing is filtered and nothing writes: the table is only drawn.
-const FILTER = { query: '', counts: {}, matches: new Set<string>() } as unknown as FilterState
-const WRITES: SettingWrites = { save: noop, refuse: noop, saved: null, error: null }
+const MODELS: TableModel[] = [
+  { id: OPUS, label: 'Opus 5.5', runtime: 'claude-code', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], fast: true },
+  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', runtime: 'claude-code', efforts: ['low', 'medium', 'high', 'max'], fast: false },
+  { id: 'gpt-6-sol', label: '6 Sol', runtime: 'codex', efforts: ['low', 'medium', 'high', 'xhigh'], fast: false },
+]
+const UNSET = { model: null, effort: null, fast: null }
+const FOLLOWS = { from: 'Default', model: OPUS, effort: 'high', fast: false }
+const ROWS: TableRow[] = [
+  { key: 'default', label: 'Default', description: 'Any work below you leave unset', own: { model: OPUS, effort: 'high', fast: null } },
+  { key: 'project', label: 'Planning', description: 'Epics, which turn your requests into features', own: { model: null, effort: 'xhigh', fast: true }, follows: FOLLOWS },
+  { key: 'chat', label: 'Running a feature', description: 'The agent you talk with in each feature’s chat', own: UNSET, follows: FOLLOWS },
+  { key: 'worker', label: 'Building parts', description: 'Workers a feature’s agent starts for parts of it', own: { model: 'gpt-6-sol', effort: null, fast: null }, follows: FOLLOWS },
+  { key: 'review', label: 'Reviewing', description: 'Checks a feature before you try it', own: { model: 'claude-sonnet-5-5', effort: null, fast: null }, follows: FOLLOWS },
+]
 
 // ---------------------------------------------------------------- the pictures
 
@@ -195,13 +193,11 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
     ),
   },
   models: {
-    width: 640,
+    width: 760,
     el: (
       <Panel>
         <div className="px-5 pt-4 pb-5">
-          <h2 className="m-0 text-md font-medium text-text">Per step</h2>
-          <p className="mt-1 mb-0 text-sm text-text-tertiary">Every step runs the default unless it names a model of its own.</p>
-          <StepTable rows={STEPS} groups={GROUPS} defaultModel={OPUS} projectModel={null} filter={FILTER} writes={WRITES} />
+          <ModelTable rows={ROWS} models={MODELS} onChange={noop} />
         </div>
       </Panel>
     ),
@@ -385,10 +381,15 @@ function shadowed(name: string): string {
     // Radix's SelectValue writes the chosen item's text only once mounted in a
     // browser; a static render leaves it empty. Fill each row's in order, with
     // the words the app shows there.
-    const shown = STEPS.map((r) => r.value ?? `Default (${OPUS})`)
+    const label = (id: string) => MODELS.find((m) => m.id === id)?.label ?? id
+    const shown = ROWS.flatMap((r) => {
+      const model = r.own.model ?? r.follows?.model ?? OPUS
+      const effort = r.own.effort ? effortLabel(r.own.effort) : r.follows ? `Default · ${effortLabel(r.follows.effort ?? '')}` : 'Model’s default'
+      return [r.own.model ? label(model) : `Default · ${label(model)}`, effort]
+    })
     let i = 0
     html = html.replace(/<span style="pointer-events:none"><\/span>/g, () => `<span style="pointer-events:none">${shown[i++] ?? ''}</span>`)
-    if (i !== shown.length) throw new Error(`models: filled ${i} selects for ${shown.length} rows`)
+    if (i !== shown.length) throw new Error(`models: filled ${i} selects for ${shown.length} cells`)
   }
   return (
     `<div class="doc-app" style="--w: ${pic.width}px"><template shadowrootmode="open">` +

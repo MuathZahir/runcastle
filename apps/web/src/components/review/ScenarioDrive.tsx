@@ -13,6 +13,35 @@ import { DriveButtonRefusal } from './drive-parts'
 import { ScenarioControl } from './ScenarioPicker'
 import { Term } from '../Term'
 
+/**
+ * What the human chose on a project's drive page — Blank app, App | API, the
+ * hint's ✕ — kept for as long as runcastle's page is open, so coming back finds
+ * them as they were (the-drive-keeps-your-place decision 7). Each is tied to
+ * what it was chosen on (a landing, a drive), so a new one starts fresh.
+ */
+interface DrivePlace {
+  blankOver: string | null
+  view: 'app' | 'api'
+  nudgeHiddenFor: string | null
+}
+const places = new Map<string, DrivePlace>()
+const NO_PLACE: DrivePlace = { blankOver: null, view: 'app', nudgeHiddenFor: null }
+
+/** Forget every drive page's choices (tests). */
+export function forgetDrivePlaces(): void {
+  places.clear()
+}
+
+function useDrivePlace(projectId: string): [DrivePlace, (change: Partial<DrivePlace>) => void] {
+  const [place, setPlace] = useState<DrivePlace>(() => places.get(projectId) ?? NO_PLACE)
+  const set = (change: Partial<DrivePlace>) => {
+    const next = { ...(places.get(projectId) ?? place), ...change }
+    places.set(projectId, next)
+    setPlace(next)
+  }
+  return [place, set]
+}
+
 /** The live drive as the scenario controls read it — `driveInfo`'s slice. */
 export interface ScenarioDriveInfo {
   devUrl: string
@@ -65,6 +94,7 @@ export function ScenarioDrive({
   const menu = scenarioMenu(scenariosQ.data?.scenarios ?? [], {
     withOwnSection: !!featureId,
     runnerConfigured: scenariosQ.data?.runnerConfigured ?? false,
+    handedAtReady: scenariosQ.data?.handedAtReady ?? false,
   })
   const refresh = () => void utils.feature.driveInfo.invalidate()
   const run = trpc.feature.runScenario.useMutation({
@@ -84,11 +114,12 @@ export function ScenarioDrive({
     },
   })
   // Blank app: back to the plain URL, until the next landing takes it again.
-  const [blankOver, setBlankOver] = useState<string | null>(null)
   // App | API: the app stays mounted (hidden) under the API view, so it is not reloaded.
-  const [view, setView] = useState<'app' | 'api'>('app')
   // The nudge's ✕, held by the drive it was clicked on.
-  const [nudgeHiddenFor, setNudgeHiddenFor] = useState<string | null>(null)
+  const [{ blankOver, view, nudgeHiddenFor }, setPlace] = useDrivePlace(projectId)
+  const setBlankOver = (landingId: string | null) => setPlace({ blankOver: landingId })
+  const setView = (next: 'app' | 'api') => setPlace({ view: next })
+  const setNudgeHiddenFor = (key: string | null) => setPlace({ nudgeHiddenFor: key })
 
   const scenario = drive.scenario
   const blank = !!scenario?.landingId && scenario.landingId === blankOver
@@ -101,6 +132,11 @@ export function ScenarioDrive({
     scenarios: scenariosQ.data?.scenarios,
     dismissed: nudgeHiddenFor === driveKey,
   })
+
+  // On a scenario, Reload runs it again for a fresh start: the page the human
+  // is on cannot be reloaded across origins, and the start's login link may be
+  // used up (the-drive-keeps-your-place decisions 4 and 5).
+  const onScenario = !blank && scenario?.status === 'landed' && !!scenario.entryUrl
 
   const pick = (file: string | null) => {
     if (file) run.mutate({ projectId, file })
@@ -123,6 +159,9 @@ export function ScenarioDrive({
     ) : scenario?.status === 'failed' ? (
       <ScenarioFailed scenario={scenario} fixing={openChat.isPending} onFix={() => fix(scenario)} />
     ) : null
+
+  // The line the lead handed with this scenario at ready (ready-hands-you-what-to-test decision 10).
+  const check = !blank && scenario ? scenariosQ.data?.scenarios.find((s) => s.file === scenario.file)?.handed?.check : undefined
 
   const viewToggle = withCalls && (
     <SegmentedControl
@@ -155,6 +194,7 @@ export function ScenarioDrive({
           <DriveButtonRefusal reason={openChat.error.message} />
         </div>
       )}
+      {check && <ScenarioCheck check={check} />}
       {!api && strip}
       {nudge && (
         <p className="m-0 flex shrink-0 items-center gap-2 border-b border-border-subtle py-1 pr-1.5 pl-4 text-xs text-text-tertiary">
@@ -182,12 +222,28 @@ export function ScenarioDrive({
       strip={above}
       footer={footer}
       onCapture={onCapture}
+      keep={{ projectId, devUrl: drive.devUrl, ...(drive.branch !== undefined ? { branch: drive.branch } : {}) }}
+      {...(onScenario && scenario
+        ? {
+            reload: { label: 'Restart scenario', onReload: () => run.mutate({ projectId, file: scenario.file }), busy: run.isPending },
+            openLabel: 'Open the scenario’s start in a new tab',
+          }
+        : {})}
       cover={
         api && (
           <ApiView projectId={projectId} calls={callMenu(menu)} scenario={scenario} strip={strip} onRun={pick} />
         )
       }
     />
+  )
+}
+
+/** What to check in the scenario the drive is on: the lead's one line from ready. */
+export function ScenarioCheck({ check }: { check: string }) {
+  return (
+    <p className="m-0 shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-text-secondary">
+      <span className="font-medium text-text">Check:</span> {check}
+    </p>
   )
 }
 
