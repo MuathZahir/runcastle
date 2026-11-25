@@ -149,7 +149,18 @@ export function epicsFrom(
  * under the Ask box, and the routing card's pickers leave it out.
  */
 export function isRouting(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
-  return chat.role === 'project' && !chat.epicNamed && !chat.humanNamed && !features.some((f) => f.chatId === chat.id)
+  return (
+    chat.role === 'project' &&
+    !chat.hidden &&
+    !chat.epicNamed &&
+    !chat.humanNamed &&
+    !features.some((f) => f.chatId === chat.id)
+  )
+}
+
+/** A New chat, either still routing or hidden once routed: no epic (decisions 6, 14). */
+export function isNewChat(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
+  return !!chat.hidden || isRouting(chat, features)
 }
 
 /** A shelf row's epic: its origin chat's name, when the chat list holds it (decision 21). */

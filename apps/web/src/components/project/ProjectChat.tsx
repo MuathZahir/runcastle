@@ -22,6 +22,7 @@ import { OrchestratorTile } from '../SidebarParts'
  */
 export function ProjectChat({
   threadId,
+  label = 'Epic chat',
   runtime,
   start,
   startsAs,
@@ -31,6 +32,8 @@ export function ProjectChat({
   routing,
 }: {
   threadId: string | null
+  /** What the column is called to a screen reader: "New chat" until it is an epic. */
+  label?: string
   runtime?: ThreadEntry['runtime']
   start?: () => Promise<string>
   startsAs?: { projectId: string; kind: 'project' }
@@ -42,7 +45,7 @@ export function ProjectChat({
 }) {
   return (
     <ThreadColumn
-      label="Epic chat"
+      label={label}
       threadId={threadId}
       {...(runtime ? { runtime } : {})}
       {...(start ? { start } : {})}

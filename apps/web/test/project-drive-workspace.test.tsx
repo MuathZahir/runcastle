@@ -551,7 +551,7 @@ const entry = (id: string, title: string, updatedAt = 1_000): ThreadEntry => ({
 })
 
 /** The chat in front of the column: its region, and which thread it shows. */
-const chatInFront = (): HTMLElement | null => screen.queryByRole('region', { name: 'Epic chat' })
+const chatInFront = (): HTMLElement | null => screen.queryByRole('region', { name: /^(Epic|New) chat$/ })
 
 /**
  * The Orchestrator is its chat (the-orchestrator-s-page decisions 10, 13, 14):
@@ -714,6 +714,8 @@ describe('New chat with a chat running', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
     expect(threadNew).not.toHaveBeenCalled()
     expect(chatInFront()?.dataset.thread).toBe('new')
+    // Most New chats never become epics, so the column is no "Epic chat" yet.
+    expect(chatInFront()?.getAttribute('aria-label')).toBe('New chat')
     expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
     expect(orchestratorChats()).not.toContain('New chat')
     await act(async () => {

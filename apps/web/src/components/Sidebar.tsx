@@ -20,7 +20,7 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom, isRouting } from '../lib/feature-ui/epics'
+import { epicsFrom, isNewChat, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
@@ -210,7 +210,7 @@ export function Sidebar(props: SidebarProps) {
   // decision 5): the dotted slot shows it open, and its card comes with its first message.
   const shown = (t: ThreadEntry) =>
     t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
-  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isRouting(t, features))
+  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isNewChat(t, features))
   // A New chat still routing is no epic yet: the newest takes the Ask box's face (new-work-finds-its-own-home decisions 14, 15).
   // In front, it is still the New screen, so the Ask box steps out as it does there.
   const routing = chats
@@ -226,7 +226,7 @@ export function Sidebar(props: SidebarProps) {
   }
   const [newDraft] = useDraft(newChatDraftKey(projectId))
   const glowing = useRoutedGlow(projectId)
-  const allEpics = chats.filter((t) => t.role === 'project' && t.id !== UNSTARTED_CHAT).length
+  const allEpics = chats.filter((t) => t.role === 'project' && t.id !== UNSTARTED_CHAT && !t.hidden).length
   // On the chats page its own pick, which leaves the Epics page for the chat; elsewhere the shell's door.
   const openEpic = (id: string) => (projectThreads ? projectThreads.pick(id) : onOpenChat?.(id))
   const allConversations = projectThreads?.allConversations ?? onOpenConversations

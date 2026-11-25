@@ -220,7 +220,7 @@ describe('thread.route', () => {
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(listedIds()).not.toContain(chat.id)
     // Still opens by id, under its own name, from "Where this started" or its address.
-    expect(projectThreadEntry(ctx, project.id, chat.id)).toMatchObject({ id: chat.id, role: 'project' })
+    expect(projectThreadEntry(ctx, project.id, chat.id)).toMatchObject({ id: chat.id, role: 'project', hidden: true })
     expect(projectThreadEntry(ctx, 'proj_other', chat.id)).toBeNull()
   })
 
@@ -363,6 +363,15 @@ describe('notes triage through the card', () => {
     const chat = projectChat()
     const out = await toolGetProjectContext(ctx, chat)
     expect(out.openEpics).toEqual([{ chatId: epic.id, name: 'Payments', features: ['Refunds'] }])
+  })
+
+  it('counts an unnamed chat that cut features as an open epic, as the picker does', async () => {
+    const unnamed = projectChat('old work, never named')
+    seedFeature(ctx, project.id, { slug: 'exports', title: 'Exports', chatId: unnamed.id })
+    const routing = projectChat()
+    const out = await toolGetProjectContext(ctx, routing)
+    expect(out.openEpics.map((e) => e.chatId)).toEqual([unnamed.id])
+    expect(out.openEpics[0]?.features).toEqual(['Exports'])
   })
 })
 

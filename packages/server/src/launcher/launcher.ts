@@ -256,7 +256,8 @@ export function openingSummary(row: SessionRow, selfPlan = false): string | unde
     case 'chat':
       return selfPlan ? 'Started automatic planning for this feature' : 'Started this chat'
     case 'project':
-      return 'Started this epic'
+      // Most New chats never become epics: routing sends their work elsewhere (new-work-finds-its-own-home).
+      return 'Started a New chat'
     default:
       return undefined
   }

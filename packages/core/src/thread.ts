@@ -830,6 +830,11 @@ export interface ThreadEntry {
   icon?: EpicIconId
   /** The human picked the icon (decision 3): the orchestrator no longer changes it. */
   iconByHuman?: boolean
+  /**
+   * A New chat routing hid (new-work-finds-its-own-home decision 6): never
+   * listed, only read by id ("Where this started"). Neither an epic nor still routing.
+   */
+  hidden?: boolean
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

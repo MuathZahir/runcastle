@@ -44,24 +44,25 @@ export interface OpenEpic {
 
 /**
  * The project's open epics, `except` left out (the caller's own chat): every
- * listed project chat with a name, the orchestrator's or the human's. Closing
- * epics is not built yet, so every named epic is open.
+ * listed project chat with a name (the orchestrator's or the human's) or a
+ * feature cut from it, as the sidebar counts them (`isRouting` in the web).
+ * Closing epics is not built yet, so every epic is open.
  */
 export function openEpics(ctx: AppCtx, projectId: string, except?: string): OpenEpic[] {
-  const named = listThreads(ctx, { projectId }).filter(
-    (t) => t.role === 'project' && t.id !== except && (t.epicNamed || t.humanNamed),
-  )
-  if (named.length === 0) return []
+  const chats = listThreads(ctx, { projectId }).filter((t) => t.role === 'project' && t.id !== except)
+  if (chats.length === 0) return []
   const owned = ctx.db
     .select({ chatId: features.chatId, title: features.title, status: features.status })
     .from(features)
-    .where(inArray(features.chatId, named.map((t) => t.id)))
+    .where(inArray(features.chatId, chats.map((t) => t.id)))
     .all()
-  return named.map((t) => ({
-    chatId: t.id,
-    name: t.title,
-    features: owned.filter((f) => f.chatId === t.id && f.status !== 'archived').map((f) => f.title),
-  }))
+  return chats
+    .filter((t) => t.epicNamed || t.humanNamed || owned.some((f) => f.chatId === t.id))
+    .map((t) => ({
+      chatId: t.id,
+      name: t.title,
+      features: owned.filter((f) => f.chatId === t.id && f.status !== 'archived').map((f) => f.title),
+    }))
 }
 
 /** Whether the chat is an epic already: named by its orchestrator, or holding features. */

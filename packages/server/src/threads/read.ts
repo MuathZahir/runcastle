@@ -371,9 +371,9 @@ export function projectThreadEntry(ctx: AppCtx, projectId: string, threadId: str
   const row = getSessionRow(ctx, threadId)
   if (!row || row.kind !== 'project' || row.projectId !== projectId) return null
   const about = threadAbout(ctx, null)
-  if (hasThreadLog(row.id)) return loggedEntry(ctx, row, about)
-  const source = transcriptRow(ctx, row)
-  return source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about)
+  const source = hasThreadLog(row.id) ? null : transcriptRow(ctx, row)
+  const entry = hasThreadLog(row.id) ? loggedEntry(ctx, row, about) : source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about)
+  return row.hidden ? { ...entry, hidden: true } : entry
 }
 
 export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projectId: string }): ThreadEntry[] {

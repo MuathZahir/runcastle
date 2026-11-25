@@ -7,6 +7,7 @@ import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
   epicNameOf,
   epicsFrom,
+  isNewChat,
   isRouting,
   orderEpicList,
   orderLone,
@@ -284,6 +285,14 @@ describe('a New chat still routing (new-work-finds-its-own-home decision 14)', (
     expect(isRouting(renamed, features)).toBe(false)
     expect(isRouting(cut, features)).toBe(false)
     expect(isRouting(chat('w', 'Worker', { role: 'worker' }), features)).toBe(false)
+  })
+
+  it('is over once routed: a hidden New chat is neither routing nor an epic', () => {
+    const routed = chat('kept', 'Notes list timestamp', { hidden: true })
+    expect(isRouting(routed, [])).toBe(false)
+    expect(isNewChat(routed, [])).toBe(true)
+    expect(isNewChat(fresh, [])).toBe(true)
+    expect(isNewChat(named, [])).toBe(false)
   })
 
   it('is no epic card: the Ask box wears its words instead (decision 15)', () => {

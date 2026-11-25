@@ -32,7 +32,7 @@ import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
 import type { RouteResult } from '@runcastle/core'
-import { epicsFrom, isRouting } from '../lib/feature-ui/epics'
+import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
 import { relTime } from '../lib/format'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
@@ -249,7 +249,7 @@ export function ProjectWorkspace({
     const { epics } = epicsFrom(
       listed.filter((t) => t.id !== except),
       features,
-      (t) => !isRouting(t, features),
+      (t) => !isNewChat(t, features),
     )
     return epics
       .sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
@@ -511,6 +511,7 @@ export function ProjectWorkspace({
                 // One element for a new epic and the chat it becomes: its key holds
                 // through the start, so the first message stays on screen.
                 <ProjectChat
+                  label={drafting || (inFrontEntry && isNewChat(inFrontEntry, featuresQ.data ?? [])) ? 'New chat' : 'Epic chat'}
                   key={drafting || (inFront !== null && inFront === born) ? `new-epic:${fresh}` : (inFront ?? 'new-epic')}
                   threadId={drafting ? null : inFront}
                   {...(!drafting && inFront && runtimeOf(inFront) ? { runtime: runtimeOf(inFront) } : {})}
