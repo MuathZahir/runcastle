@@ -546,6 +546,8 @@ const entry = (id: string, title: string, updatedAt = 1_000): ThreadEntry => ({
   lastHumanAt: Date.now(),
   runtime: 'claude-code',
   need: null,
+  // Named by its orchestrator: an epic, not a New chat still routing.
+  epicNamed: true,
 })
 
 /** The chat in front of the column: its region, and which thread it shows. */
@@ -719,7 +721,11 @@ describe('New chat with a chat running', () => {
     })
     expect(threadNew).toHaveBeenCalledTimes(1)
     expect(chatInFront()?.dataset.thread).toBe('th_new')
-    expect(screen.getByRole('button', { name: 'New: What are we building?' })).toBeTruthy()
+    // Sent, it is a New chat still routing (decision 14): a thin line, not an epic,
+    // and still the New screen, so the Ask box stays out while it is in front.
+    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
+    expect(document.querySelector('[data-routing="th_new"]')?.getAttribute('aria-current')).toBe('page')
+    expect(orchestratorChats()).not.toContain('New chat')
   })
 
   it('lists the same chats, names and states on the Epics page as in the sidebar', () => {

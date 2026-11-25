@@ -65,6 +65,8 @@ const thread = (state: ThreadEntry['state'], updatedAt = 0): ThreadEntry => ({
   updatedAt,
   runtime: 'claude-code',
   need: null,
+  // Named by its orchestrator: an epic, not a New chat still routing.
+  epicNamed: true,
 })
 
 const { Sidebar } = await import('../src/components/Sidebar')

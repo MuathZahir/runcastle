@@ -211,6 +211,7 @@ export function Sidebar(props: SidebarProps) {
     t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
   const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isRouting(t, features))
   // A New chat still routing is no epic yet: one thin line under the Ask box (new-work-finds-its-own-home decision 14).
+  // In front, it is still the New screen, so the Ask box steps out as it does there.
   const routing = chats.filter((t) => t.role === 'project' && shown(t) && isRouting(t, features))
   // "New", the Ask box (new-work-finds-its-own-home decision 9): what was typed
   // or pasted in it goes to the New screen's composer, which it opens on the
@@ -392,7 +393,7 @@ export function Sidebar(props: SidebarProps) {
               newWorkerFor={newWorkerFor}
               {...(phone ? {} : { epicActions: threadActionsFor })}
               onNewEpic={newEpic}
-              newEpicOpen={!phone && !!projectThreads?.newEpicOpen}
+              newEpicOpen={!phone && (!!projectThreads?.newEpicOpen || routing.some((t) => t.id === currentChat))}
               newDraft={newDraft}
               glowing={glowing}
               {...(onOpenAllFeatures
