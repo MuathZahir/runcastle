@@ -114,3 +114,17 @@ Involve me in: Everything
 - **Routing server** (worker, on its own): the `propose_routing` tool for New chats, `thread.route` carrying out the card, hidden kept chats (decision 6) and "where this started", open epics in `get_project_context`, lead drafts joining their feature's epic (decision 4), notes triage through the router, and the skill's routing rule beside its model/effort rule.
 - **Routing UI** (worker, with you): the Ask box in the sidebar and the New screen, "New" replacing "New epic" everywhere, the routing card docked from `view.routing`, the landing, pop-up and sidebar glow (decision 13), the epic agent's `new:` link, and the "Where this started" row. It builds to the two approved designs (`/preview/lone-features.html`, `/preview/routing-reply.html`).
 - **Review**: one drive review once both land.
+
+## Review summary
+
+- Shipped: 2026-11-25
+- 32 commits · 70 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **A New chat already routed to a quick feature is still treated as "still routing": the Ask box steps out in it and wears its "Waiting for you" face** (defect, low) — fixed: 44cbe688: a hidden chat's entry carries `hidden`; isRouting is false for it, and the sidebar leaves it out of epics, routing and the epic count. Tested in epics.test.ts and routing.test.ts.
+- **Every New chat opens with "Runcastle · Started this epic", even one that becomes a quick feature or is thrown away** (defect, low) — fixed: 44cbe688: opening line is "Started a New chat"; the column is labelled "New chat" while drafting or while a New chat is in front, "Epic chat" otherwise. Tested in project-drive-workspace.test.tsx.
+- **The card's picker and the server disagree on which epics are open: an unnamed epic holding features is offered but would be refused** (observation, low) — open
+- **Not driven: the epic agent's new: link, a lead's parked draft joining its epic, a multi-place pop-up with the sidebar glow, and "+1 more"** (observation, low) — open
