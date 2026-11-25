@@ -20,7 +20,7 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom } from '../lib/feature-ui/epics'
+import { epicsFrom, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
@@ -207,9 +207,11 @@ export function Sidebar(props: SidebarProps) {
   const now = Date.now()
   // A chat nobody has sent anything in is no epic yet (epics-that-look-alive
   // decision 5): the dotted slot shows it open, and its card comes with its first message.
-  const { epics, other } = epicsFrom(chats, features, (t) =>
-    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft }),
-  )
+  const shown = (t: ThreadEntry) =>
+    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
+  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isRouting(t, features))
+  // A New chat still routing is no epic yet: one thin line under the Ask box (new-work-finds-its-own-home decision 14).
+  const routing = chats.filter((t) => t.role === 'project' && shown(t) && isRouting(t, features))
   // "New", the Ask box (new-work-finds-its-own-home decision 9): what was typed
   // or pasted in it goes to the New screen's composer, which it opens on the
   // chats page, or takes the shell there from any other.
@@ -378,6 +380,7 @@ export function Sidebar(props: SidebarProps) {
             <SidebarEpics
               epics={epics}
               lone={other}
+              routing={routing}
               total={allEpics}
               currentChat={phone ? null : currentChat}
               currentFeature={currentFeature}

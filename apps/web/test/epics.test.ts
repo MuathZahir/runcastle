@@ -7,6 +7,7 @@ import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
   epicNameOf,
   epicsFrom,
+  isRouting,
   orderEpicList,
   orderLone,
   shelfFeatureWords,
@@ -269,3 +270,42 @@ describe('the list (SidebarEpics, static markup)', () => {
   })
 })
 
+
+describe('a New chat still routing (new-work-finds-its-own-home decision 14)', () => {
+  const named = chat('pay', 'Payment System', { epicNamed: true })
+  const renamed = chat('mine', 'Mine', { humanNamed: true })
+  const fresh = chat('new', 'CSV export for invoices', { state: 'waiting', need: need('Where the work goes', { threadId: 'new' }) })
+  const cut = chat('cut', 'Old unnamed epic')
+
+  it('is a project chat nobody named that cut no feature', () => {
+    const features = [feature('a', 'cut')]
+    expect(isRouting(fresh, features)).toBe(true)
+    expect(isRouting(named, features)).toBe(false)
+    expect(isRouting(renamed, features)).toBe(false)
+    expect(isRouting(cut, features)).toBe(false)
+    expect(isRouting(chat('w', 'Worker', { role: 'worker' }), features)).toBe(false)
+  })
+
+  it('shows as a thin "Routing:" line under the Ask box, not as an epic card', () => {
+    const html = renderToStaticMarkup(
+      createElement(SidebarEpics, {
+        epics: epicsFrom([named, fresh], [], (t) => !isRouting(t, [])).epics,
+        routing: [fresh],
+        total: 2,
+        currentChat: 'new',
+        currentFeature: null,
+        onOpenEpic: () => {},
+        onSelectFeature: () => {},
+        onAllEpics: () => {},
+        onNewEpic: () => {},
+      }),
+    )
+    expect(html).toContain('data-routing="new"')
+    expect(html).toContain('Routing:')
+    expect(html).not.toContain('data-epic="new"')
+    expect(html).toContain('data-epic="pay"')
+    expect(html.indexOf('What are we building?')).toBeLessThan(html.indexOf('CSV export for invoices'))
+    expect(html.indexOf('CSV export for invoices')).toBeLessThan(html.indexOf('Payment System'))
+    expect(html).toMatch(/data-routing="new"[^>]*aria-current="page"/)
+  })
+})

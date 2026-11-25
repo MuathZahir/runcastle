@@ -40,6 +40,7 @@ import {
   reportProjectLanding,
   resumeCapExceeded,
   resumeGoneReason,
+  setSessionTitle,
   setThreadPurpose,
   transcriptBytes,
   type ResumeCapVerdict,
@@ -518,7 +519,10 @@ export async function launchProjectSession(
     // A New chat holding the open notes, routed through one card (new-work-finds-its-own-home decision 12).
     const notes = listNotes(ctx, project.id).filter((n) => n.status === 'open').sort((a, b) => a.createdAt - b.createdAt)
     const line = kickoffLineFor('project', projectTriageKickoffFor(runtime, notes), runtime)
-    const summary = `Routing ${notes.length} open note${notes.length === 1 ? '' : 's'}`
+    const counted = `${notes.length} open note${notes.length === 1 ? '' : 's'}`
+    const summary = `Routing ${counted}`
+    // Its name until routing makes it an epic, read in the sidebar as "Routing: 3 open notes" (decision 14).
+    setSessionTitle(ctx, row.id, counted)
     await sayToThread(ctx, row, line, 'opening a New chat to route the open notes', opts, summary)
     return { sessionId: row.id, resumed: false }
   }

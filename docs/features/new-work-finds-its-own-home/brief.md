@@ -99,6 +99,10 @@ Involve me in: Everything
 **Decision:** Accepting the routing card closes the New chat. When everything went to one place, you land there: the epic's chat with your words already sent, the quick feature's page, or the new epic. A lone new-epic piece turns the New chat itself into that epic, so the conversation carries on. When the work went to several places (or nowhere, every note dismissed), you land on a fresh New screen with a pop-up, "3 pieces routed" or "6 notes routed", listing each piece and where it went; each row opens its place. The pop-up fades after about 10 seconds unless hovered. The places that received work glow twice in the sidebar. No "routed" record stays in the chat.
 **Why:** The human: "I assume it just closes the routing page", then approved the design ("Yes this is good. Go for it", 2026-11-24). Chosen over landing on the first destination, which would be arbitrary.
 
+### 14. A New chat still routing is a thin line, not an epic
+**Decision:** Until its routing card is accepted, a New chat stays out of the Epics list. It shows as one thin line under the Ask box, "Routing: CSV export…" (a triage chat: "Routing: 3 open notes"), which opens the chat and disappears once the work is routed. The routing card's pickers leave such chats out too.
+**Why:** Built first, a New chat waiting on its card showed as an epic card, which it is not yet. The human took the lead's pick (2026-11-25): "Go with your recommendation".
+
 ## Build notes
 
 - **Contract** (lead, `packages/core/src/thread.ts`): `RouteHome` (epic | quick | new | dismiss), `RoutePiece`, `RoutedPiece`, `RouteLanding`, `RouteInput`/`RouteResult` for `thread.route`; events `routing_proposed` and `routing_done`; `view.routing` holds the open card and makes the thread `waiting` once its turn ends.

@@ -142,6 +142,16 @@ export function epicsFrom(
   return { epics, other }
 }
 
+/**
+ * A New chat still routing (new-work-finds-its-own-home decision 14): a project
+ * chat nobody has named (neither its orchestrator nor the human) that cut no
+ * feature. It is no epic yet: the sidebar lists it as a thin "Routing: …" line
+ * under the Ask box, and the routing card's pickers leave it out.
+ */
+export function isRouting(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
+  return chat.role === 'project' && !chat.epicNamed && !chat.humanNamed && !features.some((f) => f.chatId === chat.id)
+}
+
 /** A shelf row's epic: its origin chat's name, when the chat list holds it (decision 21). */
 export function epicNameOf(f: Pick<FeatureListItem, 'chatId'>, chats: readonly ThreadEntry[]): string | null {
   if (!f.chatId) return null

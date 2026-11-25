@@ -571,6 +571,8 @@ describe('launching, resuming and landing an orchestrator', () => {
     expect(sessionId).not.toBe(prior.sessionId)
     const said = kickoffOf(sessionId)
     expect(promptsOf(sessionId)[0]).toMatchObject({ display: { summary: 'Routing 0 open notes' } })
+    // Its name until it is routed: the sidebar's "Routing: 0 open notes" (new-work-finds-its-own-home decision 14).
+    expect(sessionRow(sessionId).title).toBe('0 open notes')
     expect(said).toContain('propose_routing with `notes: true`')
     expect(said).toContain('/runcastle:project')
     expect(listByProject(ctx, project.id).map((e) => e.type)).not.toContain('session.resumed')

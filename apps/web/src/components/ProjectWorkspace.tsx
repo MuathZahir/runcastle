@@ -32,7 +32,7 @@ import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
 import type { RouteResult } from '@runcastle/core'
-import { epicsFrom } from '../lib/feature-ui/epics'
+import { epicsFrom, isRouting } from '../lib/feature-ui/epics'
 import { relTime } from '../lib/format'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
@@ -245,10 +245,11 @@ export function ProjectWorkspace({
   // epics has not landed), the newest-moved first.
   const routeEpics = (except: string | null): RouteEpic[] => {
     const now = Date.now()
+    const features = featuresQ.data ?? []
     const { epics } = epicsFrom(
       listed.filter((t) => t.id !== except),
-      featuresQ.data ?? [],
-      () => true,
+      features,
+      (t) => !isRouting(t, features),
     )
     return epics
       .sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
