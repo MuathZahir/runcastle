@@ -97,6 +97,7 @@ vi.mock('../src/trpc', () => {
       events: { listByProject: { useQuery: () => ({ data: undefined }) } },
       thread: {
         list: { useQuery: () => ({ data: threadsAnswered ? threads : undefined, isPending: !threadsAnswered }) },
+        entry: { useQuery: () => ({ data: undefined, isPending: false }) },
         rename: {
           useMutation: () => ({ isPending: false, mutate: (input: { threadId: string; title: string }) => threadRename(input) }),
         },

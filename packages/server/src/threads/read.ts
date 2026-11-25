@@ -362,6 +362,20 @@ function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): Thre
  * only while it is not ended: an ended one never said anything. A hidden row
  * (a routed New chat) is never listed.
  */
+/**
+ * One project chat's row, hidden or not: a routed New chat the lists leave out
+ * still opens by its address or from "Where this started", under its own name
+ * (new-work-finds-its-own-home decision 6). Null for no chat of this project.
+ */
+export function projectThreadEntry(ctx: AppCtx, projectId: string, threadId: string): ThreadEntry | null {
+  const row = getSessionRow(ctx, threadId)
+  if (!row || row.kind !== 'project' || row.projectId !== projectId) return null
+  const about = threadAbout(ctx, null)
+  if (hasThreadLog(row.id)) return loggedEntry(ctx, row, about)
+  const source = transcriptRow(ctx, row)
+  return source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about)
+}
+
 export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projectId: string }): ThreadEntry[] {
   const rows =
     'featureId' in scope

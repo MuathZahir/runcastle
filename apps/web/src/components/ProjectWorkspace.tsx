@@ -5,7 +5,7 @@ import { useSessionBranch } from '../lib/use-session-branch'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
 import { PageTopbar } from '../ui'
-import { backInApp } from '../lib/use-history-sync'
+import { backInApp, threadInUrl } from '../lib/use-history-sync'
 import { NEW_CHAT_NAME, UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import { SCENARIOS_LABEL, workerEntry } from '../lib/workers'
 import { useProjectWorkers, useWorkerHeader, workerColumnProps } from './workers/WorkerChat'
@@ -128,6 +128,12 @@ export function ProjectWorkspace({
   // live signal (lib/live.ts).
   const listQ = trpc.thread.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
   const listed = listQ.data ?? []
+  // A chat the lists leave out (a routed New chat, kept behind "Where this started"):
+  // looked up by id when the address or a request names it, so it opens under its own name.
+  const [peek, setPeek] = useState<string | null>(() => threadInUrl())
+  const peekUnlisted = !!peek && !!listQ.data && !listed.some((t) => t.id === peek)
+  const peekQ = trpc.thread.entry.useQuery({ projectId, threadId: peek ?? '' }, { enabled: peekUnlisted })
+  const unlisted = peekUnlisted ? (peekQ.data ?? null) : null
   // The project's own workers: a project drive's Scenarios worker (drive-chats-become-workers decision 2).
   const workers = useProjectWorkers(projectId)
   // Same key the sidebar polls: a chat holding features counts as active.
@@ -140,8 +146,13 @@ export function ProjectWorkspace({
     pending,
   } = useAddressedThread<undefined>(
     undefined,
-    listQ.data
-      ? (id) => id === fallback || id === drive?.scenarioSessionId || listed.some((t) => t.id === id) || workers.some((w) => w.id === id)
+    listQ.data && !(peekUnlisted && peekQ.isPending)
+      ? (id) =>
+          id === fallback ||
+          id === drive?.scenarioSessionId ||
+          listed.some((t) => t.id === id) ||
+          unlisted?.id === id ||
+          workers.some((w) => w.id === id)
       : null,
   )
   // The same key the Notes card reads, so knowing whether to offer it is free.
@@ -197,7 +208,7 @@ export function ProjectWorkspace({
     inFront
       ? workerFront
         ? []
-        : [standIn(inFront, NEW_CHAT_NAME, 'project')]
+        : [unlisted?.id === inFront ? unlisted : standIn(inFront, NEW_CHAT_NAME, 'project')]
       : unstarted
         ? [standIn(UNSTARTED_CHAT, NEW_CHAT_NAME, 'project')]
         : [],
@@ -205,6 +216,7 @@ export function ProjectWorkspace({
   // A pick from anywhere leaves the Conversations page for that chat.
   const open = (threadId: string): void => {
     setFront(threadId)
+    setPeek(threadId)
     setListing(false)
     setDrafting(false)
     setRouted(null)
@@ -310,6 +322,7 @@ export function ProjectWorkspace({
   useEffect(() => {
     if (!threadRequest) return
     setFront(threadRequest)
+    setPeek(threadRequest)
     setListing(false)
     onConsumeThreadRequest?.()
   }, [threadRequest, onConsumeThreadRequest, setFront])

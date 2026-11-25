@@ -15,7 +15,7 @@ import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
 import { routeCard, routeLanding } from '../src/services/routing'
 import { __resetTestDriveState } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
-import { ROUTING_NEED_WHY, listThreads, threadNeed } from '../src/threads/read'
+import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
 import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
 import { writeEpicName } from '../src/threads/epic-name'
 import { withTempDataDir } from './helpers/data-dir'
@@ -219,6 +219,9 @@ describe('thread.route', () => {
     expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(listedIds()).not.toContain(chat.id)
+    // Still opens by id, under its own name, from "Where this started" or its address.
+    expect(projectThreadEntry(ctx, project.id, chat.id)).toMatchObject({ id: chat.id, role: 'project' })
+    expect(projectThreadEntry(ctx, 'proj_other', chat.id)).toBeNull()
   })
 
   it('new, alone: this chat becomes the epic, carries on, and lands on itself', async () => {

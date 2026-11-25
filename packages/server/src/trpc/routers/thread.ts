@@ -25,7 +25,7 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, projectThreadEntry, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -60,6 +60,11 @@ export const threadRouter = router({
    * `readOnlyTranscript` until they are continued.
    */
   list: publicProcedure.input(scope).query(({ ctx, input }): ThreadEntry[] => listThreads(ctx, input)),
+
+  /** One project chat by id, a hidden routed New chat included: what opens it from its address or its feature's Details. */
+  entry: publicProcedure
+    .input(z.object({ projectId: z.string(), threadId: z.string() }))
+    .query(({ ctx, input }): ThreadEntry | null => projectThreadEntry(ctx, input.projectId, input.threadId)),
 
   /**
    * Every agent working now on this machine, leads and workers together,
