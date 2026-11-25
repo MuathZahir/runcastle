@@ -84,7 +84,7 @@ const SAMPLES: Sample[] = [
   {
     key: 'one',
     label: 'One piece → an epic',
-    chat: 'New',
+    chat: 'Search should match slugs too',
     asked: SLUGS.words,
     reply: 'This fits **Sidebar Cut**, which is reworking the rows search looks through. Open the row to see what I’d send.',
     pieces: [SLUGS],
@@ -93,7 +93,7 @@ const SAMPLES: Sample[] = [
   {
     key: 'quick',
     label: 'One piece → quick feature',
-    chat: 'New',
+    chat: 'Fix the settings typos',
     asked: TYPOS.words,
     reply: 'That’s one small change, and no open epic is about settings: a quick feature.',
     pieces: [TYPOS],
@@ -102,7 +102,7 @@ const SAMPLES: Sample[] = [
   {
     key: 'split',
     label: 'Split three ways',
-    chat: 'New',
+    chat: 'Search should match slugs too',
     asked: `${SLUGS.words}\n\nAlso: ${TYPOS.words}\n\nAnd bigger, for later: ${SHARED.words}`,
     reply: 'That’s three separate pieces of work, so I’d send each one somewhere different.',
     pieces: [SLUGS, TYPOS, SHARED],
@@ -119,7 +119,7 @@ const SAMPLES: Sample[] = [
   {
     key: 'notes',
     label: 'Notes triage',
-    chat: 'Triage notes',
+    chat: '6 open notes',
     asked: 'Triage my 6 open notes.',
     reply: 'Four notes fit open epics, one is a small change on its own, and one is a test from your phone.',
     pieces: NOTES,
@@ -151,7 +151,8 @@ function fakes(s: Sample): TrpcFakes {
     createdAt: now - 2 * MIN,
     updatedAt: now - MIN,
     runtime: 'claude-code',
-    need: null,
+    // An open card waits on the human (the server's routing need).
+    need: { why: 'Where the work goes', since: now - MIN, threadId: NEW_CHAT, by: 'agent' },
   }
   const log = [
     { i: 0, at: now - 2 * MIN, type: 'prompt', id: 'p1', text: s.asked, source: 'human' },
