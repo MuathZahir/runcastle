@@ -14,7 +14,8 @@ import type {
 import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { runtimeAdapterFor } from './runtimes'
-import { chatKickoffFor, projectTriageKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
+import { chatKickoffFor, projectTriageKickoffFor, routedEpicKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
+import { listNotes } from '../services/project-notes'
 import { GateError } from '../errors'
 import { emit, emitForSession, emitProject, emitScoped, type EmitScope } from '../services/events'
 import { featurePick, modelRunFor } from '../services/model-settings'
@@ -39,6 +40,7 @@ import {
   reportProjectLanding,
   resumeCapExceeded,
   resumeGoneReason,
+  setSessionTitle,
   setThreadPurpose,
   transcriptBytes,
   type ResumeCapVerdict,
@@ -224,6 +226,11 @@ async function sayToThread(
   })
 }
 
+/** The opening of an epic a routing card made, held for the human's words it carries (new-work-finds-its-own-home decision 11). */
+export function routedEpicOpening(row: SessionRow, name: string): string {
+  return heldOpening(routedEpicKickoffFor(row.runtime ?? DEFAULT_RUNTIME, name))
+}
+
 /** How an opening held for the human's first message ends (decision 12); the hook route reads it too. */
 export { HELD_OPENING_END }
 
@@ -249,7 +256,8 @@ export function openingSummary(row: SessionRow, selfPlan = false): string | unde
     case 'chat':
       return selfPlan ? 'Started automatic planning for this feature' : 'Started this chat'
     case 'project':
-      return 'Started this epic'
+      // Most New chats never become epics: routing sends their work elsewhere (new-work-finds-its-own-home).
+      return 'Started a New chat'
     default:
       return undefined
   }
@@ -467,8 +475,8 @@ export async function createProjectThread(ctx: AppCtx, project: Project): Promis
  *
  * The orchestrator chat is a list of threads. `resumeSessionId` names one (a row id
  * from the list) to open as it is; anything else opens a new thread briefed
- * with its kickoff — `purpose: 'triage'` with the Notes card's briefing to work
- * the open notes. `fresh` is the explicit spelling of the default and wins over
+ * with its kickoff — `purpose: 'triage'` a New chat holding the open notes,
+ * briefed to route them, one routing card row per note. `fresh` is the explicit spelling of the default and wins over
  * a row id, so a "New chat" click never reopens something. A named thread is
  * reopened however long its transcript has grown: runcastle compacts orchestrator
  * chats at quiet moments, so the resume cap would measure the whole file, not
@@ -508,8 +516,18 @@ export async function launchProjectSession(
   }
 
   const runtime = row.runtime ?? DEFAULT_RUNTIME
-  const line = input.purpose === 'triage' ? kickoffLineFor('project', projectTriageKickoffFor(runtime), runtime) : kickoffFor(ctx, row)
-  await sayToThread(ctx, row, line, 'opening orchestrator with its briefing', opts, openingSummary(row))
+  if (input.purpose === 'triage') {
+    // A New chat holding the open notes, routed through one card (new-work-finds-its-own-home decision 12).
+    const notes = listNotes(ctx, project.id).filter((n) => n.status === 'open').sort((a, b) => a.createdAt - b.createdAt)
+    const line = kickoffLineFor('project', projectTriageKickoffFor(runtime, notes), runtime)
+    const counted = `${notes.length} open note${notes.length === 1 ? '' : 's'}`
+    const summary = `Routing ${counted}`
+    // Its name until routing makes it an epic, read in the sidebar as "Routing: 3 open notes" (decision 14).
+    setSessionTitle(ctx, row.id, counted)
+    await sayToThread(ctx, row, line, 'opening a New chat to route the open notes', opts, summary)
+    return { sessionId: row.id, resumed: false }
+  }
+  await sayToThread(ctx, row, kickoffFor(ctx, row), 'opening orchestrator with its briefing', opts, openingSummary(row))
   return { sessionId: row.id, resumed: false }
 }
 

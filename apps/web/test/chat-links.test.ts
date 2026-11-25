@@ -21,6 +21,18 @@ describe('parseChatLink', () => {
     })
   })
 
+  // new-work-finds-its-own-home decision 3: an epic's agent hands on work that is not its own.
+  it('reads a new: link as the words it carries, decoded', () => {
+    const words = 'Teams: invites & roles, 100% shared'
+    expect(parseChatLink(`new:${encodeURIComponent(words)}`)).toEqual({ kind: 'new', words })
+    expect(isChatLinkHref('new:x')).toBe(true)
+    expect(markdownUrlTransform('new:Fix%20it')).toBe('new:Fix%20it')
+  })
+
+  it.each(['new:', 'new:%20%20', 'new:%E0%A4%A'])('reads %s as no link', (href) => {
+    expect(parseChatLink(href)).toBeNull()
+  })
+
   it('reads a worker', () => {
     expect(parseChatLink('worker:sess_vM8lStLBcKpg')).toEqual({ kind: 'worker', id: 'sess_vM8lStLBcKpg' })
   })

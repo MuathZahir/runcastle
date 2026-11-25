@@ -162,7 +162,7 @@ export function ConversationsPage({
             </div>
           </Skeleton>
         ) : threads.length === 0 ? (
-          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Start one with New epic." className="mt-12" />
+          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Start one with New." className="mt-12" />
         ) : groups.length === 0 ? (
           <EmptyState compact icon={<IconSearch />} title="No epic matches" hint={`Nothing titled “${q}”.`} className="mt-8" />
         ) : (

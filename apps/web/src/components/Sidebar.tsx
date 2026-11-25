@@ -20,14 +20,18 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom } from '../lib/feature-ui/epics'
+import { epicsFrom, isNewChat, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
+import { useDraft } from '../lib/drafts'
+import { newChatDraftKey, seedNewChat } from '../lib/new-door'
+import { useRoutedGlow } from '../lib/routed-glow'
 import { UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import {
   IconBranch,
   IconDoc,
   IconList,
   IconPencil,
+  IconPlus,
   IconSearch,
   IconX,
 } from '../icons'
@@ -69,7 +73,7 @@ export interface SidebarProps {
   onSelect: (featureId: string | null) => void
   /** The project's chats: its latest. */
   onSelectProject: () => void
-  /** New epic, the list's dotted slot: the project's chats on an empty epic, saved on its first message. */
+  /** "New", the Ask box: the New screen, an empty chat saved on its first message. */
   onNewChat: () => void
   /** An epic's row: open that chat, from whatever page is open. */
   onOpenChat?: (threadId: string) => void
@@ -116,11 +120,11 @@ function groupByFeature<W extends { featureId: string | null }>(workers: readonl
  *
  * - head — the current project’s name (the project rail, left of it, switches), Search (⌘/Ctrl K), a Create menu (Add
  *   to backlog · Jot a note) and the collapse button, over the halftone;
- * - the epics (docs/features/orchestrator-chats-become-epics): the dotted New
- *   epic slot (epics-that-look-alive decision 5), then each listed
+ * - the epics (docs/features/orchestrator-chats-become-epics): "New", the Ask
+ *   box (new-work-finds-its-own-home decision 9), then each listed
  *   orchestrator chat with the features it cut that are in motion or up next
  *   nested under it, each holding its parked drafts and its shipped count
- *   (epics-hold-their-own-work), then "Other features", then "All N epics" — on
+ *   (epics-hold-their-own-work), then "All N epics", then "Quick features" — on
  *   every page and on the phone;
  * - the "All features" row, where the Backlog, Shipped and Archived shelves
  *   were: it opens the page that lists them;
@@ -204,12 +208,25 @@ export function Sidebar(props: SidebarProps) {
   const now = Date.now()
   // A chat nobody has sent anything in is no epic yet (epics-that-look-alive
   // decision 5): the dotted slot shows it open, and its card comes with its first message.
-  const { epics, other } = epicsFrom(chats, features, (t) =>
-    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft }),
-  )
-  // The slot opens an empty epic on the chats page, or takes the shell there from any other.
-  const newEpic = projectThreads ? projectThreads.newThread : onNewChat
-  const allEpics = chats.filter((t) => t.role === 'project' && t.id !== UNSTARTED_CHAT).length
+  const shown = (t: ThreadEntry) =>
+    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
+  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isNewChat(t, features))
+  // A New chat still routing is no epic yet: the newest takes the Ask box's face (new-work-finds-its-own-home decisions 14, 15).
+  // In front, it is still the New screen, so the Ask box steps out as it does there.
+  const routing = chats
+    .filter((t) => t.role === 'project' && shown(t) && isRouting(t, features))
+    .sort((a, b) => b.createdAt - a.createdAt)
+  // "New", the Ask box (new-work-finds-its-own-home decision 9): what was typed
+  // or pasted in it goes to the New screen's composer, which it opens on the
+  // chats page, or takes the shell there from any other.
+  const openNew = projectThreads ? projectThreads.newThread : onNewChat
+  const newEpic = (seed = '', images: File[] = []) => {
+    seedNewChat(projectId, seed, images)
+    openNew()
+  }
+  const [newDraft] = useDraft(newChatDraftKey(projectId))
+  const glowing = useRoutedGlow(projectId)
+  const allEpics = chats.filter((t) => t.role === 'project' && t.id !== UNSTARTED_CHAT && !t.hidden).length
   // On the chats page its own pick, which leaves the Epics page for the chat; elsewhere the shell's door.
   const openEpic = (id: string) => (projectThreads ? projectThreads.pick(id) : onOpenChat?.(id))
   const allConversations = projectThreads?.allConversations ?? onOpenConversations
@@ -354,7 +371,7 @@ export function Sidebar(props: SidebarProps) {
             tooltipSide="bottom"
             onClick={onOpenCmdk}
           />
-          <CreateMenu onDraft={onDraft} onOpenNote={onOpenNote} />
+          <CreateMenu onNew={() => newEpic()} onDraft={onDraft} onOpenNote={onOpenNote} />
           <CollapseSidebarButton />
         </SidebarHead>
       )}
@@ -366,7 +383,8 @@ export function Sidebar(props: SidebarProps) {
           ) : (
             <SidebarEpics
               epics={epics}
-              other={other}
+              lone={other}
+              routing={routing}
               total={allEpics}
               currentChat={phone ? null : currentChat}
               currentFeature={currentFeature}
@@ -378,7 +396,9 @@ export function Sidebar(props: SidebarProps) {
               newWorkerFor={newWorkerFor}
               {...(phone ? {} : { epicActions: threadActionsFor })}
               onNewEpic={newEpic}
-              newEpicOpen={!phone && !!projectThreads?.newEpicOpen}
+              newEpicOpen={!phone && (!!projectThreads?.newEpicOpen || routing.some((t) => t.id === currentChat))}
+              newDraft={newDraft}
+              glowing={glowing}
               {...(onOpenAllFeatures
                 ? {
                     onShipped: (epicId: string) => onOpenAllFeatures({ shelf: 'shipped', epicId }),
@@ -422,13 +442,16 @@ export function Sidebar(props: SidebarProps) {
 /**
  * The Create menu beside the project’s name — the doors onto new work that is
  * not an epic (decisions.md #12): the backlog is where an idea is parked, and a
- * note is a thing you noticed. A new epic starts from the epic list's dotted
- * slot, its one way in (epics-that-look-alive decision 5).
+ * note is a thing you noticed. New work starts from "New", the Ask box atop
+ * the list, its one way in (new-work-finds-its-own-home decision 9).
  */
 export function CreateMenu({
+  onNew,
   onDraft,
   onOpenNote,
 }: {
+  /** A fresh New screen, whatever waits in the Ask box (new-work-finds-its-own-home decision 15). */
+  onNew?: () => void
   onDraft: () => void
   onOpenNote?: () => void
 }) {
@@ -438,6 +461,14 @@ export function CreateMenu({
         <IconButton label="Create" size="sm" icon={<IconPencil />} tooltipSide="bottom" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
+        {onNew && (
+          <CreateItem
+            icon={<IconPlus />}
+            label="New"
+            hint="Start new work; it finds its own home"
+            onSelect={onNew}
+          />
+        )}
         <CreateItem
           icon={<IconDoc />}
           label="Add to backlog"

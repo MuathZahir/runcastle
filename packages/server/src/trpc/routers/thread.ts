@@ -1,5 +1,7 @@
 import {
   AskAnswer,
+  RouteInput,
+  type RouteResult,
   EPIC_COLORS,
   EPIC_ICON_IDS,
   Effort,
@@ -23,11 +25,12 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, projectThreadEntry, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait } from '../../services/waits'
+import { routeCard } from '../../services/routing'
 import { publicProcedure, router } from '../context'
 
 /**
@@ -58,6 +61,11 @@ export const threadRouter = router({
    */
   list: publicProcedure.input(scope).query(({ ctx, input }): ThreadEntry[] => listThreads(ctx, input)),
 
+  /** One project chat by id, a hidden routed New chat included: what opens it from its address or its feature's Details. */
+  entry: publicProcedure
+    .input(z.object({ projectId: z.string(), threadId: z.string() }))
+    .query(({ ctx, input }): ThreadEntry | null => projectThreadEntry(ctx, input.projectId, input.threadId)),
+
   /**
    * Every agent working now on this machine, leads and workers together,
    * across every project, longest-running first: the sidebar foot's count and
@@ -77,6 +85,12 @@ export const threadRouter = router({
   events: publicProcedure
     .input(threadId.extend({ after: z.number().int().optional() }))
     .query(({ ctx, input }): { events: ThreadEvent[] } => ({ events: threadEvents(ctx, input.threadId, input.after) })),
+
+  /**
+   * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):
+   * every piece goes to its home at once, and the result says where the human lands.
+   */
+  route: publicProcedure.input(RouteInput).mutation(({ ctx, input }): Promise<RouteResult> => routeCard(ctx, input)),
 
   /** Send the human's message. Starts the agent when none runs; joins a running turn. */
   send: publicProcedure

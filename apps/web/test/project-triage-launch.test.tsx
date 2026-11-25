@@ -35,6 +35,7 @@ vi.mock('../src/trpc', () => {
       },
       thread: {
         list: { useQuery: query([]) },
+        entry: { useQuery: query(null) },
         new: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         rename: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
       },

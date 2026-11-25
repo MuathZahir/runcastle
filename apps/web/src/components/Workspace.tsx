@@ -1002,6 +1002,8 @@ export function Workspace({
       when={mergedAt ? { label: 'Merged', value: relTimeAgo(mergedAt) } : { label: 'Started', value: relTimeAgo(feature.createdAt) }}
       dependsOn={full.dependsOn}
       blocks={full.blocks}
+      // A quick feature's "Where this started": the New chat it was routed from.
+      {...(onOpenThread ? { onOpenThread } : {})}
     />
   )
 

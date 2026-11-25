@@ -52,6 +52,8 @@ import {
   InvolvementSchema,
   PreparedKey,
   ReviewFindingInput,
+  RouteHome,
+  RoutePiece,
   WITHHELD_FEATURE_DOCS,
   agentDigestFillRank,
   isAgentDigestDoc,
@@ -140,6 +142,7 @@ import {
 } from '../services/project-notes'
 import {
   getFeatureRow,
+  tryGetFeature,
   getProjectById,
   listRunsByFeature,
   projectForFeature,
@@ -157,6 +160,8 @@ import { updateSettings } from '../services/settings'
 import { NOTIFY_MAX_CHARS, toolNotifyHuman } from './notify-tool'
 import { registerOrchestratorRunTools } from './orchestrator-run-tools'
 import { recordFeatureAction, registerOrchestratorTools, requireProjectFeature } from './orchestrator-tools'
+import { type OpenEpic, openEpics } from '../services/routing'
+import { toolProposeRouting } from './routing-tool'
 import { MCP_READ_CEILING_CHARS, serializedLength } from './read-ceiling'
 import { CHARTER_DOC_KEY, contentSha, featureDocKey, recordSent, sentSha, tellOnce } from './sent-memory'
 
@@ -1788,6 +1793,21 @@ export interface CreateFeatureResult {
   lead?: 'asksFirst' | 'plansAlone'
 }
 
+/** A routing card's row as `propose_routing` takes it: the contract's piece, each field said for the agent. */
+const RoutePieceInput = RoutePiece.extend({
+  id: z.string().min(1).describe('Unique within the card, e.g. "p1".'),
+  title: z.string().min(1).describe('The row’s title: a few words.'),
+  why: z.string().describe('One line on why this home.'),
+  words: z.string().min(1).describe('The human’s own words for this piece: what an epic receives as their message.'),
+  brief: z.string().min(1).describe('The quick feature’s brief (markdown), shown when the row expands.'),
+  oneLiner: z.string().min(1).describe('The quick feature’s one line.'),
+  epicName: z.string().min(1).describe('Its name if it becomes a new epic: 1–3 words, Title Case.'),
+  home: RouteHome.describe('Where it goes: { kind: "epic", chatId }, { kind: "quick" }, { kind: "new" } or { kind: "dismiss" }.'),
+  noteIds: z.array(z.string()).optional().describe('The notes this piece routes (notes triage).'),
+  model: z.string().optional().describe('A quick feature’s model: an id from annotatedModels.'),
+  effort: EffortLevel.optional().describe('A quick feature’s effort, with its model.'),
+})
+
 /** The feature-scoped talk kinds that may park a draft (draft-features decision 6). */
 const DRAFTING_KINDS: readonly SessionKindT[] = ['chat', 'side']
 
@@ -1856,7 +1876,9 @@ export async function toolCreateFeature(
   launch: LaunchSessionOptions = {},
 ): Promise<CreateFeatureResult> {
   if (session.kind !== 'project') {
-    const created = await createFeatureFor(ctx, session, input)
+    // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4).
+    const epicId = session.featureId ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
+    const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : {})
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     return created
   }
@@ -1874,7 +1896,7 @@ export async function toolCreateFeature(
       ctx,
       session,
       { ...input, brief: briefWithInvolvement(input) },
-      { threadId: session.id },
+      { chat: { threadId: session.id } },
     )
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     if (input.draft) return created
@@ -1929,7 +1951,7 @@ async function createFeatureFor(
   ctx: AppCtx,
   session: SessionRow,
   input: CreateFeatureInput,
-  chat?: { threadId: string },
+  place: { chat?: { threadId: string }; epicId?: string } = {},
 ): Promise<CreateFeatureResult> {
   const project = createFeatureProject(ctx, session, input)
   const dependsOn = input.dependsOn ?? []
@@ -1971,7 +1993,8 @@ async function createFeatureFor(
     baseBranch: input.baseBranch,
     brief: input.brief,
     draft: input.draft,
-    ...(chat ? { chat } : {}),
+    ...(place.chat ? { chat: place.chat } : {}),
+    ...(place.epicId ? { epicId: place.epicId } : {}),
     ...(input.involvement ? { involvement: input.involvement } : {}),
     ...(model ? { model } : {}),
     ...(input.effort ? { effort: input.effort } : {}),
@@ -2093,6 +2116,12 @@ export interface ProjectContext {
   /** Says where shipped features' docs live and how to reach an unlisted one. */
   featureIndexNote: string
   /**
+   * The open epics a New chat may route work to (new-work-finds-its-own-home
+   * decision 1): each chat's id, name and its features' titles; the caller's
+   * own chat left out.
+   */
+  openEpics: OpenEpic[]
+  /**
    * The models an epic may pick for a feature (a-models-page-you-can-scan
    * decision 8): the project's noted models, each with the note that says when.
    * Empty when no model has a note, and then `create_feature` takes no model.
@@ -2175,6 +2204,7 @@ export async function toolGetProjectContext(
     adrsNote: ADRS_NOTE,
     featureIndex: featureIndex(ctx, project.id, session.id),
     featureIndexNote: FEATURE_INDEX_NOTE,
+    openEpics: openEpics(ctx, project.id, session.id),
     annotatedModels: annotatedModels(ctx, project),
   }
 }
@@ -2779,6 +2809,8 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   add_to_brief: ['project'],
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
+  // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
+  propose_routing: ['project'],
 }
 
 /**
@@ -3123,8 +3155,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Get project context',
         description:
-          'The project: base branch state, the charter, an index of live ADRs, a feature index and ' +
-          'the noted models you may pick for a feature. ' +
+          'The project: base branch state, the charter, an index of live ADRs, a feature index, the open ' +
+          'epics work may be routed to, and the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {
           full: z.boolean().optional().describe('Return the whole project row, every selectable base and the charter.'),
@@ -3134,6 +3166,29 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(await toolGetProjectContext(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('propose_routing')) {
+    server.registerTool(
+      'propose_routing',
+      {
+        title: 'Propose where the work goes',
+        description:
+          'Show the routing card in this New chat: one row per piece of the human’s message (or per note), each ' +
+          'with its home: an open epic from get_project_context’s openEpics, a quick feature, a new epic, or ' +
+          'dismiss for a note. The human accepts or changes it; accepting routes every piece. A newer card ' +
+          'replaces the open one. Refused once this chat is an epic.',
+        inputSchema: {
+          pieces: z.array(RoutePieceInput).min(1).describe('One row per piece of work, in the order the human wrote them.'),
+          notes: z.boolean().optional().describe('The pieces are project notes (triage): each carries its noteIds.'),
+        },
+      },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolProposeRouting(rs.ctx, rs.session, args))
       },
     )
   }

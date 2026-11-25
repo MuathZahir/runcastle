@@ -238,7 +238,7 @@ describe('runcastle on a phone', () => {
     expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
   })
 
-  it('switches epics from its title, which also offers New epic', async () => {
+  it('switches epics from its title, which also offers New', async () => {
     const thread = (id: string, title: string, createdAt: number): ThreadEntry => ({
       id,
       title,
@@ -253,7 +253,7 @@ describe('runcastle on a phone', () => {
     fireEvent.click(await screen.findByRole('button', { name: /— switch chat$/ }))
     const sheet = screen.getByRole('dialog', { name: 'Epics' })
     // First, above every thread, so it needs no scroll (phone-fixes decision 1).
-    expect(within(sheet).getAllByRole('button')[0]?.textContent).toBe('New epic')
+    expect(within(sheet).getAllByRole('button')[0]?.textContent).toBe('New')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Audit the journal' }))
     expect(screen.queryByRole('dialog', { name: 'Epics' })).toBeNull()
     await waitFor(() => expect(window.location.search).toBe('?thread=th_old'))
@@ -288,11 +288,11 @@ describe('runcastle on a phone', () => {
     await screen.findByRole('textbox', { name: /what did you just notice/i })
   })
 
-  it('starts a new epic from the list’s dotted slot, saving nothing until its first message (epics-that-look-alive decision 5)', async () => {
+  it('opens New from the list’s Ask box, saving nothing until its first message (new-work-finds-its-own-home decision 9)', async () => {
     const created: unknown[] = []
     render(<Root path={LIST} extra={{ thread: { new: (input: unknown) => (created.push(input), { threadId: 'th_born' }) } } as TrpcFakes} />)
     await onList()
-    fireEvent.click(screen.getByRole('button', { name: 'New epic' }))
+    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
     await waitFor(() => expect(window.location.pathname).toBe(`/p/${PROJECT_ID}/chat`))
     expect(await screen.findByRole('button', { name: 'Back to the list' })).toBeTruthy()
     expect(await screen.findByText('What are we building?')).toBeTruthy()

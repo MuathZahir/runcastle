@@ -546,6 +546,7 @@ describe('project-session MCP tools', () => {
       'adrsNote',
       'featureIndex',
       'featureIndexNote',
+      'openEpics',
       'annotatedModels',
     ])
   })

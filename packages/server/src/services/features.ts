@@ -187,9 +187,16 @@ export interface CreateFeatureInput {
   /**
    * The orchestrator chat creating it: it becomes the feature's epic, and
    * `feature.created` names it as `createdBy`.
-   * Absent for New feature and for a draft a feature's agent parks.
+   * Absent for New feature, a quick feature and a draft a feature's agent parks.
    */
   chat?: { threadId: string }
+  /**
+   * The epic a draft a feature's agent parks joins: its own feature's
+   * (new-work-finds-its-own-home decision 4). Only when `chat` is absent.
+   */
+  epicId?: string
+  /** The hidden New chat a quick feature was routed from (decision 6). */
+  startedInThreadId?: string
   /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
   involvement?: Involvement
   /** The epic's pick (a-models-page-you-can-scan decision 8), already checked against the noted models. */
@@ -222,10 +229,11 @@ export async function createFeature(
     baseBranch,
     status,
     createdAt: Date.now(),
-    chatId: input.chat?.threadId ?? null,
+    chatId: input.chat?.threadId ?? input.epicId ?? null,
     involvement: input.involvement ?? DEFAULT_INVOLVEMENT,
     model: input.model ?? null,
     effort: input.effort ?? null,
+    startedInThreadId: input.startedInThreadId ?? null,
   }
   const inserted = ctx.db.insert(features).values(row).returning().get()
   const feature = rowToFeature(inserted)

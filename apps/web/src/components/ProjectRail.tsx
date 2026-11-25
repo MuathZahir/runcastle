@@ -200,7 +200,7 @@ function AllProjectsFace({ size, current }: { size: keyof typeof SIZE; current: 
   )
 }
 
-/** "Open a project": a dotted tile, the same dotted edge as the epic list's "New epic". */
+/** "Open a project": a dotted tile. */
 function RailOpenFace({ size }: { size: keyof typeof SIZE }) {
   return (
     <span
