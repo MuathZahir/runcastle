@@ -31,6 +31,7 @@ import {
   IconDoc,
   IconList,
   IconPencil,
+  IconPlus,
   IconSearch,
   IconX,
 } from '../icons'
@@ -210,9 +211,11 @@ export function Sidebar(props: SidebarProps) {
   const shown = (t: ThreadEntry) =>
     t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
   const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isRouting(t, features))
-  // A New chat still routing is no epic yet: one thin line under the Ask box (new-work-finds-its-own-home decision 14).
+  // A New chat still routing is no epic yet: the newest takes the Ask box's face (new-work-finds-its-own-home decisions 14, 15).
   // In front, it is still the New screen, so the Ask box steps out as it does there.
-  const routing = chats.filter((t) => t.role === 'project' && shown(t) && isRouting(t, features))
+  const routing = chats
+    .filter((t) => t.role === 'project' && shown(t) && isRouting(t, features))
+    .sort((a, b) => b.createdAt - a.createdAt)
   // "New", the Ask box (new-work-finds-its-own-home decision 9): what was typed
   // or pasted in it goes to the New screen's composer, which it opens on the
   // chats page, or takes the shell there from any other.
@@ -368,7 +371,7 @@ export function Sidebar(props: SidebarProps) {
             tooltipSide="bottom"
             onClick={onOpenCmdk}
           />
-          <CreateMenu onDraft={onDraft} onOpenNote={onOpenNote} />
+          <CreateMenu onNew={() => newEpic()} onDraft={onDraft} onOpenNote={onOpenNote} />
           <CollapseSidebarButton />
         </SidebarHead>
       )}
@@ -443,9 +446,12 @@ export function Sidebar(props: SidebarProps) {
  * the list, its one way in (new-work-finds-its-own-home decision 9).
  */
 export function CreateMenu({
+  onNew,
   onDraft,
   onOpenNote,
 }: {
+  /** A fresh New screen, whatever waits in the Ask box (new-work-finds-its-own-home decision 15). */
+  onNew?: () => void
   onDraft: () => void
   onOpenNote?: () => void
 }) {
@@ -455,6 +461,14 @@ export function CreateMenu({
         <IconButton label="Create" size="sm" icon={<IconPencil />} tooltipSide="bottom" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-72">
+        {onNew && (
+          <CreateItem
+            icon={<IconPlus />}
+            label="New"
+            hint="Start new work; it finds its own home"
+            onSelect={onNew}
+          />
+        )}
         <CreateItem
           icon={<IconDoc />}
           label="Add to backlog"

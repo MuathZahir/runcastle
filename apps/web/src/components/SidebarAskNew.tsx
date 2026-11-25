@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { cx } from '../ui'
 import { IconArrowRight, IconBranch, IconPlus } from '../icons'
+import type { ThreadEntry } from '../lib/chat-thread'
 import { epicStyle } from '../lib/epic-look'
 import type { Epic } from '../lib/feature-ui/epics'
 import { EpicGlyph } from './SidebarEpics'
+import { NeedMark } from './SidebarEpicFeatures'
 
 /**
  * "New" as the Ask box (new-work-finds-its-own-home decisions 8, 9): the New
@@ -15,6 +17,10 @@ import { EpicGlyph } from './SidebarEpics'
  *
  * While New is open the box leaves through the sidebar's edge and its slot
  * closes; back from New, the slot opens and the box glides in again.
+ *
+ * A New chat still routing (decision 15) takes the box's face: its first
+ * words, and "Waiting for you · where it goes". A click opens that chat; a
+ * typed key or a paste still opens a fresh New screen.
  * Reference: `preview/lone-features.html`.
  */
 
@@ -63,7 +69,9 @@ export function SidebarAskNew({
   epics,
   open,
   draft = '',
+  routing = [],
   onOpen,
+  onOpenRouting,
 }: {
   /** The listed epics: the example that fits one, and the dots under the question. */
   epics: readonly Epic[]
@@ -71,8 +79,12 @@ export function SidebarAskNew({
   open: boolean
   /** Words left unsent on the New screen: the box shows them until you go back. */
   draft?: string
+  /** New chats still routing, newest first: the newest takes the box's face (decision 15). */
+  routing?: readonly ThreadEntry[]
   /** Open the New screen, carrying a typed key or a paste (words and pictures). */
   onOpen: (seed: string, images: File[]) => void
+  /** Open a New chat still routing: a plain click on the box while one waits. */
+  onOpenRouting?: (chatId: string) => void
 }) {
   const examples = askExamples(epics)
   const [hover, setHover] = useState(false)
@@ -94,7 +106,10 @@ export function SidebarAskNew({
     return () => clearTimeout(t)
   }, [hover, typed, done])
   const unsent = draft.trim().split('\n')[0] ?? ''
-  const showing = hover && typed > 0 && !unsent
+  // Words you were typing were the last thing you did: they keep the face over a chat waiting to be routed.
+  const waiting = unsent || !onOpenRouting ? undefined : routing[0]
+  const more = waiting ? routing.length - 1 : 0
+  const showing = hover && typed > 0 && !unsent && !waiting
   const box = useRef<HTMLButtonElement | null>(null)
   const [height, setHeight] = useState(66)
   const opening = (seed: string, images: File[] = []) => {
@@ -119,13 +134,29 @@ export function SidebarAskNew({
   const face = (
     <>
       <span className="flex min-w-0 items-center text-md">
-        <span className={cx('truncate', showing || unsent ? 'text-text' : 'text-text-tertiary')}>
-          {showing ? ex.words.slice(0, typed) : unsent || 'What are we building?'}
+        <span className={cx('truncate', showing || unsent || waiting ? 'text-text' : 'text-text-tertiary')}>
+          {showing ? ex.words.slice(0, typed) : unsent || waiting?.title || 'What are we building?'}
         </span>
-        <span aria-hidden className={cx('ml-px h-4 w-[1.5px] shrink-0 rounded-full bg-accent', !(showing && !done) && 'animate-caret')} />
+        {!waiting && (
+          <span aria-hidden className={cx('ml-px h-4 w-[1.5px] shrink-0 rounded-full bg-accent', !(showing && !done) && 'animate-caret')} />
+        )}
       </span>
       <span className="flex h-5 min-w-0 items-center gap-1.5 text-xs text-text-tertiary">
-        {unsent ? (
+        {waiting ? (
+          <>
+            {waiting.state === 'working' ? (
+              <span className="truncate text-shimmer">Finding where it goes</span>
+            ) : (
+              <span className="truncate">Waiting for you · where it goes</span>
+            )}
+            {more > 0 && <span className="shrink-0">· +{more} more</span>}
+            {waiting.need && (
+              <span className="ml-auto inline-flex shrink-0">
+                <NeedMark kind="question" soft />
+              </span>
+            )}
+          </>
+        ) : unsent ? (
           <span className="truncate">Not sent yet</span>
         ) : showing && done ? (
           <span key={i} className="flex min-w-0 animate-land-in items-center gap-1.5">
@@ -162,8 +193,15 @@ export function SidebarAskNew({
       <button
         ref={box}
         type="button"
-        aria-label={unsent ? `New: ${unsent} (not sent yet)` : 'New: What are we building?'}
-        onClick={() => opening('')}
+        aria-label={
+          unsent
+            ? `New: ${unsent} (not sent yet)`
+            : waiting
+              ? `New: ${waiting.title} (waiting for you to route it)`
+              : 'New: What are we building?'
+        }
+        data-routing={waiting?.id}
+        onClick={() => (waiting && onOpenRouting ? onOpenRouting(waiting.id) : opening(''))}
         onKeyDown={(e) => {
           // A printable key opens New with that key already typed there.
           if (e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) {

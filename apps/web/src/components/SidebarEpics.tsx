@@ -350,42 +350,6 @@ export function SidebarEpicCard({
   );
 }
 
-/**
- * A New chat still routing (new-work-finds-its-own-home decision 14): one thin
- * line under the Ask box, "Routing: CSV export…", gone once its card is
- * accepted. Working, the words shimmer; waiting on the card, the amber mark.
- */
-export function SidebarRoutingLine({
-  chat,
-  active,
-  onOpen,
-}: {
-  chat: ThreadEntry;
-  active: boolean;
-  onOpen: (chatId: string) => void;
-}) {
-  const working = chat.state === "working";
-  return (
-    <button
-      type="button"
-      data-routing={chat.id}
-      title={`Routing: ${chat.title}`}
-      aria-current={active ? "page" : undefined}
-      onClick={() => onOpen(chat.id)}
-      className={cx(
-        "flex h-7 w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-left text-sm transition-[background] duration-(--dur-2) ease-app",
-        active ? "bg-surface-selected" : "hover:bg-surface-hover",
-      )}
-    >
-      <span className={cx("shrink-0 text-text-tertiary", working && "text-shimmer")}>Routing:</span>
-      <span className={cx("min-w-0 flex-1 truncate", active ? "text-text" : "text-text-secondary")}>
-        {chat.title}
-      </span>
-      {chat.need && <NeedMark kind="question" soft />}
-    </button>
-  );
-}
-
 const NO_GLOW: ReadonlySet<string> = new Set();
 
 /** A ring that comes and goes twice around a card or a row that just received routed work. */
@@ -406,7 +370,7 @@ export interface SidebarEpicsProps {
   epics: readonly Epic[];
   /** Lone features: in motion with no epic, each its own row (new-work-finds-its-own-home decision 2). */
   lone?: readonly FeatureListItem[];
-  /** New chats still routing (new-work-finds-its-own-home decision 14): thin lines under the Ask box, not epics. */
+  /** New chats still routing, newest first (new-work-finds-its-own-home decision 15): not epics; the newest takes the Ask box's face. */
   routing?: readonly ThreadEntry[];
   /** Every epic the project has, listed or not: "All N epics". */
   total: number;
@@ -511,21 +475,11 @@ export function SidebarEpics({
             epics={epics}
             open={newEpicOpen}
             draft={newDraft}
+            routing={routing}
             onOpen={onNewEpic}
+            onOpenRouting={onOpenEpic}
           />
         ))}
-      {routing.length > 0 && (
-        <section aria-label="Routing" className="-mt-1 flex flex-col gap-px">
-          {routing.map((t) => (
-            <SidebarRoutingLine
-              key={t.id}
-              chat={t}
-              active={t.id === currentChat}
-              onOpen={onOpenEpic}
-            />
-          ))}
-        </section>
-      )}
       <div className="flex flex-col gap-5">
         <section aria-label={many} className="flex flex-col gap-1.5">
           {loneRows.length > 0 && <SectionLabel>{many}</SectionLabel>}

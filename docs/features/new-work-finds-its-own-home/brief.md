@@ -103,6 +103,11 @@ Involve me in: Everything
 **Decision:** Until its routing card is accepted, a New chat stays out of the Epics list. It shows as one thin line under the Ask box, "Routing: CSV export…" (a triage chat: "Routing: 3 open notes"), which opens the chat and disappears once the work is routed. The routing card's pickers leave such chats out too.
 **Why:** Built first, a New chat waiting on its card showed as an epic card, which it is not yet. The human took the lead's pick (2026-11-25): "Go with your recommendation".
 
+### 15. The Ask box wears a New chat still routing
+**Decision:** No separate "Routing:" line. While a New chat waits to be routed, the Ask box shows its first words in place of "What are we building?", with "Waiting for you · where it goes" under them ("+1 more" when another waits; the older ones stay on the Epics page). A click opens that chat; typing or pasting into the box still opens a fresh New screen, and the Create menu gets a "New" item for a fresh one. Words left unsent on the New screen keep the box's face over a waiting chat. Inside the routing chat the box steps out, as on the New screen.
+**Why:** The human: "Why would we need another button? Maybe just show the text instead of "What are we building" or something..", then "Try that" to the lead's details.
+**Supersedes:** 14 (only the separate line; such a chat still stays out of the Epics list and the pickers)
+
 ## Build notes
 
 - **Contract** (lead, `packages/core/src/thread.ts`): `RouteHome` (epic | quick | new | dismiss), `RoutePiece`, `RoutedPiece`, `RouteLanding`, `RouteInput`/`RouteResult` for `thread.route`; events `routing_proposed` and `routing_done`; `view.routing` holds the open card and makes the thread `waiting` once its turn ends.

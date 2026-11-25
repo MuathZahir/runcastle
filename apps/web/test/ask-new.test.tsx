@@ -38,6 +38,54 @@ afterEach(() => {
   localStorage.clear()
 })
 
+describe('a New chat still routing takes the box (new-work-finds-its-own-home decision 15)', () => {
+  const routing = (id: string, title: string, over: Partial<ThreadEntry> = {}): ThreadEntry => ({
+    ...chat(id, title),
+    state: 'waiting',
+    need: { why: 'Where the work goes', since: 1, threadId: id, by: 'agent' },
+    ...over,
+  })
+
+  it('shows the newest one\'s words; a click opens it, a typed key or a paste still opens a fresh New', () => {
+    const onOpen = vi.fn()
+    const onOpenRouting = vi.fn()
+    render(
+      <SidebarAskNew
+        epics={epics}
+        open={false}
+        routing={[routing('r2', 'Search should match slugs too'), routing('r1', 'Older one')]}
+        onOpen={onOpen}
+        onOpenRouting={onOpenRouting}
+      />,
+    )
+    expect(box().textContent).toContain('Search should match slugs too')
+    expect(box().textContent).toContain('Waiting for you · where it goes')
+    expect(box().textContent).toContain('+1 more')
+    expect(box().textContent).not.toContain('What are we building?')
+    fireEvent.click(box())
+    expect(onOpenRouting).toHaveBeenCalledWith('r2')
+    expect(onOpen).not.toHaveBeenCalled()
+    fireEvent.keyDown(box(), { key: 'M' })
+    expect(onOpen).toHaveBeenCalledWith('M', [])
+  })
+
+  it('says the agent is still finding the home while it works', () => {
+    render(<SidebarAskNew epics={epics} open={false} routing={[routing('r', 'CSV export', { state: 'working', need: null })]} onOpen={vi.fn()} onOpenRouting={vi.fn()} />)
+    expect(box().textContent).toContain('Finding where it goes')
+  })
+
+  it('gives the face back to words left unsent on the New screen', () => {
+    const onOpen = vi.fn()
+    const onOpenRouting = vi.fn()
+    render(<SidebarAskNew epics={epics} open={false} draft="half a thought" routing={[routing('r', 'CSV export')]} onOpen={onOpen} onOpenRouting={onOpenRouting} />)
+    expect(box().textContent).toContain('half a thought')
+    expect(box().textContent).not.toContain('CSV export')
+    fireEvent.click(box())
+    expect(onOpen).toHaveBeenCalledWith('', [])
+    expect(onOpenRouting).not.toHaveBeenCalled()
+  })
+})
+
 describe('the Ask box', () => {
   it('asks "What are we building?" and opens New on a click, carrying nothing', () => {
     const onOpen = vi.fn()

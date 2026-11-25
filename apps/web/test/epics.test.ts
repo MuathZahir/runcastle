@@ -286,13 +286,13 @@ describe('a New chat still routing (new-work-finds-its-own-home decision 14)', (
     expect(isRouting(chat('w', 'Worker', { role: 'worker' }), features)).toBe(false)
   })
 
-  it('shows as a thin "Routing:" line under the Ask box, not as an epic card', () => {
+  it('is no epic card: the Ask box wears its words instead (decision 15)', () => {
     const html = renderToStaticMarkup(
       createElement(SidebarEpics, {
         epics: epicsFrom([named, fresh], [], (t) => !isRouting(t, [])).epics,
         routing: [fresh],
         total: 2,
-        currentChat: 'new',
+        currentChat: null,
         currentFeature: null,
         onOpenEpic: () => {},
         onSelectFeature: () => {},
@@ -301,11 +301,10 @@ describe('a New chat still routing (new-work-finds-its-own-home decision 14)', (
       }),
     )
     expect(html).toContain('data-routing="new"')
-    expect(html).toContain('Routing:')
+    expect(html).toContain('Waiting for you · where it goes')
     expect(html).not.toContain('data-epic="new"')
     expect(html).toContain('data-epic="pay"')
-    expect(html.indexOf('What are we building?')).toBeLessThan(html.indexOf('CSV export for invoices'))
+    expect(html).not.toContain('What are we building?')
     expect(html.indexOf('CSV export for invoices')).toBeLessThan(html.indexOf('Payment System'))
-    expect(html).toMatch(/data-routing="new"[^>]*aria-current="page"/)
   })
 })

@@ -721,10 +721,9 @@ describe('New chat with a chat running', () => {
     })
     expect(threadNew).toHaveBeenCalledTimes(1)
     expect(chatInFront()?.dataset.thread).toBe('th_new')
-    // Sent, it is a New chat still routing (decision 14): a thin line, not an epic,
-    // and still the New screen, so the Ask box stays out while it is in front.
+    // Sent, it is a New chat still routing (decisions 14, 15): no epic, and still
+    // the New screen, so the Ask box stays out while it is in front.
     expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
-    expect(document.querySelector('[data-routing="th_new"]')?.getAttribute('aria-current')).toBe('page')
     expect(orchestratorChats()).not.toContain('New chat')
   })
 
