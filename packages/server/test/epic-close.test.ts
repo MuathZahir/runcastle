@@ -184,10 +184,10 @@ describe('opening again by itself (decisions 1, 6)', () => {
 })
 
 describe('deleting epics (decisions 2, 9)', () => {
-  it('deletes drafts and never-shipped archived features, keeps shipped ones without the epic, and removes the chat', async () => {
+  it('deletes its drafts, keeps shipped and archived features without the epic, and removes the chat', async () => {
     const e = epic('Payments')
     const draft = seedFeature(ctx, project.id, { slug: 'draft-one', chatId: e.id, status: 'draft', baseBranch: null })
-    const dropped = seedFeature(ctx, project.id, { slug: 'dropped', chatId: e.id, status: 'archived' })
+    const archived = seedFeature(ctx, project.id, { slug: 'archived', chatId: e.id, status: 'archived' })
     const shipped = seedFeature(ctx, project.id, { slug: 'shipped', chatId: e.id, status: 'shipped' })
     const shippedThenArchived = seedFeature(ctx, project.id, { slug: 'old', chatId: e.id, status: 'archived' })
     emit(ctx, shippedThenArchived.id, { type: 'feature.shipped', message: 'shipped' })
@@ -197,12 +197,12 @@ describe('deleting epics (decisions 2, 9)', () => {
 
     expect(deleted).toEqual([e.id])
     const left = ctx.db.select({ id: features.id, chatId: features.chatId }).from(features).all()
-    expect(left.map((f) => f.id).sort()).toEqual([shipped.id, shippedThenArchived.id].sort())
+    expect(left.map((f) => f.id).sort()).toEqual([archived.id, shipped.id, shippedThenArchived.id].sort())
     expect(left.every((f) => f.chatId === null)).toBe(true)
     expect(ctx.db.select().from(sessions).where(eq(sessions.id, e.id)).get()).toBeUndefined()
     expect(existsSync(sessionDir(e.id))).toBe(false)
     expect(eventsOf(THREAD_DELETED).map((ev) => ev.data)).toEqual([{ sessionId: e.id, name: 'Payments' }])
-    expect(listFeatures(ctx, project.id).some((f) => f.id === draft.id || f.id === dropped.id)).toBe(false)
+    expect(listFeatures(ctx, project.id).some((f) => f.id === draft.id)).toBe(false)
   })
 
   it('is refused, deleting nothing, while one of them is blocked', async () => {
