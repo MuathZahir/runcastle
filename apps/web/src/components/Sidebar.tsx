@@ -61,7 +61,7 @@ import {
   type FeatureWorkers,
 } from './SidebarParts'
 import { SidebarEpics } from './SidebarEpics'
-import { EpicLookPopover } from './EpicLookPopover'
+import { useEpicActions } from './epic-actions'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
 
 export interface SidebarProps {
@@ -183,12 +183,17 @@ export function Sidebar(props: SidebarProps) {
   const published = useSidebarThreads()
   const threadActions = useThreadActions()
   const [renaming, setRenaming] = useState<{ threadId: string; title: string } | null>(null)
-  // The epic whose colour-and-icon picker is open (epics-that-look-alive decision 3).
-  const [lookOf, setLookOf] = useState<ThreadEntry | null>(null)
+  // An epic's menu, with Close and Delete (close-and-delete-epics decision 4): the same builder the All epics page uses.
+  const epicActions = useEpicActions({
+    threads: threadList ?? [],
+    features,
+    onDeleted: (ids) => {
+      if (projectThreads?.current && ids.includes(projectThreads.current)) projectThreads.allConversations?.()
+    },
+  })
   // A chat nobody has started has no thread yet: nothing to rename or export.
-  const threadActionsFor = (t: ThreadEntry): FeatureAction[] => t.id === UNSTARTED_CHAT ? [] : [
+  const threadActionsFor = (t: ThreadEntry): FeatureAction[] => t.id === UNSTARTED_CHAT ? [] : t.role === 'project' ? epicActions.menuFor(t) : [
     { key: 'rename', label: 'Rename…', onSelect: () => setRenaming({ threadId: t.id, title: t.title }) },
-    ...(t.role === 'project' ? [{ key: 'look', label: 'Colour and icon…', onSelect: () => setLookOf(t) }] : []),
     { key: 'export', label: 'Export as Markdown', icon: <IconDoc />, onSelect: () => threadActions.exportMarkdown(t.id, t.title) },
     ...(published?.errand?.threadId === t.id
       ? [{ key: 'close-errand', label: 'Close the scenario chat', icon: <IconX />, onSelect: published.errand.close }]
@@ -424,7 +429,7 @@ export function Sidebar(props: SidebarProps) {
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 
       {deleteDialog}
-      {lookOf && <EpicLookPopover key={lookOf.id} chat={lookOf} onClose={() => setLookOf(null)} />}
+      {epicActions.dialogs}
       {renaming && (
         <RenameThreadDialog
           title={renaming.title}

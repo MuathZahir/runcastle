@@ -134,3 +134,87 @@ describe('ConversationsPage', () => {
     expect(screen.queryAllByRole('region')).toEqual([])
   })
 })
+
+/** Close and delete epics (decisions 3, 5, 7, 9): the Open · Closed switch, Select, and the bar. */
+describe('ConversationsPage — closing and deleting', () => {
+  const calls: { close: string[][]; reopen: string[][]; delete: string[][] } = { close: [], reopen: [], delete: [] }
+  const bulk = {
+    close: (ids: string[]) => calls.close.push(ids),
+    reopen: (ids: string[]) => calls.reopen.push(ids),
+    delete: (ids: string[]) => calls.delete.push(ids),
+  }
+  afterEach(() => {
+    calls.close.length = 0
+    calls.reopen.length = 0
+    calls.delete.length = 0
+  })
+  const titles = () => groups().flatMap(([, rows]) => rows as string[])
+  const mixed = [
+    chat({ id: 'o1', title: 'Billing' }),
+    chat({ id: 'o2', title: 'Search', updatedAt: NOW - 2 * DAY }),
+    chat({ id: 'b1', title: 'Busy one', state: 'working' }),
+    chat({ id: 'c1', title: 'Old audit', closedAt: NOW - 3 * DAY }),
+    chat({ id: 'c2', title: 'Older audit', closedAt: NOW - 40 * DAY }),
+  ]
+  const mountBulk = (threads: ThreadEntry[]) =>
+    render(
+      <ConversationsPage
+        threads={threads}
+        onOpen={() => {}}
+        now={NOW}
+        bulk={bulk}
+        blockedFor={(t) => (t.state === 'working' ? 'Working — wait for it or stop it' : null)}
+      />,
+    )
+
+  it('opens on the open epics, with a switch counting both', () => {
+    mountBulk(mixed)
+    expect(titles().sort()).toEqual(['Billing', 'Busy one', 'Search'])
+    expect(screen.getByRole('radio', { name: /Open\s*3/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Closed\s*2/ })).toBeTruthy()
+  })
+
+  it('shows the closed ones on Closed, by when they were closed, each saying so', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('radio', { name: /Closed/ }))
+    expect(groups()).toEqual([
+      ['This week', ['Old audit']],
+      ['Earlier', ['Older audit']],
+    ])
+    expect(document.body.textContent).toContain('Closed 3d ago')
+  })
+
+  it('has no switch while nothing is closed', () => {
+    mountBulk(mixed.filter((t) => t.closedAt === undefined))
+    expect(screen.queryByRole('radio', { name: /Closed/ })).toBeNull()
+  })
+
+  it('ticks open epics and closes them from the bar; a busy one cannot be ticked', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    const busy = screen.getByRole('button', { name: 'Tick Busy one' }) as HTMLButtonElement
+    expect(busy.disabled).toBe(true)
+    expect(busy.title).toBe('Busy one — Working — wait for it or stop it')
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Billing' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Search' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close 2' }))
+    expect(calls.close).toEqual([['o1', 'o2']])
+  })
+
+  it('selects all that can be ticked, and Delete… hands them to the caller to ask', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select all 2' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
+    expect(calls.delete).toEqual([['o1', 'o2']])
+  })
+
+  it('reopens from the Closed side', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('radio', { name: /Closed/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Old audit' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reopen 1' }))
+    expect(calls.reopen).toEqual([['c1']])
+  })
+})

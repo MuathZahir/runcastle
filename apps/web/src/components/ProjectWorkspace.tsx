@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { useSessionBranch } from '../lib/use-session-branch'
@@ -33,6 +33,11 @@ import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
 import type { RouteResult } from '@runcastle/core'
 import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
+import { epicIsOpen } from '@runcastle/core'
+import type { ThreadEntry } from '../lib/chat-thread'
+import type { FeatureListItem } from '../lib/api'
+import { featuresOf, useEpicActions } from './epic-actions'
+import { EpicCloseOffer, EpicClosedLine } from './chat/thread/EpicClose'
 import { relTime } from '../lib/format'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
@@ -241,15 +246,16 @@ export function ProjectWorkspace({
     if (conversations) onCloseConversations?.()
   }
   // Every open epic, for the routing card's pickers: all of the project's
-  // epics but the New chat asking (no epic is closed yet: Close and delete
-  // epics has not landed), the newest-moved first.
+  // epics but the New chat asking, the newest-moved first. Open is the one
+  // rule the server accepts a home by (`epicIsOpen` in core), so a closed
+  // epic is never offered (close-and-delete-epics build notes).
   const routeEpics = (except: string | null): RouteEpic[] => {
     const now = Date.now()
     const features = featuresQ.data ?? []
     const { epics } = epicsFrom(
       listed.filter((t) => t.id !== except),
       features,
-      (t) => !isNewChat(t, features),
+      (t) => epicIsOpen(t, features),
     )
     return epics
       .sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
@@ -388,6 +394,20 @@ export function ProjectWorkspace({
   })
   // An unstarted project's one action is its Start button: the header names nothing more.
   const inFrontEntry = inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
+  // An epic's Close, Reopen and Delete (close-and-delete-epics decisions 4, 7, 9):
+  // the All epics page's rows and bar, and the epic chat's offer and closed line.
+  // Deleting the epic in front leaves for All epics.
+  const epicActions = useEpicActions({
+    threads: listed,
+    features: featuresQ.data ?? [],
+    onDeleted: (ids) => {
+      if (inFront && ids.includes(inFront)) {
+        setFront(undefined)
+        setListing(true)
+      }
+    },
+  })
+  const epicTail = epicChatTail(inFrontEntry, featuresQ.data ?? [], epicActions)
   const inFrontTitle = !inFront
     ? drafting
       ? NEW_EPIC_TITLE
@@ -494,7 +514,16 @@ export function ProjectWorkspace({
           chat={
             // One thread in front, or the Conversations page.
             <>
-              {allChats && !chatHidden && <ConversationsPage threads={listed} pending={listQ.isPending} onOpen={open} />}
+              {allChats && !chatHidden && (
+                <ConversationsPage
+                  threads={listed}
+                  pending={listQ.isPending}
+                  onOpen={open}
+                  actionsFor={epicActions.menuFor}
+                  blockedFor={epicActions.blockedFor}
+                  bulk={epicActions.bulk}
+                />
+              )}
               {!allChats && opening && !chatHidden && <ThreadOpening />}
               {!allChats && inFront && !chatHidden && workerFront && (
                 // The project drive's Scenarios worker, with the worker's assignment card and foot.
@@ -529,6 +558,7 @@ export function ProjectWorkspace({
                   onOpenThread={open}
                   landing={landing}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
+                  {...(drafting ? {} : epicTail)}
                 />
               )}
               {/* A project with no chats yet opens on its one button
@@ -577,6 +607,7 @@ export function ProjectWorkspace({
         />
       </ScenarioChatContext.Provider>
       </div>
+      {epicActions.dialogs}
       {routed && drafting && !allChats && (
         <RoutedPopup
           routed={routed.routed}
@@ -592,4 +623,41 @@ export function ProjectWorkspace({
       )}
     </section>
   )
+}
+
+/**
+ * What an epic's chat shows of its lifecycle (close-and-delete-epics decisions 8,
+ * 10): while closed, the line above the composer with Reopen; while its agent's
+ * close offer stands and nothing of it is in progress, the wrap-up card at the
+ * thread's end. Its recent merges are its shipped features, newest first, each
+ * dated by its last activity (the merge is a shipped feature's last).
+ */
+function epicChatTail(
+  chat: ThreadEntry | undefined,
+  features: readonly FeatureListItem[],
+  actions: ReturnType<typeof useEpicActions>,
+): { tail?: ReactNode; composerStrip?: ReactNode } {
+  if (!chat || chat.role !== 'project') return {}
+  if (chat.closedAt !== undefined) {
+    return {
+      composerStrip: <EpicClosedLine closedAt={chat.closedAt} busy={actions.reopening} onReopen={() => actions.reopen([chat.id])} />,
+    }
+  }
+  if (chat.closeOfferedAt === undefined || actions.blockedFor(chat)) return {}
+  const own = featuresOf(chat.id, features)
+  const shipped = own.filter((f) => f.status === 'shipped').sort((a, b) => b.lastActivityAt - a.lastActivityAt)
+  return {
+    tail: (
+      <EpicCloseOffer
+        epic={{ title: chat.title, color: chat.color ?? null, icon: chat.icon ?? null }}
+        shipped={shipped.length}
+        drafts={own.filter((f) => f.status === 'draft').length}
+        startedAt={chat.createdAt}
+        recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
+        busy={actions.closing}
+        onClose={() => actions.close([chat.id])}
+        onLater={() => actions.dismissOffer(chat.id)}
+      />
+    ),
+  }
 }
