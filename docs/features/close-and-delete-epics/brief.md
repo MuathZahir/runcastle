@@ -110,3 +110,15 @@ Check first: 6, 7, 9 (the human approved the designs without changing them)
 **Who builds**: the server side (migration, services, router, the close-offer tool, routing skips, tests) was meant for an "on its own" worker, but its first message sat held by runcastle's usage-limit hold and it never started, so it was dropped and a subagent of the lead builds it instead. I wire the web side myself: the shared epic menu hook (`components/epic-actions.tsx`), the sidebar menu, the All epics page, and the epic chat's offer card and closed line. Shipped features carry no merge time, so the card dates each by its last activity. Then one drive review.
 
 **As built** (2026-11-26): the offer tool ignores "working" (the epic's agent calls it mid-turn), so it is refused only while the epic is closed or a feature of it is in progress. Delete takes only parked drafts; shipped and archived features stay, with no epic (the review found archived ones going unmentioned by the dialog). The existing merge-news line "Nothing of this epic is in progress" already tells the agent when to offer, so no new line. Closing drops a standing offer. The project skill's rule 15 now says to call `offer_close_epic` instead of telling the human the epic is done.
+
+## Review summary
+
+- Shipped: 2026-11-26
+- 22 commits · 50 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Deleting an epic also deletes its archived features, but the delete dialog never says so** (defect, medium) — fixed: 99107d31: deleting an epic now takes only its parked drafts (what the dialog counts); archived features stay, with no epic, like shipped ones. Test updated in epic-close.test.ts.
+- **For a couple of seconds after deleting the open epic, the sidebar and All epics still list it** (observation, low) — open
