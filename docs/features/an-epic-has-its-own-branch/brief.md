@@ -1,0 +1,51 @@
+## Purpose
+
+Today an epic's own commits (decision records, the project's CONTEXT.md) sit on a side branch, `runcastle/project`, and reach the base branch only when the epic's agent process stops, or just before a feature start or a dry-run drive. Its features are cut from the base branch and merge straight into it. So the human cannot tell what is on main, and an epic in another project told them "Close this chat before you push. The migration date fix only reaches master when this session closes." There is no chat to close: the agent was repeating runcastle's own briefing line, "Your commits land on <base> when this terminal closes" (`packages/server/src/launcher/artifacts.ts`, near line 665).
+
+The human's reaction (2026-11-24): "What does this even mean?? Why would the changes only land when I close the chat. This is a weird thing to tell the user".
+
+This feature makes an epic work the way a feature does: it has its own branch, and the human decides when that branch reaches main.
+
+## Must not swallow
+
+- Lone features (a feature with no epic). They keep being cut from the base branch and merging into it, as today.
+- The Close state, Delete and multi-select themselves ("Close and delete epics" builds them; this feature builds on them).
+- First-turn routing of new work ("New work finds its own home").
+- A full pull-request system. The human raised it as a "maybe"; keep the design open to it, do not build it here unless they ask.
+
+## Decided with the human (2026-11-24)
+
+The model is the human's own. I first proposed landing an epic's commits at the end of every turn; they rejected it as messy ("one lands unfinished work on main and one lands the finished work (maybe even add a PR system)") and proposed this instead: "can't we make it so that the epic has its own branch and the features cut from that?" and "it would work like the feature, there would be a merge button and the epic will stay in the sidebar until merged".
+
+- Each epic has its own branch. The epic's agent works on it, so its own commits need no landing step. The stop-time and mid-chat landing machinery (`landProjectSession`, `landProjectBranchNow` in `packages/server/src/launcher/sessions.ts`, and the retry in `git.ensureProjectWorktree`) goes away, along with the "when this terminal closes" briefing line.
+- An epic's features are cut from the epic's branch and merge back into it.
+- Two actions with different names, so that nobody expects the first to close the epic the way merging a feature closes the feature:
+  - "Merge to main": sends what is finished to main. The epic stays open. Usable at any time.
+  - "Complete": merges anything left and closes the epic. This is the one that behaves like merging a feature.
+- The epic shows what is not on main yet, in a short line such as "3 features not on main", turning into "everything is on main" after a merge.
+- The epic's agent suggests merging at milestones, in one line, once per milestone, and never merges on its own. The human's words: "the agent should just tell the user that he can merge to main when finishing big milestones or something."
+- The normal flow is one merge at the end. Merging early is extra; nobody has to learn it. The human's condition: "As long as it's not confusing."
+- An epic's agent does not edit code. A code change goes to a feature (a one-off feature if it is small). This is a rule in the orchestrator's skill.
+
+## Understood
+
+- The design must cover two things teams handle with ordinary git practice: bringing main into an epic's branch when main has moved (other epics, lone features), and who fixes the conflicts (the epic's agent is the natural owner). The human sees these as normal, not as costs.
+- Deleting an epic can now drop its branch and leave main untouched; say what happens to features already merged into an epic branch that is deleted before it reached main.
+- A whole-epic test drive before merging to main becomes possible. Not asked for; raise it, do not assume it.
+- `PROJECT_BRANCH` is one constant today. Check how "Epics hold their own work" gave several epics their own worktrees before designing the branch naming.
+- Existing open epics and their in-flight features (cut from main) need an upgrade path. Ask the human.
+- This changes the charter's decisions 6 and 18. The orchestrator writes the ADR once the design is settled; tell the epic when it is.
+- Changes to skills and briefing text reach live sessions only after the human publishes and reinstalls.
+
+## Open
+
+- Branch naming, and what "Merge to main" does when the human's checkout is on another branch or has uncommitted edits touching the same files.
+- Where the two buttons and the "not on main" line live (epic header, sidebar row, All epics page).
+- Whether a feature set to "Nothing" still merges itself (now into the epic's branch).
+- What "Close" from the earlier feature becomes: the human agreed "Complete" merges what is left and closes; settle whether a plain Close without merging remains.
+
+## Ordering
+
+Waits on "Close and delete epics" and "New work finds its own home", which both touch the epic's actions and the orchestrator's skill.
+
+Involve me in: Everything
