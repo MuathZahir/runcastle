@@ -16,6 +16,10 @@
  *   tray's parked drawer shows five and "2 more in All features"; Search one, plus an archived feature. Two features
  *   have no epic, a parked draft and an archived one, reached only from the
  *   All features page (`/p/<id>/features`, its Backlog and Archived shelves).
+ * - Close and delete (close-and-delete-epics): Dark Mode, its work all merged,
+ *   ends with its agent's offer to close it. **Onboarding Tour**, **Tags** and
+ *   **Font Size** are closed (3, 12 and 38 days ago), so All epics opens on
+ *   "Open 4 · Closed 3"; Onboarding Tour keeps one parked draft.
  *
  * Nothing runs (a scenario starts no agent), so the chats read at rest and the
  * in-motion features read Idle rather than Working.
@@ -114,6 +118,10 @@ interface EpicSeed {
   turns: { said: string; answered: string }[]
   /** The chat's own `wait_for_you` line: only its agent's call makes the epic need the human. */
   asks?: string
+  /** Closed this long ago (close-and-delete-epics): it lives on All epics → Closed. */
+  closedAgo?: number
+  /** Its agent offered to close it after the last merge: the wrap-up card ends its chat. */
+  offered?: true
   features: FeatureSeed[]
 }
 
@@ -151,6 +159,7 @@ const EPICS: EpicSeed[] = [
     startedAgo: 2 * 24 * HOUR,
     wroteAgo: 20 * MINUTE,
     turns: [{ said: 'Add a dark theme that follows the system setting.', answered: 'Both shipped: the dark theme and the system-setting switch.' }],
+    offered: true,
     features: [
       { title: 'Dark theme', as: 'shipped' },
       { title: 'Follow the system theme', as: 'shipped' },
@@ -184,6 +193,44 @@ const EPICS: EpicSeed[] = [
       },
     ],
     features: [],
+  },
+  // Closed epics (close-and-delete-epics): All epics → Closed, grouped by when they closed.
+  {
+    name: 'Onboarding Tour',
+    color: 'violet',
+    icon: 'compass',
+    startedAgo: 9 * 24 * HOUR,
+    wroteAgo: 6 * 24 * HOUR,
+    closedAgo: 3 * 24 * HOUR,
+    turns: [{ said: 'New users should get a short tour of the app.', answered: 'Shipped: the welcome tour and the empty-state hints.' }],
+    features: [
+      { title: 'Welcome tour', as: 'shipped' },
+      { title: 'Empty-state hints', as: 'shipped' },
+      { title: 'Tour in other languages', as: 'parked' },
+    ],
+  },
+  {
+    name: 'Tags',
+    color: 'teal',
+    icon: null,
+    startedAgo: 20 * 24 * HOUR,
+    wroteAgo: 15 * 24 * HOUR,
+    closedAgo: 12 * 24 * HOUR,
+    turns: [{ said: 'Let me tag notes.', answered: 'Shipped: tags and the tag filter.' }],
+    features: [
+      { title: 'Tag a note', as: 'shipped' },
+      { title: 'Filter by tag', as: 'shipped' },
+    ],
+  },
+  {
+    name: 'Font Size',
+    color: 'amber',
+    icon: null,
+    startedAgo: 40 * 24 * HOUR,
+    wroteAgo: 39 * 24 * HOUR,
+    closedAgo: 38 * 24 * HOUR,
+    turns: [{ said: 'Could the font be bigger?', answered: 'Shipped: a font size setting.' }],
+    features: [{ title: 'Font size setting', as: 'shipped' }],
   },
 ]
 
@@ -273,6 +320,8 @@ async function seedEpic(ctx: AppCtx, project: Project, epic: EpicSeed, now: numb
   }
   seedThreadLog(row.id, epicLog(epic, now - epic.wroteAgo, ids))
   if (epic.asks) setWait(ctx, row.id, epic.asks)
+  if (epic.closedAgo !== undefined) exec(ctx, 'UPDATE sessions SET closed_at = ? WHERE id = ?', now - epic.closedAgo, row.id)
+  if (epic.offered) exec(ctx, 'UPDATE sessions SET close_offered_at = ? WHERE id = ?', now - epic.wroteAgo + 11 * MINUTE, row.id)
 }
 
 async function main(): Promise<void> {
