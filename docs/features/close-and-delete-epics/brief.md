@@ -38,7 +38,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 6, 7, 9
+Check first: 6, 7, 9 (the human approved the designs without changing them)
 
 ### 1. One "Close" state
 **Decision:** A closed epic leaves the sidebar and stops being a target for new work. It stays reachable from the full list, and writing in it reopens it. When an epic's last feature merges, its chat offers to close it. No separate "complete" and "archive".
@@ -88,7 +88,7 @@ Check first: 6, 7, 9
 
 ## Build notes
 
-**Designs** (waiting for the human's yes, uncommitted): `apps/web/preview/all-epics.html` (states open, closed, cleanup, delete, delete-one, narrow) and `apps/web/preview/epic-close.html` (offer, offer-drafts, closed). They draw the real components: the reshaped All epics page (`ConversationsPage.tsx`: Open/Closed switch, row "…", Select mode, selection bar), `DeleteEpicsDialog.tsx`, and `EpicClose.tsx` (the offer card and the closed line). Shared changes: `ThreadEntry.closedAt` in core, `RuncastleMark` exported from `FeatureCards.tsx`.
+**Designs** (approved by the human 2026-11-26, committed as `design: …`): `apps/web/preview/all-epics.html` (states open, closed, cleanup, delete, delete-one, narrow) and `apps/web/preview/epic-close.html` (offer, offer-drafts, closed). They draw the real components: the reshaped All epics page (`ConversationsPage.tsx`: Open/Closed switch, row "…", Select mode, selection bar), `DeleteEpicsDialog.tsx`, and `EpicClose.tsx` (the offer card and the closed line). Shared changes: `ThreadEntry.closedAt` in core, `RuncastleMark` exported from `FeatureCards.tsx`.
 
 **Server**
 - Migration 0080: `sessions.closed_at`, `sessions.close_offered_at` and `sessions.close_offer_dismissed_at` (nullable ms). `thread.list` sends `closedAt`.
