@@ -107,4 +107,4 @@ Check first: 6, 7, 9 (the human approved the designs without changing them)
 
 **Tests**: service seams for close/reopen/delete/blocked/offer and the routing skips; extend `conversations-page.test.tsx` for the switch, select and blocked rows; extend the scenario `epics/epics-in-all-states.ts` with closed epics and an epic whose work has all merged.
 
-**Who builds**: one "on its own" server worker (Sonnet) for the migration, services, router and routing skips with their tests; I wire the web side myself, since the screens are already built in the designs. Then one drive review.
+**Who builds**: the server side (migration, services, router, the close-offer tool, routing skips, tests) was meant for an "on its own" worker, but its first message sat held by runcastle's usage-limit hold and it never started, so it was dropped and a subagent of the lead builds it instead. I wire the web side myself: the shared epic menu hook (`components/epic-actions.tsx`), the sidebar menu, the All epics page, and the epic chat's offer card and closed line. Shipped features carry no merge time, so the card dates each by its last activity. Then one drive review.
