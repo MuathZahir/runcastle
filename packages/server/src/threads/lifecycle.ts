@@ -11,6 +11,7 @@ import { startDocsWatch } from '../services/docs-watch'
 import { emitForSession } from '../services/events'
 import { releaseLeadDrive } from '../services/git'
 import { clearWait, waitOf } from '../services/waits'
+import { reopenIfClosed } from '../services/epic-close'
 import { getFeatureRow, listSessionsByFeature, tryGetFeature } from '../services/repo'
 import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
@@ -82,9 +83,11 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
 
     // The human writing anywhere lifts an account hold on the worker queue (burns-become-workers decision 21).
     // The human writing in a chat answers what its agent waited on them for (needs-you decision 7).
+    // Writing in a closed epic opens it again (close-and-delete-epics decision 1).
     humanPrompted(row) {
       humanWrote(ctx, row)
       clearWait(ctx, row.id, 'human')
+      reopenIfClosed(ctx, row.id)
     },
 
     // A worker halted on an ask reads "needs you" until it is answered.

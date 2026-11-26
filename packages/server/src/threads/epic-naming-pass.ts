@@ -120,6 +120,8 @@ export function chatsToName(ctx: AppCtx, now: number): { id: string; title: stri
     const features = listFeatures(ctx, projectId)
     for (const thread of listThreads(ctx, { projectId })) {
       if (thread.role !== 'project' || thread.epicNamed || thread.humanNamed) continue
+      // A closed epic is finished with (close-and-delete-epics decision 1): nothing names it now.
+      if (thread.closedAt !== undefined) continue
       if (!hasThreadLog(thread.id) || !chatIsListed(thread, features, now)) continue
       const events = readThreadEvents(thread.id)
       if (namedOnRow(ctx, thread.id, events)) continue

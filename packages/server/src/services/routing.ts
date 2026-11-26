@@ -1,4 +1,5 @@
 import {
+  epicIsOpen,
   newId,
   type Project,
   type RouteHome,
@@ -44,9 +45,9 @@ export interface OpenEpic {
 
 /**
  * The project's open epics, `except` left out (the caller's own chat): every
- * listed project chat with a name (the orchestrator's or the human's) or a
- * feature cut from it, as the sidebar counts them (`isRouting` in the web).
- * Closing epics is not built yet, so every epic is open.
+ * listed project chat core's {@link epicIsOpen} calls open — named (by the
+ * orchestrator or the human) or holding a feature, and not closed. The web's
+ * picker reads the same rule, so the two agree on which epics are open.
  */
 export function openEpics(ctx: AppCtx, projectId: string, except?: string): OpenEpic[] {
   const chats = listThreads(ctx, { projectId }).filter((t) => t.role === 'project' && t.id !== except)
@@ -57,7 +58,7 @@ export function openEpics(ctx: AppCtx, projectId: string, except?: string): Open
     .where(inArray(features.chatId, chats.map((t) => t.id)))
     .all()
   return chats
-    .filter((t) => t.epicNamed || t.humanNamed || owned.some((f) => f.chatId === t.id))
+    .filter((t) => epicIsOpen(t, owned))
     .map((t) => ({
       chatId: t.id,
       name: t.title,

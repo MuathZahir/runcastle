@@ -175,10 +175,26 @@ function titleFrom(row: SessionRow, said: string[]): string | null {
   )
 }
 
+/** A logged thread's state as the list shows it. */
+function loggedState(ctx: AppCtx, threadId: string, view: ThreadView, events: readonly ThreadEvent[]): ThreadEntry['state'] {
+  const running = agentHost(ctx).isRunning(threadId)
+  const background = running && threadActivity(events, true, Date.now()) === 'background'
+  // No process survives a restart: a log cut off mid-turn is not working. An open routing card waits on the human.
+  return background ? 'working' : running ? view.state : view.routing ? 'waiting' : 'idle'
+}
+
+/**
+ * Whether the thread reads `working` in the thread list: the same answer its
+ * entry's `state` gives, without building the entry. A thread with no log never works.
+ */
+export function threadListWorking(ctx: AppCtx, threadId: string): boolean {
+  if (!hasThreadLog(threadId)) return false
+  const { view, events } = foldedLog(threadId)
+  return loggedState(ctx, threadId, view, events) === 'working'
+}
+
 function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEntry {
   const { view, events } = foldedLog(row.id)
-  const running = agentHost(ctx).isRunning(row.id)
-  const background = running && threadActivity(events, true, Date.now()) === 'background'
   const given = givenNames(events)
   return {
     id: row.id,
@@ -186,8 +202,7 @@ function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEn
     epicNamed: given.epicName !== undefined,
     humanNamed: given.renamed !== undefined,
     role: ROLE[row.kind],
-    // No process survives a restart: a log cut off mid-turn is not working. An open routing card waits on the human.
-    state: background ? 'working' : running ? view.state : view.routing ? 'waiting' : 'idle',
+    state: loggedState(ctx, row.id, view, events),
     need: threadNeed(ctx, row),
     createdAt: row.createdAt ?? 0,
     updatedAt: events.at(-1)?.at ?? row.createdAt ?? 0,
@@ -306,14 +321,27 @@ export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | nul
   return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id)])
 }
 
-/** A project chat's epic look, as its row stores it (epics-that-look-alive decisions 1–3); nothing for other kinds. */
-export function epicLookOf(row: SessionRow): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman'> {
+/**
+ * A project chat's epic look and state, as its row stores them
+ * (epics-that-look-alive decisions 1–3; close-and-delete-epics decisions 1, 8);
+ * nothing for other kinds. The close offer shows only while it stands: newer
+ * than its dismissal, on an open epic.
+ */
+export function epicLookOf(row: SessionRow): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt'> {
   if (row.kind !== 'project') return {}
   return {
     ...(row.epicColor ? { color: row.epicColor } : {}),
     ...(row.epicIcon ? { icon: row.epicIcon } : {}),
     ...(row.epicIconByHuman ? { iconByHuman: true } : {}),
+    ...(row.closedAt !== undefined ? { closedAt: row.closedAt } : {}),
+    ...(closeOfferStands(row) ? { closeOfferedAt: row.closeOfferedAt } : {}),
   }
+}
+
+/** Whether the epic's close offer stands: offered, not dismissed since, and the epic still open (decision 8). */
+export function closeOfferStands(row: Pick<SessionRow, 'closedAt' | 'closeOfferedAt' | 'closeOfferDismissedAt'>): boolean {
+  if (row.closeOfferedAt === undefined || row.closedAt !== undefined) return false
+  return row.closeOfferDismissedAt === undefined || row.closeOfferedAt > row.closeOfferDismissedAt
 }
 
 /** A thread nothing has been said in yet. */

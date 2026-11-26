@@ -278,6 +278,11 @@ type Gathered = { line: string; news: ReturnType<typeof orchestratorNewsFor> }
 /** Lines gathering per orchestrator thread, until their prompt goes. */
 const gathering = new Map<string, Gathered[]>()
 
+/** Drop the lines still gathering for a thread: it was deleted, so they have nowhere to go. */
+export function dropGathering(threadId: string): void {
+  gathering.delete(threadId)
+}
+
 /** A batch's news for the human: one entry per feature, its events in arrival order. */
 function newsByFeature(batch: { news: ReturnType<typeof orchestratorNewsFor> }[]): NewsEntry[] {
   const byFeature = new Map<string, NewsEntry>()
@@ -328,6 +333,8 @@ export function notifyOrchestrator(ctx: AppCtx, eventId: number, afterMerge = fa
     setTimeout(() => {
       const batch = gathering.get(threadId) ?? []
       gathering.delete(threadId)
+      // Dropped meanwhile ({@link dropGathering}): its thread is gone.
+      if (batch.length === 0) return
       deliver(ctx, threadId, batch).catch((err) => console.error('orchestrator notifier failed', err))
     }, ORCHESTRATOR_GATHER_MS).unref?.()
   } catch (err) {

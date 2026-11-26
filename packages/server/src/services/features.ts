@@ -45,6 +45,7 @@ import * as git from './git'
 import { listDocs, previewSummary, scaffoldDocs } from './knowledge'
 import { deliverToLead } from './lead-delivery'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
+import { reopenIfClosed } from './epic-close'
 import { mergeFeatureFlow } from './merge'
 import { openDefects } from './review-findings'
 import { finishedReviewPasses } from './review-package'
@@ -344,6 +345,8 @@ export async function startDraft(
     .where(eq(features.id, featureId))
     .run()
   const started: Feature = { ...feature, status: 'active', baseBranch, upNext: false }
+  // Its epic has work in motion again (close-and-delete-epics decision 6): a closed one opens.
+  reopenIfClosed(ctx, feature.chatId)
 
   emit(ctx, featureId, {
     type: 'feature.started',
