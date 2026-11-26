@@ -104,7 +104,7 @@ Check first: 6, 7, 8, 9
 **Web**
 - Sidebar epic menu: Close epic / Reopen epic and Delete epic…, greyed with the reason when blocked.
 - All epics page: wire `actionsFor`, `blockedFor`, `bulk` to the new mutations; `DeleteEpicsDialog` from both the menu and the bar, totals from the feature list.
-- Epic chat: `EpicCloseOffer` as the thread's `tail`; `EpicClosedLine` above the composer while closed.
+- Epic chat: `EpicCloseOffer` as the thread's `tail`; `EpicClosedLine` above the composer while closed. After the human's 2026-11-26 note ("pretty basic… Close epic should be more prominent") the offer is a wrap-up card: the epic's glyph and name, shipped / drafts / how long it ran, its last three merges and "+N more", and a primary "Close epic". It needs the epic's look, its start time and its recent merges (title, merged time) from the feature list.
 
 **Tests**: service seams for close/reopen/delete/blocked/offer and the routing skips; extend `conversations-page.test.tsx` for the switch, select and blocked rows; extend the scenario `epics/epics-in-all-states.ts` with closed epics and an epic whose work has all merged.
 
