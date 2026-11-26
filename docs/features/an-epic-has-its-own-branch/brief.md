@@ -49,3 +49,29 @@ The model is the human's own. I first proposed landing an epic's commits at the 
 Waits on "Close and delete epics" and "New work finds its own home", which both touch the epic's actions and the orchestrator's skill.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. Each epic has its own branch
+**Decision:** Each epic has its own branch, and its agent works on it, so its commits need no landing step. The landing at stop time and mid-chat, its retry at launch, and the "when this terminal closes" briefing line go away.
+**Why:** The human's own model (2026-11-24), chosen over landing the epic's commits at the end of every turn, which they called messy.
+
+### 2. An epic's features are cut from its branch and merge back into it
+**Decision:** A feature with an epic is cut from the epic's branch and merges into it. A lone feature keeps main.
+**Why:** The human's words: "can't we make it so that the epic has its own branch and the features cut from that?"
+
+### 3. Two actions: "Merge to main" and "Complete"
+**Decision:** "Merge to main" sends what is finished to main and keeps the epic open; usable at any time. "Complete" merges anything left and closes the epic, like merging a feature.
+**Why:** Different names so nobody expects the first to close the epic.
+
+### 4. The epic shows what is not on main yet
+**Decision:** A short line such as "3 features not on main", turning into "everything is on main" after a merge.
+**Why:** The human could not tell what was on main.
+
+### 5. The epic's agent suggests merging, never merges
+**Decision:** At big milestones the epic's agent says once, in one line, that the human can merge to main. It never merges on its own. The normal flow is one merge at the end; merging early is extra.
+**Why:** The human's words: "the agent should just tell the user that he can merge to main when finishing big milestones or something", "As long as it's not confusing."
+
+### 6. An epic's agent does not edit code
+**Decision:** A code change goes to a feature, a one-off feature if small. A rule in the orchestrator's skill.
+**Why:** Agreed with the human 2026-11-24.
