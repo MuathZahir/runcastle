@@ -31,6 +31,8 @@ import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait } from '../../services/waits'
 import { routeCard } from '../../services/routing'
+import { closeEpics, dismissCloseOffer, reopenEpic } from '../../services/epic-close'
+import { deleteEpics } from '../../services/epic-delete'
 import { publicProcedure, router } from '../context'
 
 /**
@@ -257,6 +259,41 @@ export const threadRouter = router({
         ...(input.icon ? { icon: input.icon } : {}),
       }),
     ),
+
+  // ---- an epic's lifecycle (close-and-delete-epics decisions 1-3, 7-9) ----
+
+  /**
+   * Close epics: from an epic's menu, the All epics selection bar or the close
+   * offer's card. Refused, with none closed, while any is blocked (one of its
+   * features in progress, or its agent working); the error says which and why.
+   */
+  close: publicProcedure
+    .input(z.object({ threadIds: z.array(z.string()).min(1) }))
+    .mutation(({ ctx, input }): { ok: true } => {
+      closeEpics(ctx, input.threadIds)
+      return { ok: true }
+    }),
+
+  /** Open a closed epic again ("Reopen"). */
+  reopen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
+    reopenEpic(ctx, input.threadId)
+    return { ok: true }
+  }),
+
+  /**
+   * Delete epics for good: their chats, drafts and never-shipped archived
+   * features; shipped features stay, with no epic. Refused, with none deleted,
+   * while any is blocked.
+   */
+  delete: publicProcedure
+    .input(z.object({ threadIds: z.array(z.string()).min(1) }))
+    .mutation(({ ctx, input }): Promise<{ deleted: string[] }> => deleteEpics(ctx, input.threadIds)),
+
+  /** "Not now" on the close offer's card: the card goes until the epic's agent offers again. */
+  dismissCloseOffer: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
+    dismissCloseOffer(ctx, input.threadId)
+    return { ok: true }
+  }),
 
   /** The thread as Markdown, for Copy / Save. */
   export: publicProcedure.input(threadId).query(({ ctx, input }): { markdown: string } => {

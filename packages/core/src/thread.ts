@@ -835,6 +835,16 @@ export interface ThreadEntry {
    * listed, only read by id ("Where this started"). Neither an epic nor still routing.
    */
   hidden?: boolean
+  /**
+   * When the human closed this epic (close-and-delete-epics decision 1): it
+   * leaves the sidebar and is no target for new work. Absent while it is open.
+   */
+  closedAt?: number
+  /**
+   * When the epic's agent offered to close it (`offer_close_epic`, decision 8):
+   * set only while that offer stands — not dismissed since, and the epic still open.
+   */
+  closeOfferedAt?: number
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

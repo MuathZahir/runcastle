@@ -428,6 +428,15 @@ export const sessions = sqliteTable('sessions', {
    * that only routed work elsewhere. Every chat before the column is listed.
    */
   hidden: integer('hidden', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * When the human closed this epic (close-and-delete-epics decision 1), ms: it
+   * leaves the sidebar and is no target for new work. Null while it is open.
+   */
+  closedAt: integer('closed_at'),
+  /** When the epic's agent last offered to close it (`offer_close_epic`, decision 8), ms; null when it never did. */
+  closeOfferedAt: integer('close_offered_at'),
+  /** When the human last answered that offer with "Not now", ms; an offer newer than this stands. */
+  closeOfferDismissedAt: integer('close_offer_dismissed_at'),
 })
 
 /**

@@ -10,7 +10,7 @@ import type {
   SessionRow,
 } from '@runcastle/core'
 import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
-import { and, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { sessions } from '../db/schema'
 import { publishLive } from '../services/bus'
@@ -460,14 +460,18 @@ export function markSessionEnded(ctx: AppCtx, id: string): SessionRow | null {
  * whatever its process is doing (chat-as-web-components): a thread keeps one
  * row for life. It is the newest row holding a conversation (an agent-side id
  * or a log) — a terminal-era feature has rows newer than its conversation that
- * never went live — else the newest row.
+ * never went live — else the newest row. A project's closed epics are skipped
+ * (close-and-delete-epics decision 1): nothing new is sent to one.
  */
 export function newestThread(
   ctx: AppCtx,
   scope: { featureId: string } | { projectId: string },
   kind: SessionKind,
 ): SessionRow | null {
-  const rows = 'featureId' in scope ? featureSessions(ctx, scope.featureId, [kind]) : projectSessions(ctx, scope.projectId, kind)
+  const rows =
+    'featureId' in scope
+      ? featureSessions(ctx, scope.featureId, [kind])
+      : projectSessions(ctx, scope.projectId, kind).filter((row) => row.closedAt === undefined)
   return rows.find((row) => row.ccSessionId || hasThreadLog(row.id)) ?? rows[0] ?? null
 }
 
@@ -514,6 +518,8 @@ export function activeProjectSession(
         inArray(sessions.status, ['launching', 'live']),
         // A routed New chat kept out of the lists is no chat to bring forward (new-work-finds-its-own-home decision 6).
         eq(sessions.hidden, false),
+        // Nor is a closed epic (close-and-delete-epics decision 1).
+        isNull(sessions.closedAt),
       ),
     )
     .orderBy(desc(sql`rowid`))

@@ -94,6 +94,9 @@ export function threadIsActive(
     drafted?: (threadId: string) => boolean
   },
 ): boolean {
+  // A closed epic has left the sidebar, even in front (close-and-delete-epics
+  // decision 1): All epics → Closed is where it lives until it reopens.
+  if (thread.closedAt !== undefined) return false
   return (
     thread.state !== 'idle' ||
     !!thread.need ||

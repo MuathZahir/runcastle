@@ -31,12 +31,14 @@ const WRITTEN_KEEPS_LISTED_MS = 24 * 60 * 60 * 1000
  * working or asking, a feature it cut (`chatId`) in motion or up next, or
  * written in by the human in the last day. The epic list keys on origin, so
  * this does too, where the naming pass's older `chatIsListed` keys on holder.
+ * A closed epic is never listed (close-and-delete-epics decision 1).
  */
 export function epicIsListed(
   thread: ThreadEntry,
   features: readonly Pick<Feature, 'chatId' | 'status' | 'upNext'>[],
   now: number,
 ): boolean {
+  if (thread.closedAt !== undefined) return false
   return (
     thread.state !== 'idle' ||
     features.some((f) => f.chatId === thread.id && (f.status === 'active' || (f.status === 'draft' && f.upNext))) ||

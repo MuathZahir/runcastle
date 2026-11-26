@@ -17,6 +17,7 @@ import { GateError, InvalidInputError } from '../errors'
 import type { LaunchSessionOptions } from '../launcher/launcher'
 import { activeSessionsForFeature, landProjectBranchNow } from '../launcher/sessions'
 import { type EpicAction, requireMayAct } from '../services/epic-acts'
+import { offerCloseEpic } from '../services/epic-close'
 import { type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
 import { emit, runAsActor } from '../services/events'
 import { startDraft } from '../services/features'
@@ -170,6 +171,26 @@ export function toolNameEpic(ctx: AppCtx, session: SessionRow, input: { name: st
       ? 'Named. The human picked this epic’s icon; keep it.'
       : 'Named, and the icon set.'
   return { name: named.named ? named.name : named.humanName, nameApplied: named.named, icon, iconApplied: iconed.applied, note }
+}
+
+/** What `offer_close_epic` did: when the card went up, and what the agent tells the human. */
+export interface OfferCloseResult {
+  offeredAt: number
+  note: string
+}
+
+/**
+ * Offer the human to close this chat's epic (close-and-delete-epics decision
+ * 8): runcastle draws the close card at the end of the chat. Refused while the
+ * epic is closed or one of its features is in progress.
+ */
+export function toolOfferCloseEpic(ctx: AppCtx, session: SessionRow): OfferCloseResult {
+  requireOrchestratorSession(ctx, session)
+  const { offeredAt } = offerCloseEpic(ctx, session.id)
+  return {
+    offeredAt,
+    note: 'The close card is up at the end of this chat. Do not repeat what it says; end your turn.',
+  }
 }
 
 /** What `start_feature` did: the feature as it is now, and its lead's chat. */
@@ -351,6 +372,19 @@ export function registerOrchestratorTools(
       },
     },
     toolNameEpic,
+  )
+
+  acting(
+    'offer_close_epic',
+    {
+      title: 'Offer to close your epic',
+      description:
+        'Show the human runcastle’s card offering to close this epic, at the end of this chat. Call it when merge ' +
+        'news says nothing of the epic is left in progress and the conversation reads finished; not when the human ' +
+        'said more is coming. Refused while the epic is closed or one of its features is in progress.',
+      inputSchema: {},
+    },
+    toolOfferCloseEpic,
   )
 
   acting(

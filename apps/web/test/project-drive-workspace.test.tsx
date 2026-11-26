@@ -117,6 +117,11 @@ vi.mock('../src/trpc', () => {
         },
         send: { useMutation: () => ({ isPending: false, mutate: threadSend, mutateAsync: threadSend }) },
         setLook: { useMutation: () => ({ isPending: false, mutate: threadSetLook }) },
+        // epic lifecycle (close-and-delete-epics)
+        close: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        reopen: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        delete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       project: {
         talkToProject: {
@@ -742,7 +747,12 @@ describe('New chat with a chat running', () => {
     expect(chatRow('Audit the journal').querySelector('button')!.title).toBe('Audit the journal — Working')
     expect(chatRow('Cut the export idea').querySelector('button')!.title).toBe('Cut the export idea — Needs you · Which export first?')
     const groups = ['Active', 'Earlier'].flatMap((name) => screen.queryAllByRole('region', { name }))
-    const rows = groups.flatMap((g) => within(g).getAllByRole('button')).map((b) => b.textContent ?? '')
+    // Each row's own button, not its "…" menu (close-and-delete-epics decision 4): the
+    // button lies over the row, whose words are beside it.
+    const rows = groups
+      .flatMap((g) => within(g).getAllByRole('button'))
+      .filter((b) => b.getAttribute('aria-label') !== 'Epic actions')
+      .map((b) => b.parentElement?.textContent ?? '')
 
     expect(rows).toHaveLength(3)
     const expected = [

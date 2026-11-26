@@ -51,6 +51,11 @@ vi.mock('../src/trpc', () => ({
       list: { useQuery: () => ({ data: data.threads }) },
       // The sidebar thread rows' Rename (threads-in-the-sidebar decision 5).
       rename: { useMutation: () => ({ mutate: () => {} }) },
+      // epic lifecycle (close-and-delete-epics)
+      close: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      reopen: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      delete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
     },
   },
 }))

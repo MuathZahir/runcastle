@@ -709,6 +709,12 @@ export const SessionRow = z.object({
   epicIconByHuman: z.boolean().optional(),
   /** A routed New chat kept out of the lists (new-work-finds-its-own-home decisions 5, 6); unset reads as false. */
   hidden: z.boolean().optional(),
+  /** When the human closed this epic (close-and-delete-epics decision 1); unset while it is open — see the db schema. */
+  closedAt: z.number().optional(),
+  /** When the epic's agent last offered to close it; unset when it never did. */
+  closeOfferedAt: z.number().optional(),
+  /** When the human last dismissed that offer; unset when they never did. */
+  closeOfferDismissedAt: z.number().optional(),
 })
 export type SessionRow = z.infer<typeof SessionRow>
 

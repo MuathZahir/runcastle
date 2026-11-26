@@ -113,6 +113,9 @@ export function rowToSession(row: SessionSelect): SessionRow {
     epicIcon: isEpicIconId(row.epicIcon) ? row.epicIcon : undefined,
     epicIconByHuman: row.epicIconByHuman || undefined,
     hidden: row.hidden || undefined,
+    closedAt: row.closedAt ?? undefined,
+    closeOfferedAt: row.closeOfferedAt ?? undefined,
+    closeOfferDismissedAt: row.closeOfferDismissedAt ?? undefined,
   })
 }
 

@@ -391,7 +391,7 @@ function AgentText({ text }: { text: string }) {
 }
 
 /** The small runcastle mark a runcastle line opens with. */
-function RuncastleMark() {
+export function RuncastleMark() {
   return (
     <span className="grid size-5 shrink-0 place-items-center rounded-sm bg-accent-subtle text-accent-text">
       <IconOrchestrator size={12} />

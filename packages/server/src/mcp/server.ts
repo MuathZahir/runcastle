@@ -2811,6 +2811,8 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   name_epic: ['project'],
   // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
   propose_routing: ['project'],
+  // The epic's offer to close itself (close-and-delete-epics decision 8): `toolOfferCloseEpic`.
+  offer_close_epic: ['project'],
 }
 
 /**

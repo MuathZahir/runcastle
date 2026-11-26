@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import type { SessionBranchApi } from '../../lib/use-session-branch'
 import { BranchMenu } from '../../ui'
@@ -30,6 +31,8 @@ export function ProjectChat({
   onOpenThread,
   landing,
   routing,
+  tail,
+  composerStrip,
 }: {
   threadId: string | null
   /** What the column is called to a screen reader: "New chat" until it is an epic. */
@@ -42,6 +45,10 @@ export function ProjectChat({
   landing: SessionBranchApi
   /** Where the New chat's routing card sends work, and where accepting it lands. */
   routing?: RoutingDockProps
+  /** At the thread's end: an epic's close offer (close-and-delete-epics decision 8). */
+  tail?: ReactNode
+  /** Right above the composer: a closed epic's line (decision 10). */
+  composerStrip?: ReactNode
 }) {
   return (
     <ThreadColumn
@@ -58,6 +65,8 @@ export function ProjectChat({
           }
         : {})}
       {...(routing ? { routing } : {})}
+      {...(tail ? { tail } : {})}
+      {...(composerStrip ? { composerStrip } : {})}
       {...(onStarted ? { onStarted } : {})}
       onOpenThread={onOpenThread}
       empty={<OrchestratorOpening />}

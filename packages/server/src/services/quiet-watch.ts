@@ -159,10 +159,12 @@ function reasonOf(
 function targetOf(ctx: AppCtx, epics: readonly SessionRow[], stopped: readonly Feature[]): string | null {
   const first = stopped[0]
   if (!first) return null
+  // A closed epic is no place for an alert (close-and-delete-epics decision 1).
+  const open = epics.filter((row) => row.closedAt === undefined)
   const holders = new Set(stopped.flatMap((f) => (f.chatId ? [f.chatId] : [])))
-  const holder = epics.find((row) => holders.has(row.id))
+  const holder = open.find((row) => holders.has(row.id))
   if (holder) return holder.id
-  if (epics[0]) return epics[0].id
+  if (open[0]) return open[0].id
   return newestThread(ctx, { featureId: first.id }, 'chat')?.id ?? null
 }
 

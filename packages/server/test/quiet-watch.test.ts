@@ -1,7 +1,7 @@
 import type { ThreadEvent } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { features, readyDeclarations, workers } from '../src/db/schema'
+import { features, readyDeclarations, sessions, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, setLimitHold } from '../src/launcher/sessions'
 import { listByProject } from '../src/services/events'
@@ -225,6 +225,17 @@ describe('the quiet watcher', () => {
     start()
     after(QUIET)
     expect(waitOf(ctx, newest)?.by).toBe('runcastle')
+  })
+
+  it('passes over a closed epic, the holder or the newest (close-and-delete-epics decision 1)', () => {
+    const open = epicChat()
+    const closed = epicChat()
+    ctx.db.update(sessions).set({ closedAt: Date.now() }).where(eq(sessions.id, closed)).run()
+    stoppedFeature('Search', closed)
+    start()
+    after(QUIET)
+    expect(waitOf(ctx, closed)).toBeNull()
+    expect(waitOf(ctx, open)?.by).toBe('runcastle')
   })
 
   it('raises no second alert in the same stop once the human cleared it', () => {
