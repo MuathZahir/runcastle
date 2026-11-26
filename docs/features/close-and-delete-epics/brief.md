@@ -38,7 +38,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 6, 7, 8, 9
+Check first: 6, 7, 9
 
 ### 1. One "Close" state
 **Decision:** A closed epic leaves the sidebar and stops being a target for new work. It stays reachable from the full list, and writing in it reopens it. When an epic's last feature merges, its chat offers to close it. No separate "complete" and "archive".
@@ -72,10 +72,9 @@ Check first: 6, 7, 8, 9
 **Why:** A closed epic leaves the sidebar, so its features in progress would lose their place there; and a chat working away out of sight is a surprise. The alternative was to allow Close any time and move the epic's features in progress to "Other features".
 **Decided without you.**
 
-### 8. The close offer is a card at the end of the epic's chat, drawn by runcastle
-**Decision:** After the merge that leaves nothing of the epic in progress, the end of its chat shows a card: "Everything this epic started has merged." with "Close epic" and "Not now". If drafts are parked it adds "2 parked drafts stay in All features." The card stays at the end of the chat until it is answered or new work starts; "Not now" hides it until the next merge.
-**Why:** Runcastle draws it from the epic's state, so it costs no agent turn and always says the same thing. The alternative was to have the epic's agent ask in its own words after the merge news.
-**Decided without you.**
+### 8. The epic's agent decides when to offer closing; runcastle draws the card
+**Decision:** When the merge news shows nothing of the epic is left in progress, the epic's agent reads the conversation. If the epic looks finished, it calls a tool that shows runcastle's close card at the end of the chat: the epic's name, what it shipped and how long it ran, its last merges, a main "Close epic" button and "Not now". If the human has said more is coming, the agent offers nothing. "Not now" hides the card; it goes too when new work starts.
+**Why:** The human asked (2026-11-26) whether the agent makes the offer, and chose this: the agent knows when more work is planned, so the card never nags, and the card keeps one look and one wording. The agent already wakes for the merge news, so it costs no extra turn. Close stays in the epic's "…" menu if the agent forgets.
 
 ### 9. Deleting several asks once, with the totals, and no typing
 **Decision:** Delete from the selection bar opens one dialog: "Delete 12 epics?", then "Their chats are gone for good. 5 parked drafts go with them. 40 shipped features stay in the project's history." and a red "Delete 12 epics" button. Epics that cannot be closed or deleted right now (decision 7) cannot be ticked; their box is greyed with the reason on hover. A single delete uses the same dialog for one epic.
@@ -92,13 +91,13 @@ Check first: 6, 7, 8, 9
 **Designs** (waiting for the human's yes, uncommitted): `apps/web/preview/all-epics.html` (states open, closed, cleanup, delete, delete-one, narrow) and `apps/web/preview/epic-close.html` (offer, offer-drafts, closed). They draw the real components: the reshaped All epics page (`ConversationsPage.tsx`: Open/Closed switch, row "…", Select mode, selection bar), `DeleteEpicsDialog.tsx`, and `EpicClose.tsx` (the offer card and the closed line). Shared changes: `ThreadEntry.closedAt` in core, `RuncastleMark` exported from `FeatureCards.tsx`.
 
 **Server**
-- Migration 0080: `sessions.closed_at` (nullable ms) and `sessions.close_offer_dismissed_at`. `thread.list` sends `closedAt`.
+- Migration 0080: `sessions.closed_at`, `sessions.close_offered_at` and `sessions.close_offer_dismissed_at` (nullable ms). `thread.list` sends `closedAt`.
 - One code path for closing: a `closeEpic(id)` service (refuses while blocked, clears the epic's need, emits `thread.closed`) that the menu, the bulk bar and the offer card all call. `reopenEpic(id)` emits `thread.reopened`. Bulk is a loop over the same functions inside one transaction, one event each. Keep close a plain state: "An epic has its own branch" (parked, waits on this) will turn the offer into "Complete" and make Delete drop the epic's branch.
 - Blocked (decision 7): any feature with `chatId = epic` and status `active`, or the epic's session working. One `epicBlockedReason()` the router, the web and the bulk path share.
 - Reopen: in `lifecycle.humanPrompted` when the session is a closed project session, and when a draft whose `chatId` is a closed epic starts.
 - Skip closed epics wherever an epic is picked or listed: `newestThread` (and its caller in `workers/drive.ts`), `activeProjectSession`, quiet-watch `targetOf`, `newEpicColor`, the epic naming pass, web `orchestratorLanding`, and the sidebar's `threadIsActive` / server `epicIsListed`.
 - One definition of "open for new work" (asked by the epic after "New work finds its own home" merged; its review left the finding "the card's picker and the server disagree on which epics are open" open): an IO-free `epicIsOpen(chat, features)` in core — a project chat, not hidden, not closed, and named (by the orchestrator or the human) or holding a feature. The server's `openEpics` (services/routing.ts, so `requireHome` too) and the web's `routeEpics` (ProjectWorkspace.tsx) both call it. The review package says whether that finding is fixed, with a test that the picker's list and the server's accepted list match.
-- Close offer (decision 8): derived, not stored as a message. Shown when the epic has at least one shipped feature, none active, its newest merge is after `close_offer_dismissed_at`, and it is open. "Not now" sets the dismissal time. Wording lives only in `EpicCloseOffer`, easy to change.
+- Close offer (decision 8): a new MCP tool for project sessions, `offer_close_epic`, refused while the epic is blocked or closed. It stores `sessions.close_offered_at` and emits an event; the web shows `EpicCloseOffer` as the chat's tail while the offer is newer than `close_offer_dismissed_at`, the epic is open and not blocked. "Not now" sets the dismissal time. The project skill gets a short rule: on merge news that leaves nothing of the epic in progress, offer to close unless the human has said more is coming. The merge-news text can say "nothing of this epic is left in progress" so the agent need not work it out. Wording lives only in `EpicCloseOffer`, easy to change.
 - Delete: `deleteEpics(ids)` refuses any blocked one; deletes the epic's drafts and archived features (as `deleteFeature` does), nulls `chatId` on shipped ones, ends the live session (`endSession`), clears sent memory, removes `~/.runcastle/sessions/<id>/`, drops it from the news gather map and the wake limiter, deletes its session rows. Emits `thread.deleted` per epic.
 
 **Web**
