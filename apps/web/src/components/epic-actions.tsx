@@ -34,10 +34,12 @@ export function blockedReasonOf(t: ThreadEntry, features: readonly FeatureListIt
  * the page's selection bar over the same calls. Render `dialogs` beside the rows.
  */
 export function useEpicActions({
+  projectId,
   threads,
   features,
   onDeleted,
 }: {
+  projectId: string
   threads: readonly ThreadEntry[]
   features: readonly FeatureListItem[]
   /** After the server deleted these epics: leave a page that showed one. */
@@ -70,6 +72,8 @@ export function useEpicActions({
   const dismissM = trpc.thread.dismissCloseOffer.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const deleteM = trpc.thread.delete.useMutation({
     onSuccess: (_r, { threadIds }) => {
+      // Gone from the project's list at once, not when the refetch lands a moment later.
+      utils.thread.list.setData({ projectId }, (list) => list?.filter((t) => !threadIds.includes(t.id)))
       refresh()
       setDeleting(null)
       onDeleted?.(threadIds)

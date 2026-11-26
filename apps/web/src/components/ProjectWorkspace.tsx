@@ -398,6 +398,7 @@ export function ProjectWorkspace({
   // the All epics page's rows and bar, and the epic chat's offer and closed line.
   // Deleting the epic in front leaves for All epics.
   const epicActions = useEpicActions({
+    projectId,
     threads: listed,
     features: featuresQ.data ?? [],
     onDeleted: (ids) => {
