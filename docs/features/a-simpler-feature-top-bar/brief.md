@@ -107,6 +107,10 @@ Check first: 7, 8, 10, 11
 **Why:** The brief asks the phone to stay consistent, and the phone has no hover, so the reason is read in the chat it opens.
 **Decided without you.** Alternative: the phone keeps the reason after the status, since it has no hover tip.
 
+### 13. "Involve me in" gets new level marks, everywhere it shows
+**Decision:** The four level marks lose their tinted tiles wherever "Involve me in" appears: the feature's "⋯", a feature card's picker in the chat, the epic's "Set all", and the phone's sheet. "Nothing" reads as the powerful end: a lightning bolt. The levels' names, meanings and behaviour stay as they are. The look waits on the human's yes in the design "Involve me in, level marks".
+**Why:** The human's words (2026-11-27): "fix how the "involve me in" selector looks throughout the app. It looks so basic. I dont like the icons with background. It looks like AI slop... I want something more powerful. Especially with the "Nothing" option. It should appear powerful like a lightning or something."
+
 ## Build notes
 
 The design page `apps/web/preview/simpler-top-bar.html` mounts the real bar pieces over sample data, one state per screen moment (needs-you, ready, menu, working, second-chat, merged, epic). Three shared pieces changed for it: the menu primitive gained a side-list row (`DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent`); "Involve me in" gained its two menu lines (`InvolvementMenuLine`, `SetAllMenuLine`); and the status line now shows only the dot and words, the reason as its tooltip. These stay uncommitted until the human approves the design.
