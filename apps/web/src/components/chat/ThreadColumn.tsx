@@ -67,6 +67,7 @@ export function ThreadColumn({
   inbox,
   emptyHint,
   empty,
+  home,
   meta,
   startMeta,
   notices,
@@ -100,6 +101,8 @@ export function ThreadColumn({
   emptyHint?: ReactNode
   /** Instead of the plain "New thread" while nothing has been said. */
   empty?: ReactNode
+  /** The project's home around the empty thread: see ChatThread's `home`. */
+  home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
   /** The quiet line under the composer: where the agent works ("Feature worktree · feature/x"). */
   meta?: ReactNode
   /** That line while nothing has been said here: what can still be chosen before the first message. */
@@ -292,6 +295,7 @@ export function ThreadColumn({
           {...(locked ? {} : { onDropImages: t.attach })}
           emptyHint={emptyHint}
           {...(empty ? { empty } : {})}
+          {...(home ? { home } : {})}
           loading={t.loading}
           tail={tail}
           {...(head ? { head } : {})}

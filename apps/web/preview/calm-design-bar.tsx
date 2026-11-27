@@ -20,17 +20,18 @@ export function DesignBar<K extends string>({
   state,
   onPick,
   hint,
-  tweaks,
-  values,
-  onTweak,
+  tweaks = [],
+  values = {},
+  onTweak = () => {},
 }: {
   states: { key: K; label: string }[]
   state: K
   onPick: (k: K) => void
   hint: string
-  tweaks: TweakSpec[]
-  values: Record<string, string>
-  onTweak: (name: string, value: string) => void
+  /** Left out once the picks are in the code: the menu goes with them. */
+  tweaks?: TweakSpec[]
+  values?: Record<string, string>
+  onTweak?: (name: string, value: string) => void
 }) {
   const theme = useTheme()
   const [tweaksOpen, setTweaksOpen] = useState(false)
@@ -46,9 +47,11 @@ export function DesignBar<K extends string>({
           </button>
         ))}
         <span className="mx-2 min-w-0 flex-1 truncate">{hint}</span>
-        <button type="button" aria-expanded={tweaksOpen} onClick={() => setTweaksOpen(!tweaksOpen)} className={chip(tweaksOpen)}>
-          Tweaks {tweaksOpen ? '▾' : '▸'}
-        </button>
+        {tweaks.length > 0 && (
+          <button type="button" aria-expanded={tweaksOpen} onClick={() => setTweaksOpen(!tweaksOpen)} className={chip(tweaksOpen)}>
+            Tweaks {tweaksOpen ? '▾' : '▸'}
+          </button>
+        )}
         <button type="button" onClick={theme.toggle} className={chip(false)}>
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
