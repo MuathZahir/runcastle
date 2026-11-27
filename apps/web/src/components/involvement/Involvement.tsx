@@ -12,6 +12,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../../ui/dropdown-menu'
 import {
@@ -177,5 +180,90 @@ export function SetAllInvolvement({
         ))}
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * The four levels as a menu's side list: each with its one line of what it
+ * means, the one held now ticked. `held` is null when the features differ.
+ */
+function LevelList({ held, onPick }: { held: Involvement | null; onPick: (level: Involvement) => void }) {
+  return (
+    <>
+      {INVOLVEMENT_LEVELS.map((level) => (
+        <DropdownMenuItem
+          key={level}
+          mark={<LevelMark level={level} size="lg" />}
+          description={INVOLVEMENT_HINT[level]}
+          current={held === level}
+          onSelect={() => onPick(level)}
+        >
+          {INVOLVEMENT_LABEL[level]}
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}
+
+/**
+ * A feature's "Involve me in" as the first line of its "⋯" menu
+ * (a-simpler-feature-top-bar decisions 3, 8): the setting's name, its level
+ * quiet on the right, and the four levels beside the menu. Greyed out, with
+ * its level still said, once the feature has shipped or been archived.
+ */
+export function InvolvementMenuLine({
+  value,
+  onChange,
+  disabled = false,
+}: {
+  value: Involvement
+  onChange: (level: Involvement) => void
+  disabled?: boolean
+}) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger disabled={disabled} mark={<LevelMark level={value} />} value={INVOLVEMENT_LABEL[value]}>
+        {INVOLVEMENT_NAME}
+      </DropdownMenuSubTrigger>
+      {/* No heading: the row it opens from already says "Involve me in". */}
+      <DropdownMenuSubContent className={LIST_W}>
+        <LevelList held={value} onPick={onChange} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+/**
+ * An epic's "Set all 4 features to…" as a line of its "⋯" menu (decisions 4,
+ * 9): named for what it does, the level the features share (or "Mixed") quiet
+ * on the right, and the four levels beside the menu. There is no undo
+ * (how-involved-am-i decision 7), so the line counts the features a pick changes.
+ */
+export function SetAllMenuLine({
+  levels,
+  onSetAll,
+  disabled = false,
+}: {
+  /** The level of each of the epic's features that a pick would change. */
+  levels: readonly Involvement[]
+  onSetAll: (level: Involvement) => void
+  disabled?: boolean
+}) {
+  const shared = sharedLevel(levels)
+  const n = levels.length
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger
+        disabled={disabled || n === 0}
+        mark={shared ? <LevelMark level={shared} /> : <MixedMark levels={levels} />}
+        value={shared ? INVOLVEMENT_LABEL[shared] : 'Mixed'}
+      >
+        Set all {n} {n === 1 ? 'feature' : 'features'} to…
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className={LIST_W}>
+        <DropdownMenuLabel>{INVOLVEMENT_NAME}</DropdownMenuLabel>
+        <LevelList held={shared} onPick={onSetAll} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }

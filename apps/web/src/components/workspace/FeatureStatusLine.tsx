@@ -1,4 +1,5 @@
 import { Button, Dialog, DialogFooter, DialogHeader, StatusDot } from '../../ui'
+import { Tooltip } from '../../ui/tooltip'
 import type { StatusTone } from '../../ui'
 import { IconStop } from '../../icons'
 import type { FeatureStatus, FeatureStatusKind } from '../../lib/feature-ui/status-line'
@@ -13,45 +14,52 @@ const STATUS_TONE: Record<FeatureStatusKind, StatusTone> = {
 }
 
 /**
- * The feature's one status line, quiet, beside the title in the page's one
- * header row: a dot and "Needs you · <the agent's line>", "Working", "Idle"
- * or "Merged" (needs-you-is-the-agent-s-call decision 15). The line is one
- * line, clipped (decision 3); clicking Needs you opens the chat the question
- * waits in (decision 12).
+ * The feature's status, quiet, beside the title in the page's one header row
+ * (a-simpler-feature-top-bar decision 2): a dot and two or three words —
+ * "Needs you", "Ready to test", "Working", "Idle", "Merged". The agent's
+ * longer line is the hover tip, never on the bar. When the status points at
+ * something (the question, the review package), clicking it goes there
+ * (decision 10); the others are plain text.
  *
  * Facts are text (DESIGN.md principle 2): no pill, no box.
  */
 export function FeatureStatusLine({
   status,
+  onOpen,
   onOpenThread,
 }: {
   status: FeatureStatus
+  /** Go to what the status refers to; absent, the status is plain text. */
+  onOpen?: () => void
+  /** The older wiring: open the chat the question waits in. */
   onOpenThread?: (threadId: string) => void
 }) {
   const threadId = status.threadId
+  const open = onOpen ?? (threadId && onOpenThread ? () => onOpenThread(threadId) : undefined)
   const words = (
     <>
       <StatusDot tone={STATUS_TONE[status.kind]} />
-      {/* Squeezed, the reason gives way first, then the label truncates: the line never draws past its box. */}
-      <span className="min-w-0 truncate text-text-secondary">{status.label}</span>
-      {status.why && <span className="min-w-0 shrink-[100] truncate">· {status.why}</span>}
+      <span className="min-w-0 truncate">{status.label}</span>
     </>
   )
   return (
-    <p className="m-0 flex min-w-0 items-center text-sm text-text-tertiary" role="status">
-      {threadId && onOpenThread ? (
-        <button
-          type="button"
-          className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md hover:text-text-secondary"
-          title={status.why ? `Open the chat: ${status.why}` : 'Open the chat'}
-          onClick={() => onOpenThread(threadId)}
-        >
-          {words}
-        </button>
+    <p className="m-0 flex min-w-0 items-center text-sm text-text-secondary" role="status">
+      {open ? (
+        <Tooltip label={status.why} side="bottom" align="start">
+          <button
+            type="button"
+            className="-mx-1.5 flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text"
+            onClick={open}
+          >
+            {words}
+          </button>
+        </Tooltip>
       ) : (
-        <span className="flex min-w-0 items-center gap-2" {...(status.why ? { title: status.why } : {})}>
-          {words}
-        </span>
+        <Tooltip label={status.why} side="bottom" align="start">
+          <span className="flex min-w-0 items-center gap-2" {...(status.why ? { tabIndex: 0 } : {})}>
+            {words}
+          </span>
+        </Tooltip>
       )}
     </p>
   )
