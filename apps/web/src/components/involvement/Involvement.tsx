@@ -5,7 +5,7 @@ import {
   INVOLVEMENT_NAME,
   type Involvement,
 } from '@runcastle/core'
-import { IconChevronDown, IconEye, IconGitMerge, IconImage, IconMessage } from '../../icons'
+import { IconBolt, IconChevronDown } from '../../icons'
 import { cx } from '../../ui'
 import {
   DropdownMenu,
@@ -38,37 +38,73 @@ import {
  * it means, so the four read as the nesting they are.
  */
 
-/**
- * Each level's mark: the first moment it still stops for the human, drawn on
- * a tile whose blue fades as the human steps back. "Everything" asks (a
- * question), "Designs and result" shows screens, "Result only" is tried, and
- * "Nothing" merges by itself, in the neutral grey of a feature that no longer
- * waits on anyone. The tints are theme tokens (`--color-involve-*`).
- */
-const MARK: Record<Involvement, { Icon: typeof IconMessage; tile: string; dot: string }> = {
-  everything: { Icon: IconMessage, tile: 'bg-involve-everything text-accent-text', dot: 'bg-accent' },
-  designsAndResult: { Icon: IconImage, tile: 'bg-involve-designs text-involve-designs-mark', dot: 'bg-involve-designs-dot' },
-  resultOnly: { Icon: IconEye, tile: 'bg-involve-result text-involve-result-mark', dot: 'bg-involve-result-dot' },
-  nothing: { Icon: IconGitMerge, tile: 'bg-surface-hover text-icon', dot: 'bg-text-tertiary' },
-}
+/** How many of the three bars a level lights: how much the agent carries alone. */
+const BARS: Record<Exclude<Involvement, 'nothing'>, 1 | 2 | 3> = { everything: 1, designsAndResult: 2, resultOnly: 3 }
 
-/** A level's mark on its tile: 18px in a closed control, 28px in an open list. */
-export function LevelMark({ level, size = 'sm' }: { level: Involvement; size?: 'sm' | 'lg' }) {
-  const { Icon, tile } = MARK[level]
+/** Three bars climbing, `lit` of them in the accent: the levels rising toward "Nothing"'s bolt. */
+function ChargeBars({ lit, size }: { lit: 1 | 2 | 3; size: number }) {
   return (
-    <span className={cx('grid shrink-0 place-items-center', size === 'sm' ? 'size-[18px] rounded-sm' : 'size-7 rounded-md', tile)}>
-      <Icon size={size === 'sm' ? 12 : 15} />
-    </span>
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden className="text-accent">
+      {[5, 8.5, 12].map((h, i) => (
+        <rect
+          key={h}
+          x={1.75 + i * 4.5}
+          y={14 - h}
+          width={3.5}
+          height={h}
+          rx={1}
+          fill="currentColor"
+          opacity={i < lit ? 1 : 0.3}
+        />
+      ))}
+    </svg>
   )
 }
 
-/** "Mixed": one small dot per level the features hold, in the order of the levels. */
+/**
+ * Each level's mark, bare on the row with no tile (the design "Involve me in,
+ * level marks"): three bars that fill as the human steps back, and for
+ * "Nothing" a glowing lightning bolt: the agent carries the feature to the
+ * merge by itself.
+ */
+export function LevelMark({ level, size = 'sm' }: { level: Involvement; size?: 'sm' | 'lg' }) {
+  const px = size === 'sm' ? 16 : 20
+  const glyph =
+    level === 'nothing' ? (
+      <IconBolt size={px} className="text-involve-bolt drop-shadow-[0_0_5px_var(--color-involve-bolt-glow)]" />
+    ) : (
+      <ChargeBars lit={BARS[level]} size={px} />
+    )
+  // `lg` keeps the old tile's 28px column but only the label's 20px line of height, so the bare mark centres on the label, not below it.
+  return <span className={cx('grid shrink-0 place-items-center', size === 'sm' ? 'size-[18px]' : 'h-5 w-7')}>{glyph}</span>
+}
+
+/** A level's name; "Nothing" is gold, the bolt's own colour. */
+export function LevelName({ level }: { level: Involvement }) {
+  return level === 'nothing' ? (
+    <span className="font-medium text-involve-bolt-text">{INVOLVEMENT_LABEL[level]}</span>
+  ) : (
+    <>{INVOLVEMENT_LABEL[level]}</>
+  )
+}
+
+/**
+ * "Mixed": one small dot per level the features hold, in the order of the
+ * levels, bare like the marks. The accent strengthens as the bars do, toward
+ * the bolt's gold.
+ */
 function MixedMark({ levels }: { levels: readonly Involvement[] }) {
   const held = INVOLVEMENT_LEVELS.filter((l) => levels.includes(l))
+  const dot: Record<Involvement, string> = {
+    everything: 'bg-accent opacity-40',
+    designsAndResult: 'bg-accent opacity-70',
+    resultOnly: 'bg-accent',
+    nothing: 'bg-involve-bolt',
+  }
   return (
-    <span className="flex size-[18px] shrink-0 items-center justify-center -space-x-px rounded-sm bg-surface-hover">
+    <span className="flex size-[18px] shrink-0 items-center justify-center gap-px">
       {held.map((l) => (
-        <span key={l} className={cx('size-[5px] rounded-full', MARK[l].dot)} />
+        <span key={l} className={cx('size-1 shrink-0 rounded-full', dot[l])} />
       ))}
     </span>
   )
@@ -78,7 +114,7 @@ function MixedMark({ levels }: { levels: readonly Involvement[] }) {
 function TriggerWords({ level }: { level: Involvement | null }) {
   return (
     <span className="min-w-0 truncate">
-      {INVOLVEMENT_NAME}: <span className="font-medium text-text">{level ? INVOLVEMENT_LABEL[level] : 'Mixed'}</span>
+      {INVOLVEMENT_NAME}: <span className="font-medium text-text">{level ? <LevelName level={level} /> : 'Mixed'}</span>
     </span>
   )
 }
@@ -119,7 +155,7 @@ export function InvolvementSelect({
               mark={<LevelMark level={level} size="lg" />}
               description={INVOLVEMENT_HINT[level]}
             >
-              {INVOLVEMENT_LABEL[level]}
+              <LevelName level={level} />
             </SelectItem>
           ))}
         </SelectGroup>
@@ -175,7 +211,7 @@ export function SetAllInvolvement({
             current={shared === level}
             onSelect={() => onSetAll(level)}
           >
-            {INVOLVEMENT_LABEL[level]}
+            <LevelName level={level} />
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -198,7 +234,7 @@ function LevelList({ held, onPick }: { held: Involvement | null; onPick: (level:
           current={held === level}
           onSelect={() => onPick(level)}
         >
-          {INVOLVEMENT_LABEL[level]}
+          <LevelName level={level} />
         </DropdownMenuItem>
       ))}
     </>
@@ -222,7 +258,7 @@ export function InvolvementMenuLine({
 }) {
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger disabled={disabled} mark={<LevelMark level={value} />} value={INVOLVEMENT_LABEL[value]}>
+      <DropdownMenuSubTrigger disabled={disabled} mark={<LevelMark level={value} />} value={<LevelName level={value} />}>
         {INVOLVEMENT_NAME}
       </DropdownMenuSubTrigger>
       {/* No heading: the row it opens from already says "Involve me in". */}
@@ -256,7 +292,7 @@ export function SetAllMenuLine({
       <DropdownMenuSubTrigger
         disabled={disabled || n === 0}
         mark={shared ? <LevelMark level={shared} /> : <MixedMark levels={levels} />}
-        value={shared ? INVOLVEMENT_LABEL[shared] : 'Mixed'}
+        value={shared ? <LevelName level={shared} /> : 'Mixed'}
       >
         Set all {n} {n === 1 ? 'feature' : 'features'} to…
       </DropdownMenuSubTrigger>
