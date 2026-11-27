@@ -420,6 +420,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         onConsumeDriveRequest={consumeDriveRequest}
         onBackToList={backToList}
         onOpenFeature={(featureId) => openChosen(featureId)}
+        onOpenWorkerChat={openWorkerChat}
+        onOpenAll={() => openAllFeatures()}
       />
     ) : view === 'feature' && selectedFeatureId ? (
       // The feature view is the app's one unbounded render surface — it

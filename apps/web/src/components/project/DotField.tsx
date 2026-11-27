@@ -1,0 +1,274 @@
+import { memo, useEffect, useRef } from 'react'
+
+/**
+ * The home's living background (a-home-screen-worth-opening decisions 1, 5, 8):
+ * a field of small, faint dots behind the New screen. Dots near the pointer
+ * swell and light up, and a click sends a ring out.
+ *
+ * With no mouse (a phone) the dots drift on their own and a touch sends the
+ * ring. The loop runs outside React: nothing here re-renders on a key in the
+ * composer, so it can never make typing lag. It stops while the tab is hidden
+ * and rests when nothing moves; with motion turned off in the system settings
+ * it draws one still frame and listens to nothing.
+ *
+ * Colours come from the theme (`--color-text` at rest, `--color-accent` where
+ * the pointer is), read again when the theme flips.
+ */
+const GAP = 20
+const BASE_R = 0.55
+// Dots are batched by alpha into this many steps, spaced on a square-root
+// scale so the faint edge of the field fades smoothly instead of in rings.
+const LEVELS = 16
+
+export const DotField = memo(function DotField({
+  touch = false,
+  className,
+}: {
+  /** No hover to answer: drift on its own, rings on touch. */
+  touch?: boolean
+  className?: string
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const host = canvas?.parentElement
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !host || !ctx) return
+
+    const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    const drift = touch
+
+    let w = 0
+    let h = 0
+    let cols = 0
+    let rows = 0
+    // Per dot: home position, offset, velocity, glow.
+    let hx = new Float32Array(0)
+    let hy = new Float32Array(0)
+    let ox = new Float32Array(0)
+    let oy = new Float32Array(0)
+    let vx = new Float32Array(0)
+    let vy = new Float32Array(0)
+    let glow = new Float32Array(0)
+
+    let base = 'rgb(200 200 210)'
+    let accent = 'rgb(90 140 255)'
+    let baseAlpha = 0.11
+    const readColours = () => {
+      const s = getComputedStyle(host)
+      base = s.getPropertyValue('--color-text').trim() || base
+      accent = s.getPropertyValue('--color-accent').trim() || accent
+      baseAlpha = (document.documentElement.dataset.theme === 'light' ? 0.13 : 0.085) * (touch ? 0.55 : 1)
+    }
+
+    const layout = () => {
+      const r = host.getBoundingClientRect()
+      w = Math.max(1, Math.round(r.width))
+      h = Math.max(1, Math.round(r.height))
+      const dpr = Math.min(2, globalThis.devicePixelRatio || 1)
+      canvas.width = Math.round(w * dpr)
+      canvas.height = Math.round(h * dpr)
+      canvas.style.width = `${w}px`
+      canvas.style.height = `${h}px`
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+      cols = Math.ceil(w / GAP) + 1
+      rows = Math.ceil(h / GAP) + 1
+      const n = cols * rows
+      hx = new Float32Array(n)
+      hy = new Float32Array(n)
+      ox = new Float32Array(n)
+      oy = new Float32Array(n)
+      vx = new Float32Array(n)
+      vy = new Float32Array(n)
+      glow = new Float32Array(n)
+      // Each dot sits on a device pixel's centre: a dot this small drawn on a
+      // pixel corner smears over four pixels at a quarter strength each, and
+      // vanishes on a 1x screen.
+      const snap = (v: number) => (Math.round(v * dpr - 0.5) + 0.5) / dpr
+      const x0 = (w - (cols - 1) * GAP) / 2
+      const y0 = (h - (rows - 1) * GAP) / 2
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < cols; i++) {
+          const k = j * cols + i
+          hx[k] = snap(x0 + i * GAP)
+          hy[k] = snap(y0 + j * GAP)
+        }
+    }
+
+    // The pointer, in the host's coordinates; far away while it is elsewhere.
+    const FAR = -1e5
+    let px = FAR
+    let py = FAR
+    let lastMove = 0
+    const rings: { x: number; y: number; t: number }[] = []
+
+    // A soft fade toward the edges and around the heading, so the field frames
+    // the middle instead of sitting under the words at full strength.
+    const vignette = (x: number, y: number) => {
+      const dx = (x - w / 2) / (w * 0.62)
+      const dy = (y - h * 0.42) / (h * 0.7)
+      const d = Math.sqrt(dx * dx + dy * dy)
+      return Math.max(0, 1 - d * d) * 0.85 + 0.15
+    }
+
+    const paths: Path2D[][] = [[], []]
+    const draw = (t: number) => {
+      ctx.clearRect(0, 0, w, h)
+      for (let c = 0; c < 2; c++) for (let l = 0; l < LEVELS; l++) paths[c]![l] = new Path2D()
+      const n = hx.length
+      for (let k = 0; k < n; k++) {
+        const x = hx[k]! + ox[k]!
+        const y = hy[k]! + oy[k]!
+        const g = glow[k]!
+        let shimmer = 0
+        if (drift) shimmer = 0.5 + 0.5 * Math.sin(hx[k]! * 0.011 + hy[k]! * 0.017 + t * 0.0006)
+        // A phone's drift shimmers less, or it would undo its fainter field.
+        const r = BASE_R + g * 0.9 + shimmer * (touch ? 0.05 : 0.15)
+        const a = Math.min(1, (baseAlpha + shimmer * (touch ? 0.01 : 0.03)) * vignette(hx[k]!, hy[k]!) + g * (touch ? 0.3 : 0.5))
+        const level = Math.min(LEVELS - 1, Math.floor(Math.sqrt(a) * LEVELS))
+        const path = paths[g > 0.28 ? 1 : 0]![level]!
+        path.moveTo(x + r, y)
+        path.arc(x, y, r, 0, Math.PI * 2)
+      }
+      for (let c = 0; c < 2; c++) {
+        ctx.fillStyle = c === 0 ? base : accent
+        for (let l = 0; l < LEVELS; l++) {
+          const q = (l + 0.5) / LEVELS
+          ctx.globalAlpha = q * q
+          ctx.fill(paths[c]![l]!)
+        }
+      }
+      ctx.globalAlpha = 1
+    }
+
+    const RADIUS = touch ? 0 : 150
+    const step = (t: number, dt: number): boolean => {
+      let moving = false
+      const n = hx.length
+      const flowT = t * 0.00018
+      for (let i = rings.length - 1; i >= 0; i--) if (t - rings[i]!.t > 1600) rings.splice(i, 1)
+      for (let k = 0; k < n; k++) {
+        const x = hx[k]!
+        const y = hy[k]!
+        const dx = x - px
+        const dy = y - py
+        const d = Math.sqrt(dx * dx + dy * dy)
+        const near = RADIUS > 0 && d < RADIUS ? 1 - d / RADIUS : 0
+        let target = near * near
+        let tx = 0
+        let ty = 0
+
+        if (drift) {
+          const a = Math.sin(x * 0.006 + flowT * 3) * 1.6 + Math.cos(y * 0.007 - flowT * 2) * 1.6 + flowT
+          tx += Math.cos(a) * 5
+          ty += Math.sin(a) * 5
+        }
+        for (const ring of rings) {
+          const front = ((t - ring.t) / 1000) * 520
+          const rd = Math.hypot(x - ring.x, y - ring.y)
+          const band = 1 - Math.abs(rd - front) / 46
+          if (band > 0) {
+            const fade = 1 - (t - ring.t) / 1600
+            target = Math.max(target, band * fade * 0.9)
+            if (rd > 0.001) {
+              tx += ((x - ring.x) / rd) * band * fade * 7
+              ty += ((y - ring.y) / rd) * band * fade * 7
+            }
+          }
+        }
+
+        // Spring toward the target offset; glow eases toward its target.
+        const ax = (tx - ox[k]!) * 0.12
+        const ay = (ty - oy[k]!) * 0.12
+        vx[k] = (vx[k]! + ax) * 0.78
+        vy[k] = (vy[k]! + ay) * 0.78
+        ox[k] = ox[k]! + vx[k]! * dt
+        oy[k] = oy[k]! + vy[k]! * dt
+        glow[k] = glow[k]! + (target - glow[k]!) * (target > glow[k]! ? 0.35 : 0.08)
+        if (Math.abs(vx[k]!) + Math.abs(vy[k]!) > 0.01 || glow[k]! > 0.005) moving = true
+      }
+      return moving || rings.length > 0 || t - lastMove < 400
+    }
+
+    let frame = 0
+    let last = 0
+    const tick = (t: number) => {
+      frame = 0
+      const dt = last ? Math.min(2.5, (t - last) / 16.67) : 1
+      last = t
+      const busy = step(t, dt)
+      draw(t)
+      if (busy || drift) wake()
+      else last = 0
+    }
+    const wake = () => {
+      if (!frame && !document.hidden && !still) frame = requestAnimationFrame(tick)
+    }
+
+    readColours()
+    layout()
+    if (still) {
+      draw(0)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      const r = host.getBoundingClientRect()
+      px = e.clientX - r.left
+      py = e.clientY - r.top
+      lastMove = performance.now()
+      wake()
+    }
+    const onLeave = () => {
+      px = FAR
+      py = FAR
+      wake()
+    }
+    const onDown = (e: PointerEvent) => {
+      const r = host.getBoundingClientRect()
+      rings.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() })
+      if (rings.length > 4) rings.shift()
+      wake()
+    }
+    const onVisible = () => {
+      if (document.hidden) {
+        cancelAnimationFrame(frame)
+        frame = 0
+        last = 0
+      } else wake()
+    }
+    const ro = new ResizeObserver(() => {
+      layout()
+      if (still) draw(0)
+      else wake()
+    })
+    ro.observe(host)
+    const themeWatch = new MutationObserver(() => {
+      readColours()
+      if (still) draw(0)
+      else wake()
+    })
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
+
+    if (!still) {
+      // Listen on the host so the field answers over the heading and the
+      // groups too; passive, so it never holds up a scroll or a key.
+      if (!touch) host.addEventListener('pointermove', onMove, { passive: true })
+      if (!touch) host.addEventListener('pointerleave', onLeave, { passive: true })
+      host.addEventListener('pointerdown', onDown, { passive: true })
+      document.addEventListener('visibilitychange', onVisible)
+      wake()
+    }
+    return () => {
+      cancelAnimationFrame(frame)
+      ro.disconnect()
+      themeWatch.disconnect()
+      host.removeEventListener('pointermove', onMove)
+      host.removeEventListener('pointerleave', onLeave)
+      host.removeEventListener('pointerdown', onDown)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [touch])
+
+  return <canvas ref={canvasRef} aria-hidden data-dot-field="" className={className ?? 'pointer-events-none absolute inset-0'} />
+})

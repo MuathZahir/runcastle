@@ -59,6 +59,7 @@ export function ChatThread({
   footer,
   tail,
   head,
+  home,
 }: {
   items: ThreadItem[]
   state: ThreadState
@@ -75,6 +76,13 @@ export function ChatThread({
   tail?: ReactNode
   /** What stays atop the conversation, above its first item (a worker's assignment card). */
   head?: ReactNode
+  /**
+   * The project's home (a-home-screen-worth-opening decisions 7, 15): while
+   * nothing is said, `backdrop` (the dot field) fills the panel behind it and
+   * `below` (quick access) follows the heading; `centred` lifts the composer
+   * under the heading, a computer's layout. The first message drops all three.
+   */
+  home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
@@ -98,6 +106,9 @@ export function ChatThread({
     return () => ro.disconnect()
   }, [])
 
+  const atHome = home !== undefined && items.length === 0 && !loading
+  const centred = atHome && home.centred
+
   // Where the thread was last scrolled to, by the reader or by the thread itself.
   const lastTop = useRef(0)
   const toFoot = (el: HTMLElement): void => {
@@ -107,15 +118,25 @@ export function ChatThread({
 
   useEffect(() => {
     const el = scroller.current
-    if (el && atBottom) toFoot(el)
-  }, [items, state, atBottom, footH])
+    if (el && atBottom && !atHome) toFoot(el)
+  }, [items, state, atBottom, footH, atHome])
+
+  // The home reads from its top (the heading, then quick access), never from
+  // its foot; the first message hands the thread back to its foot.
+  useLayoutEffect(() => {
+    const el = scroller.current
+    if (el && atHome) {
+      el.scrollTop = 0
+      lastTop.current = 0
+    }
+  }, [atHome])
 
   // The thread grows after the scroll above — an image loads, a turn folds, a
   // message lays out — and a thread read at its foot stays at its foot through
   // all of it: the content's resize follows it down, and so does an image's
   // `load` (which does not bubble, so it is caught on the way down).
   const stick = useRef(atBottom)
-  stick.current = atBottom
+  stick.current = atBottom && !atHome
   useLayoutEffect(() => {
     const el = scroller.current
     const inner = content.current
@@ -139,6 +160,7 @@ export function ChatThread({
     if (!el) return
     const up = el.scrollTop < lastTop.current
     lastTop.current = el.scrollTop
+    if (atHome) return
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) setAtBottom(true)
     else if (up) setAtBottom(false)
   }
@@ -165,12 +187,17 @@ export function ChatThread({
         }
       }}
     >
+      {atHome && home.backdrop}
       <div
         ref={scroller}
         onScroll={onScroll}
-        className="min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--color-border-strong)_transparent]"
+        className="relative min-h-0 flex-1 overflow-y-auto px-6 [scrollbar-gutter:stable] [scrollbar-width:thin] [scrollbar-color:var(--color-border-strong)_transparent]"
       >
-        <div ref={content} className="mx-auto flex w-full max-w-(--content-max) flex-col pt-8" style={{ paddingBottom: footH + 56 }}>
+        <div
+          ref={content}
+          className={cx('mx-auto flex w-full max-w-(--content-max) flex-col pt-8', centred && 'min-h-full')}
+          style={{ paddingBottom: centred ? 32 : footH + 56 }}
+        >
           {head && <div className="sticky top-3 z-1 mb-10 flex min-w-0 flex-col">{head}</div>}
           {items.length === 0 && loading ? (
             // Held back a moment: a read that answers at once shows no flash of it.
@@ -178,6 +205,14 @@ export function ChatThread({
               <Spinner />
               Loading the chat…
             </p>
+          ) : atHome ? (
+            // A computer's home stands in the middle of the panel, and starts at
+            // its top when quick access is too tall for that.
+            <div className={centred ? 'my-auto' : 'pt-[6vh]'}>
+              {empty}
+              {centred && <div className="mt-8">{footer}</div>}
+              {home.below && <div className={centred ? 'mt-10' : 'mt-8'}>{home.below}</div>}
+            </div>
           ) : items.length === 0 ? (
             <div className="pt-[12vh]">
               {empty ?? <EmptyState icon={<IconMessage />} title="New chat" hint={emptyHint} />}
@@ -190,13 +225,20 @@ export function ChatThread({
       </div>
 
       {/* The thread passes under the header softly, as it passes under the composer. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-[linear-gradient(to_bottom,var(--color-surface),transparent)]"
-        style={{ right: gutter }}
-      />
+      {!atHome && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 h-6 bg-[linear-gradient(to_bottom,var(--color-surface),transparent)]"
+          style={{ right: gutter }}
+        />
+      )}
 
-      <div ref={foot} className="pointer-events-none absolute inset-x-0 bottom-0 pb-4 pl-6" style={{ paddingRight: 24 + gutter }}>
+      <div
+        ref={foot}
+        hidden={centred}
+        className="pointer-events-none absolute inset-x-0 bottom-0 pb-4 pl-6"
+        style={{ paddingRight: 24 + gutter }}
+      >
         <div className="absolute inset-x-0 -top-6 bottom-0 bg-[linear-gradient(to_bottom,transparent,var(--color-surface)_24px)]" />
         <div className="pointer-events-auto relative mx-auto w-full max-w-(--content-max)">
           {!atBottom && (
@@ -208,7 +250,7 @@ export function ChatThread({
               className="absolute -top-11 left-1/2 -translate-x-1/2 animate-pop-in"
             />
           )}
-          {footer}
+          {!centred && footer}
         </div>
       </div>
 
