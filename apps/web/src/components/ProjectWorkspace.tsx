@@ -70,6 +70,8 @@ export function ProjectWorkspace({
   projectId,
   talk,
   newChatRequest = 0,
+  homeRequest = false,
+  onConsumeHomeRequest,
   onConsumeNewChatRequest,
   inboxRequest = 0,
   onConsumeInboxRequest,
@@ -90,6 +92,9 @@ export function ProjectWorkspace({
   projectId: string
   talk: ProjectTalkApi
   newChatRequest?: number
+  /** Arriving at the project with no place addressed: open on the home, unless the project is unstarted. */
+  homeRequest?: boolean
+  onConsumeHomeRequest?: () => void
   onConsumeNewChatRequest?: () => void
   /** Capture's View asked for the Notes inbox (decisions #16). */
   inboxRequest?: number
@@ -195,6 +200,7 @@ export function ProjectWorkspace({
   // Arriving, or an errand's chat closing, lands once: a chat in front stays
   // there while others post, and so does the list while a chat turns active.
   const landingOnLatest =
+    !homeRequest &&
     !drafting &&
     !opening &&
     !threadRequest &&
@@ -330,6 +336,15 @@ export function ProjectWorkspace({
   const shown = panel.state.view
   const openView = (view: PanelView) => panel.dispatch({ type: 'open', view, origin: 'human' })
 
+  // Arriving at the project: its home, the New screen. A project with no chats
+  // keeps Start the project (a-home-screen-worth-opening decision 6).
+  const chatsLoaded = !!listQ.data
+  const hasEpics = listed.some((t) => t.role === 'project')
+  useEffect(() => {
+    if (!homeRequest || !chatsLoaded) return
+    if (hasEpics) newChatRef.current()
+    onConsumeHomeRequest?.()
+  }, [homeRequest, chatsLoaded, hasEpics, onConsumeHomeRequest])
   useEffect(() => {
     if (newChatRequest <= 0) return
     newChatRef.current()
@@ -591,7 +606,7 @@ export function ProjectWorkspace({
                   onOpenThread={open}
                   landing={landing}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
-                  {...(drafting ? { home } : epicTail)}
+                  {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}
               {/* A project with no chats yet opens on its one button

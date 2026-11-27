@@ -187,7 +187,7 @@ export function ChatThread({
         }
       }}
     >
-      {atHome && home.backdrop}
+      {home && <HomeBackdrop shown={atHome}>{home.backdrop}</HomeBackdrop>}
       <div
         ref={scroller}
         onScroll={onScroll}
@@ -730,3 +730,26 @@ export function ThreadError({ children, action }: { children: ReactNode; action?
 
 /** One thread item as the thread draws it, for the docs pictures (apps/web/preview/docs-pages.tsx). */
 export { Item as ThreadItemView, opensTurn }
+
+/**
+ * The home's backdrop, which fades out as the first message turns the home
+ * into a chat, then leaves (a-home-screen-worth-opening decision 7).
+ */
+function HomeBackdrop({ shown, children }: { shown: boolean; children: ReactNode }) {
+  const [mounted, setMounted] = useState(shown)
+  useEffect(() => {
+    if (shown) return setMounted(true)
+    const t = setTimeout(() => setMounted(false), 500)
+    return () => clearTimeout(t)
+  }, [shown])
+  if (!shown && !mounted) return null
+  return (
+    <div
+      aria-hidden
+      data-home-backdrop=""
+      className={cx('pointer-events-none absolute inset-0 transition-opacity duration-500', shown ? 'opacity-100' : 'opacity-0')}
+    >
+      {children}
+    </div>
+  )
+}

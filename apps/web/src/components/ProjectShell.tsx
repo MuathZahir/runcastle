@@ -78,6 +78,10 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   } = ws
   const [startedDrive, setDriving] = useState<DriveState | null>(null)
   const [newChatRequest, setNewChatRequest] = useState(0)
+  // Arriving with no place in the address: the project's home
+  // (a-home-screen-worth-opening decision 6).
+  const [homeRequest, setHomeRequest] = useState(false)
+  const consumeHomeRequest = useCallback(() => setHomeRequest(false), [])
   // Note capture is shell state for one reason: it is mounted HERE, so it exists
   // on every in-project screen and on none of the portfolio home (decisions #2).
   // All three doors onto it — the titlebar button, the hotkey and the palette
@@ -254,13 +258,11 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     } else if (phone) {
       // A phone lands on the list: nothing opens by itself, nothing stored is restored.
       select(null)
-    } else if (!selectedFeatureId && !projectSelected) {
-      const target = landingFeature(features)
-      if (target) openFeature(target.id)
-    } else if (selectedFeatureId && !projectSelected) {
-      // The restored selection: settle the storage guess now the list can say
-      // whether a session is live.
-      selectView(rememberedView(selectedFeatureId, features.find((f) => f.id === selectedFeatureId)))
+    } else {
+      // No place in the address: the project's home. Nothing stored is restored
+      // (a-home-screen-worth-opening decision 6).
+      selectProject()
+      setHomeRequest(true)
     }
     setLanded(true)
   }, [
@@ -270,10 +272,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     urlAtMount,
     phone,
     select,
-    selectedFeatureId,
-    projectSelected,
     openFeature,
-    selectView,
     selectProject,
     openConversations,
     openAllFeatures,
@@ -406,6 +405,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         projectId={projectId}
         talk={talk}
         newChatRequest={newChatRequest}
+        homeRequest={homeRequest}
+        onConsumeHomeRequest={consumeHomeRequest}
         onConsumeNewChatRequest={() => setNewChatRequest(0)}
         inboxRequest={inboxRequest}
         onConsumeInboxRequest={consumeInboxRequest}

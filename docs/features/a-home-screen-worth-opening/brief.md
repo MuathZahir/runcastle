@@ -62,19 +62,19 @@ Check first: 6, 10, 7, 15
 **Decision:** With no cursor, the dots drift on their own and answer a touch.
 **Why:** Agreed with the brief; the details are the design's.
 
-### 6. Opening a project lands on its home, phone included
-**Decision:** Today, opening a project on a computer brings back the last feature or chat that was open there, or, the first time, jumps to the most urgent feature; a phone lands on the feature list. Now, opening a project with no address of its own (from the projects page, the project switcher, or starting runcastle) lands on the home, on a computer and a phone alike. An address that names a place (a reload, a link, the back button) still opens that place. "New" in the sidebar and the Ask box keep opening this same screen. A project nobody has started yet still opens on "Start the project", as today.
-**Why:** The brief asks for the project's home; restoring the last place would mean the home is rarely seen. Chosen over keeping the restore and adding the home only for a first visit.
-**Decided without you.** Alternative: keep restoring the last place, and keep the phone on its feature list.
+### 6. Opening a project on a computer lands on its home
+**Decision:** Before, opening a project on a computer brought back the last feature or chat that was open there, or, the first time, jumped to the most urgent feature. Now, opening a project with no address of its own (from the projects page, the project switcher, or starting runcastle) lands on the home. An address that names a place (a reload, a link, the back button) still opens that place. "New" in the sidebar and the Ask box keep opening this same screen. A project nobody has started yet still opens on "Start the project". A phone still lands on its feature list: that list is the phone's only navigation, and its Ask box opens the home.
+**Why:** The brief asks for the project's home; restoring the last place would mean the home is rarely seen. The phone was first planned to land on the home too; it was taken back during the build, since the home would hide the list behind a Back.
+**Decided without you.** Alternative: keep restoring the last place on a computer; or land the phone on the home as well.
 
 ### 7. The composer sits in the middle of the home, quick access under it
 **Decision:** On the home the composer moves up under the heading, in the middle of the screen, with the quick access groups below it. The dots fill the whole content panel behind them (not the sidebar). When the first message is sent, the dots fade out and the screen becomes the chat, with the composer back at the bottom.
 **Why:** The home is a place to start and to jump from, like a search page; a composer pinned to the foot of an empty screen reads as a chat nobody started. Chosen over keeping today's layout (heading high, composer at the foot) with the groups in between.
 **Decided without you.** Alternative: keep the composer at the bottom and put the groups between it and the heading.
 
-### 8. Three dot behaviours to pick from, all of them quiet
-**Decision:** One design carries three behaviours, switched from its Tweaks menu: "Ripple" (dots around the cursor swell and light up, and a click sends a ring outward), "Part" (dots slide away from the cursor and spring back once it passes), and "Current" (the dots drift in a slow flowing pattern that the cursor stirs). Only the one the human picks ships. The dots are small and faint, fainter still on a phone, and never show over the composer or the quick access: those are solid.
-**Why:** The brief asks for two or three behaviours. The human on the first design (2026-11-27): "The dots should be much more subtle and smaller. They also shouldn't be on top of the items. Especially on the phone, the dots should be a lot more subtle".
+### 8. The dots ripple, quietly
+**Decision:** Dots around the cursor swell and light up, and a click sends a ring outward ("Ripple"). The human picked it over "Part" and "Current" by approving the design (2026-11-27). The dots are small and faint, fainter still on a phone, and never show over the composer or the quick access: those are solid.
+**Why:** The human on the first design (2026-11-27): "The dots should be much more subtle and smaller. They also shouldn't be on top of the items. Especially on the phone, the dots should be a lot more subtle".
 
 ### 9. The groups' names and order
 **Decision:** "Waiting on you", then "Open notes". Inside "Waiting on you", what waits on an answer comes before what is ready to try; each row's mark and the reason at its end say which it is.
@@ -113,9 +113,9 @@ Check first: 6, 10, 7, 15
 
 ## Build notes
 
-- **Design waiting:** `apps/web/preview/home.html` (states: everything waiting, two groups, nothing waiting, phone; Tweaks: Dots Ripple / Part / Current). Its files stay uncommitted until the human approves: the dot field (`components/project/DotField.tsx`), the groups (`components/project/HomeQuickAccess.tsx`, `lib/home-groups.ts`), the home layout in the chat thread (`ChatThread` `home` prop, passed through `ThreadColumn` and `ProjectChat`), and the wiring in `ProjectWorkspace` / `ProjectShell`.
-- **After approval:** hardcode the picked behaviour and drop the design seam (`DotBehaviourContext`) and the unpicked branches in the canvas loop. Fade the dots out on the first message (today they drop at once).
-- **The landing change (decision 6)** is not in the design: `ProjectShell`'s arrival logic and `orchestratorLanding` in `lib/sidebar-threads.tsx` must open the home when the address names no place, phone included, and keep "Start the project" for an unstarted project.
-- **Tests:** tier 1 for `homeGroups` (each group's rules, one place per item, the 3-row cap and "N more", empty groups gone); tier 2 for the landing (no address → home on computer and phone; an address → that place; unstarted → Start the project) and a row opening the right place. `test/ask-new.test.tsx` reads the old heading line and needs the new one.
+- **Design approved** (2026-11-27, Ripple): `apps/web/preview/home.html`, committed as "design: Project home".
+- **Where it lives:** the dot field (`components/project/DotField.tsx`), the groups (`components/project/HomeQuickAccess.tsx`, `lib/home-groups.ts`), the home layout and the fading backdrop in the chat thread (`ChatThread` `home` prop, passed through `ThreadColumn` and `ProjectChat`), the wiring in `ProjectWorkspace`.
+- **Landing (decision 6):** `ProjectShell`'s arrival effect asks for the home (`homeRequest`) when the address names no place on a computer; `ProjectWorkspace` opens the New screen for it unless the project has no chats.
+- **Tests:** `test/home-groups.test.ts`, `test/home-quick-access.test.tsx`, `test/home-landing.test.tsx`; `test/ask-new.test.tsx` reads the new heading.
 - **Left out:** the sidebar, routing, and any per-group settings.
-- **Who builds:** me alone; it is one screen and its wiring. Then one review round.
+- **Who built:** the lead alone, then one review round.
