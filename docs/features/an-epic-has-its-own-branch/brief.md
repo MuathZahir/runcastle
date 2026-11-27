@@ -91,3 +91,7 @@ Involve me in: Everything
 ### 10. Upgrade: work in progress finishes the old way
 **Decision:** At the upgrade, whatever sits on the shared side branch lands on main one last time, and that branch goes. Each open epic gets its own branch, cut from main, the first time it needs one (its first commit or its first feature start); an epic that never writes gets none. Features already started keep main as their base and merge into main. A parked draft started after the upgrade is cut from its epic's branch.
 **Why:** The human's yes (2026-11-27). Chosen over moving in-progress features onto their epic's branch, which rewrites live branches under their leads.
+
+### 11. A "Nothing" feature still merges itself, into its epic's branch
+**Decision:** An epic's feature at "Involve me in: Nothing" merges itself into the epic's branch when ready, as before. A lone one keeps merging itself into main.
+**Why:** The human's yes (2026-11-27). Nothing reaches main without their "Merge to main" or "Complete", so this is safer than today. Chosen over making epic features wait for a click.
