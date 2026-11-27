@@ -83,3 +83,7 @@ Involve me in: Everything
 ### 8. "Complete" replaces Close
 **Decision:** The epic's "…" menu loses Close; "Complete" takes its place. With everything already on main it only closes the epic; otherwise it merges what is left, then closes. Throwing the unmerged work away is Delete.
 **Why:** The human's yes (2026-11-27). A Close that leaves work off main would bring back finished work that never reaches main. Chosen over keeping Close, greyed out until everything is on main.
+
+### 9. Archive replaces Delete for epics
+**Decision:** The epic's "…" menu (and multi-select) offers Archive instead of Delete. Archive hides the epic and keeps its branch, features, parked drafts and chat untouched. An archived epic shows under an "Archived" filter on the All epics page, and Unarchive puts it back in the sidebar, where it can be merged or completed. There is no "gone for good" button for epics; Delete's code from "Close and delete epics" goes.
+**Why:** The human's question, "Should we change delete to archive for epics?", then their yes (2026-11-27). Deleting an epic whose work is not on main would lose finished work; Archive loses nothing and matches a feature's Archive. Chosen over Delete removing everything not on main behind a confirmation. Cost accepted: an archived epic's branch stays in git.
