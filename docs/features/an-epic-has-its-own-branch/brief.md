@@ -87,3 +87,7 @@ Involve me in: Everything
 ### 9. Archive replaces Delete for epics
 **Decision:** The epic's "…" menu (and multi-select) offers Archive instead of Delete. Archive hides the epic and keeps its branch, features, parked drafts and chat untouched. An archived epic shows under an "Archived" filter on the All epics page, and Unarchive puts it back in the sidebar, where it can be merged or completed. There is no "gone for good" button for epics; Delete's code from "Close and delete epics" goes.
 **Why:** The human's question, "Should we change delete to archive for epics?", then their yes (2026-11-27). Deleting an epic whose work is not on main would lose finished work; Archive loses nothing and matches a feature's Archive. Chosen over Delete removing everything not on main behind a confirmation. Cost accepted: an archived epic's branch stays in git.
+
+### 10. Upgrade: work in progress finishes the old way
+**Decision:** At the upgrade, whatever sits on the shared side branch lands on main one last time, and that branch goes. Each open epic gets its own branch, cut from main, the first time it needs one (its first commit or its first feature start); an epic that never writes gets none. Features already started keep main as their base and merge into main. A parked draft started after the upgrade is cut from its epic's branch.
+**Why:** The human's yes (2026-11-27). Chosen over moving in-progress features onto their epic's branch, which rewrites live branches under their leads.
