@@ -79,3 +79,7 @@ Involve me in: Everything
 ### 7. The epic's agent keeps its branch up to date with main, by its skill
 **Decision:** Nothing in runcastle merges main into an epic's branch. The orchestrator's skill tells the epic's agent to bring main in itself (before it starts a feature, and before it suggests merging to main) and to fix any conflict on its branch, the one code edit it makes.
 **Why:** The human's words: "this shouldn't be mechanical. Just a prompt thing." Chosen over runcastle merging main in automatically at feature start and before a merge to main.
+
+### 8. "Complete" replaces Close
+**Decision:** The epic's "…" menu loses Close; "Complete" takes its place. With everything already on main it only closes the epic; otherwise it merges what is left, then closes. Throwing the unmerged work away is Delete.
+**Why:** The human's yes (2026-11-27). A Close that leaves work off main would bring back finished work that never reaches main. Chosen over keeping Close, greyed out until everything is on main.
