@@ -99,3 +99,7 @@ Involve me in: Everything
 ### 12. An epic can be test-driven as a whole
 **Decision:** The epic offers a test drive of its own branch, so the human can try its features together before "Merge to main". It reuses the drive that exists (the project drive, on the epic's branch): same slot, same scenarios.
 **Why:** The human's words: "I dont get why we would park this. The functionality is already there. Theres not much to build". Chosen over parking it as a backlog draft, which was my pick.
+
+### 13. Where the epic's merge lives
+**Decision:** The epic's page top bar shows "N features not on main" with a "Merge to main" button beside it (both hide or say "everything is on main" once nothing is left), and its drive button drives the epic's branch. The epic's "…" menu, in the sidebar and on the All epics page, offers "Complete" and "Archive". The wrap-up card the epic's agent offers after its last merge becomes the Complete card. The sidebar epic card shows a small "N not on main" mark in its row of counts, beside "shipped".
+**Why:** The human's yes (2026-11-27). "Merge to main" stays off the sidebar so the sidebar remains a list, not a control panel.
