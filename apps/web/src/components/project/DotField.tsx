@@ -214,8 +214,14 @@ export const DotField = memo(function DotField({
 
     const onMove = (e: PointerEvent) => {
       const r = host.getBoundingClientRect()
-      px = e.clientX - r.left
-      py = e.clientY - r.top
+      const x = e.clientX - r.left
+      const y = e.clientY - r.top
+      if (x < 0 || y < 0 || x > r.width || y > r.height) {
+        if (px !== FAR) onLeave()
+        return
+      }
+      px = x
+      py = y
       lastMove = performance.now()
       wake()
     }
@@ -226,7 +232,10 @@ export const DotField = memo(function DotField({
     }
     const onDown = (e: PointerEvent) => {
       const r = host.getBoundingClientRect()
-      rings.push({ x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() })
+      const x = e.clientX - r.left
+      const y = e.clientY - r.top
+      if (x < 0 || y < 0 || x > r.width || y > r.height) return
+      rings.push({ x, y, t: performance.now() })
       if (rings.length > 4) rings.shift()
       wake()
     }
@@ -251,11 +260,11 @@ export const DotField = memo(function DotField({
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] })
 
     if (!still) {
-      // Listen on the host so the field answers over the heading and the
-      // groups too; passive, so it never holds up a scroll or a key.
-      if (!touch) host.addEventListener('pointermove', onMove, { passive: true })
-      if (!touch) host.addEventListener('pointerleave', onLeave, { passive: true })
-      host.addEventListener('pointerdown', onDown, { passive: true })
+      // Listen on the window: the field lies under the page and takes no
+      // pointer events of its own. Passive, so it never holds up a scroll or a key.
+      if (!touch) window.addEventListener('pointermove', onMove, { passive: true })
+      if (!touch) document.documentElement.addEventListener('pointerleave', onLeave, { passive: true })
+      window.addEventListener('pointerdown', onDown, { passive: true })
       document.addEventListener('visibilitychange', onVisible)
       wake()
     }
@@ -263,9 +272,9 @@ export const DotField = memo(function DotField({
       cancelAnimationFrame(frame)
       ro.disconnect()
       themeWatch.disconnect()
-      host.removeEventListener('pointermove', onMove)
-      host.removeEventListener('pointerleave', onLeave)
-      host.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('pointermove', onMove)
+      document.documentElement.removeEventListener('pointerleave', onLeave)
+      window.removeEventListener('pointerdown', onDown)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [touch])

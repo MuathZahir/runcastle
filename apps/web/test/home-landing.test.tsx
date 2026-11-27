@@ -130,8 +130,15 @@ describe('a computer opening a project', () => {
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 
-  it('keeps the /chat address on the chat, not a fresh home', async () => {
+  it('opens the home again on its own address: the chat page with no chat named', async () => {
     render(<Root path={`${BARE}/chat`} threads={[chat('th_1', 'Plan the export')]} />)
+    expect(await screen.findByRole('heading', { name: 'What are we building?' })).toBeTruthy()
+    expect(await screen.findByRole('navigation', { name: 'Quick access' })).toBeTruthy()
+    expect(window.location.pathname).toBe(`${BARE}/chat`)
+  })
+
+  it('keeps an address naming a chat on that chat, not a fresh home', async () => {
+    render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'Plan the export')]} />)
     await new Promise((r) => setTimeout(r, 150))
     expect(window.location.pathname).toBe(`${BARE}/chat`)
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()

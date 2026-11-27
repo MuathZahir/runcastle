@@ -18,7 +18,7 @@ import {
   type AppLocation,
   type FeatureView,
 } from '../lib/routes'
-import { AddressSettled, currentPath, useHistorySync } from '../lib/use-history-sync'
+import { AddressSettled, currentPath, threadInUrl, useHistorySync } from '../lib/use-history-sync'
 import { LandOnChatProvider, landingView } from '../lib/land-on-chat'
 import { SidebarThreadsProvider } from '../lib/sidebar-threads'
 import { FeatureCommandsProvider } from '../lib/feature-commands'
@@ -242,7 +242,12 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     if (landed || !features) return
     const addressed = insideProject(urlAtMount, projectId)
 
-    if (addressed?.kind === 'chat') selectProject()
+    if (addressed?.kind === 'chat') {
+      selectProject()
+      // The chat page with no chat named is the home's own address: a reload
+      // of the home stays on it (a-home-screen-worth-opening decision 6).
+      if (!phone && !threadInUrl()) setHomeRequest(true)
+    }
     else if (addressed?.kind === 'conversations') openConversations()
     else if (addressed?.kind === 'features') openAllFeatures(addressed)
     else if (addressed) {
@@ -336,7 +341,11 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     if (!popped || projectIdOf(popped) !== projectId) return
     const inside = insideProject(popped, projectId)
     if (!inside) select(null) // a bare `/p/<id>`: the project home
-    else if (inside.kind === 'chat') selectProject()
+    else if (inside.kind === 'chat') {
+      selectProject()
+      // Back to the home: the chat page with no chat named.
+      if (!phone && !threadInUrl()) setHomeRequest(true)
+    }
     else if (inside.kind === 'conversations') openConversations()
     else if (inside.kind === 'features') openAllFeatures(inside)
     else {

@@ -63,7 +63,7 @@ Check first: 6, 10, 7, 15
 **Why:** Agreed with the brief; the details are the design's.
 
 ### 6. Opening a project on a computer lands on its home
-**Decision:** Before, opening a project on a computer brought back the last feature or chat that was open there, or, the first time, jumped to the most urgent feature. Now, opening a project with no address of its own (from the projects page, the project switcher, or starting runcastle) lands on the home. An address that names a place (a reload, a link, the back button) still opens that place. "New" in the sidebar and the Ask box keep opening this same screen. A project nobody has started yet still opens on "Start the project". A phone still lands on its feature list: that list is the phone's only navigation, and its Ask box opens the home.
+**Decision:** Before, opening a project on a computer brought back the last feature or chat that was open there, or, the first time, jumped to the most urgent feature. Now, opening a project with no address of its own (from the projects page, the project switcher, or starting runcastle) lands on the home. An address that names a place (a reload, a link, the back button) still opens that place. The home's own address is the chat page with no chat named, so a reload of the home, or Back to it, shows the home again. "New" in the sidebar and the Ask box keep opening this same screen. A project nobody has started yet still opens on "Start the project". A phone still lands on its feature list: that list is the phone's only navigation, and its Ask box opens the home.
 **Why:** The brief asks for the project's home; restoring the last place would mean the home is rarely seen. The phone was first planned to land on the home too; it was taken back during the build, since the home would hide the list behind a Back.
 **Decided without you.** Alternative: keep restoring the last place on a computer; or land the phone on the home as well.
 
@@ -108,7 +108,7 @@ Check first: 6, 10, 7, 15
 **Decided without you.** Alternative: the computer's layout, composer in the middle.
 
 ### 16. Open notes, with Triage
-**Decision:** The home shows the three newest open notes (a note is a thought the human jotted down for later), each with its age, under "Open notes". The group's head has a "Triage" button, which starts the chat that sorts the open notes into work, and "View all", which opens the Notes inbox. A note's row opens the inbox too.
+**Decision:** The home shows the three newest open notes (a note is a thought the human jotted down for later), each with its age, under "Open notes". The group's head has a "Triage" button, which starts the chat that sorts the open notes into work. A note's row opens the Notes inbox, where all of them are; the group has no "View all" of its own, to keep the head clean.
 **Why:** The human (2026-11-27): "I would like to have a section showing some of the notes along with a triage button."
 
 ## Build notes
