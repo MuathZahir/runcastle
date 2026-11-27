@@ -108,7 +108,7 @@ Check first: 7, 8, 10, 11
 **Decided without you.** Alternative: the phone keeps the reason after the status, since it has no hover tip.
 
 ### 13. "Involve me in" gets new level marks, everywhere it shows
-**Decision:** The four level marks lose their tinted tiles wherever "Involve me in" appears: the feature's "⋯", a feature card's picker in the chat, the epic's "Set all", and the phone's sheet. "Nothing" reads as the powerful end: a lightning bolt. The levels' names, meanings and behaviour stay as they are. The look waits on the human's yes in the design "Involve me in, level marks".
+**Decision:** The four level marks lose their tinted tiles wherever "Involve me in" appears: the feature's "⋯", a feature card's picker in the chat, the epic's "Set all", and the phone's sheet. "Nothing" reads as the powerful end: a lightning bolt. The levels' names, meanings and behaviour stay as they are. The human approved the design "Involve me in, level marks" with charge bars (one to three bars lit, climbing toward Nothing) and a charged Nothing (the bolt glows and its name is gold).
 **Why:** The human's words (2026-11-27): "fix how the "involve me in" selector looks throughout the app. It looks so basic. I dont like the icons with background. It looks like AI slop... I want something more powerful. Especially with the "Nothing" option. It should appear powerful like a lightning or something."
 
 ## Build notes
@@ -120,3 +120,8 @@ The build, once approved, is the lead's alone: it is one screen's wiring, small 
 Tests: the existing top-bar tests in `apps/web/test/` (status line, header, involvement, phone chat, project workspace) are updated to the new words and places; new ones cover the status click target (question, newest full package, no package) and the epic's menu. The review drives the feature page with the "Feature ready with scenarios" and "Feature at review" scenarios, and the epic with "Epics in all states".
 
 Left out: the drive toolbar cuts its scenario name with plain CSS ellipsis, and shares no truncation rule with this bar, so it is not fixed here. A worker's chat keeps its own bar as it is. Merge still shows on an archived feature; it is noted, not changed.
+
+The level marks (decision 13) live in `LevelMark` and `LevelName` in `involvement/Involvement.tsx`, so every picker picks them up; the phone sheet's row label now takes a node so "Nothing" is gold there too. The old epic picker (`SetAllInvolvement`) stays only because an earlier feature's design page still mounts it.
+
+The narrow-bar rule: the feature bar opts into `actionsGiveWay` on `PageTopbar`, so space comes first from the main button's scenario name (down to a few characters, the full name in its tip), then from the status (down to 64px), then the title. That bar drops the breadcrumb's old 60% cap, which had cut the title at 900px. Merge, Stop and Back to the drive never shrink. **Decided without you.** Alternative: the title shrinks before the status.
+
