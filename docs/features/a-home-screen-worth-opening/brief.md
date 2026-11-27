@@ -119,3 +119,19 @@ Check first: 6, 10, 7, 15
 - **Tests:** `test/home-groups.test.ts`, `test/home-quick-access.test.tsx`, `test/home-landing.test.tsx`; `test/ask-new.test.tsx` reads the new heading.
 - **Left out:** the sidebar, routing, and any per-group settings.
 - **Who built:** the lead alone, then one review round.
+
+## Review summary
+
+- Shipped: 2026-11-27
+- 7 commits · 17 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The dot field never reacts to the cursor or a click in the app: its listeners sit on a pointer-events-none element** (defect, high) — fixed: 29917505: the field listens on the window. Checked with real mouse moves and a click in a browser: dots light near the cursor, settle, and a click sends a ring.
+- **The home has no address of its own: reload or Back from a quick-access row shows the Epics list, not the home** (defect, medium) — fixed: 29917505: the chat page with no chat named is the home's address; a reload or Back opens the home. Covered in test/home-landing.test.tsx.
+- **"Open notes" never shows "View all", even with more notes than the three it lists** (defect, low) — accepted, not fixed: On purpose: the human asked for a cleaner panel, and a note's row already opens the inbox. Decision 16's text now says so.
+- **Once, opening a project by its bare address stuck on "Loading projects…" and the reload landed on an epic chat, not the home; not reproduced** (observation, low) — open
+- **At rest the dot field is close to invisible on a standard (1x) screen** (observation, low) — open
+- **An old empty "New chat" opened from the epics list shows the new heading without the dots or quick access** (observation, low) — open
