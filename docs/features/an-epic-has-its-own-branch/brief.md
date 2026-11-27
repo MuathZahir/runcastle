@@ -95,3 +95,7 @@ Involve me in: Everything
 ### 11. A "Nothing" feature still merges itself, into its epic's branch
 **Decision:** An epic's feature at "Involve me in: Nothing" merges itself into the epic's branch when ready, as before. A lone one keeps merging itself into main.
 **Why:** The human's yes (2026-11-27). Nothing reaches main without their "Merge to main" or "Complete", so this is safer than today. Chosen over making epic features wait for a click.
+
+### 12. An epic can be test-driven as a whole
+**Decision:** The epic offers a test drive of its own branch, so the human can try its features together before "Merge to main". It reuses the drive that exists (the project drive, on the epic's branch): same slot, same scenarios.
+**Why:** The human's words: "I dont get why we would park this. The functionality is already there. Theres not much to build". Chosen over parking it as a backlog draft, which was my pick.
