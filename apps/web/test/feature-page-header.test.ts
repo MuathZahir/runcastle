@@ -86,8 +86,8 @@ describe('the feature page header', () => {
     expect(html).toContain(review.title)
     expect(html).toContain('Started 15m ago')
     expect(html).toContain('Ready to test')
-    expect(html).toContain('Needs you')
-    expect(html).toContain('· Ready to test · Checkout')
+    // The scenario is the status's hover tip, not text on the bar (a-simpler-feature-top-bar decision 2).
+    expect(html).not.toContain('Checkout')
     expect(html).not.toContain('aria-label="Pipeline"')
     expect(html).not.toContain('Autonomy')
     expect(html).not.toMatch(/Run until ready|Ask before each round/)
@@ -96,12 +96,12 @@ describe('the feature page header', () => {
     expect(html).not.toContain('Agent live')
   })
 
-  it('has one primary — Start test drive when ready to test — Merge & ship quiet beside it, the rest in ⋯', () => {
+  it('has one primary — Start test drive when ready to test — Merge quiet beside it, the rest in ⋯', () => {
     const html = header()
     expect(html.match(/<button[^>]*class="[^"]*\bbg-primary\b/g) ?? []).toHaveLength(1)
     const labels = buttons(html)
     // The row's two, then the meta line's branch.
-    expect(labels.slice(0, 2)).toEqual(['Start test drive', 'Merge &amp; ship'])
+    expect(labels.slice(0, 2)).toEqual(['Start test drive', 'Merge'])
     expect(html).toContain('data-overflow="Fix the drive"')
     expect(labels.some((l) => /burn/i.test(l))).toBe(false)
   })
@@ -128,7 +128,7 @@ describe('the feature page header', () => {
   it('never overlaps in a narrow window: the thread name truncates in the breadcrumb, the status line shrinks with an ellipsis', () => {
     const source = readFileSync(join(import.meta.dirname, '../src/components/Workspace.tsx'), 'utf8')
     expect(source).not.toContain('<ThreadSwitcher')
-    expect(source).toContain('...(threadCrumb ? [{ label: threadCrumb }] : [])')
+    expect(source).toContain("...(threadCrumb ? [{ label: threadCrumb, shrink: true, floor: 'min-w-12' }] : [])")
 
     const line = renderToStaticMarkup(
       createElement(FeatureStatusLine, {
@@ -145,11 +145,99 @@ describe('the feature page header', () => {
       }),
     )
     const spans = [...line.matchAll(/<span class="([^"]*)">[^<]/g)].map((m) => m[1]!)
-    expect(spans).toHaveLength(2)
+    expect(spans).toHaveLength(1)
     for (const cls of spans) {
       expect(cls).toMatch(/\bmin-w-0\b/)
       expect(cls).toMatch(/\btruncate\b/)
       expect(cls).not.toMatch(/\bshrink-0\b/)
     }
+  })
+
+  // a-simpler-feature-top-bar: at ~776px a long scenario name squeezed the
+  // title down to "Save…". The scenario's name is the part that gives way:
+  // "Test drive · " stays whole, the name truncates down to a 3rem floor, and
+  // the bar's actions shrink before its crumbs. Merge never shrinks.
+  it('truncates the Test drive’s scenario name, not the title, in a narrow window', () => {
+    const onAction = () => undefined
+    const html = renderToStaticMarkup(
+      createElement(
+        ToastProvider,
+        null,
+        createElement(PageTopbar, {
+          crumbs: [{ label: review.title }],
+          status: createElement('span', null, 'Ready to test'),
+          actionsGiveWay: true,
+          actions: createElement(
+            'span',
+            null,
+            createElement(HeaderAction, {
+              action: { label: 'Start test drive', kind: 'testDriveStart' },
+              busy: false,
+              onAction,
+              split: {
+                kind: 'testDriveStart',
+                label: 'Test drive · Apply a coupon over the API',
+                tail: 'Apply a coupon over the API',
+                picker: null,
+                menuLabel: 'Choose a scenario',
+              },
+            }),
+            createElement(HeaderAction, { action: { label: 'Merge', kind: 'merge' }, busy: false, onAction, quiet: true }),
+          ),
+        }),
+      ),
+    )
+    // The lead stays whole; the name truncates over a floor; the full label is the hover tip.
+    expect(html).toContain('title="Test drive · Apply a coupon over the API"')
+    expect(html).toMatch(/<span class="shrink-0 whitespace-pre">Test drive<\/span><span class="shrink-0 whitespace-pre @max-\[560px\]\/topbar:hidden"> · <\/span>/)
+    expect(html).toMatch(/grid-cols-\[minmax\(3rem,max-content\)\] @max-\[560px\]\/topbar:hidden"><span class="truncate">Apply a coupon over the API<\/span>/)
+    // The main half may shrink; Merge and the caret hold their width.
+    const classOf = (name: string) =>
+      [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].find((m) => m[0].includes(name))![1]!
+    expect(classOf('Apply a coupon')).not.toMatch(/\bshrink-0\b/)
+    expect(classOf('Merge')).toMatch(/\bshrink-0\b/)
+    expect(classOf('Choose a scenario')).toMatch(/\bshrink-0\b/)
+    // The bar hands the shortfall to its actions before the crumbs.
+    expect(html).toMatch(/<div class="flex items-center gap-1 shrink-\[1000000\]">/)
+  })
+
+  // The drive review at a ~776px window with the sidebar open: the title shrank
+  // to nothing. No layout engine here, so this pins what holds it: the bar is a
+  // width container that steps down (the epic to its glyph, the scenario name
+  // dropped, Merge to its glyph, the status to its dot), the left side may not
+  // shrink below what its parts hold open, and the title holds a few words.
+  it('keeps the title’s words in a narrow window: the bar steps down by its own width', () => {
+    const html = renderToStaticMarkup(
+      createElement(PageTopbar, {
+        crumbs: [
+          { label: 'Checkout flow', floor: 'min-w-0', narrow: true, onClick: () => {} },
+          { label: 'Saved cards', shrink: true, floor: 'min-w-22' },
+        ],
+        status: createElement('span', null, 'Ready to test'),
+        actionsGiveWay: true,
+        actions: createElement(HeaderAction, { action: { label: 'Merge', kind: 'merge' }, busy: false, onAction: () => {}, quiet: true }),
+      }),
+    )
+    expect(html).toContain('@container/topbar')
+    // The left side has no min-w-0: its parts' floors hold it open.
+    expect(html).toMatch(/<div class="flex items-center gap-2 flex-auto">/)
+    expect(html).toMatch(/<li class="flex min-w-0 items-center gap-1 shrink-\[50\] min-w-22">/)
+    // A name counts as 0 wide at its smallest, so only a floor holds it.
+    expect(html).toContain('<span class="inline-grid min-w-0 grid-cols-[minmax(0,max-content)] @max-[640px]/topbar:sr-only"><span class="truncate">Checkout flow</span>')
+    expect(html).toContain('min-w-16 grow shrink-[1000000] grid-cols-[minmax(0,max-content)] @max-[440px]/topbar:min-w-3')
+    expect(html).toContain('<span class="@max-[480px]/topbar:sr-only">Merge</span>')
+  })
+
+  it('keeps Test drive whole when there is no scenario name to give way', () => {
+    const html = renderToStaticMarkup(
+      createElement(HeaderAction, {
+        action: { label: 'Start test drive', kind: 'testDriveStart' },
+        busy: false,
+        onAction: () => undefined,
+        split: { kind: 'testDriveStart', label: 'Start test drive', tail: null, picker: null, menuLabel: 'Choose a scenario' },
+      }),
+    )
+    expect(html).not.toContain('truncate')
+    for (const m of html.matchAll(/<button[^>]*class="([^"]*)"/g)) expect(m[1]).toMatch(/\bshrink-0\b/)
   })
 })

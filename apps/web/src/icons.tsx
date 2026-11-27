@@ -240,6 +240,18 @@ export function IconCube(p: IconProps) {
 }
 
 /** Unattended burns. */
+/**
+ * A lightning bolt, filled: "Involve me in: Nothing", the level where the agent
+ * runs the feature through to the merge by itself.
+ */
+export function IconBolt(p: IconProps) {
+  return (
+    <svg {...base(p)} fill="currentColor" strokeWidth={1.2}>
+      <path d="M9.8 1 2.8 9.2h4.6L6.2 15l7-8.4H8.6z" />
+    </svg>
+  )
+}
+
 export function IconFlame(p: IconProps) {
   return (
     <svg {...base(p)}>

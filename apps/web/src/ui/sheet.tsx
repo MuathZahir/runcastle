@@ -45,7 +45,7 @@ export function SheetRow({
   onClick,
 }: {
   icon: ReactNode
-  label: string
+  label: ReactNode
   hint?: string
   current?: boolean
   onClick: () => void

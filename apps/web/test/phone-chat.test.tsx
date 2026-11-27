@@ -6,6 +6,8 @@ import { Composer } from '../src/components/chat/thread/Composer'
 import { QuestionDock } from '../src/components/chat/thread/AskDock'
 import { fakeTrpc } from './fake-trpc'
 import { atWidth } from './phone-width'
+import { PhoneChatBar } from '../src/components/phone/PhoneChatBar'
+import { featurePhoneStatus } from '../src/components/phone/phone-views'
 
 /**
  * A chat by thumb (runcastle-on-your-phone decision 8): on a phone the
@@ -102,5 +104,25 @@ describe('the chat column’s composer on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Context/ })).toBeNull()
     expect(screen.getByRole('status').textContent).toContain('Working')
+  })
+})
+
+describe('the phone bar’s status (a-simpler-feature-top-bar decision 12)', () => {
+  it('says the desktop’s short words, never the reason', () => {
+    expect(featurePhoneStatus({ kind: 'needsYou', label: 'Needs you', why: 'Which database?' })).toEqual({ words: 'Needs you', tone: 'waiting' })
+    expect(featurePhoneStatus({ kind: 'working', label: 'Working' })).toEqual({ words: 'Working', tone: 'working' })
+  })
+
+  it('opens what it refers to on a tap, apart from the title’s chat switcher', () => {
+    const onOpen = vi.fn()
+    render(<PhoneChatBar title="Saved cards" onBack={() => {}} status={featurePhoneStatus({ kind: 'needsYou', label: 'Ready to test' }, onOpen)} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Ready to test' }))
+    expect(onOpen).toHaveBeenCalledOnce()
+  })
+
+  it('is plain text when it has nowhere to go', () => {
+    render(<PhoneChatBar title="Saved cards" onBack={() => {}} status={featurePhoneStatus({ kind: 'idle', label: 'Idle' })} />)
+    expect(screen.getByText('Idle')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Idle' })).toBeNull()
   })
 })

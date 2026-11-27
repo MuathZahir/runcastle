@@ -158,6 +158,10 @@
   --color-involve-result: color-mix(in oklab, var(--color-accent) 7%, transparent);
   --color-involve-result-mark: color-mix(in oklab, var(--color-accent-text) 65%, transparent);
   --color-involve-result-dot: color-mix(in oklab, var(--color-accent) 40%, transparent);
+  /* Nothing, the level that runs to the merge by itself: a bolt, its glow, its words. */
+  --color-involve-bolt: #f5c242;
+  --color-involve-bolt-text: #f3c95f;
+  --color-involve-bolt-glow: color-mix(in oklab, var(--color-involve-bolt) 70%, transparent);
 
   --color-focus-ring: var(--color-accent);
   /* the veil behind a dialog — dark in both themes, lighter in light */
@@ -336,6 +340,10 @@
   --color-epic-rose-text: #99415a;
   --color-epic-violet: #8168be;
   --color-epic-violet-text: #6953a0;
+  /* light: a clean amber (3.2:1 on white) under a yellow, not brown, halo */
+  --color-involve-bolt: #c98400;
+  --color-involve-bolt-text: #8a5d00;
+  --color-involve-bolt-glow: color-mix(in oklab, #ffc21a 50%, transparent);
   --color-scrim: rgb(22 26 36 / 0.28);
   --elevation-popover: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 8px 24px -8px rgba(0, 0, 0, 0.16), inset 0 1px 0 color-mix(in oklab, var(--color-text) 6%, transparent);
   --elevation-dialog: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 24px 64px -16px rgba(0, 0, 0, 0.22), inset 0 1px 0 color-mix(in oklab, var(--color-text) 6%, transparent);

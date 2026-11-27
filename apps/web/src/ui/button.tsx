@@ -54,9 +54,13 @@ const VARIANT_ALIAS: Record<ButtonVariant, CanonicalVariant> = {
 
 const SIZE_ALIAS: Record<ButtonSize, CanonicalSize> = { sm: 'sm', md: 'md', lg: 'lg', touch: 'touch', xs: 'sm' }
 
-/** No `position`, margin or z-index: those are the caller's (the className rule above). */
+/**
+ * No `position`, margin or z-index: those are the caller's (the className rule
+ * above). No `shrink` either: a button holds its width (`shrink-0`, below)
+ * unless it carries a {@link ShrinkingLabel} and says `shrinks`.
+ */
 const BUTTON_BASE =
-  'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border font-medium select-none ' +
+  'inline-flex items-center justify-center gap-1.5 whitespace-nowrap border font-medium select-none ' +
   'transition-[color,background-color,border-color,transform] duration-(--dur-1) ease-app ' +
   'enabled:active:translate-y-px disabled:cursor-not-allowed'
 
@@ -125,6 +129,12 @@ export type ButtonProps = ComponentPropsWithRef<'button'> & {
   loading?: boolean
   /** One half of a joined pair (the split button): only the outer corners round. */
   attached?: ButtonAttached
+  /**
+   * May give way in a crowded row, down to its content's own floor — only
+   * for a button whose label is a {@link ShrinkingLabel}. Every other button
+   * holds its width.
+   */
+  shrinks?: boolean
 }
 
 /**
@@ -146,6 +156,7 @@ export function Button({
   kbd,
   loading = false,
   attached = 'none',
+  shrinks = false,
   disabled,
   className,
   children,
@@ -162,7 +173,7 @@ export function Button({
       disabled={disabled || loading}
       aria-busy={loading || undefined}
       data-variant={v}
-      className={cx(BUTTON_BASE, BUTTON_EDGE[attached], BUTTON_SIZE[s], BUTTON_VARIANT[v], className)}
+      className={cx(BUTTON_BASE, !shrinks && 'shrink-0', BUTTON_EDGE[attached], BUTTON_SIZE[s], BUTTON_VARIANT[v], className)}
       {...rest}
     >
       {icon !== undefined &&
@@ -179,6 +190,37 @@ export function Button({
       )}
       {kbd && <Kbd className={cx('ml-0.5', v === 'primary' && PRIMARY_KBD)}>{kbd}</Kbd>}
     </button>
+  )
+}
+
+/** Names this short never give way: cutting them would save next to nothing. */
+const SHORT_TAIL = 8
+
+/**
+ * A button label whose end gives way first: `lead` stays whole, `tail`
+ * truncates with an ellipsis down to a floor of a few characters (`3rem`), and
+ * the full label is the hover tip. The Test drive's "Test drive · " and its
+ * scenario name. Put it in a `shrinks` {@link Button} (or `SplitButton`).
+ *
+ * The floor is a grid track, `minmax(3rem, max-content)`, so the row's flex
+ * layout sees it as the label's smallest width (a plain `truncate` would count
+ * the whole name and never shrink). A short tail would be padded out to that
+ * floor, so a tail of {@link SHORT_TAIL} characters or fewer stays whole.
+ *
+ * On a narrow bar (a `PageTopbar` with `actionsGiveWay`, below 560px) the tail
+ * and the " · " before it drop, leaving the lead's words ("Test drive").
+ */
+export function ShrinkingLabel({ lead, tail }: { lead: string; tail: string }) {
+  if (tail.length <= SHORT_TAIL) return <span className="shrink-0">{lead + tail}</span>
+  const words = lead.replace(/\s*·\s*$/, '')
+  return (
+    <span className="inline-flex" title={lead + tail}>
+      <span className="shrink-0 whitespace-pre">{words}</span>
+      <span className="shrink-0 whitespace-pre @max-[560px]/topbar:hidden">{lead.slice(words.length)}</span>
+      <span data-shrinks="" className="inline-grid grid-cols-[minmax(3rem,max-content)] @max-[560px]/topbar:hidden">
+        <span className="truncate">{tail}</span>
+      </span>
+    </span>
   )
 }
 
@@ -273,6 +315,7 @@ export function IconButton({
   const count = typeof badge === 'number' && badge > 0 ? (badge > 99 ? '99+' : String(badge)) : null
   const classes = cx(
     BUTTON_BASE,
+    'shrink-0',
     BUTTON_EDGE.none,
     'p-0',
     // The one position a primitive states, and only while the badge needs it.

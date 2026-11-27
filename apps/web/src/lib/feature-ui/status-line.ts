@@ -1,11 +1,11 @@
-import type { Feature, Need, ThreadEntry } from '@runcastle/core'
+import { isReadyToTestWhy, type Feature, type Need, type ThreadEntry } from '@runcastle/core'
 import { CHAT_ACTION } from './next-step/chat'
 import type { ActionKind, NextAction, NextStep } from './next-step/types'
 
 /**
- * The feature's one status line (needs-you-is-the-agent-s-call decision 15):
- * "Needs you · <the agent's line>", "Working", "Idle" or "Merged"; an archived
- * feature reads its shelf. No phase words, no need kinds.
+ * The feature's one status (a-simpler-feature-top-bar decision 2): a dot and
+ * "Needs you", "Ready to test", "Working", "Idle" or "Merged"; an archived
+ * feature reads its shelf. The agent's line is the hover tip. No phase words.
  */
 export type FeatureStatusKind = 'needsYou' | 'working' | 'idle' | 'merged' | 'shelf'
 
@@ -18,12 +18,18 @@ export type StatusPrimary = 'testDriveStart' | 'testDriveStop' | 'stop' | 'stopS
 
 export interface FeatureStatus {
   kind: FeatureStatusKind
-  /** "Needs you", "Working", "Idle", "Merged", "Archived". */
+  /** "Needs you", "Ready to test", "Working", "Idle", "Merged", "Archived". */
   label: string
-  /** Needs you only: the agent's line (decision 3). */
+  /** Needs you only: the agent's line, the status's hover tip (a-simpler-feature-top-bar decision 2). */
   why?: string
   /** Needs you only: the chat the question waits in, which a click opens (decision 12). */
   threadId?: string
+  /**
+   * Needs you only: where a click lands in that chat (a-simpler-feature-top-bar
+   * decision 10) — the lead's newest message, or for Ready to test the newest
+   * full review package (the lead's newest message when there is none).
+   */
+  lands?: 'message' | 'package'
   /** The row's one primary; absent when this state has none. */
   primary?: StatusPrimary
   /** The Stop that Start test drive pushed off the primary: it waits in "⋯", still one click away. */
@@ -64,7 +70,18 @@ function statusOf(input: FeatureStatusInput): FeatureStatus {
   const { feature, need } = input
   if (feature.status === 'shipped') return { kind: 'merged', label: 'Merged' }
   if (feature.status === 'archived') return { kind: 'shelf', label: 'Archived' }
-  if (need) return { kind: 'needsYou', label: 'Needs you', why: need.why, threadId: need.threadId }
+  if (need && isReadyToTestWhy(need.why)) {
+    // `declare_ready`'s wait reads as its own two words; the scenario it opens is the tip.
+    const scenario = need.why.slice('Ready to test · '.length)
+    return {
+      kind: 'needsYou',
+      label: 'Ready to test',
+      ...(scenario ? { why: `Test drive opens: ${scenario}` } : {}),
+      threadId: need.threadId,
+      lands: 'package',
+    }
+  }
+  if (need) return { kind: 'needsYou', label: 'Needs you', why: need.why, threadId: need.threadId, lands: 'message' }
   const working = input.working || input.agentWorking || input.workersWorking > 0 || input.selfPlanning
   return working ? { kind: 'working', label: 'Working' } : { kind: 'idle', label: 'Idle' }
 }
@@ -79,7 +96,8 @@ export function featureStatus(input: FeatureStatusInput): FeatureStatus {
   return stop ? { ...status, primary: stop } : status
 }
 
-const MERGE: NextAction = { label: 'Merge & ship', kind: 'merge' }
+/** Just "Merge" on this bar (a-simpler-feature-top-bar decision 11); its dialog still says it ships. */
+const MERGE: NextAction = { label: 'Merge', kind: 'merge' }
 
 /** What each primary reads as, and the dispatcher kind it fires. */
 const PRIMARY_ACTION: Record<StatusPrimary, NextAction> = {
@@ -94,7 +112,7 @@ const NEVER_OFFERED: readonly ActionKind[] = [CHAT_ACTION.kind]
 
 /**
  * The action row beside the status line: exactly the status's one primary,
- * Merge & ship always as the secondary (you-always-know-what-s-waiting decision
+ * Merge always as the secondary (you-always-know-what-s-waiting decision
  * 6), and every other action the resolver chose after it — {@link headerActions}
  * spreads it over the page's one header row. The resolver's own action of the
  * primary's kind is kept when it has one, so a refusal it carries (another
@@ -105,7 +123,8 @@ export function leadActions(ns: NextStep, status: FeatureStatus): NextStep {
   const own = (kind: ActionKind) => offered.find((a) => a.kind === kind)
   const choice = status.primary ? PRIMARY_ACTION[status.primary] : undefined
   const primary = choice ? { ...own(choice.kind), ...choice } : undefined
-  const merge = status.kind === 'merged' ? [] : [own('merge') ?? MERGE]
+  const offeredMerge = own('merge')
+  const merge = status.kind === 'merged' ? [] : [offeredMerge ? { ...offeredMerge, ...MERGE } : MERGE]
   const pushed = status.stop ? PRIMARY_ACTION[status.stop] : undefined
   const stop = pushed && !own(pushed.kind) ? [pushed] : []
   const rest = offered.filter(
@@ -119,7 +138,7 @@ export function leadActions(ns: NextStep, status: FeatureStatus): NextStep {
 export interface HeaderActions {
   /** The header's main button: the status's primary, if any. */
   action?: NextAction
-  /** Merge & ship, quiet beside it — absent once merged. */
+  /** Merge, quiet beside it — absent once merged. */
   merge?: NextAction
   /** Everything else the row offered, for the header's "⋯" menu. */
   overflow: NextAction[]
@@ -127,8 +146,8 @@ export interface HeaderActions {
 
 /**
  * Split {@link leadActions}' row over the one header row (you-always-know-what-
- * s-waiting decision 6): the status's primary takes the main button, Merge &
- * ship always sits beside it on an unshipped feature, and every other action
+ * s-waiting decision 6): the status's primary takes the main button, Merge
+ * always sits beside it on an unshipped feature, and every other action
  * waits in "⋯".
  */
 export function headerActions(ns: NextStep, status: FeatureStatus): HeaderActions {

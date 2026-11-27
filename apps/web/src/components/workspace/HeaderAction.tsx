@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import type { ActionKind, NextAction } from '../../lib/feature-ui'
-import { Button, SplitButton, type ButtonVariant } from '../../ui'
+import { Button, ShrinkingLabel, SplitButton, type ButtonVariant } from '../../ui'
 import { ACTION_ICON } from './NextStepBar'
 
 /**
  * One of the feature header's buttons (you-always-know-what-s-waiting decision
- * 6) — the status's primary, or the quiet Merge & ship beside it (see
+ * 6) — the status's primary, or the quiet Merge beside it (see
  * `headerActions`). Small, to sit in the 44px row; a disabled one says why in
  * its title, since the row has no room for a caption. A danger action (Stop)
  * stays danger; `quiet` is the secondary look Merge wears beside the primary.
@@ -20,9 +20,14 @@ export function HeaderAction({
   action: NextAction
   busy: boolean
   onAction: (kind: ActionKind) => void
-  /** Test drive's scenarios, behind a caret when this is Test drive. */
-  split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string }
-  /** The second button of the row: Merge & ship beside the need's own. */
+  /**
+   * Test drive's scenarios, behind a caret when this is Test drive. `tail` is
+   * the end of `label` that truncates first in a crowded row (the scenario's
+   * name); the rest of the label stays whole. Give way in the bar with
+   * `PageTopbar`'s `actionsGiveWay`.
+   */
+  split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string; tail?: string | null }
+  /** The second button of the row: Merge beside the need's own. */
   quiet?: boolean
 }) {
   const variant: ButtonVariant = action.danger ? 'danger' : quiet ? 'secondary' : 'primary'
@@ -34,11 +39,14 @@ export function HeaderAction({
     title: action.disabled ?? action.hint,
     onClick: () => onAction(action.kind),
   }
-  return split?.kind === action.kind ? (
-    <SplitButton {...props} picker={split.picker} menuLabel={split.menuLabel}>
-      {split.label}
-    </SplitButton>
-  ) : (
-    <Button {...props}>{action.label}</Button>
-  )
+  if (split?.kind === action.kind) {
+    const tail = split.tail && split.label.endsWith(split.tail) ? split.tail : null
+    return (
+      <SplitButton {...props} picker={split.picker} menuLabel={split.menuLabel} shrinks={!!tail}>
+        {tail ? <ShrinkingLabel lead={split.label.slice(0, -tail.length)} tail={tail} /> : split.label}
+      </SplitButton>
+    )
+  }
+  // On a narrow bar (`actionsGiveWay` below 480px) the quiet one keeps only its glyph, so the title keeps its words.
+  return <Button {...props}>{quiet ? <span className="@max-[480px]/topbar:sr-only">{action.label}</span> : action.label}</Button>
 }

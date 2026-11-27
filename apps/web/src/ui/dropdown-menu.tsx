@@ -13,7 +13,7 @@ import {
   FLOATING_SURFACE,
   cx,
 } from './floating'
-import { IconCheck } from '../icons'
+import { IconCheck, IconChevronRight } from '../icons'
 import { Kbd } from './kbd'
 
 /**
@@ -182,5 +182,73 @@ export function DropdownMenuSeparator({
       className={cx(FLOATING_SEPARATOR, className)}
       {...props}
     />
+  )
+}
+
+/**
+ * A row that opens a second list beside the menu (a setting held in "⋯": the
+ * feature's "Involve me in", an epic's "Set all 4 features to…"). The row reads
+ * like an action row: optional `mark` or `icon`, the label, the current
+ * `value` quiet on the right, then a chevron. Hover, click or the right arrow
+ * opens it; the left arrow or Escape closes it.
+ */
+export const DropdownMenuSub = DropdownMenuPrimitive.Sub
+
+export function DropdownMenuSubTrigger({
+  className,
+  icon,
+  mark,
+  value,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubTrigger> & {
+  /** Leading 16px icon. */
+  icon?: ReactNode
+  /** A leading mark that keeps its own colours (a level tile), in place of `icon`. */
+  mark?: ReactNode
+  /** What the setting holds now, quiet before the chevron. */
+  value?: ReactNode
+}) {
+  return (
+    <DropdownMenuPrimitive.SubTrigger
+      className={cx(
+        FLOATING_ITEM,
+        mark ? FLOATING_ITEM_MARKED : FLOATING_ITEM_DEFAULT,
+        'data-[state=open]:bg-surface-hover',
+        className,
+      )}
+      {...props}
+    >
+      {/* An 18px level tile takes a 16px icon's room, so this row's label lines up with the plain rows under it. */}
+      {mark ? <span className="-mx-px flex shrink-0">{mark}</span> : icon}
+      <span className="min-w-0 flex-1 truncate">{children}</span>
+      {value !== undefined && <span className="min-w-0 shrink truncate text-text-tertiary">{value}</span>}
+      <IconChevronRight size={14} className="text-icon" />
+    </DropdownMenuPrimitive.SubTrigger>
+  )
+}
+
+/**
+ * The second list: the menu's own surface, portalled, opening beside its row.
+ * It stands 4px off the menu's edge (the row is inset 4px, so 8 from the row)
+ * and its first row lines up with the row that opened it.
+ */
+export function DropdownMenuSubContent({
+  className,
+  sideOffset = 8,
+  alignOffset = -4,
+  collisionPadding = 8,
+  ...props
+}: ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.SubContent>) {
+  return (
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        sideOffset={sideOffset}
+        alignOffset={alignOffset}
+        collisionPadding={collisionPadding}
+        className={cx(FLOATING_SURFACE, FLOATING_CAP.dropdown, FLOATING_SCROLLBAR, 'min-w-48 p-1', className)}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   )
 }

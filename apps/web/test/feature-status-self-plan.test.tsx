@@ -59,12 +59,12 @@ describe('the header while the feature plans itself', () => {
     expect(onAction).toHaveBeenCalledWith('stopSelfPlan')
   })
 
-  it('reads Idle once the run has ended, with no Go and only Merge & ship', () => {
+  it('reads Idle once the run has ended, with no Go and only Merge', () => {
     const { row } = headerRow(false)
 
     expect(screen.getByRole('status').textContent).toContain('Idle')
     expect(screen.queryByRole('button')).toBeNull()
     expect(row.action).toBeUndefined()
-    expect(row.merge?.label).toBe('Merge & ship')
+    expect(row.merge?.label).toBe('Merge')
   })
 })

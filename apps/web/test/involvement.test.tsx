@@ -6,10 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ChatThread } from '../src/components/chat/thread/ChatThread'
 import { FeatureLinksContext, type FeatureLinks } from '../src/components/chat/thread/FeatureCardItems'
 import { sharedLevel } from '../src/components/involvement/Involvement'
+import { FeatureActionsMenu } from '../src/components/FeatureActionsMenu'
+import { InvolvementMenuLine } from '../src/components/involvement/Involvement'
 import {
-  EpicInvolvement,
-  FeatureInvolvement,
+  EpicActions,
   epicLevels,
+  featureInvolvement,
   useSetInvolvement,
 } from '../src/components/involvement/InvolvementControls'
 import { PhoneChatBar } from '../src/components/phone/PhoneChatBar'
@@ -26,7 +28,7 @@ vi.mock('../src/components/Markdown', () => ({ Markdown: ({ source }: { source: 
 /**
  * "Involve me in" wired up (docs/features/how-involved-am-i decisions 3, 4, 7):
  * the picker on each created row of the features card, the feature header's
- * picker, the phone's sheet, the epic's "Set all to…", and the review
+ * "⋯" line, the phone's sheet, the epic's "⋯" with "Set all to…", and the review
  * package's "Decided without you". Tier 2: the pickers' lists only exist once
  * open, and the saves go through the app's real tRPC hooks over a fake server.
  */
@@ -127,28 +129,35 @@ function withServer(handlers: Parameters<typeof fakeTrpc>[0]) {
   return { server, wrapper }
 }
 
-describe('the feature header’s picker', () => {
+describe('the feature header’s “⋯” line', () => {
   function Header({ f }: { f: FeatureListItem }) {
-    return <FeatureInvolvement feature={f} save={useSetInvolvement()} />
+    return <FeatureActionsMenu actions={[]} size="md" choices={<InvolvementMenuLine {...featureInvolvement(f, useSetInvolvement())} />} />
+  }
+  const openLine = () => {
+    openMenu(screen.getByRole('button', { name: 'Feature actions' }))
+    return screen.getByRole('menuitem', { name: /^Involve me in/ })
   }
 
-  it('shows the feature’s level and saves a pick with feature.setInvolvement', async () => {
+  it('shows the feature’s level and saves a pick from its side list with feature.setInvolvement', async () => {
     const f = feature('f1', 'Saved cards', { involvement: 'designsAndResult' })
     const { server, wrapper } = withServer({
       'feature.setInvolvement': () => ({ ok: true }),
       'feature.list': () => [f],
     })
     render(<Header f={f} />, { wrapper })
-    const trigger = screen.getByRole('combobox', { name: 'Involve me in: Designs and result' })
-    expect(trigger.textContent).toContain('Designs and result')
-    pickOption(trigger, 'Result only')
+    const line = openLine()
+    expect(line.textContent).toContain('Designs and result')
+    fireEvent.click(line)
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Result only/ }))
     await waitFor(() => expect(server.inputs('feature.setInvolvement')).toEqual([{ featureId: 'f1', level: 'resultOnly' }]))
   })
 
-  it('is still on a shipped feature', () => {
+  it('is greyed out on a shipped feature, still naming its level', () => {
     const { wrapper } = withServer({})
     render(<Header f={feature('f1', 'Saved cards', { status: 'shipped', involvement: 'nothing' })} />, { wrapper })
-    expect((screen.getByRole('combobox', { name: 'Involve me in: Nothing' }) as HTMLButtonElement).disabled).toBe(true)
+    const line = openLine()
+    expect(line.textContent).toContain('Nothing')
+    expect(line.getAttribute('data-disabled')).not.toBeNull()
   })
 })
 
@@ -177,35 +186,38 @@ describe('the phone’s “Involve me in”', () => {
   })
 })
 
-describe('“Set all to…” on the epic', () => {
+describe('the epic’s “⋯” with “Set all to…”', () => {
   const epic = (levels: Involvement[]) =>
     levels.map((involvement, i) => feature(`f${i + 1}`, `Feature ${i + 1}`, { chatId: 'chat_epic', involvement }))
+  const openLine = async () => {
+    openMenu(await screen.findByRole('button', { name: 'Epic actions' }))
+    return screen.getByRole('menuitem', { name: /^Set all \d+ features? to…/ })
+  }
 
-  it('says “Mixed” when the features differ, and sets every one with feature.setEpicInvolvement', async () => {
+  it('counts the open features, says “Mixed” when they differ, and sets every one with feature.setEpicInvolvement', async () => {
     const { server, wrapper } = withServer({
       'feature.list': () => [...epic(['everything', 'designsAndResult', 'resultOnly']), feature('fx', 'Shipped', { chatId: 'chat_epic', status: 'shipped' })],
       'feature.setEpicInvolvement': () => ({ changed: 3 }),
     })
-    render(<EpicInvolvement projectId="proj_1" chatId="chat_epic" />, { wrapper })
-    const trigger = await screen.findByRole('button', { name: 'Involve me in for all features: Mixed' })
-    expect(trigger.textContent).toContain('Mixed')
-    openMenu(trigger)
-    expect(screen.getByText('Set all 3 features to…')).toBeTruthy()
-    fireEvent.click(screen.getByRole('menuitem', { name: /^Nothing/ }))
+    render(<EpicActions projectId="proj_1" chatId="chat_epic" />, { wrapper })
+    const line = await openLine()
+    expect(line.textContent).toContain('Set all 3 features to…')
+    expect(line.textContent).toContain('Mixed')
+    fireEvent.click(line)
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Nothing/ }))
     await waitFor(() => expect(server.inputs('feature.setEpicInvolvement')).toEqual([{ chatId: 'chat_epic', level: 'nothing' }]))
     expect(await screen.findByText('All 3 features: Involve me in Nothing')).toBeTruthy()
   })
 
   it('names the level they share', async () => {
     const { wrapper } = withServer({ 'feature.list': () => epic(['resultOnly', 'resultOnly']) })
-    render(<EpicInvolvement projectId="proj_1" chatId="chat_epic" />, { wrapper })
-    const trigger = await screen.findByRole('button', { name: 'Involve me in for all features: Result only' })
-    expect(trigger.textContent).toContain('Result only')
+    render(<EpicActions projectId="proj_1" chatId="chat_epic" />, { wrapper })
+    expect((await openLine()).textContent).toContain('Result only')
   })
 
   it('is not there for an epic with no feature left to set', async () => {
     const { server, wrapper } = withServer({ 'feature.list': () => [feature('fx', 'Shipped', { chatId: 'chat_epic', status: 'shipped' })] })
-    const { container } = render(<EpicInvolvement projectId="proj_1" chatId="chat_epic" />, { wrapper })
+    const { container } = render(<EpicActions projectId="proj_1" chatId="chat_epic" />, { wrapper })
     await waitFor(() => expect(server.inputs('feature.list').length).toBeGreaterThan(0))
     expect(container.textContent).toBe('')
   })
