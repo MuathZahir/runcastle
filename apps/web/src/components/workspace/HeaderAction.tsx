@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { ActionKind, NextAction } from '../../lib/feature-ui'
-import { Button, SplitButton, type ButtonVariant } from '../../ui'
+import { Button, ShrinkingLabel, SplitButton, type ButtonVariant } from '../../ui'
 import { ACTION_ICON } from './NextStepBar'
 
 /**
@@ -20,8 +20,13 @@ export function HeaderAction({
   action: NextAction
   busy: boolean
   onAction: (kind: ActionKind) => void
-  /** Test drive's scenarios, behind a caret when this is Test drive. */
-  split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string }
+  /**
+   * Test drive's scenarios, behind a caret when this is Test drive. `tail` is
+   * the end of `label` that truncates first in a crowded row (the scenario's
+   * name); the rest of the label stays whole. Give way in the bar with
+   * `PageTopbar`'s `actionsGiveWay`.
+   */
+  split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string; tail?: string | null }
   /** The second button of the row: Merge & ship beside the need's own. */
   quiet?: boolean
 }) {
@@ -34,11 +39,13 @@ export function HeaderAction({
     title: action.disabled ?? action.hint,
     onClick: () => onAction(action.kind),
   }
-  return split?.kind === action.kind ? (
-    <SplitButton {...props} picker={split.picker} menuLabel={split.menuLabel}>
-      {split.label}
-    </SplitButton>
-  ) : (
-    <Button {...props}>{action.label}</Button>
-  )
+  if (split?.kind === action.kind) {
+    const tail = split.tail && split.label.endsWith(split.tail) ? split.tail : null
+    return (
+      <SplitButton {...props} picker={split.picker} menuLabel={split.menuLabel} shrinks={!!tail}>
+        {tail ? <ShrinkingLabel lead={split.label.slice(0, -tail.length)} tail={tail} /> : split.label}
+      </SplitButton>
+    )
+  }
+  return <Button {...props}>{action.label}</Button>
 }

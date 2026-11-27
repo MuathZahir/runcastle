@@ -32,6 +32,7 @@ export function SplitButton({
   menu,
   picker,
   menuLabel,
+  shrinks = false,
   className,
   children,
 }: {
@@ -51,6 +52,8 @@ export function SplitButton({
   picker?: ReactNode
   /** The caret's accessible name, e.g. "Choose a scenario". */
   menuLabel: string
+  /** The main half may give way in a crowded row: its label is a `ShrinkingLabel`. The caret never does. */
+  shrinks?: boolean
   /** Placement only (the className rule, STYLE.md). */
   className?: string
   /** The main half's label. */
@@ -68,12 +71,13 @@ export function SplitButton({
     />
   )
   return (
-    <span className={cx('inline-flex shrink-0 items-stretch gap-px', className)}>
+    <span className={cx('inline-flex items-stretch gap-px', !shrinks && 'shrink-0', className)}>
       <Button
         variant={variant}
         size={size}
         icon={icon}
         attached="start"
+        shrinks={shrinks}
         loading={loading}
         disabled={disabled}
         title={title}

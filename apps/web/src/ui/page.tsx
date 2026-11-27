@@ -112,6 +112,14 @@ export const SidebarDoorContext = createContext<ReactNode>(null)
  * `status`, a quiet line that truncates before the crumbs do. Right: view
  * `tabs`, then `actions` (secondary buttons, then IconButtons — more, panel
  * toggle).
+ *
+ * `actionsGiveWay`: when the row runs out of room, the actions shrink first,
+ * down to their own floor — only a button with a `ShrinkingLabel` can (the
+ * Test drive's scenario name); every other button holds its width. Then the
+ * status, down to a few characters; the crumbs last. The left side asks for
+ * the width its content needs (`flex-auto`, and no 60% cap on the crumbs, which
+ * would cut the title while the actions still had room to give), and the heavy
+ * `shrink` on the actions, then on the status, hands them the shortfall first.
  */
 export function PageTopbar({
   leading,
@@ -120,6 +128,7 @@ export function PageTopbar({
   status,
   tabs,
   actions,
+  actionsGiveWay = false,
   className,
 }: {
   leading?: ReactNode
@@ -129,6 +138,8 @@ export function PageTopbar({
   status?: ReactNode
   tabs?: ReactNode
   actions?: ReactNode
+  /** The actions shrink before the crumbs do (see above). */
+  actionsGiveWay?: boolean
   className?: string
 }) {
   const door = useContext(SidebarDoorContext)
@@ -140,14 +151,18 @@ export function PageTopbar({
         className,
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
+      <div className={cx('flex min-w-0 items-center gap-2', actionsGiveWay ? 'flex-auto' : 'flex-1')}>
         {door}
         {leading}
-        {crumbs && <Crumbs items={crumbs} trail={trail} className={status ? 'shrink-0 max-w-[60%]' : undefined} />}
-        {status && <div className="flex min-w-0 flex-1 items-center">{status}</div>}
+        {crumbs && <Crumbs items={crumbs} trail={trail} className={status && !actionsGiveWay ? 'shrink-0 max-w-[60%]' : undefined} />}
+        {status && (
+          <div className={cx('flex items-center', actionsGiveWay ? 'min-w-16 grow shrink-[1000000]' : 'min-w-0 flex-1')}>{status}</div>
+        )}
       </div>
       {tabs && <div className="flex shrink-0 items-center">{tabs}</div>}
-      {actions && <div className="flex shrink-0 items-center gap-1">{actions}</div>}
+      {actions && (
+        <div className={cx('flex items-center gap-1', actionsGiveWay ? 'shrink-[1000000]' : 'shrink-0')}>{actions}</div>
+      )}
     </header>
   )
 }

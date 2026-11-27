@@ -4,7 +4,10 @@ import { trpc } from '../../trpc'
 import { useToast } from '../../lib/toast'
 import { useLivePoll } from '../../lib/live'
 import type { FeatureListItem } from '../../lib/api'
-import { InvolvementSelect, SetAllInvolvement } from './Involvement'
+import { IconMore } from '../../icons'
+import { IconButton } from '../../ui'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
+import { SetAllMenuLine } from './Involvement'
 
 /**
  * "Involve me in" wired to the server (docs/features/how-involved-am-i): the
@@ -72,7 +75,7 @@ export type InvolvementSaver = ReturnType<typeof useSetInvolvement>
 /**
  * What a feature's own picker shows and does (decision 3): the level a save in
  * flight is giving it, else its own; still while that save is in flight, and
- * for good once the feature has shipped or been archived. The header's picker
+ * for good once the feature has shipped or been archived. The header's "⋯" line
  * and the phone's sheet both read it.
  */
 export function featureInvolvement(
@@ -87,37 +90,34 @@ export function featureInvolvement(
   }
 }
 
-/** A feature's picker in its page header, saved quietly: the picker itself shows the new level. */
-export function FeatureInvolvement({
-  feature,
-  save,
-}: {
-  feature: Pick<FeatureListItem, 'id' | 'status' | 'involvement'>
-  save: Pick<InvolvementSaver, 'set' | 'pendingFor'>
-}) {
-  return <InvolvementSelect {...featureInvolvement(feature, save)} size="md" />
-}
-
 /**
- * "Set all to…" on an epic's header (decisions 4, 7): the level of every
- * feature of the epic that has not shipped, from the feature list the sidebar
- * reads. Nothing when the epic holds no such feature.
+ * The epic's "⋯" (a-simpler-feature-top-bar decisions 4, 9): its one line,
+ * "Set all 4 features to…", over every feature of the epic that has not
+ * shipped, from the feature list the sidebar reads. No "⋯" when the epic
+ * holds no such feature.
  */
-export function EpicInvolvement({ projectId, chatId }: { projectId: string; chatId: string }) {
+export function EpicActions({ projectId, chatId }: { projectId: string; chatId: string }) {
   const list = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
   const levels = epicLevels(list.data ?? [], chatId)
-  return levels.length > 0 ? <SetAllForEpic chatId={chatId} levels={levels} /> : null
+  return levels.length > 0 ? <EpicMenu chatId={chatId} levels={levels} /> : null
 }
 
-/** "Set all to…" over levels the epic has, saving a pick for all of them. */
-function SetAllForEpic({ chatId, levels }: { chatId: string; levels: Involvement[] }) {
+/** The "⋯" itself, saving a pick for all of the levels it was given. */
+function EpicMenu({ chatId, levels }: { chatId: string; levels: Involvement[] }) {
   const save = useSetInvolvement()
   const pending = save.pendingForEpic(chatId)
   return (
-    <SetAllInvolvement
-      levels={pending ? levels.map(() => pending) : levels}
-      onSetAll={(level) => save.setAll(chatId, level, levels.length)}
-      disabled={pending !== undefined}
-    />
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton label="Epic actions" size="md" icon={<IconMore />} className="shrink-0" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-80 font-sans">
+        <SetAllMenuLine
+          levels={pending ? levels.map(() => pending) : levels}
+          onSetAll={(level) => save.setAll(chatId, level, levels.length)}
+          disabled={pending !== undefined}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

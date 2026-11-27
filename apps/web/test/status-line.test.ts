@@ -37,6 +37,17 @@ describe('featureStatus', () => {
       label: 'Needs you',
       why: 'Which database?',
       threadId: 'worker_1',
+      lands: 'message',
+    })
+  })
+
+  it('reads Ready to test once the lead declared ready, the scenario in its tip, landing on the package', () => {
+    expect(featureStatus(input({ need: need('Ready to test · Apply a coupon', { threadId: 'lead' }), declared: true }))).toMatchObject({
+      kind: 'needsYou',
+      label: 'Ready to test',
+      why: 'Test drive opens: Apply a coupon',
+      threadId: 'lead',
+      lands: 'package',
     })
   })
 
@@ -83,14 +94,14 @@ describe('the action row beside the status line', () => {
     expect(out.primary).toEqual({ label: 'Start test drive', kind: 'testDriveStart', disabled: 'another drive holds the slot' })
   })
 
-  it('keeps Merge & ship as the first secondary in every state but merged, never the chat', () => {
+  it('keeps Merge as the first secondary in every state but merged, never the chat', () => {
     const out = leadActions(
       ns({ secondary: [{ label: 'Chat', kind: 'chat' }, { label: 'Fix the drive', kind: 'fixDrive' }] }),
       status({ kind: 'idle' }),
     )
     expect(out.primary).toBeUndefined()
     expect(out.secondary).toEqual([
-      { label: 'Merge & ship', kind: 'merge' },
+      { label: 'Merge', kind: 'merge' },
       { label: 'Fix the drive', kind: 'fixDrive' },
     ])
     expect(leadActions(ns({}), status({ kind: 'merged' })).secondary).toEqual([])
@@ -105,15 +116,15 @@ describe('the action row beside the status line', () => {
 /** you-always-know-what-s-waiting decision 6: the primary, Merge & ship beside it, the rest in "⋯". */
 describe('the header’s share of the row', () => {
   const ns = (over: Partial<NextStep> = {}): NextStep => ({ kick: '', secondary: [], busy: false, ...over })
-  const MERGE = { label: 'Merge & ship', kind: 'merge' } as const
+  const MERGE = { label: 'Merge', kind: 'merge' } as const
   const header = (over: Parameters<typeof input>[0], step: NextStep = ns()) => headerActions(step, featureStatus(input(over)))
 
-  it('has only Merge & ship while idle or needing you', () => {
+  it('has only Merge while idle or needing you', () => {
     expect(header({})).toEqual({ merge: MERGE, overflow: [] })
     expect(header({ need: need('Which database?') })).toEqual({ merge: MERGE, overflow: [] })
   })
 
-  it('keeps Stop as the button while workers work, with Merge & ship beside it', () => {
+  it('keeps Stop as the button while workers work, with Merge beside it', () => {
     expect(header({ workersWorking: 2 })).toEqual({
       action: { label: 'Stop', kind: 'stopAgent', danger: true },
       merge: MERGE,

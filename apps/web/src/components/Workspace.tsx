@@ -20,7 +20,9 @@ import { Button,
 import { IconPlay, IconX, ProgressIcon } from '../icons'
 import { startPurposeFor, type Involvement } from '@runcastle/core'
 import { epicCrumb } from './SidebarEpics'
-import { FeatureInvolvement, featureInvolvement, involvementOpen, useSetInvolvement } from './involvement/InvolvementControls'
+import { featureInvolvement, involvementOpen, useSetInvolvement } from './involvement/InvolvementControls'
+import { InvolvementMenuLine } from './involvement/Involvement'
+import { jumpInChat, rowsShown } from '../lib/chat-jump'
 import { epicNameOf } from '../lib/feature-ui/epics'
 import {
   isNewThreadHotkey,
@@ -580,6 +582,22 @@ export function Workspace({
     if (v === 'drive' || (v && !panel.state.collapsed && panel.state.share >= 1)) panel.dispatch({ type: 'close' })
   }
 
+  /**
+   * The status's click (a-simpler-feature-top-bar decision 10): bring the chat
+   * it waits in forward and land on what it refers to there. A jump into
+   * another chat waits for that chat's own rows.
+   */
+  const cancelJump = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelJump.current?.(), [])
+  const goToStatus = (threadId: string, lands: 'message' | 'package') => {
+    const root = frame.current
+    if (!root) return
+    cancelJump.current?.()
+    const skip = column.current === threadId ? undefined : rowsShown(root)
+    bringForward(threadId)
+    cancelJump.current = jumpInChat(root, lands, skip ? { skip } : {})
+  }
+
   // The shell asked for one of this feature's workers (the drive slot's agent
   // card): it comes to the front once the thread list holds it. Above the
   // loading return, so the hook runs on every render.
@@ -621,7 +639,8 @@ export function Workspace({
   const feature = full.feature
   // Its epic first, when it has one to open.
   const epicHeaderCrumb = onOpenThread ? epicCrumb(feature, projectThreads.data ?? [], onOpenThread) : null
-  const threadCrumb = isDraft ? undefined : inFrontTitle
+  // Only a chat other than the main one is named after the title (a-simpler-feature-top-bar decision 1).
+  const threadCrumb = isDraft || column.inFront === column.main ? undefined : inFrontTitle
   const ns = nextStep(full, { ...(draftBaseMissing ? { draftBaseMissing } : {}) })
   // The terminal the resolve compound has to close on its way in — one read, so
   // the bar's "End session & resolve" and the click that follows it can never be
@@ -901,6 +920,8 @@ export function Workspace({
   const testDriveSplit = {
     kind: 'testDriveStart' as const,
     label: testDriveLabel(startMenu.defaultScenario, 'Start test drive'),
+    // In a narrow window the scenario's name truncates before the title does.
+    tail: startMenu.defaultScenario?.name,
     menuLabel: 'Choose a scenario',
     picker: <ScenarioPickerContent menu={startMenu} onPick={startDrive} align="end" />,
   }
@@ -1138,13 +1159,13 @@ export function Workspace({
         </PhoneViewScreen>
       )}
       <div className={onDrive || phoneView ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
-      {/* The page's one header row (decision 12): title, then the thread in
-          front named as plain text (threads-in-the-sidebar decision 6) · status,
-          the need's button and Merge & ship, New thread, "⋯" and the panel toggle. */}
+      {/* The page's one header row (a-simpler-feature-top-bar): its epic, the
+          title (a chat other than the main one named after it), the status,
+          the one main button, Merge, "⋯" and the panel toggle. */}
       {phone ? (
         <PhoneChatBar
           title={feature.title}
-          status={featurePhoneStatus(status)}
+          status={featurePhoneStatus(status, status?.threadId && status.lands ? () => goToStatus(status.threadId!, status.lands!) : undefined)}
           views={phoneViewChoices(tabs, full.tickets, record.designs)}
           onView={(v) => {
             // The phone has no design list: Design opens the oldest design still waiting, else the newest.
@@ -1176,7 +1197,20 @@ export function Workspace({
         ]}
         // With the epic first, a feature with no thread after it is still the page.
         trail={!!threadCrumb}
-        status={workerHeader ? workerHeader.status : status && <FeatureStatusLine status={status} onOpenThread={bringForward} />}
+        // The Test drive's scenario name gives way before the title does.
+        actionsGiveWay
+        status={
+          workerHeader
+            ? workerHeader.status
+            : status && (
+                <FeatureStatusLine
+                  status={status}
+                  {...(status.threadId && status.lands
+                    ? { onOpen: () => goToStatus(status.threadId!, status.lands!) }
+                    : {})}
+                />
+              )
+        }
         actions={
           workerHeader ? (
             <>
@@ -1191,8 +1225,8 @@ export function Workspace({
           ) : (
             <>
               {offline && (
-                <StatusLabel tone="warning" className="mr-2" title="The server is unreachable — retrying">
-                  Offline, retrying
+                <StatusLabel tone="warning" className="mr-2" title="The server is unreachable; retrying">
+                  Offline
                 </StatusLabel>
               )}
               {(headerRow.action || headerRow.merge) && (
@@ -1219,10 +1253,12 @@ export function Workspace({
                   )}
                 </span>
               )}
-              <span className="mr-1">
-                <FeatureInvolvement feature={feature} save={involvement} />
-              </span>
-              <FeatureActionsMenu actions={[...overflowActions, ...menuActions]} size="md" />
+              {/* "Involve me in" is the menu's first line, its level on the right (decisions 3, 8). */}
+              <FeatureActionsMenu
+                actions={[...overflowActions, ...menuActions]}
+                size="md"
+                choices={<InvolvementMenuLine {...featureInvolvement(feature, involvement)} />}
+              />
               <PanelToggle
                 open={!!shown}
                 views={tabs}

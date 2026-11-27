@@ -169,7 +169,7 @@ describe('the chat-first feature page', () => {
     expect(html).not.toContain('data-panel')
   })
 
-  it('reads Idle with nothing running and nothing asked, and carries only Merge & ship, no Go and no "+" (the feature’s sidebar row has it)', () => {
+  it('reads Idle with nothing running and nothing asked, and carries only Merge, no Go and no "+" (the feature’s sidebar row has it)', () => {
     const header = headerOf(page({ tickets: [ticket(1)] }))
     expect(header).toContain('Idle')
     const buttons = [...header.matchAll(/<button[^>]*>/g)].map((m) => m[0])
@@ -177,7 +177,7 @@ describe('the chat-first feature page', () => {
     expect(buttons.length - chrome.length).toBe(1)
     expect(header).not.toContain('aria-label="New chat"')
     expect(header).not.toMatch(/>Go</)
-    expect(header).toContain('Merge &amp; ship')
+    expect(header).toContain('>Merge</button>')
   })
 
   it('offers Start test drive once the agent declared ready, with no What-to-test notice', () => {
@@ -338,7 +338,7 @@ describe('the drive page', () => {
   })
 })
 
-/** you-always-know-what-s-waiting decisions 1, 6, 7, 8: the need's button, Merge & ship, New chat. */
+/** you-always-know-what-s-waiting decisions 1, 6, 7, 8: the need's button, Merge, New chat. */
 describe('the header’s need, its button and New chat', () => {
   const PLAN: Need = { why: 'Plan ready for your yes', since: 1, threadId: 'lead-chat', by: 'agent' }
   const header = () => document.querySelector('header') as HTMLElement
@@ -356,10 +356,10 @@ describe('the header’s need, its button and New chat', () => {
     render(createElement(FeatureCommandsProvider, null, workspace(options), createElement(Peek)))
   }
 
-  it('names the need in the agent’s own line, with Merge & ship quiet beside it and no need button', () => {
+  it('says Needs you, with Merge quiet beside it and no need button', () => {
     mount({ need: PLAN, docs: [doc('decisions.md')] })
-    expect(screen.getByRole('status').textContent).toContain('Needs you· Plan ready for your yes')
-    expect(labels()).toContain('Merge & ship')
+    expect(screen.getByRole('status').textContent).toBe('Needs you')
+    expect(labels()).toContain('Merge')
     expect(labels()).not.toContain('Open plan')
   })
 
@@ -387,7 +387,7 @@ describe('the header’s need, its button and New chat', () => {
     expect(published?.title).toBe('Demo')
     expect(published?.commands.map((c) => [c.label, c.disabled ?? null])).toEqual([
       ['New worker', null],
-      ['Merge & ship', null],
+      ['Merge', null],
       ['Start test drive', 'Nothing declared ready yet'],
     ])
     act(() => published!.commands[0]!.run())

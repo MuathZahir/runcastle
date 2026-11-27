@@ -27,7 +27,7 @@ import { scenarioMenu } from '../lib/feature-ui/scenarios'
 import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar } from './phone/PhoneChatBar'
-import { EpicInvolvement } from './involvement/InvolvementControls'
+import { EpicActions } from './involvement/InvolvementControls'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -489,8 +489,6 @@ export function ProjectWorkspace({
         actions={
           <>
             {workerHeader?.actions}
-            {/* "Set all to…" for the epic in front (how-involved-am-i decision 4): its features that have not shipped. */}
-            {epicInFront && <EpicInvolvement projectId={projectId} chatId={epicInFront} />}
             {!unstarted && <ProjectDriveButton
               card={driveCard}
               starting={projectDrive.starting}
@@ -499,6 +497,8 @@ export function ProjectWorkspace({
               onSetUp={setUpDrives}
               onReturn={() => openView('drive')}
             />}
+            {/* "Set all 4 features to…" in the epic's own "⋯" (a-simpler-feature-top-bar decisions 4, 9). */}
+            {epicInFront && <EpicActions projectId={projectId} chatId={epicInFront} />}
             <PanelToggle
               open={!!shown}
               views={tabs}

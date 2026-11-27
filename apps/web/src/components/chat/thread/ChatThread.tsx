@@ -270,8 +270,16 @@ const ItemRow = memo(function ItemRow({
   changes?: FileChange[]
   turnWords?: string
 }) {
+  // Named for a jump to it: the status's click lands on the lead's newest
+  // message or the newest full review package (lib/chat-jump.ts).
+  const { item } = props
   return (
-    <div className={cx('flex min-w-0 flex-col', gap)}>
+    <div
+      className={cx('flex min-w-0 flex-col', gap)}
+      data-thread-item={item.id}
+      data-item-kind={item.kind}
+      {...('older' in item && item.older ? { 'data-older': '' } : {})}
+    >
       <Item {...props} />
     </div>
   )

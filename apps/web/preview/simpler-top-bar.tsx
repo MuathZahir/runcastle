@@ -8,7 +8,7 @@ import '../src/styles.css'
 import type { Involvement } from '@runcastle/core'
 import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
-import { Button, IconButton, SplitButton, cx } from '../src/ui'
+import { Button, IconButton, ShrinkingLabel, SplitButton, cx } from '../src/ui'
 import { PageTopbar } from '../src/ui/page'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../src/ui/dropdown-menu'
 import { ChatThread } from '../src/components/chat/thread/ChatThread'
@@ -88,6 +88,8 @@ const FEATURE = 'Saved cards'
 const QUESTION =
   'One question before I build the card list. When a saved card expires, should it stay in the list greyed out with “Expired”, or disappear?\n\nMy pick: keep it, greyed out, so people see why their usual card is missing and can update it.'
 const menuOfScenarios = scenarioMenu(SCENARIOS, { withOwnSection: true, runnerConfigured: true })
+const DEFAULT_SCENARIO = menuOfScenarios.defaultScenario?.name ?? ''
+const TEST_DRIVE_LEAD = testDriveLabel(menuOfScenarios.defaultScenario, '').slice(0, -DEFAULT_SCENARIO.length)
 const noop = () => {}
 
 let n = 0
@@ -196,8 +198,10 @@ function FeatureBar({ state, level, onLevel }: { state: StateKey; level: Involve
         onClick={noop}
         menuLabel="Choose a scenario"
         picker={<ScenarioPickerContent menu={menuOfScenarios} onPick={noop} align="end" />}
+        shrinks
       >
-        {testDriveLabel(menuOfScenarios.defaultScenario, 'Start test drive')}
+        {/* In a narrow window the scenario's name truncates before the title does. */}
+        <ShrinkingLabel lead={TEST_DRIVE_LEAD} tail={DEFAULT_SCENARIO} />
       </SplitButton>
     ) : state === 'working' || state === 'second-chat' ? (
       <Button size="sm" variant="danger" icon={ACTION_ICON.stopAgent} onClick={noop}>
@@ -217,6 +221,7 @@ function FeatureBar({ state, level, onLevel }: { state: StateKey; level: Involve
         ...(state === 'second-chat' ? [{ label: 'Fix the expiry check' }] : []),
       ]}
       trail={state === 'second-chat'}
+      actionsGiveWay
       status={<FeatureStatusLine status={status} {...(clickable ? { onOpen: () => goToWhatItMeans(state) } : {})} />}
       actions={
         <>

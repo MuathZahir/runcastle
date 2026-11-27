@@ -7,7 +7,7 @@ import { sidebarThreadOrder, useSidebarThreads } from '../../lib/sidebar-threads
 import { cx, IconButton, Sheet, SheetRow, StatusDot } from '../../ui'
 import { ThreadGlyph } from '../SidebarParts'
 import { PANEL_VIEW_ICON } from '../workspace/FeaturePanel'
-import { LevelMark } from '../involvement/Involvement'
+import { LevelMark, LevelName } from '../involvement/Involvement'
 
 /**
  * A chat on the phone (docs/features/runcastle-on-your-phone decisions 1, 3):
@@ -19,6 +19,8 @@ import { LevelMark } from '../involvement/Involvement'
 export interface PhoneChatStatus {
   words: string
   tone: 'waiting' | 'working' | 'quiet'
+  /** Tapping the words opens what they refer to; none, and they are plain text. */
+  onOpen?: () => void
 }
 
 /** One line of the "…" sheet: a view the chat offers, with a hint of what it holds. */
@@ -72,35 +74,45 @@ export function PhoneChatBar({
     close()
     act()
   }
-  const titleBody = (
+  const titleLine = (
+    <span className="flex min-w-0 items-center gap-1">
+      <span className="truncate text-md font-medium text-text">{title}</span>
+      {switches && <IconChevronDown size={14} className="shrink-0 text-icon" />}
+    </span>
+  )
+  const statusBody = status && (
     <>
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="truncate text-md font-medium text-text">{title}</span>
-        {switches && <IconChevronDown size={14} className="shrink-0 text-icon" />}
-      </span>
-      {status && (
-        <span className="flex items-center gap-1.5 text-xs text-text-tertiary">
-          {status.tone === 'waiting' && <StatusDot tone="warning" />}
-          <span className={cx('truncate', status.tone === 'working' && 'text-shimmer')}>{status.words}</span>
-        </span>
-      )}
+      {status.tone === 'waiting' && <StatusDot tone="warning" />}
+      <span className={cx('truncate', status.tone === 'working' && 'text-shimmer')}>{status.words}</span>
     </>
   )
+  const statusClass = 'flex min-w-0 items-center gap-1.5 self-start text-xs text-text-tertiary'
   return (
     <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-1.5">
       <IconButton label="Back to the list" size="lg" icon={<IconArrowLeft />} onClick={onBack} />
-      {switches ? (
-        <button
-          type="button"
-          aria-label={`${title} — switch chat`}
-          onClick={() => setSheet('threads')}
-          className="flex min-w-0 flex-1 cursor-pointer flex-col px-1 text-left"
-        >
-          {titleBody}
-        </button>
-      ) : (
-        <div className="flex min-w-0 flex-1 flex-col px-1">{titleBody}</div>
-      )}
+      {/* The title opens the chat switcher, the status what it refers to: two taps, so two buttons. */}
+      <div className="flex min-w-0 flex-1 flex-col px-1">
+        {switches ? (
+          <button
+            type="button"
+            aria-label={`${title} — switch chat`}
+            onClick={() => setSheet('threads')}
+            className="flex min-w-0 cursor-pointer text-left"
+          >
+            {titleLine}
+          </button>
+        ) : (
+          titleLine
+        )}
+        {status &&
+          (status.onOpen ? (
+            <button type="button" onClick={status.onOpen} className={cx(statusClass, 'cursor-pointer text-left')}>
+              {statusBody}
+            </button>
+          ) : (
+            <span className={statusClass}>{statusBody}</span>
+          ))}
+      </div>
       {(views.length > 0 || involvement) && <IconButton label="More" size="lg" icon={<IconMore />} onClick={() => setSheet('views')} />}
       {published && (
         <Sheet open={sheet === 'threads'} onClose={close} title={'featureId' in published.scope ? 'Chats' : 'Epics'}>
@@ -137,7 +149,7 @@ export function PhoneChatBar({
             <SheetRow
               key={level}
               icon={<LevelMark level={level} />}
-              label={INVOLVEMENT_LABEL[level]}
+              label={<LevelName level={level} />}
               hint={INVOLVEMENT_HINT[level]}
               current={level === involvement.value}
               onClick={after(() => {
