@@ -127,3 +127,14 @@ The narrow-bar rule: the feature bar opts into `actionsGiveWay` on `PageTopbar`,
 
 The drive review found the title shrinking to nothing at a 776px window with the sidebar open. Flex shrink weights could not hold the title's minimum, so the bar now steps down by its own width (a CSS container query): below 640px the epic shows only its icon, below 560px the main button drops the scenario name ("Test drive", the name still in its tip), below 480px Merge shows only its icon, and below 440px the status shows only its dot. The title always keeps about 60px of words, and a second chat's name about 40px. The names count as zero width at their smallest, so the bar's left side cannot be squeezed under those minimums, and nothing draws over anything at any width. Below about 440px of main column the bar runs past its right edge; the phone layout takes over below a 768px window, so with the default sidebar the desktop bar never gets that narrow. **Decided without you.** Alternative: hide the epic name entirely on a narrow bar.
 
+## Review summary
+
+- Shipped: 2026-11-27
+- 10 commits · 36 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **At a ~776px window with the sidebar open, the feature's title shrinks to nothing on the bar** (defect, medium) — fixed: f810293f: the bar steps down by its own width (epic to its icon below 640px, scenario name dropped below 560px, Merge to its icon below 480px, status to its dot below 440px), and the crumbs and status count as zero wide at their smallest, so the title keeps ~60px of words. Measured on the design page from 440 to 900px across ready, needs-you, working and second-chat: no overlap anywhere, and the reviewer's 776px-with-sidebar case (516px column) shows "Saved car…", "Ready …", Test drive, Merge.
+- **"Needs you" can land the human in a worker's chat whose bar still shows the long reason inline** (observation, low) — open
