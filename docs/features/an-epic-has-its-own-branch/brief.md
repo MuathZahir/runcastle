@@ -103,3 +103,23 @@ Involve me in: Everything
 ### 13. Where the epic's merge lives
 **Decision:** The epic's page top bar shows "N features not on main" with a "Merge to main" button beside it (both hide or say "everything is on main" once nothing is left), and its drive button drives the epic's branch. The epic's "…" menu, in the sidebar and on the All epics page, offers "Complete" and "Archive". The wrap-up card the epic's agent offers after its last merge becomes the Complete card. The sidebar epic card shows a small "N not on main" mark in its row of counts, beside "shipped".
 **Why:** The human's yes (2026-11-27). "Merge to main" stays off the sidebar so the sidebar remains a list, not a control panel.
+
+## Build notes
+
+**Branches and folders.** An epic's branch is `epic/<slug of its name>`, made when the chat becomes an epic (its routing card accepted) or, for an epic open at the upgrade, at its next launch. Each epic gets its own folder (worktree) on that branch, in place of the one shared `__project` folder; a New chat still routing sits on main, detached, and writes nothing. A rename of the epic does not rename the branch. The shared `runcastle/project` branch, `landProjectSession`, `landProjectBranchNow`, the landing retry in `ensureProjectWorktree` and the "when this terminal closes" briefing line go; the briefing names the epic's branch and says the human merges it to main.
+
+**Features.** A feature created by an epic records the epic's branch as its base; `mergeFeature` already lands a feature on its base, but must merge inside the folder that holds the epic's branch (the epic's own), not by checking the branch out in the human's checkout. A lone feature keeps main. A "Nothing" feature merges itself into its base, as now. Features started before the upgrade keep main.
+
+**Merge to main / Complete.** One server merge of the epic's branch into main, run in the human's checkout like a feature merge: refused while a drive holds the slot, refused naming the uncommitted files it would touch, the checkout put back on the branch it was on, a conflict aborted and reported ("Main has moved and conflicts with this epic. Ask the epic to bring main in."). Complete is that merge (skipped when nothing is ahead) then the existing close, and deletes the epic's branch and folder after. "Not on main" counts the epic's features merged into its branch but not yet reachable from main, plus whether the epic's own commits are ahead. Each emits an event.
+
+**Archive.** Archive replaces Delete: a state beside closed (hidden from the sidebar and from routing targets), Unarchive clears it; branch, folder and features untouched. The delete service and its dialog go.
+
+**Epic drive.** The project drive started from an epic's page drives the epic's branch (detached in the human's checkout, since the epic's folder holds the branch).
+
+**Upgrade.** A one-off step at boot: land what sits on `runcastle/project` on main one last time (as today's landing does), then remove that branch and the `__project` folder; existing closed epics become completed.
+
+**Skill.** Done: the orchestrator's skill says it never edits code and points at `references/epic-branch.md` (bring main in before starting a feature and before suggesting a merge, resolve conflicts, never merge to main itself, suggest it once per milestone).
+
+**Testing.** Server seams: the git service against a temp repo (epic branch cut, feature cut from it and merged into it in the epic's folder, merge to main refused on dirty and on conflict, Complete closing and removing the branch, the upgrade step), the tRPC routers for the new actions, and the briefing text. The web: the component tests of the approved designs.
+
+**Left out.** A pull-request flow; renaming a branch with its epic.
