@@ -45,9 +45,10 @@ Check first: 6, 10, 7, 15
 **Decision:** A field of dots fills the background of this screen and reacts to the cursor. Two or three different behaviours are built as live designs; the human picks by moving their mouse over them. It stops when the tab is hidden, stays still for people who turned motion off in their system settings, and never makes typing lag.
 **Why:** The human's request: "some cool dot animation that's affected by the cursor. Go crazy with it."
 
-### 2. Quick access, five groups at most
-**Decision:** Each group shows only when it has something: "Needs you" (what waits on the human's answer); "Ready for you" (features ready to test drive or merge); "Recent epics" (the last few epics the human wrote in); "Ready to start" (parked drafts); "Open notes" (decision 16). Every item is one click to the thing itself.
-**Why:** The human: "add some actually useful things on it for quick access". Not a dashboard: empty groups vanish. The notes became their own group on the human's word (2026-11-27).
+### 2. Quick access: two groups
+**Decision:** Two groups, each shown only when it has something: "Waiting on you" (what waits on the human's answer, then features ready to test drive or merge) and "Open notes" (decision 16). Every item is one click to the thing itself. The first design had five groups ("Needs you", "Ready for you", "Recent epics", "Ready to start", "Open notes"); "Recent epics" and "Ready to start" were cut, since the sidebar already lists epics and drafts.
+**Why:** The human on the second design (2026-11-27): "There's a lot of clutter at the bottom. I want it to be cleaner than this", "Not sure what we should remove or move".
+**Decided without you** (which groups went). Alternative: keep "Recent epics" as a third group.
 
 ### 3. The screen becomes the project's home
 **Decision:** It is what the human sees when they open a project, not only after clicking New.
@@ -76,23 +77,21 @@ Check first: 6, 10, 7, 15
 **Why:** The brief asks for two or three behaviours. The human on the first design (2026-11-27): "The dots should be much more subtle and smaller. They also shouldn't be on top of the items. Especially on the phone, the dots should be a lot more subtle".
 
 ### 9. The groups' names and order
-**Decision:** "Needs you", "Ready for you", "Recent epics", "Ready to start", "Open notes", in that order: what blocks work first, what can be tried next, then where to carry on, then what could start, then what is still unsorted. "Recent epics" was "Pick up"; the human asked what that meant (2026-11-27), so it was renamed.
-**Why:** The order follows urgency; a name the human has to ask about is the wrong name.
-**Decided without you** (the new name and the order). Alternative: "Ready for you" first, since testing is often the quickest win.
+**Decision:** "Waiting on you", then "Open notes". Inside "Waiting on you", what waits on an answer comes before what is ready to try; each row's mark and the reason at its end say which it is.
+**Why:** What blocks work comes first. The earlier name "Pick up" was dropped after the human asked what it meant.
+**Decided without you.** Alternative: keep "Needs you" and "Ready for you" as two groups.
 
 ### 10. "Needs you" includes epic chats that wait on you
 **Decision:** "Needs you" lists every place whose agent waits on the human's answer: features, epic chats, and a New chat whose routing card waits. Features that are only ready to test go to "Ready for you" instead.
 **Why:** An epic chat waiting on an answer blocks work just as a feature does, and the home is where the human looks for it. Chosen over features only, the brief's literal wording.
 **Decided without you.** Alternative: features only.
 
-### 11. One ruled panel, three rows a group
-**Decision:** The groups sit in one solid, bordered panel, divided by thin lines into a cell per group: two columns on a computer, one on a phone, the open notes across the full width at the bottom. A cell's head has the group's name, how many it holds, and "View all" when there are more than the three rows shown (it opens the All features page, All epics, or the Notes inbox). A row is one line: its mark, its title, and at the right end, quieter, what it waits on ("Design to approve") or how long ago. A row under "Needs you" opens the exact chat that waits (a worker's, when it is a worker).
-**Why:** The human on the first design (2026-11-27): the sections "Need more structure, they feel floating and cluttered." The brief caps groups at three or four rows.
+### 11. One panel, a few rows a group
+**Decision:** The two groups sit in one solid, bordered panel with a thin line between them: side by side on a computer, stacked on a phone. "Waiting on you" shows four rows at most, "Open notes" three. A group's head has its name, and "View all" when "Waiting on you" holds more than it shows (it opens the All features page). A row is one line: its mark, its title, and at the right end, quieter, what it waits on ("Design to approve") or how long ago. A row opens the exact chat that waits (a worker's, when it is a worker).
+**Why:** The human on the first design (2026-11-27): the sections "Need more structure, they feel floating and cluttered", and on the second: "I want it to be cleaner than this".
 
-### 12. What "Recent epics" and "Ready to start" hold
-**Decision:** "Recent epics" is the three epics the human wrote in most recently, leaving out any already under "Needs you", archived epics, and New chats. "Ready to start" is drafts that could start now: those marked up next first, then the most recently touched parked drafts. Drafts still blocked on another feature are left out. A row there opens the draft's page, where Start is.
-**Why:** An item shows once, in its most urgent group. The sidebar already says "Ready to start" for a draft whose dependencies have shipped; leaving blocked drafts out keeps the two meanings the same.
-**Decided without you.** Alternative: "Recent epics" by the agent's latest activity rather than the human's.
+### 12. (Withdrawn) What "Recent epics" and "Ready to start" hold
+**Decision:** Both groups were cut in decision 2.
 
 ### 13. A project with nothing in it
 **Decision:** With every group empty, the home is the dots, the heading and the composer, nothing else: no empty-group messages.
