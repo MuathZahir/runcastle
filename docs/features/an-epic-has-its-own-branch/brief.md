@@ -104,6 +104,10 @@ Involve me in: Everything
 **Decision:** The epic's page top bar shows "N features not on main" with a "Merge to main" button beside it (both hide or say "everything is on main" once nothing is left), and its drive button drives the epic's branch. The epic's "…" menu, in the sidebar and on the All epics page, offers "Complete" and "Archive". The wrap-up card the epic's agent offers after its last merge becomes the Complete card. The sidebar epic card shows a small "N not on main" mark in its row of counts, beside "shipped".
 **Why:** The human's yes (2026-11-27). "Merge to main" stays off the sidebar so the sidebar remains a list, not a control panel.
 
+### 14. The epic's top bar and the "Involve me in" selector get a proper design
+**Decision:** The epic's top bar is regrouped, with clear separation, icons and colour, so the merge line, the involvement control and the drive read as distinct groups. The "Involve me in" selector is redesigned once, as the one shared component, so every place it appears changes with it: the epic's and the feature's top bars and the feature card in chat.
+**Why:** The human's words (2026-11-27): "The top bar still needs better layouting, separation, grouping, icons, etc.. Its still very messy. The \"involve me in\" selector looks bad. I want you to make it look good throughout the app (even in the feature card in chat). It looks very basic."
+
 ## Build notes
 
 **Branches and folders.** An epic's branch is `epic/<slug of its name>`, made when the chat becomes an epic (its routing card accepted) or, for an epic open at the upgrade, at its next launch. Each epic gets its own folder (worktree) on that branch, in place of the one shared `__project` folder; a New chat still routing sits on main, detached, and writes nothing. A rename of the epic does not rename the branch. The shared `runcastle/project` branch, `landProjectSession`, `landProjectBranchNow`, the landing retry in `ensureProjectWorktree` and the "when this terminal closes" briefing line go; the briefing names the epic's branch and says the human merges it to main.
