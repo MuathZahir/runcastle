@@ -186,7 +186,7 @@ function FeatureBar({ state, level, onLevel }: { state: StateKey; level: Involve
   const clickable = status.kind === 'needsYou'
   const merge = !merged && (
     <Button size="sm" variant="secondary" icon={ACTION_ICON.merge} onClick={noop}>
-      Merge
+      <span className="@max-[480px]/topbar:sr-only">Merge</span>
     </Button>
   )
   const main =
@@ -212,13 +212,14 @@ function FeatureBar({ state, level, onLevel }: { state: StateKey; level: Involve
   return (
     <PageTopbar
       crumbs={[
-        epicCrumb({ chatId: EPIC_CHAT.id }, [EPIC_CHAT], noop)!,
+        { ...epicCrumb({ chatId: EPIC_CHAT.id }, [EPIC_CHAT], noop)!, floor: 'min-w-0', narrow: true },
         {
           label: FEATURE,
           shrink: true,
+          floor: 'min-w-22',
           icon: <ProgressIcon state={merged ? 'shipped' : 'active'} progress={state === 'needs-you' ? 0.1 : 0.7} size={14} label="" />,
         },
-        ...(state === 'second-chat' ? [{ label: 'Fix the expiry check' }] : []),
+        ...(state === 'second-chat' ? [{ label: 'Fix the expiry check', shrink: true, floor: 'min-w-12' }] : []),
       ]}
       trail={state === 'second-chat'}
       actionsGiveWay

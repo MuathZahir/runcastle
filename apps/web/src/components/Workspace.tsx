@@ -1179,11 +1179,13 @@ export function Workspace({
       <PageTopbar
         crumbs={[
           // Its epic first (orchestrator-chats-become-epics decision 15), when it has one to open.
-          ...(epicHeaderCrumb ? [epicHeaderCrumb] : []),
+          // On a narrow bar only its glyph shows.
+          ...(epicHeaderCrumb ? [{ ...epicHeaderCrumb, floor: 'min-w-0', narrow: true }] : []),
           {
             label: feature.title,
             shrink: true,
-            ...(feature.title.length > 12 ? { floor: 'min-w-22' } : {}),
+            // It keeps a few words once its epic is down to the glyph (the review at ~776px with the sidebar open).
+            floor: 'min-w-22',
             icon: (
               <ProgressIcon
                 state={isDraft ? 'draft' : shipped ? 'shipped' : 'active'}
@@ -1193,7 +1195,8 @@ export function Workspace({
               />
             ),
           },
-          ...(threadCrumb ? [{ label: threadCrumb }] : []),
+          // The chat's name keeps a word, so its chevron never points at nothing.
+          ...(threadCrumb ? [{ label: threadCrumb, shrink: true, floor: 'min-w-12' }] : []),
         ]}
         // With the epic first, a feature with no thread after it is still the page.
         trail={!!threadCrumb}

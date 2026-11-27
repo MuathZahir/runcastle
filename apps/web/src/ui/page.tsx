@@ -37,6 +37,12 @@ export interface Crumb {
    * the item grows to it.
    */
   floor?: string
+  /**
+   * On a narrow bar (a {@link PageTopbar} with `actionsGiveWay`, below 640px)
+   * only its glyph shows; the name stays for screen readers. For a parent
+   * whose glyph alone still says where it leads (a feature's epic).
+   */
+  narrow?: boolean
 }
 
 /**
@@ -59,9 +65,16 @@ export function Crumbs({ items, className, trail }: { items: Crumb[]; className?
           const content = (
             <>
               {c.icon && <span className="inline-flex shrink-0 text-icon [&>svg]:size-3.5">{c.icon}</span>}
-              <span className={cx(typeof c.label === 'string' ? 'truncate' : 'flex min-w-0 overflow-hidden', c.mono && 'font-mono text-xs')}>
-                {c.label}
-              </span>
+              {typeof c.label === 'string' ? (
+                // A grid track, so the row counts the name as 0 wide at its smallest (a plain `truncate` counts it whole): only `floor` holds it open.
+                <span className={cx('inline-grid min-w-0 grid-cols-[minmax(0,max-content)]', c.narrow && '@max-[640px]/topbar:sr-only')}>
+                  <span className={cx('truncate', c.mono && 'font-mono text-xs')}>{c.label}</span>
+                </span>
+              ) : (
+                <span className={cx('flex min-w-0 overflow-hidden', c.mono && 'font-mono text-xs', c.narrow && '@max-[640px]/topbar:sr-only')}>
+                  {c.label}
+                </span>
+              )}
             </>
           )
           const itemClass = cx(
@@ -73,7 +86,11 @@ export function Crumbs({ items, className, trail }: { items: Crumb[]; className?
             // The last item gives way well before a shrinking parent does, so a long thread name never squeezes the title.
             <li
               key={i}
-              className={cx('flex min-w-0 items-center gap-1', last ? 'shrink-[50]' : !c.shrink ? 'shrink-0' : c.floor)}
+              className={cx(
+                'flex min-w-0 items-center gap-1',
+                last ? cx('shrink-[50]', c.shrink && c.floor) : !c.shrink ? 'shrink-0' : c.floor,
+                c.narrow && '@max-[640px]/topbar:shrink-0',
+              )}
             >
               {last ? (
                 <span aria-current="page" className={itemClass}>
@@ -120,6 +137,11 @@ export const SidebarDoorContext = createContext<ReactNode>(null)
  * the width its content needs (`flex-auto`, and no 60% cap on the crumbs, which
  * would cut the title while the actions still had room to give), and the heavy
  * `shrink` on the actions, then on the status, hands them the shortfall first.
+ * Flex weights alone would then squeeze the crumbs under their floors, so the
+ * bar is a container (`topbar`) and steps down by its own width: below 640px a
+ * `narrow` crumb keeps only its glyph, below 560px a `ShrinkingLabel` drops its
+ * tail, below 480px a quiet button (Merge) keeps only its glyph, and below
+ * 440px the status is only its dot (its words hide).
  */
 export function PageTopbar({
   leading,
@@ -147,16 +169,29 @@ export function PageTopbar({
     <header
       className={cx(
         'flex h-(--topbar-h) shrink-0 items-center gap-3 border-b border-border-subtle pr-3',
+        actionsGiveWay && '@container/topbar',
         door ? 'pl-2' : 'pl-4',
         className,
       )}
     >
-      <div className={cx('flex min-w-0 items-center gap-2', actionsGiveWay ? 'flex-auto' : 'flex-1')}>
+      <div className={cx('flex items-center gap-2', actionsGiveWay ? 'flex-auto' : 'min-w-0 flex-1')}>
         {door}
         {leading}
-        {crumbs && <Crumbs items={crumbs} trail={trail} className={status && !actionsGiveWay ? 'shrink-0 max-w-[60%]' : undefined} />}
+        {crumbs && (
+          <Crumbs
+            items={crumbs}
+            trail={trail}
+            className={status && !actionsGiveWay ? 'shrink-0 max-w-[60%]' : undefined}
+          />
+        )}
         {status && (
-          <div className={cx('flex items-center', actionsGiveWay ? 'min-w-16 grow shrink-[1000000]' : 'min-w-0 flex-1')}>{status}</div>
+          actionsGiveWay ? (
+            <div className="grid min-w-16 grow shrink-[1000000] grid-cols-[minmax(0,max-content)] @max-[440px]/topbar:min-w-3">
+              <div className="flex min-w-0 items-center">{status}</div>
+            </div>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center">{status}</div>
+          )
         )}
       </div>
       {tabs && <div className="flex shrink-0 items-center">{tabs}</div>}

@@ -177,7 +177,7 @@ describe('the chat-first feature page', () => {
     expect(buttons.length - chrome.length).toBe(1)
     expect(header).not.toContain('aria-label="New chat"')
     expect(header).not.toMatch(/>Go</)
-    expect(header).toContain('>Merge</button>')
+    expect(header).toMatch(/>Merge<\/span><\/button>/)
   })
 
   it('offers Start test drive once the agent declared ready, with no What-to-test notice', () => {

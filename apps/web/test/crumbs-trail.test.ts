@@ -7,7 +7,7 @@ import { Crumbs } from '../src/ui/page'
 const render = (labels: string[], trail?: boolean) =>
   renderToStaticMarkup(createElement(Crumbs, { items: labels.map((label) => ({ label })), ...(trail ? { trail } : {}) }))
 
-const classOf = (html: string, label: string) => new RegExp(`class="([^"]*)"[^>]*><span class="truncate">${label}<`).exec(html)?.[1] ?? ''
+const classOf = (html: string, label: string) => new RegExp(`class="([^"]*)"[^>]*><span class="inline-grid[^"]*"><span class="truncate">${label}<`).exec(html)?.[1] ?? ''
 
 describe('Crumbs', () => {
   it('reads the last item as the page by default', () => {

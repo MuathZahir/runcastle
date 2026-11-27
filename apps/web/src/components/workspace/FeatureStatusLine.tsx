@@ -39,7 +39,8 @@ export function FeatureStatusLine({
   const words = (
     <>
       <StatusDot tone={STATUS_TONE[status.kind]} />
-      <span className="min-w-0 truncate">{status.label}</span>
+      {/* On a bar down to the status's dot (`PageTopbar` with `actionsGiveWay`, below 440px) the words hide whole rather than show a sliver. */}
+      <span className="min-w-0 truncate @max-[440px]/topbar:sr-only">{status.label}</span>
     </>
   )
   return (

@@ -206,13 +206,18 @@ const SHORT_TAIL = 8
  * layout sees it as the label's smallest width (a plain `truncate` would count
  * the whole name and never shrink). A short tail would be padded out to that
  * floor, so a tail of {@link SHORT_TAIL} characters or fewer stays whole.
+ *
+ * On a narrow bar (a `PageTopbar` with `actionsGiveWay`, below 560px) the tail
+ * and the " · " before it drop, leaving the lead's words ("Test drive").
  */
 export function ShrinkingLabel({ lead, tail }: { lead: string; tail: string }) {
   if (tail.length <= SHORT_TAIL) return <span className="shrink-0">{lead + tail}</span>
+  const words = lead.replace(/\s*·\s*$/, '')
   return (
     <span className="inline-flex" title={lead + tail}>
-      <span className="shrink-0 whitespace-pre">{lead}</span>
-      <span data-shrinks="" className="inline-grid grid-cols-[minmax(3rem,max-content)]">
+      <span className="shrink-0 whitespace-pre">{words}</span>
+      <span className="shrink-0 whitespace-pre @max-[560px]/topbar:hidden">{lead.slice(words.length)}</span>
+      <span data-shrinks="" className="inline-grid grid-cols-[minmax(3rem,max-content)] @max-[560px]/topbar:hidden">
         <span className="truncate">{tail}</span>
       </span>
     </span>

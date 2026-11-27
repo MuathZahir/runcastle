@@ -5,7 +5,7 @@ import { ACTION_ICON } from './NextStepBar'
 
 /**
  * One of the feature header's buttons (you-always-know-what-s-waiting decision
- * 6) — the status's primary, or the quiet Merge & ship beside it (see
+ * 6) — the status's primary, or the quiet Merge beside it (see
  * `headerActions`). Small, to sit in the 44px row; a disabled one says why in
  * its title, since the row has no room for a caption. A danger action (Stop)
  * stays danger; `quiet` is the secondary look Merge wears beside the primary.
@@ -27,7 +27,7 @@ export function HeaderAction({
    * `PageTopbar`'s `actionsGiveWay`.
    */
   split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string; tail?: string | null }
-  /** The second button of the row: Merge & ship beside the need's own. */
+  /** The second button of the row: Merge beside the need's own. */
   quiet?: boolean
 }) {
   const variant: ButtonVariant = action.danger ? 'danger' : quiet ? 'secondary' : 'primary'
@@ -47,5 +47,6 @@ export function HeaderAction({
       </SplitButton>
     )
   }
-  return <Button {...props}>{action.label}</Button>
+  // On a narrow bar (`actionsGiveWay` below 480px) the quiet one keeps only its glyph, so the title keeps its words.
+  return <Button {...props}>{quiet ? <span className="@max-[480px]/topbar:sr-only">{action.label}</span> : action.label}</Button>
 }
