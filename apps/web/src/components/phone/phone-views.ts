@@ -41,11 +41,16 @@ export function phoneViewChoices(
     .map((view) => ({ view, label: PANEL_VIEW_LABEL[view], ...(hint[view] ? { hint: hint[view] } : {}) }))
 }
 
-/** A feature's status line in the chat bar's terms: "Needs you · <why>" wears the amber dot. */
-export function featurePhoneStatus(status: FeatureStatus | undefined): PhoneChatStatus | undefined {
+/**
+ * A feature's status in the chat bar's terms (a-simpler-feature-top-bar
+ * decision 12): the same short words the desktop bar shows, never the reason,
+ * which the chat it opens says. "Needs you" and "Ready to test" wear the amber
+ * dot; with `onOpen`, a tap goes where the desktop click goes.
+ */
+export function featurePhoneStatus(status: FeatureStatus | undefined, onOpen?: () => void): PhoneChatStatus | undefined {
   if (!status) return undefined
   const tone = status.kind === 'needsYou' ? 'waiting' : status.kind === 'working' ? 'working' : 'quiet'
-  return { words: status.why ? `${status.label} · ${status.why}` : status.label, tone }
+  return { words: status.label, tone, ...(onOpen ? { onOpen } : {}) }
 }
 
 /** A thread's need or state in the chat bar's terms, in the words every thread list uses. */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { useSessionBranch } from '../lib/use-session-branch'
@@ -27,7 +27,7 @@ import { scenarioMenu } from '../lib/feature-ui/scenarios'
 import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar } from './phone/PhoneChatBar'
-import { EpicInvolvement } from './involvement/InvolvementControls'
+import { EpicActions } from './involvement/InvolvementControls'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -39,6 +39,9 @@ import type { FeatureListItem } from '../lib/api'
 import { featuresOf, useEpicActions } from './epic-actions'
 import { EpicCloseOffer, EpicClosedLine } from './chat/thread/EpicClose'
 import { relTime } from '../lib/format'
+import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
+import { DotField } from './project/DotField'
+import { HomeQuickAccess } from './project/HomeQuickAccess'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
 /**
@@ -67,6 +70,8 @@ export function ProjectWorkspace({
   projectId,
   talk,
   newChatRequest = 0,
+  homeRequest = false,
+  onConsumeHomeRequest,
   onConsumeNewChatRequest,
   inboxRequest = 0,
   onConsumeInboxRequest,
@@ -81,10 +86,15 @@ export function ProjectWorkspace({
   onConsumeDriveRequest,
   onBackToList,
   onOpenFeature,
+  onOpenWorkerChat,
+  onOpenAll,
 }: {
   projectId: string
   talk: ProjectTalkApi
   newChatRequest?: number
+  /** Arriving at the project with no place addressed: open on the home, unless the project is unstarted. */
+  homeRequest?: boolean
+  onConsumeHomeRequest?: () => void
   onConsumeNewChatRequest?: () => void
   /** Capture's View asked for the Notes inbox (decisions #16). */
   inboxRequest?: number
@@ -108,6 +118,10 @@ export function ProjectWorkspace({
   onBackToList?: () => void
   /** Open a feature's page: where a routing card that made one quick feature lands. */
   onOpenFeature?: (featureId: string) => void
+  /** The home's "Needs you" row of a feature whose worker (or lead) waits: that chat. */
+  onOpenWorkerChat?: (featureId: string, threadId: string) => void
+  /** The home's "N more": the full list the group came from. */
+  onOpenAll?: (group: HomeGroupKey) => void
 }) {
   const phone = useIsPhone()
   const utils = trpc.useUtils()
@@ -186,6 +200,7 @@ export function ProjectWorkspace({
   // Arriving, or an errand's chat closing, lands once: a chat in front stays
   // there while others post, and so does the list while a chat turns active.
   const landingOnLatest =
+    !homeRequest &&
     !drafting &&
     !opening &&
     !threadRequest &&
@@ -321,6 +336,15 @@ export function ProjectWorkspace({
   const shown = panel.state.view
   const openView = (view: PanelView) => panel.dispatch({ type: 'open', view, origin: 'human' })
 
+  // Arriving at the project: its home, the New screen. A project with no chats
+  // keeps Start the project (a-home-screen-worth-opening decision 6).
+  const chatsLoaded = !!listQ.data
+  const hasEpics = listed.some((t) => t.role === 'project')
+  useEffect(() => {
+    if (!homeRequest || !chatsLoaded) return
+    if (hasEpics) newChatRef.current()
+    onConsumeHomeRequest?.()
+  }, [homeRequest, chatsLoaded, hasEpics, onConsumeHomeRequest])
   useEffect(() => {
     if (newChatRequest <= 0) return
     newChatRef.current()
@@ -344,6 +368,29 @@ export function ProjectWorkspace({
       onConsumeDriveRequest?.()
     }
   }, [driveRequest, onConsumeDriveRequest])
+
+  // The project's home (a-home-screen-worth-opening decisions 6–15): the New
+  // screen with the dot field behind it and quick access under the composer.
+  const groups = useMemo(
+    () => homeGroups(featuresQ.data ?? [], listQ.data ?? [], notesQ.data ?? []),
+    [featuresQ.data, listQ.data, notesQ.data],
+  )
+  const home = {
+    backdrop: <DotField touch={phone} />,
+    below: (
+      <HomeQuickAccess
+        groups={groups}
+        phone={phone}
+        onOpenFeature={(id) => onOpenFeature?.(id)}
+        onOpenFeatureChat={(id, threadId) => (onOpenWorkerChat ? onOpenWorkerChat(id, threadId) : onOpenFeature?.(id))}
+        onOpenChat={open}
+        onOpenNotes={() => setPicked('details')}
+        onTriage={() => talk.triage(open)}
+        onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
+      />
+    ),
+    centred: !phone,
+  }
 
   const driveCard = projectDriveCard({
     // Nothing to say until the row answers, rather than a
@@ -489,8 +536,6 @@ export function ProjectWorkspace({
         actions={
           <>
             {workerHeader?.actions}
-            {/* "Set all to…" for the epic in front (how-involved-am-i decision 4): its features that have not shipped. */}
-            {epicInFront && <EpicInvolvement projectId={projectId} chatId={epicInFront} />}
             {!unstarted && <ProjectDriveButton
               card={driveCard}
               starting={projectDrive.starting}
@@ -499,6 +544,8 @@ export function ProjectWorkspace({
               onSetUp={setUpDrives}
               onReturn={() => openView('drive')}
             />}
+            {/* "Set all 4 features to…" in the epic's own "⋯" (a-simpler-feature-top-bar decisions 4, 9). */}
+            {epicInFront && <EpicActions projectId={projectId} chatId={epicInFront} />}
             <PanelToggle
               open={!!shown}
               views={tabs}
@@ -559,7 +606,7 @@ export function ProjectWorkspace({
                   onOpenThread={open}
                   landing={landing}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
-                  {...(drafting ? {} : epicTail)}
+                  {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}
               {/* A project with no chats yet opens on its one button

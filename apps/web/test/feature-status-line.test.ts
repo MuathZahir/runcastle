@@ -22,11 +22,16 @@ describe('FeatureStatusLine', () => {
     expect(html).toContain('role="status"')
   })
 
-  it('says Needs you with the agent’s line, on one line with no disclosure in it', () => {
+  it('says Needs you alone, its reason left for the hover tip (a-simpler-feature-top-bar decision 2)', () => {
     const html = line(NEEDS)
     expect(html).toContain('Needs you')
-    expect(html).toContain('· Ready to test · Apply a coupon')
+    expect(html).not.toContain('Apply a coupon')
     expect(html).not.toContain('<details')
+  })
+
+  it('is a button when given where its click lands', () => {
+    const html = renderToStaticMarkup(createElement(FeatureStatusLine, { status: NEEDS, onOpen: () => undefined }))
+    expect(html).toContain('<button')
   })
 
   it('says Idle for a feature with nothing running and nothing asked', () => {

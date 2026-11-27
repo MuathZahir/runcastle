@@ -179,12 +179,10 @@ describe('the door into New (seedNewChat)', () => {
 })
 
 describe('the New screen', () => {
-  it('asks the same question, and says the work can become a quick feature, an epic, or go to one you have', () => {
-    render(<OrchestratorOpening />)
+  it('asks the one question, alone: no tile above it and no line under it', () => {
+    const { container } = render(<OrchestratorOpening />)
     expect(screen.getByRole('heading', { name: 'What are we building?' })).toBeTruthy()
-    const line = screen.getByText(/A small fix becomes a quick feature/).textContent ?? ''
-    expect(line).toContain('something bigger becomes an epic')
-    expect(line).toContain('work that fits an epic you have goes there')
-    expect(line).not.toContain('New epic')
+    expect(container.textContent).toBe('What are we building?')
+    expect(container.querySelector('svg')).toBeNull()
   })
 })

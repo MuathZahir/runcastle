@@ -740,10 +740,10 @@ describe('the feature header’s status and its sidebar row (decision 15)', () =
   const header = () => screen.getByRole('status').textContent ?? ''
   const row = () => document.querySelector('[data-row]') as HTMLElement
   const answer: Need = { why: 'Which database?', since: 1, threadId: 'th_main', by: 'agent' }
-  /** Both places say the feature needs the human, in the agent's line, the row with its amber dot. */
+  /** Both places say the feature needs the human: the header in two words (its line in the tip), the row with the agent's line and its amber dot. */
   const bothWait = async () =>
     waitFor(() => {
-      expect(header()).toBe('Needs you· Which database?')
+      expect(header()).toBe('Needs you')
       expect(row().textContent).toContain('Needs you · Which database?')
       expect(row().innerHTML).toContain('bg-warning')
     })
