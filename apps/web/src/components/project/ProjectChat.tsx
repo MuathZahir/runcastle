@@ -4,7 +4,6 @@ import type { SessionBranchApi } from '../../lib/use-session-branch'
 import { BranchMenu } from '../../ui'
 import { newChatDraftKey } from '../../lib/new-door'
 import { ThreadColumn, type RoutingDockProps } from '../chat/ThreadColumn'
-import { OrchestratorTile } from '../SidebarParts'
 
 /**
  * A project conversation in the Orchestrator's chat column (design-mode
@@ -33,6 +32,7 @@ export function ProjectChat({
   routing,
   tail,
   composerStrip,
+  home,
 }: {
   threadId: string | null
   /** What the column is called to a screen reader: "New chat" until it is an epic. */
@@ -49,6 +49,8 @@ export function ProjectChat({
   tail?: ReactNode
   /** Right above the composer: a closed epic's line (decision 10). */
   composerStrip?: ReactNode
+  /** The project's home around the unstarted New screen (a-home-screen-worth-opening decision 7). */
+  home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
 }) {
   return (
     <ThreadColumn
@@ -67,6 +69,7 @@ export function ProjectChat({
       {...(routing ? { routing } : {})}
       {...(tail ? { tail } : {})}
       {...(composerStrip ? { composerStrip } : {})}
+      {...(home ? { home } : {})}
       {...(onStarted ? { onStarted } : {})}
       onOpenThread={onOpenThread}
       empty={<OrchestratorOpening />}
@@ -88,22 +91,15 @@ export function ProjectChat({
 }
 
 /**
- * The New screen nobody has written in yet: the hub in its accent tile, the
- * one question it is here for, and where the work can go (new-work-finds-its-own-home
- * decision 8): its first reply makes a quick feature or an epic, or sends the
- * work to an epic already open.
+ * The New screen nobody has written in yet, the project's home: the one
+ * question it is here for, alone, in display type (a-home-screen-worth-opening
+ * decision 14). Its first reply decides where the
+ * work goes (new-work-finds-its-own-home decision 8).
  */
 export function OrchestratorOpening() {
   return (
-    <div className="flex animate-rise-in flex-col items-center gap-4 text-center">
-      <OrchestratorTile large />
-      <div className="flex flex-col items-center gap-1.5">
-        <h2 className="m-0 text-xl font-semibold tracking-tight text-text">What are we building?</h2>
-        <p className="m-0 max-w-[46ch] text-sm text-pretty text-text-tertiary">
-          Say what you want, as long as you like. A small fix becomes a quick feature, something bigger becomes an epic, and work
-          that fits an epic you have goes there. You always choose.
-        </p>
-      </div>
-    </div>
+    <h2 className="m-0 animate-rise-in text-center text-[28px] leading-tight font-semibold tracking-[-0.02em] text-balance text-text">
+      What are we building?
+    </h2>
   )
 }
