@@ -104,9 +104,9 @@ Involve me in: Everything
 **Decision:** The epic's page top bar shows "N features not on main" with a "Merge to main" button beside it (both hide or say "everything is on main" once nothing is left), and its drive button drives the epic's branch. The epic's "…" menu, in the sidebar and on the All epics page, offers "Complete" and "Archive". The wrap-up card the epic's agent offers after its last merge becomes the Complete card. The sidebar epic card shows a small "N not on main" mark in its row of counts, beside "shipped".
 **Why:** The human's yes (2026-11-27). "Merge to main" stays off the sidebar so the sidebar remains a list, not a control panel.
 
-### 14. The epic's top bar and the "Involve me in" selector get a proper design
-**Decision:** The epic's top bar is regrouped, with clear separation, icons and colour, so the merge line, the involvement control and the drive read as distinct groups. The "Involve me in" selector is redesigned once, as the one shared component, so every place it appears changes with it: the epic's and the feature's top bars and the feature card in chat.
-**Why:** The human's words (2026-11-27): "The top bar still needs better layouting, separation, grouping, icons, etc.. Its still very messy. The \"involve me in\" selector looks bad. I want you to make it look good throughout the app (even in the feature card in chat). It looks very basic."
+### 14. The epic's top bar gets a proper design; the selector's look came from "A simpler feature top bar"
+**Decision:** The epic's top bar is regrouped, with clear separation and icons, so the branch group ("3 not on main" and "Merge to main"), the drive and the "⋯" read as distinct groups, in the family of the feature bar that "A simpler feature top bar" shipped (quiet Merge, short words, steps down by its own width). The "Involve me in" selector's look across the app is that feature's decision 13, approved by the human there, so this feature leaves it alone.
+**Why:** The human's words (2026-11-27): "The top bar still needs better layouting, separation, grouping, icons, etc.. Its still very messy. The \"involve me in\" selector looks bad. I want you to make it look good throughout the app (even in the feature card in chat). It looks very basic." They then noticed the other feature owned the bar ("we have another feature that does the top bar"); it merged on 2026-11-27 with the selector redone everywhere.
 
 ## Build notes
 
@@ -115,6 +115,8 @@ Involve me in: Everything
 **Features.** A feature created by an epic records the epic's branch as its base; `mergeFeature` already lands a feature on its base, but must merge inside the folder that holds the epic's branch (the epic's own), not by checking the branch out in the human's checkout. A lone feature keeps main. A "Nothing" feature merges itself into its base, as now. Features started before the upgrade keep main.
 
 **Merge to main / Complete.** One server merge of the epic's branch into main, run in the human's checkout like a feature merge: refused while a drive holds the slot, refused naming the uncommitted files it would touch, the checkout put back on the branch it was on, a conflict aborted and reported ("Main has moved and conflicts with this epic. Ask the epic to bring main in."). Complete is that merge (skipped when nothing is ahead) then the existing close, and deletes the epic's branch and folder after. "Not on main" counts the epic's features merged into its branch but not yet reachable from main, plus whether the epic's own commits are ahead. Each emits an event.
+
+**A feature's Merge in an epic.** The feature bar's quiet Merge (from "A simpler feature top bar") merges an epic's feature into the epic's branch, not main; its tip says so ("Merge into epic/billing-export"), so the button never claims to ship to main.
 
 **Archive.** Archive replaces Delete: a state beside closed (hidden from the sidebar and from routing targets), Unarchive clears it; branch, folder and features untouched. The delete service and its dialog go.
 
