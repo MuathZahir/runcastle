@@ -689,7 +689,7 @@ function SidebarFoot({
     <>
       {projectDriveBranch !== null && (
         <DriveCard
-          label="Test drive · main"
+          label="Test drive"
           detail={<span className="font-mono">{projectDriveBranch}</span>}
           title={`A test drive is live on ${projectDriveBranch} — back to it`}
           onOpen={onOpenProjectDrive}

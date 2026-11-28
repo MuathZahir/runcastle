@@ -628,6 +628,9 @@ export function ProjectWorkspace({
                     : {})}
                   onOpenThread={open}
                   landing={landing}
+                  {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
+                    ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
+                    : {})}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
