@@ -62,7 +62,7 @@ const RESULT: RouteResult = { landing: { kind: 'new' }, routed: [], notes: false
 
 function server(events: ThreadEvent[], route: (input: unknown) => unknown = () => RESULT) {
   return fakeTrpc({
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': ({ after }: { after?: number }) => ({ events: events.filter((e) => after === undefined || e.i > after) }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.route': route,

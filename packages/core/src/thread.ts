@@ -780,6 +780,14 @@ export interface ThreadView {
   /** The turn's task list; empty once the thread is idle. */
   plan: PlanEntry[]
   tasks: BackgroundTask[]
+  /**
+   * The subagents still running in this thread, as the latest `tasks` event
+   * lists them (a-better-message-box): the line on the message box names them,
+   * so nobody scrolls up to see whether one still works. They can outlast
+   * their turn, so this is not emptied when the thread goes idle; it empties
+   * when the list drops them or the process stops.
+   */
+  agents: BackgroundTask[]
   context?: ContextUsage
   /** The model, effort and fast mode the next message runs on. */
   model?: { id: string; label: string; effort?: Effort; fast?: boolean }
@@ -864,7 +872,7 @@ export interface ThreadEntry {
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */
-export const EMPTY_THREAD_VIEW: ThreadView = { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+export const EMPTY_THREAD_VIEW: ThreadView = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 
 /** When the human last wrote in a thread, rewound words aside; undefined when they never did. */
 export function lastHumanAt(events: readonly ThreadEvent[]): number | undefined {
@@ -1339,7 +1347,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
   const items: ThreadItem[] = []
   /** The ids a settled part of a turn laid out, so a later part never reuses one. */
   const settledIds = new Set<string>()
-  const view: ThreadView = { ...EMPTY_THREAD_VIEW, items, plan: [], tasks: [], commands: [] }
+  const view: ThreadView = { ...EMPTY_THREAD_VIEW, items, plan: [], tasks: [], agents: [], commands: [] }
   view.cursor = log.length ? log[log.length - 1].i : -1
 
   let turn: Turn | null = null
@@ -1976,6 +1984,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
   view.ask = live
   view.state = live ? 'waiting' : turn ? 'working' : view.routing ? 'waiting' : 'idle'
   if (view.state === 'idle') view.plan = []
+  view.agents = listed
   return view
 }
 

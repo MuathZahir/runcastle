@@ -1,0 +1,15 @@
+{
+  // Typechecks the a-better-message-box design page: apps/web's own tsconfig
+  // covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.message-box.json
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@runcastle/server": ["../../../packages/server/src/trpc/router.ts"],
+      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"]
+    }
+  },
+  "include": ["./message-box.tsx"]
+}

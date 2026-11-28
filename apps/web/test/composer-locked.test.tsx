@@ -5,7 +5,6 @@ import { Composer } from '../src/components/chat/thread/Composer'
 import { ModelControls } from '../src/components/chat/thread/ComposerParts'
 import type { ModelChoice } from '../src/lib/chat-thread'
 import { ToastProvider } from '../src/lib/toast'
-import { pickOption } from './floating'
 
 /**
  * A locked composer (a-new-feature-waits-for-start decision 7): the box takes
@@ -80,12 +79,13 @@ describe('a locked composer', () => {
 
   it('keeps the model, effort and fast controls working', () => {
     const { onModel, onEffort, onFast } = locked()
-    fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
     fireEvent.click(screen.getByRole('option', { name: /Sonnet 5.5/ }))
     expect(onModel).toHaveBeenCalledWith('claude-sonnet-5-5')
-    pickOption(screen.getByRole('combobox', { name: 'Effort' }), 'Low')
+    fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
     expect(onEffort).toHaveBeenCalledWith('low')
-    fireEvent.click(screen.getByRole('button', { name: 'Fast mode' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Fast mode' }))
     expect(onFast).toHaveBeenCalledWith(true)
   })
 })

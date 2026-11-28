@@ -3,7 +3,6 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Effort, ModelChoice } from '../src/lib/chat-thread'
 import { ModelControls } from '../src/components/chat/thread/ComposerParts'
-import { pickOption } from './floating'
 
 /**
  * The composer's model controls (chat-as-web-components decision 13): one
@@ -39,15 +38,15 @@ function controls(over: Partial<Parameters<typeof ModelControls>[0]> = {}) {
   return props
 }
 
-const openPicker = () => fireEvent.click(screen.getByRole('button', { name: 'Model' }))
+const openPicker = () => fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
 const shown = () => screen.getAllByRole('option').map((o) => o.textContent)
 
 afterEach(cleanup)
 
 describe('the model picker', () => {
-  it('names the model alone on its chip', () => {
+  it('names the model and its effort on its chip', () => {
     controls()
-    expect(screen.getByRole('button', { name: 'Model' }).textContent).toBe('Opus 5.5')
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('Opus 5.5High')
   })
 
   it('groups the latest of each family, most capable family first, and folds the older versions', () => {
@@ -121,67 +120,88 @@ describe('the model picker', () => {
 })
 
 describe('effort and fast mode', () => {
-  it('offers only the levels the model takes, beside the model', () => {
+  const segments = () => within(screen.getByRole('radiogroup', { name: 'Effort' })).getAllByRole('radio').map((r) => r.textContent)
+
+  it('offers only the levels the model takes, in the panel under the list', () => {
     const { onEffort } = controls({ model: 'claude-sonnet-5-5' })
-    const trigger = screen.getByRole('combobox', { name: 'Effort' })
-    expect(trigger.textContent).toContain('High')
-    fireEvent.click(trigger)
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Low', 'Medium', 'High'])
-    fireEvent.click(screen.getByRole('option', { name: 'Low' }))
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toContain('High')
+    openPicker()
+    expect(segments()).toEqual(['Low', 'Med', 'High'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
     expect(onEffort).toHaveBeenCalledWith('low')
+    // Choosing a level applies at once and leaves the panel open.
+    expect(screen.getByRole('radiogroup', { name: 'Effort' })).toBeTruthy()
   })
 
   it('shows the level the model starts on when it does not take the one held', () => {
     controls({ models: [{ ...CLAUDE[1], defaultEffort: 'high' }], model: 'claude-sonnet-5-5', effort: 'max' })
-    expect(screen.getByRole('combobox', { name: 'Effort' }).textContent).toContain('High')
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toContain('High')
+    openPicker()
+    expect(screen.getByRole('radio', { name: 'High' }).getAttribute('aria-checked')).toBe('true')
   })
 
   it('shows Default, never a guessed level, while the level the model starts on is not known', () => {
     const { onEffort } = controls({ model: 'claude-sonnet-5-5', effort: undefined })
-    const trigger = screen.getByRole('combobox', { name: 'Effort' })
+    const trigger = screen.getByRole('button', { name: /^Model/ })
     expect(trigger.textContent).toContain('Default')
-    expect(trigger.textContent).not.toContain('Medium')
-    fireEvent.click(trigger)
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Default', 'Low', 'Medium', 'High'])
-    expect(screen.getByRole('option', { name: 'Default' }).getAttribute('data-state')).toBe('checked')
-    fireEvent.click(screen.getByRole('option', { name: 'Medium' }))
+    expect(trigger.textContent).not.toContain('Med')
+    openPicker()
+    expect(segments()).toEqual(['Default', 'Low', 'Med', 'High'])
+    expect(screen.getByRole('radio', { name: 'Default' }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Med' }))
     expect(onEffort).toHaveBeenCalledWith('medium')
     cleanup()
     // A held level the model does not take is no clue either.
     controls({ model: 'claude-sonnet-5-5', effort: 'max' })
-    expect(screen.getByRole('combobox', { name: 'Effort' }).textContent).toContain('Default')
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toContain('Default')
   })
 
   it('offers no Default once the level the model starts on is known', () => {
     controls({ models: [{ ...CLAUDE[1], defaultEffort: 'high' }], model: 'claude-sonnet-5-5', effort: undefined })
-    const trigger = screen.getByRole('combobox', { name: 'Effort' })
-    expect(trigger.textContent).toContain('High')
-    fireEvent.click(trigger)
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Low', 'Medium', 'High'])
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toContain('High')
+    openPicker()
+    expect(segments()).toEqual(['Low', 'Med', 'High'])
   })
 
   it('has no effort control for a model that takes none, or whose levels are not known yet', () => {
     controls({ model: 'claude-haiku-4-5' })
-    expect(screen.queryByRole('combobox', { name: 'Effort' })).toBeNull()
+    openPicker()
+    expect(screen.queryByRole('radiogroup', { name: 'Effort' })).toBeNull()
     cleanup()
     controls({ model: 'claude-fable-5-1' })
-    expect(screen.queryByRole('combobox', { name: 'Effort' })).toBeNull()
+    openPicker()
+    expect(screen.queryByRole('radiogroup', { name: 'Effort' })).toBeNull()
   })
 
-  it('offers a fast mode toggle only where the model has it', () => {
+  it('offers a fast mode switch only where the model has it', () => {
     const { onFast } = controls()
-    const toggle = screen.getByRole('button', { name: 'Fast mode' })
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    openPicker()
+    const toggle = screen.getByRole('switch', { name: 'Fast mode' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
     expect(onFast).toHaveBeenCalledWith(true)
     cleanup()
     controls({ model: 'claude-sonnet-5-5' })
-    expect(screen.queryByRole('button', { name: 'Fast mode' })).toBeNull()
+    openPicker()
+    expect(screen.queryByRole('switch', { name: 'Fast mode' })).toBeNull()
   })
 
-  it('picks an effort through the Select like any other', () => {
+  it('names the effort and fast mode on the trigger, and shows only its icon when compact', () => {
+    controls({ fast: true })
+    const trigger = screen.getByRole('button', { name: /^Model/ })
+    expect(trigger.getAttribute('aria-label')).toBe('Model, Opus 5.5, High effort, fast mode')
+    expect(trigger.textContent).toBe('Opus 5.5High')
+    cleanup()
+    controls({ fast: true, compact: true })
+    const small = screen.getByRole('button', { name: /^Model/ })
+    expect(small.getAttribute('aria-label')).toBe('Model, Opus 5.5, High effort, fast mode')
+    expect(small.textContent).toBe('')
+  })
+
+  it('picks an effort through the radio group like any other', () => {
     const { onEffort } = controls()
-    pickOption(screen.getByRole('combobox', { name: 'Effort' }), 'Max')
+    openPicker()
+    fireEvent.click(screen.getByRole('radio', { name: 'Max' }))
     expect(onEffort).toHaveBeenCalledWith('max')
   })
 })

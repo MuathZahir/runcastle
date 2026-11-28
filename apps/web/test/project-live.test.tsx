@@ -27,7 +27,7 @@ const landing: SessionBranchApi = {
 /** The project's server: one chat with history, and a new empty one. */
 function server() {
   return fakeTrpc({
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': ({ threadId }: { threadId: string }) => ({
       events:
         threadId === 'th_old'

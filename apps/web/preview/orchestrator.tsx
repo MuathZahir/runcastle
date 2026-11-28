@@ -43,7 +43,7 @@ type Project = RouterOutputs['project']['list'][number]
 const prepared = { ...project, devCommand: 'bun run dev', driveSetupCommand: 'bun run drive:setup' } as Project
 const openNotes = busyNotes.filter((n) => n.status === 'open').length
 
-const IDLE = { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+const IDLE = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }], current: 'claude-opus-5-5' }
 const chatFakes = (log: unknown[]) =>
   ({ view: () => IDLE, events: () => ({ events: log }), models: () => MODELS }) as unknown as NonNullable<TrpcFakes['thread']>

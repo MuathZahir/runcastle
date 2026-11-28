@@ -10,6 +10,7 @@ import {
   IconCodex,
   IconDot,
   IconFlame,
+  IconOrchestrator,
   IconStop,
   IconTerminal,
 } from '../../../icons'
@@ -26,7 +27,7 @@ import {
   ComboboxTrigger,
 } from '../../../ui/combobox'
 import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
+import { SegmentedControl, Switch } from '../../../ui/choice'
 import { useIsPhone } from '../../../lib/use-phone'
 import { duration } from './Work'
 
@@ -40,32 +41,63 @@ const CHIP = cx(
   'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text data-[state=open]:bg-surface-hover data-[state=open]:text-text',
 )
 
+/** The levels as the picker's segments name them: short, so six sit on one row. */
+const EFFORT_SHORT: Record<Effort, string> = { minimal: 'Min', low: 'Low', medium: 'Med', high: 'High', xhigh: 'X-high', max: 'Max' }
+
 /**
- * The model the NEXT message runs on (decisions 9, 13). One list, the same
- * before and after the agent starts: searchable (type to filter, arrows and
- * Enter to pick, Esc to close), grouped by family with the newest of each in
- * view and older versions folded away, the current model checked, each with
- * its one-line description. The chip names the model alone; effort and fast
- * mode are their own controls beside it.
+ * The composer footer's one model control (a-better-message-box): what the
+ * NEXT message runs on, said on one chip — the model, its effort, a flame
+ * when fast mode is on — so the footer holds one thing on a phone and a
+ * computer alike, and the model's name is all that ever shortens.
+ *
+ * It opens to the model list (searchable: type to filter, arrows and Enter to
+ * pick, Esc to close; grouped by family with the newest of each in view and
+ * older versions folded away, each with its one-line description), and under
+ * the list, nearest the chip, the effort levels the model takes and fast mode
+ * where the runtime offers it. Picking a model closes it; effort and fast
+ * apply at once and leave it open. It works the same on a thread that has not
+ * started: the choice rides its first message.
  */
-function ModelPicker({
+export function ModelControls({
   runtime,
   models,
   model,
   onModel,
+  effort,
+  onEffort,
+  fast,
+  onFast,
+  compact = false,
 }: {
   runtime: 'claude-code' | 'codex'
   models: ModelChoice[]
   model: string
   onModel: (id: string) => void
+  /** The level held for the thread; absent until one is chosen or reported. */
+  effort: Effort | undefined
+  onEffort: (e: Effort) => void
+  fast: boolean
+  onFast: (on: boolean) => void
+  /**
+   * The chip as its mark alone, for a phone's footer while a turn runs: the
+   * clock, the meter, Attach, Stop and Send leave no room for a name, and the
+   * choice is the next message's anyway. It opens to the same panel.
+   */
+  compact?: boolean
 }) {
   const Glyph = runtime === 'codex' ? IconCodex : IconClaude
   const [query, setQuery] = useState('')
   const [showOlder, setShowOlder] = useState(false)
+  const on = models.find((m) => m.id === model)
+  // A model that does not take the level held shows the one it starts on.
+  const shown = effortShown(on, effort)
+  const isFast = !!on?.fast && fast
   const groups = groupModels(models)
   const older = groups.flatMap((g) => g.older)
   // A thread on an older model opens with it in view.
   const olderOpen = showOlder || query !== '' || older.some((m) => m.id === model)
+  const name = on?.label ?? model
+  const level = shown ? (shown === 'default' ? 'Default' : EFFORT_LABEL[shown]) : undefined
   const row = (m: ModelChoice) => (
     <ComboboxItem
       key={m.id}
@@ -88,14 +120,19 @@ function ModelPicker({
         setShowOlder(false)
       }}
     >
-      <ComboboxTrigger aria-label="Model" className={CHIP}>
+      <ComboboxTrigger
+        aria-label={['Model', name, level && `${level} effort`, isFast && 'fast mode'].filter(Boolean).join(', ')}
+        className={CHIP}
+      >
         <Glyph size={14} className="shrink-0 text-icon" />
-        <span className="truncate">{models.find((m) => m.id === model)?.label ?? model}</span>
+        {!compact && <span className="truncate">{name}</span>}
+        {!compact && level && <span className="shrink-0 text-text-tertiary">{level}</span>}
+        {isFast && <IconFlame size={13} className="shrink-0 text-text" />}
         <IconChevronDown size={13} className="shrink-0 text-icon" />
       </ComboboxTrigger>
       <ComboboxContent side="top" align="start" className="w-80">
         <ComboboxInput placeholder="Search models" aria-label="Search models" value={query} onValueChange={setQuery} />
-        <ComboboxList label="Models" className="max-h-80">
+        <ComboboxList label="Models" className="max-h-72">
           <ComboboxEmpty>No model matches.</ComboboxEmpty>
           {groups.map((g) => (
             <ComboboxGroup key={g.family} heading={g.family}>
@@ -113,86 +150,38 @@ function ModelPicker({
               </ComboboxAction>
             ))}
         </ComboboxList>
+        {(shown || on?.fast) && (
+          <div className="flex shrink-0 flex-col gap-2.5 border-t border-border-subtle p-3">
+            {shown && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-text-tertiary">Effort</span>
+                <SegmentedControl
+                  label="Effort"
+                  size="sm"
+                  className="w-full"
+                  value={shown}
+                  onChange={(next) => next !== 'default' && onEffort(next)}
+                  items={[
+                    ...(shown === 'default' ? [{ value: 'default' as const, label: 'Default' }] : []),
+                    ...(on?.efforts ?? []).map((e) => ({ value: e, label: EFFORT_SHORT[e] })),
+                  ]}
+                />
+              </div>
+            )}
+            {on?.fast && (
+              <div className="flex items-center justify-between gap-3">
+                <span className="flex items-center gap-1.5 text-sm text-text">
+                  <IconFlame size={13} className="text-icon" />
+                  Fast mode
+                </span>
+                <Switch aria-label="Fast mode" checked={fast} onChange={onFast} />
+              </div>
+            )}
+          </div>
+        )}
       </ComboboxContent>
     </Combobox>
   )
-}
-
-/**
- * The composer footer's model controls: the model, then its effort and fast
- * mode, each its own control and each shown only where the model has it. They
- * work the same on a thread that has not started: the choice rides its first
- * message.
- */
-export function ModelControls({
-  runtime,
-  models,
-  model,
-  onModel,
-  effort,
-  onEffort,
-  fast,
-  onFast,
-}: {
-  runtime: 'claude-code' | 'codex'
-  models: ModelChoice[]
-  model: string
-  onModel: (id: string) => void
-  /** The level held for the thread; absent until one is chosen or reported. */
-  effort: Effort | undefined
-  onEffort: (e: Effort) => void
-  fast: boolean
-  onFast: (on: boolean) => void
-}) {
-  const on = models.find((m) => m.id === model)
-  // A model that does not take the level held shows the one it starts on.
-  const shown = effortShown(on, effort)
-  return (
-    <div className="flex min-w-0 items-center gap-0.5">
-      <ModelPicker runtime={runtime} models={models} model={model} onModel={onModel} />
-      {shown && <EffortPicker efforts={on?.efforts ?? []} effort={shown} onEffort={onEffort} />}
-      {on?.fast && <FastToggle fast={fast} onFast={onFast} />}
-    </div>
-  )
-}
-
-/**
- * How hard the next message's model thinks: only the levels that model takes,
- * and Default while the level the runtime starts it on is not known.
- */
-function EffortPicker({
-  efforts,
-  effort,
-  onEffort,
-}: {
-  efforts: Effort[]
-  effort: Effort | 'default'
-  onEffort: (e: Effort) => void
-}) {
-  // On a phone the level alone, so the controls fit beside Attach and Send at 390px.
-  const phone = useIsPhone()
-  return (
-    <Select value={effort} onValueChange={(next) => next !== 'default' && onEffort(next as Effort)}>
-      {/* The level always reads in full; the model's name is what shortens. */}
-      <SelectTrigger aria-label="Effort" className={cx(CHIP, phone && 'shrink-0')}>
-        {!phone && <span className="text-text-tertiary">Effort</span>}
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent side="top" align="start">
-        {effort === 'default' && <SelectItem value="default">Default</SelectItem>}
-        {efforts.map((e) => (
-          <SelectItem key={e} value={e}>
-            {EFFORT_LABEL[e]}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  )
-}
-
-/** Fast mode for the next message, where the runtime offers it on the model. */
-function FastToggle({ fast, onFast }: { fast: boolean; onFast: (on: boolean) => void }) {
-  return <IconButton label="Fast mode" icon={<IconFlame size={14} />} active={fast} onClick={() => onFast(!fast)} />
 }
 
 type Tone = 'danger' | 'warning' | 'quiet'
@@ -392,6 +381,61 @@ export function PlanStrip({
           {onStopTask && <IconButton label="Stop this command" icon={<IconStop size={12} />} size="sm" onClick={() => onStopTask(t.id)} />}
         </div>
       ))}
+    </div>
+  )
+}
+
+/**
+ * The subagents running in this chat, on one thin line by the composer
+ * (a-better-message-box): no scrolling up to see whether one still works.
+ * One line names how many, the newest's task and how long it has run; with
+ * several, a click lists each with its own time. Nothing shows while none runs.
+ */
+export function SubagentLine({ agents, edge = false }: { agents: BackgroundTask[]; /** On the box's top edge: a hairline under it. */ edge?: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
+  const ticking = agents.length > 0
+  useEffect(() => {
+    if (!ticking) return
+    setNow(Date.now())
+    const t = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(t)
+  }, [ticking])
+  if (agents.length === 0) return null
+  const newest = agents.reduce((a, b) => (b.startedAt > a.startedAt ? b : a))
+  const since = (t: BackgroundTask) => duration(Math.max(0, Math.round((now - t.startedAt) / 1000)))
+  const many = agents.length > 1
+  const what = many ? `${agents.length} subagents` : 'Subagent'
+  return (
+    <div data-subagent-line className={cx('flex flex-col text-xs animate-fade-in', edge && 'border-b border-border-subtle')}>
+      <button
+        type="button"
+        aria-expanded={many ? open : undefined}
+        disabled={!many}
+        onClick={() => setOpen(!open)}
+        className={cx(
+          BARE_BUTTON,
+          'flex h-8 min-w-0 items-center gap-2 px-4 text-left',
+          many && 'cursor-pointer rounded-t-lg transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+        )}
+      >
+        <Spinner size="sm" />
+        <span className="shrink-0 text-text-secondary">{what}</span>
+        <span className="min-w-0 flex-1 truncate text-text-tertiary">{newest.title || 'working'}</span>
+        <span className="shrink-0 tabular-nums text-text-tertiary">{since(newest)}</span>
+        {many && (open ? <IconChevronDown size={13} className="shrink-0 text-icon" /> : <IconChevronUp size={13} className="shrink-0 text-icon" />)}
+      </button>
+      {open && many && (
+        <ol className="m-0 flex list-none flex-col px-4 pb-1.5 animate-fade-in">
+          {agents.map((a) => (
+            <li key={a.id} className="flex h-7 min-w-0 items-center gap-2">
+              <IconOrchestrator size={13} className="shrink-0 text-icon" />
+              <span className="min-w-0 flex-1 truncate text-text-secondary">{a.title || 'Untitled subagent'}</span>
+              <span className="shrink-0 tabular-nums text-text-tertiary">{since(a)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }

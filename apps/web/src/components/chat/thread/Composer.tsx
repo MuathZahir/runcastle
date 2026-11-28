@@ -11,6 +11,13 @@ import { pushToast } from '../../../lib/toast'
 import { DOCK } from './AskDock'
 import { INSET } from './surfaces'
 
+/**
+ * The message box is quiet glass (a-better-message-box): the raised surface
+ * every menu wears, lightly see-through, so the thread blurs softly behind it
+ * as it passes under. Its shape, hairline and shadow stay the raised surface's.
+ */
+const GLASS = 'bg-surface-raised/70 backdrop-blur-xl'
+
 /** The textarea grows to this many pixels, then scrolls. */
 const MAX_HEIGHT = 280
 
@@ -37,6 +44,9 @@ type Suggest = { kind: 'command'; items: SlashCommand[]; query: string } | { kin
  * Sending never waits on the agent: with no agent running, the message shows
  * at once and the agent starts behind it (decision 7). While the agent works,
  * a light travels the box's edge — the sidebar's working light.
+ *
+ * `top` holds what runs over the box: the line of running subagents, then the
+ * plan strip.
  */
 export function Composer({
   value,
@@ -212,7 +222,7 @@ export function Composer({
 
   return (
     <div className="flex flex-col">
-      <div className={cx(DOCK, 'animate-none', working && 'orbit-light')}>
+      <div data-composer className={cx(DOCK, GLASS, 'animate-none', working && 'orbit-light')}>
         {top}
         {listing && suggest && (
           <ul
@@ -304,7 +314,8 @@ export function Composer({
           {footer}
           {/* Never squeezed: where the row is tight, the model name shortens first. */}
           <span className={cx('ml-auto flex shrink-0 items-center', phone ? 'gap-0.5' : 'gap-1')}>
-            {working ? <WorkingClock since={workingSince} /> : meter}
+            {working && <WorkingClock since={workingSince} bare={phone} />}
+            {meter}
             <IconButton label="Attach images" icon={<IconPaperclip />} size={control} disabled={locked} onClick={() => picker.current?.click()} />
             <input
               ref={picker}
@@ -340,9 +351,10 @@ export function Composer({
  * While a turn runs, what the thread's "Working" line used to say, said once
  * beside Stop (the-chat-looks-the-part decision 14): no spinner of its own —
  * the call in flight already spins in the thread, and the box's edge carries
- * the travelling light. The meter steps aside for it until the turn ends.
+ * the travelling light. The context meter stays beside it (a-better-message-box):
+ * a long turn is when the context fills. On a phone the time alone shows.
  */
-function WorkingClock({ since }: { since?: number | undefined }) {
+function WorkingClock({ since, bare = false }: { since?: number | undefined; /** The time alone, where the row is a phone's. */ bare?: boolean }) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000)
@@ -351,7 +363,7 @@ function WorkingClock({ since }: { since?: number | undefined }) {
   const secs = since ? Math.max(0, Math.round((now - since) / 1000)) : null
   return (
     <span role="status" className="flex items-center gap-1.5 px-1.5 text-xs text-text-tertiary">
-      <span className="text-shimmer">Working</span>
+      <span className={cx('text-shimmer', bare && secs !== null && 'sr-only')}>Working</span>
       {secs !== null && (
         <span className="tabular-nums">{secs >= 60 ? `${Math.floor(secs / 60)}m ${secs % 60}s` : `${secs}s`}</span>
       )}

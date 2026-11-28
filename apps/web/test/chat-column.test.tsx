@@ -116,7 +116,7 @@ function server({
   const rows = [...workers]
   return fakeTrpc({
     'thread.list': () => [...list],
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': ({ threadId }: { threadId: string }) => ({ events: logOf(threadId) }),
     'worker.list': () => [...rows],
     'worker.startUnassigned': () => {
