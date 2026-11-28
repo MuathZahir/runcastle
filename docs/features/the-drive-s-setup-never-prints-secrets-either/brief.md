@@ -63,3 +63,14 @@ The drive's Windows shell (cmd.exe) stays as shipped; the Git Bash hint in the m
 Tests: the helper's own tests, the drive-hooks and git tests that pin the failure (a failing setup whose command and output both hold a fake key: no key in the event, the failure, the drive info), the Fix drive brief, the dry run report, and the web tests for the panel's wording.
 
 Left out: events already written by past drives still hold command text. The lead builds it alone; it is small and spread across one path. One review at the end.
+
+### Places checked, and what changed
+
+- The drive's two commands ("Before a test drive", "After a test drive"), on a feature drive, a project drive and the dry run: their running, finished and failed events, the failure the drive keeps, the drive panel, the start toast, and the `feature_drive`, `review_drive`, `retry_drive` and dry-run tool results. All name the setting now; the output is masked where it is produced.
+- Fix drive: its ask and its brief name the setting; the brief still lists the three drive commands, masked.
+- Scenario runner: never printed its command; its output tail and its live output while running are masked now.
+- Design server: never printed its command on failure; its output tail and start error are masked, and its "started" event no longer stores the command. The tool still answers the agent with the command the agent itself passed.
+- Dev server: its "started" event names the setting instead of quoting the command; a start error is masked. Its terminal pane is unchanged.
+- Database reset hint: still shown, masked.
+- Verify commands: the server never runs them, so nothing prints there. Worker setup: done by the earlier feature, now on the shared helper with its wording unchanged.
+- No log or console line on these paths prints a command.
