@@ -130,7 +130,7 @@ export function ModelControls({
         {isFast && <IconFlame size={13} className="shrink-0 text-text" />}
         <IconChevronDown size={13} className="shrink-0 text-icon" />
       </ComboboxTrigger>
-      <ComboboxContent side="top" align="start" className="w-80">
+      <ComboboxContent side="top" align="start" className="w-[22rem]">
         <ComboboxInput placeholder="Search models" aria-label="Search models" value={query} onValueChange={setQuery} />
         <ComboboxList label="Models" className="max-h-72">
           <ComboboxEmpty>No model matches.</ComboboxEmpty>
@@ -158,7 +158,8 @@ export function ModelControls({
                 <SegmentedControl
                   label="Effort"
                   size="sm"
-                  className="w-full"
+                  // Up to seven levels on one row: tighter segments, so no label is cut.
+                  className="w-full [&_[role=radio]]:px-0"
                   value={shown}
                   onChange={(next) => next !== 'default' && onEffort(next)}
                   items={[
