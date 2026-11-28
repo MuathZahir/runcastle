@@ -56,7 +56,8 @@ export async function mergeFeatureFlow(
   // A project drive serves from the very checkout the merge commits in;
   // merging underneath its dev server would leave it describing old code.
   // Stop it the same way (project-level-test-drive decision 6).
-  const drive = git.activeDriveInfo(project.id)
+  // An epic's feature merges in the epic's folder instead (an-epic-has-its-own-branch decision 2): the drive is left be.
+  const drive = git.isEpicBranch(feature.baseBranch) ? null : git.activeDriveInfo(project.id)
   if (drive?.projectDrive) {
     await git.projectDrive(ctx, project, 'stop')
   }

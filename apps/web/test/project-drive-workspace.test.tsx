@@ -117,10 +117,12 @@ vi.mock('../src/trpc', () => {
         },
         send: { useMutation: () => ({ isPending: false, mutate: threadSend, mutateAsync: threadSend }) },
         setLook: { useMutation: () => ({ isPending: false, mutate: threadSetLook }) },
-        // epic lifecycle (close-and-delete-epics)
-        close: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        // epic lifecycle (close-and-delete-epics; an-epic-has-its-own-branch)
+        complete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         reopen: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
-        delete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        archive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        unarchive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       project: {
@@ -381,10 +383,10 @@ describe('the header drive door', () => {
     threads = [entry('sess_started', 'Started', Date.now())]
   })
 
-  it('is a quiet Test drive in the header, around every chat', () => {
+  it('is a bordered Test drive in the header, around every chat', () => {
     mount()
     const button = screen.getByRole('button', { name: 'Test drive' })
-    expect(button.getAttribute('data-variant')).toBe('ghost')
+    expect(button.getAttribute('data-variant')).toBe('secondary')
     expect(button.closest('header')).not.toBeNull()
   })
 
@@ -430,7 +432,7 @@ describe('driving from the project page', () => {
   it('starts a drive as the page, then stops back to the Notes inbox', () => {
     const { rerender } = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
-    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start' })
+    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start', threadId: 'sess_started' })
     rerender()
 
     // the drive replaces the chat column and the panel
@@ -1032,7 +1034,7 @@ describe('a live project chat', () => {
   it('starts the project test drive from the topbar, and goes back to it from there', () => {
     const { rerender } = mount(talk({ session: liveChat }))
     fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
-    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start' })
+    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start', threadId: 'sess_1' })
     rerender()
 
     // the drive takes the page from the chat
@@ -1071,7 +1073,7 @@ describe('scenarios on a project drive', () => {
     scenarios = { runnerConfigured: true, scenarios: SCENARIOS }
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
-    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start' })
+    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start', threadId: 'sess_started' })
   })
 
   it('lists every scenario by group, Blank app last, and starts on the one picked', () => {
@@ -1089,6 +1091,8 @@ describe('scenarios on a project drive', () => {
       projectId: 'proj_1',
       action: 'start',
       scenario: '.runcastle/scenarios/review/feature-at-review.ts',
+      // From an epic's page the drive runs the epic's branch (an-epic-has-its-own-branch decision 12).
+      threadId: 'sess_started',
     })
   })
 

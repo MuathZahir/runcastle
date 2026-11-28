@@ -227,9 +227,10 @@ export async function promoteOutcomeDoc(
     }
     const composed = composeReviewSummary(outcomeInput)
     summary = composed
-    const rel = await git.onBranch(project.repoPath, target, async () => {
+    // An epic's feature records its outcome in the epic's folder, which holds the epic's branch.
+    const rel = await git.inCheckoutOf(project.repoPath, target, async (root) => {
       const docsRel = featureDocsRel(feature.slug)
-      const docsDir = join(project.repoPath, ...docsRel.split('/'))
+      const docsDir = join(root, ...docsRel.split('/'))
       mkdirSync(docsDir, { recursive: true })
       const oldShape = isOldShapeFeature(readdirSync(docsDir))
       const name = oldShape ? 'outcome.md' : 'brief.md'
@@ -241,7 +242,7 @@ export async function promoteOutcomeDoc(
         // The commit holds the brief as committed plus the summary, never the
         // human's uncommitted edits to it; those stay uncommitted, on top of
         // the summary, once the commit is made.
-        const committed = (await git.readCommitted(project.repoPath, `${docsRel}/${name}`)) ?? ''
+        const committed = (await git.readCommitted(root, `${docsRel}/${name}`)) ?? ''
         const working = existsSync(file) ? readFileSync(file, 'utf8') : null
         writeFileSync(file, withReviewSummary(committed, composed), 'utf8')
         if (working !== null && working !== committed) keepUncommitted = withReviewSummary(working, composed)
@@ -249,7 +250,7 @@ export async function promoteOutcomeDoc(
       // Only the outcome itself: a merge goes ahead past the human's unrelated
       // uncommitted files (docs included), and they must stay uncommitted.
       await git.commitDocs(
-        project.repoPath,
+        root,
         git.docsCommitMessage(`outcome for ${feature.slug}`, project.docsCommitPrefix),
         `${docsRel}/${name}`,
       )

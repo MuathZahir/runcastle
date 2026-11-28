@@ -46,6 +46,7 @@ import { listDocs, previewSummary, scaffoldDocs } from './knowledge'
 import { deliverToLead } from './lead-delivery'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
 import { reopenIfClosed } from './epic-close'
+import { epicBaseFor } from './epic-branch'
 import { mergeFeatureFlow } from './merge'
 import { openDefects } from './review-findings'
 import { finishedReviewPasses } from './review-package'
@@ -213,7 +214,9 @@ export async function createFeature(
   const slug = uniqueSlug(ctx, project.id, input.title)
   const branch = `feature/${slug}`
 
-  const { cut, baseBranch, status } = await parkOrCut(ctx, project, slug, input)
+  // An epic's feature is cut from the epic's own branch (an-epic-has-its-own-branch decision 2); a lone one keeps its base.
+  const epicBase = input.draft ? undefined : await epicBaseFor(ctx, project, input.chat?.threadId ?? input.epicId)
+  const { cut, baseBranch, status } = await parkOrCut(ctx, project, slug, { ...input, ...(epicBase ? { baseBranch: epicBase } : {}) })
 
   const row = {
     id: newId('feat'),
@@ -335,7 +338,8 @@ export async function startDraft(
     throw new GateError(`\`${feature.slug}\` waits on ${blockers.map(describeBlocker).join(', ')}`)
   }
   const project = projectForFeature(ctx, feature)
-  const base = await requestedBase(ctx, project, opts.baseBranch)
+  // A draft of an epic starts on the epic's own branch (an-epic-has-its-own-branch decision 10).
+  const base = (await epicBaseFor(ctx, project, feature.chatId)) ?? (await requestedBase(ctx, project, opts.baseBranch))
 
   const { branchReady, baseBranch } = await ensureFeatureBranch(ctx, project, feature.slug, base)
 

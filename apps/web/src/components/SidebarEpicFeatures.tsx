@@ -826,6 +826,19 @@ export function ShippedMark() {
   );
 }
 
+/** Not on main: a branch, quiet grey — waiting on the human's merge, not on an agent. */
+export function OffMainMark() {
+  return (
+    <span
+      aria-label="Not on main"
+      role="img"
+      className="inline-flex size-4 shrink-0 items-center justify-center text-icon"
+    >
+      <IconBranch size={13} />
+    </span>
+  );
+}
+
 /** The work-in-motion token's mark: red when something broke, the spinner while any works, else a quiet ring. */
 function MotionMark({
   items,
@@ -1007,12 +1020,18 @@ export function EpicCardBody({
   newWorkerFor,
   onShipped,
   onMoreParked,
+  offMain = 0,
+  onOffMain,
 }: {
   epicId: string;
   label: string;
   items: readonly EpicFeatureItem[];
   parked: readonly FeatureListItem[];
   shipped: number;
+  /** Its features on its branch and not yet on main (an-epic-has-its-own-branch): "3 not on main". */
+  offMain?: number;
+  /** "3 not on main" pressed: the epic's page, where Merge to main is. */
+  onOffMain?: (() => void) | undefined;
   currentFeature: string | null;
   onSelect: (id: string) => void;
   featureActions?: ((f: FeatureListItem) => FeatureAction[]) | undefined;
@@ -1049,7 +1068,8 @@ export function EpicCardBody({
     />
   );
   const top = upfront.length + pinnedMotion.length + pinnedParked.length > 0;
-  const tray = rest.length > 0 || parked.length > 0 || shipped > 0;
+  const tray =
+    rest.length > 0 || parked.length > 0 || shipped > 0 || offMain > 0;
   if (!top && !drawer && !tray) return null;
   const m = motionWords(rest);
   return (
@@ -1129,6 +1149,17 @@ export function EpicCardBody({
               label={`${label}: ${parked.length} parked`}
             />
           )}
+          {/* Both leave the card: off main opens the epic's page, shipped the list. They share the far end. */}
+          {offMain > 0 && (
+            <TrayToken
+              mark={<OffMainMark />}
+              count={offMain}
+              word="not on main"
+              onClick={() => onOffMain?.()}
+              label={`${label}: ${offMain} not on main, open the epic to merge`}
+              end
+            />
+          )}
           {shipped > 0 && (
             <TrayToken
               mark={<ShippedMark />}
@@ -1136,7 +1167,7 @@ export function EpicCardBody({
               word="shipped"
               onClick={() => onShipped?.()}
               label={`${label}: ${shipped} shipped, open the list`}
-              end
+              end={offMain === 0}
             />
           )}
         </div>

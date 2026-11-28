@@ -301,6 +301,18 @@ export function worktreeDir(projectId: string, slug: string): string {
  */
 export const PROJECT_WORKTREE_SLUG = '__project'
 
+/**
+ * The one folder every New chat still routing shares (an-epic-has-its-own-branch
+ * decision 1): main, detached, written by nobody. Underscored like
+ * {@link PROJECT_WORKTREE_SLUG}, so no feature slug can take it.
+ */
+export const NEW_CHAT_WORKTREE_SLUG = '__new'
+
+/** The folder slug of the epic on `branch` (`epic/<slug>` → `__epic-<slug>`): one per epic branch, never a feature's. */
+export function epicWorktreeSlug(branch: string): string {
+  return `__epic-${branch.replace(/^epic\//, '').replace(/[^a-zA-Z0-9-]+/g, '-')}`
+}
+
 /** Feature docs location relative to the TARGET repo (forward slashes). */
 export function featureDocsRel(slug: string): string {
   return `docs/features/${slug}`

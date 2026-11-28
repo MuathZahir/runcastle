@@ -618,11 +618,14 @@ export function renderScenarioPrompt(brief: ScenarioBrief): string {
 /** What the orchestrator needs to know about where it is working. */
 export interface ProjectBrief {
   project: Project
-  /** The runcastle-owned branch it commits to (`runcastle/project`). */
-  branch: string
+  /**
+   * The epic's own branch it commits to (`epic/<slug>`, an-epic-has-its-own-branch
+   * decision 1); null for a New chat still routing, which sits on `base`, detached.
+   */
+  branch: string | null
   /** Its worktree — never the human's checkout (decision 18). */
   worktreePath: string
-  /** The resolved session branch it was cut from and lands back on. */
+  /** The project's main line: what the epic's branch was cut from, and what the human merges it into. */
   base: string
   /**
    * How many project notes were open when this session launched. Counted here so
@@ -637,10 +640,9 @@ export interface ProjectBrief {
  * The injected brief for a `project` session (decisions 17–20): only what is
  * true of this session. What the orchestrator is for and how it judges each
  * step are the project skill's (skills-become-short-rules) — restated here they
- * drift from it. What stays is where its writes go: this is the one session with
- * whole-repo write access, it works on a runcastle-owned branch, and its commits
- * reach the human's checkout when the terminal closes, so a session that writes
- * but never commits leaves the tree dirty and blocks the next drive and merge.
+ * drift from it. What stays is where its writes go: an epic works on its own
+ * branch in its own folder, which the human merges to main with "Merge to main"
+ * or "Complete"; a New chat still routing has no branch and writes nothing.
  *
  * The task line asks first and explores second on purpose: told only to drive
  * the session, the agent opens with `get_project_context` — charter plus every
@@ -661,10 +663,12 @@ export function renderProjectPrompt(
     '## This session',
     `- Working directory: \`${worktreePath}\` — a runcastle-owned worktree, NOT the human's`,
     `  checkout at \`${project.repoPath}\`.`,
-    `- Branch: \`${branch}\`, cut from \`${base}\` when this session launched.`,
-    `- **Your commits land on \`${base}\` when this terminal closes**, arriving in the human's`,
-    '  checkout the way a `git pull` does. Commit everything you write before you finish: an',
-    '  uncommitted edit leaves a dirty tree, which blocks a test drive and the next merge.',
+    ...(branch
+      ? [
+          `- Branch: \`${branch}\`, this epic's own. Commit what you write here; the human merges it to`,
+          `  \`${base}\` with "Merge to main" or "Complete".`,
+        ]
+      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here.`]),
     '- Every merged feature\'s docs are on disk here at `docs/features/<slug>/`; an in-flight',
     "  feature's are not.",
     '- A human is present: you talk with them in this chat.',

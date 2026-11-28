@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { IconArchive, IconCheck, IconMessage, IconSearch, IconTrash, IconUndo } from '../../icons'
+import { IconArchive, IconCheck, IconMessage, IconSearch, IconUndo } from '../../icons'
 import { Button, Checkbox, EmptyState, Kbd, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
 import { relTimeAgo } from '../../lib/format'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
@@ -50,15 +50,31 @@ function marked(title: string, query: string): ReactNode {
 const REVEAL = 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]/row:opacity-100'
 const CONCEAL = 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0'
 
-/** The page's two lists (close-and-delete-epics decision 5). */
-export type EpicShelf = 'open' | 'closed'
+/**
+ * The page's three lists (an-epic-has-its-own-branch): open epics, completed
+ * ones (closed, their work merged to main), and archived ones (hidden, kept).
+ */
+export type EpicShelf = 'open' | 'completed' | 'archived'
+
+/** An epic as this page lists it: the wire's thread, `archivedAt` set once it is archived. */
+export type ArchivableEpic = ThreadEntry & { archivedAt?: number }
+
+/** Which list an epic is on: archived outranks completed, which an archived epic may also be. */
+export function shelfOf(t: ArchivableEpic): EpicShelf {
+  return t.archivedAt !== undefined ? 'archived' : t.closedAt !== undefined ? 'completed' : 'open'
+}
+
+/** When an epic left the open list, for its row's words and its group. */
+function shelvedAt(t: ArchivableEpic): number | undefined {
+  return t.archivedAt ?? t.closedAt
+}
 
 /**
  * One epic on one line, in the sidebar thread row's three columns. Open, its
- * state words and "…" on hover; closed, dimmed, with when it was closed. While
+ * state words and "…" on hover; completed or archived, dimmed, with when. While
  * the page selects, its glyph gives way to a box, and the whole row ticks it;
- * an epic that cannot be closed or deleted now keeps a greyed box, the reason
- * on hover (decisions 7, 9).
+ * an epic that cannot be completed or archived now keeps a greyed box, the
+ * reason on hover (close-and-delete-epics decisions 7, 9).
  */
 function ConversationRow({
   thread,
@@ -71,7 +87,7 @@ function ConversationRow({
   blocked,
   onToggle,
 }: {
-  thread: ThreadEntry
+  thread: ArchivableEpic
   now: number
   query: string
   onOpen: (threadId: string) => void
@@ -84,7 +100,8 @@ function ConversationRow({
 }) {
   // A chat its agent says needs you reads so, its line on hover (needs-you decision 6).
   const state = thread.need ? 'waiting' : thread.state
-  const closed = thread.closedAt !== undefined
+  const shelf = shelfOf(thread)
+  const closed = shelf !== 'open'
   const menu = !selecting && actions.length > 0
   const title = selecting && blocked ? `${thread.title} — ${blocked}` : thread.need ? `${thread.title} — Needs you · ${thread.need.why}` : thread.title
   return (
@@ -109,7 +126,7 @@ function ConversationRow({
           <Checkbox checked={selected} onChange={onToggle} disabled={!!blocked} aria-label={thread.title} />
         </span>
       ) : (
-        // The epic's own mark, as the sidebar draws it; a closed one's goes grey and quiet.
+        // The epic's own mark, as the sidebar draws it; a completed or archived one's goes grey and quiet.
         <span className={cx('pointer-events-none inline-flex transition-[opacity,filter] duration-(--dur-1)', closed && 'opacity-55 grayscale group-hover/row:opacity-80')}>
           <EpicGlyph small color={thread.color} icon={thread.icon} />
         </span>
@@ -144,7 +161,9 @@ function ConversationRow({
           selecting && blocked && 'hidden',
         )}
       >
-        {closed ? `Closed ${relTimeAgo(thread.closedAt!, now)}` : threadStateWords(state, thread.updatedAt, now)}
+        {closed
+          ? `${shelf === 'archived' ? 'Archived' : 'Completed'} ${relTimeAgo(shelvedAt(thread)!, now)}`
+          : threadStateWords(state, thread.updatedAt, now)}
       </span>
       {menu && (
         <span data-row-actions="" className={cx('absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center transition-opacity duration-(--dur-1)', REVEAL)}>
@@ -157,24 +176,24 @@ function ConversationRow({
 
 /** What the selection bar does with the ticked epics. Without it the page cannot select. */
 export interface EpicBulkActions {
-  close: (ids: string[]) => void
+  complete: (ids: string[]) => void
   reopen: (ids: string[]) => void
-  /** Asks first: the caller opens the delete dialog for these. */
-  delete: (ids: string[]) => void
+  archive: (ids: string[]) => void
+  unarchive: (ids: string[]) => void
 }
 
 /**
  * The bar at the page's foot while it selects (decision 3): how many are
- * ticked, ticking all that show, and what the ticked ones can become.
+ * ticked, ticking all that show, and what the ticked ones can become. Open
+ * ones complete or archive; completed ones reopen or archive; archived ones
+ * unarchive.
  */
 function SelectionBar({
   count,
   tickable,
   shelf,
   onAll,
-  onClose,
-  onReopen,
-  onDelete,
+  onAct,
   onCancel,
 }: {
   count: number
@@ -182,12 +201,11 @@ function SelectionBar({
   tickable: number
   shelf: EpicShelf
   onAll: () => void
-  onClose: () => void
-  onReopen: () => void
-  onDelete: () => void
+  onAct: (act: keyof EpicBulkActions) => void
   onCancel: () => void
 }) {
   const none = count === 0
+  const counted = (word: string) => (none ? word : `${word} ${count}`)
   return (
     // A soft fade behind the bar, so the rows it floats over pass under it rather than collide with it.
     <div className="pointer-events-none sticky bottom-0 z-10 -mx-4 mt-6 flex justify-center bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--color-surface)_92%,transparent)_55%)] px-4 pt-8 pb-5">
@@ -216,16 +234,22 @@ function SelectionBar({
         <Button variant="ghost" kbd="Esc" onClick={onCancel}>
           Done
         </Button>
-        <Button variant="danger-ghost" icon={<IconTrash />} disabled={none} onClick={onDelete}>
-          Delete…
-        </Button>
+        {shelf !== 'archived' && (
+          <Button variant="ghost" icon={<IconArchive />} disabled={none} onClick={() => onAct('archive')}>
+            {counted('Archive')}
+          </Button>
+        )}
         {shelf === 'open' ? (
-          <Button variant="primary" icon={<IconArchive />} disabled={none} onClick={onClose}>
-            {none ? 'Close' : `Close ${count}`}
+          <Button variant="primary" icon={<IconCheck />} disabled={none} onClick={() => onAct('complete')}>
+            {counted('Complete')}
+          </Button>
+        ) : shelf === 'completed' ? (
+          <Button variant="primary" icon={<IconUndo />} disabled={none} onClick={() => onAct('reopen')}>
+            {counted('Reopen')}
           </Button>
         ) : (
-          <Button variant="primary" icon={<IconUndo />} disabled={none} onClick={onReopen}>
-            {none ? 'Reopen' : `Reopen ${count}`}
+          <Button variant="primary" icon={<IconUndo />} disabled={none} onClick={() => onAct('unarchive')}>
+            {counted('Unarchive')}
           </Button>
         )}
       </div>
@@ -243,10 +267,10 @@ function SelectionBar({
  * one back up. The same threads, names and states as the sidebar, both from
  * `thread.list`.
  *
- * Open and closed epics list apart, behind one switch (close-and-delete-epics
- * decision 5); the closed group by when they were closed. Each row's "…" holds
- * what the caller says; with `bulk`, "Select" ticks several at once for close,
- * reopen and delete (decision 3).
+ * Open, completed and archived epics list apart, behind one switch
+ * (an-epic-has-its-own-branch); the completed and archived group by when they
+ * left. Each row's "…" holds what the caller says; with `bulk`, "Select" ticks
+ * several at once for what the shelf allows (close-and-delete-epics decision 3).
  */
 export function ConversationsPage({
   threads,
@@ -259,13 +283,13 @@ export function ConversationsPage({
   defaultSelection,
   now: nowProp,
 }: {
-  threads: readonly ThreadEntry[]
+  threads: readonly ArchivableEpic[]
   /** Still fetching for the first time — distinct from "there are none". */
   pending?: boolean
   onOpen: (threadId: string) => void
   /** What each row's "…" holds; none without it. */
-  actionsFor?: (t: ThreadEntry) => FeatureAction[]
-  /** Why an epic cannot be closed or deleted right now (decision 7), or null. */
+  actionsFor?: (t: ArchivableEpic) => FeatureAction[]
+  /** Why an epic cannot be completed or archived right now (decision 7), or null. */
   blockedFor?: (t: ThreadEntry) => string | null
   bulk?: EpicBulkActions
   defaultShelf?: EpicShelf
@@ -280,17 +304,20 @@ export function ConversationsPage({
   const now = nowProp ?? Date.now()
   const q = query.trim()
 
-  const closedCount = threads.filter((t) => t.closedAt !== undefined).length
-  const openCount = threads.length - closedCount
-  const onShelf = threads.filter((t) => (t.closedAt !== undefined) === (shelf === 'closed'))
+  const count = (of: EpicShelf) => threads.filter((t) => shelfOf(t) === of).length
+  const completedCount = count('completed')
+  const archivedCount = count('archived')
+  const openCount = threads.length - completedCount - archivedCount
+  const shelved = completedCount + archivedCount
+  const onShelf = threads.filter((t) => shelfOf(t) === shelf)
 
-  const by = new Map<Group, ThreadEntry[]>()
+  const by = new Map<Group, ArchivableEpic[]>()
   const sorted = onShelf
     .filter((t) => !q || t.title.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => (shelf === 'closed' ? b.closedAt! - a.closedAt! : waitingFirst(a) - waitingFirst(b) || b.updatedAt - a.updatedAt))
+    .sort((a, b) => (shelf !== 'open' ? shelvedAt(b)! - shelvedAt(a)! : waitingFirst(a) - waitingFirst(b) || b.updatedAt - a.updatedAt))
   for (const t of sorted) {
-    // Closed, they list by when they were closed; nothing of theirs is Active.
-    const g = shelf === 'closed' ? conversationGroup({ state: 'idle', updatedAt: t.closedAt! }, now) : conversationGroup(t, now)
+    // Completed or archived, they list by when they left; nothing of theirs is Active.
+    const g = shelf !== 'open' ? conversationGroup({ state: 'idle', updatedAt: shelvedAt(t)! }, now) : conversationGroup(t, now)
     by.set(g, [...(by.get(g) ?? []), t])
   }
   const groups = ORDER.flatMap((g) => (by.has(g) ? [{ group: g, rows: by.get(g)! }] : []))
@@ -332,7 +359,7 @@ export function ConversationsPage({
         <PageHeader
           title="Epics"
           meta={
-            pending || closedCount > 0
+            pending || shelved > 0
               ? undefined
               : [
                   { text: `${threads.length} ${threads.length === 1 ? 'epic' : 'epics'}` },
@@ -361,7 +388,7 @@ export function ConversationsPage({
             </div>
           }
         >
-          {!pending && closedCount > 0 && (
+          {!pending && shelved > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <SegmentedControl
                 label="Show"
@@ -370,7 +397,8 @@ export function ConversationsPage({
                 className="w-auto"
                 items={[
                   { value: 'open' as const, label: 'Open', count: openCount },
-                  { value: 'closed' as const, label: 'Closed', count: closedCount },
+                  { value: 'completed' as const, label: 'Completed', count: completedCount },
+                  { value: 'archived' as const, label: 'Archived', count: archivedCount },
                 ].map((s) => ({
                   value: s.value,
                   label: (
@@ -403,9 +431,15 @@ export function ConversationsPage({
           <EmptyState icon={<IconMessage />} title="No epics yet" hint="Start one with New." className="mt-12" />
         ) : onShelf.length === 0 ? (
           <EmptyState
-            icon={shelf === 'closed' ? <IconArchive /> : <IconMessage />}
-            title={shelf === 'closed' ? 'No closed epics' : 'Every epic is closed'}
-            hint={shelf === 'closed' ? 'An epic you close lands here.' : 'Start one with New, or reopen one from Closed.'}
+            icon={shelf === 'archived' ? <IconArchive /> : shelf === 'completed' ? <IconCheck /> : <IconMessage />}
+            title={shelf === 'archived' ? 'No archived epics' : shelf === 'completed' ? 'No completed epics' : 'No open epics'}
+            hint={
+              shelf === 'archived'
+                ? 'An epic you archive lands here, with everything it holds.'
+                : shelf === 'completed'
+                  ? 'An epic you complete lands here once its work is on main.'
+                  : 'Start one with New, or reopen one from Completed.'
+            }
             className="mt-12"
           />
         ) : groups.length === 0 ? (
@@ -467,15 +501,10 @@ export function ConversationsPage({
             tickable={tickable.length}
             shelf={shelf}
             onAll={() => setSelected(new Set(tickable))}
-            onClose={() => {
-              bulk.close(ticked)
+            onAct={(act) => {
+              bulk[act](ticked)
               done()
             }}
-            onReopen={() => {
-              bulk.reopen(ticked)
-              done()
-            }}
-            onDelete={() => bulk.delete(ticked)}
             onCancel={done}
           />
         )}

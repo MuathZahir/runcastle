@@ -58,6 +58,20 @@ describe('a project chat', () => {
     expect(screen.queryByRole('button', { name: /End session|Resume/ })).toBeNull()
   })
 
+  it("names an epic's own branch under the composer, not main (an-epic-has-its-own-branch)", async () => {
+    const api = server()
+    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} epic={{ branch: 'epic/notes-sync' }} />, { wrapper: api.Wrapper })
+    const chat = screen.getByRole('region', { name: 'Epic chat' })
+    await screen.findByText('Three features: capture, triage, export.')
+    expect(chat.textContent).toContain('Works on epic/notes-sync')
+    expect(chat.textContent).not.toContain('Lands on main')
+    cleanup()
+
+    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} epic={{}} />, { wrapper: api.Wrapper })
+    await screen.findByText('Three features: capture, triage, export.')
+    expect(screen.getByRole('region', { name: 'Epic chat' }).textContent).not.toContain('Lands on')
+  })
+
   it('offers the landing branch as a menu only while nothing has been said', async () => {
     const api = server()
     render(<ProjectChat threadId="th_new" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })

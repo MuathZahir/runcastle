@@ -27,6 +27,7 @@ import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } 
 import { agentHost } from './types'
 import { waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
+import { offMainFields } from '../services/epic-branch'
 
 /**
  * The thread router's reads (chat-as-web-components; ADR-0015): the thread
@@ -327,7 +328,9 @@ export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | nul
  * nothing for other kinds. The close offer shows only while it stands: newer
  * than its dismissal, on an open epic.
  */
-export function epicLookOf(row: SessionRow): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt'> {
+export function epicLookOf(
+  row: SessionRow,
+): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt' | 'archivedAt' | 'epicBranch'> {
   if (row.kind !== 'project') return {}
   return {
     ...(row.epicColor ? { color: row.epicColor } : {}),
@@ -335,7 +338,16 @@ export function epicLookOf(row: SessionRow): Pick<ThreadEntry, 'color' | 'icon' 
     ...(row.epicIconByHuman ? { iconByHuman: true } : {}),
     ...(row.closedAt !== undefined ? { closedAt: row.closedAt } : {}),
     ...(closeOfferStands(row) ? { closeOfferedAt: row.closeOfferedAt } : {}),
+    // an-epic-has-its-own-branch decisions 1, 9: its branch, and its Archived state.
+    ...(row.archivedAt !== undefined ? { archivedAt: row.archivedAt } : {}),
+    ...(row.epicBranch ? { epicBranch: row.epicBranch } : {}),
   }
+}
+
+/** The entry with what of the epic's branch main lacks (an-epic-has-its-own-branch decision 4), for an open epic with a branch. */
+function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry): ThreadEntry {
+  const off = offMainFields(ctx, row)
+  return off.featuresOffMain === undefined ? entry : { ...entry, ...off }
 }
 
 /** Whether the epic's close offer stands: offered, not dismissed since, and the epic still open (decision 8). */
@@ -400,7 +412,11 @@ export function projectThreadEntry(ctx: AppCtx, projectId: string, threadId: str
   if (!row || row.kind !== 'project' || row.projectId !== projectId) return null
   const about = threadAbout(ctx, null)
   const source = hasThreadLog(row.id) ? null : transcriptRow(ctx, row)
-  const entry = hasThreadLog(row.id) ? loggedEntry(ctx, row, about) : source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about)
+  const entry = withOffMain(
+    ctx,
+    row,
+    hasThreadLog(row.id) ? loggedEntry(ctx, row, about) : source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about),
+  )
   return row.hidden ? { ...entry, hidden: true } : entry
 }
 
@@ -418,12 +434,12 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
     if (row.ccSessionId && conversations.has(row.ccSessionId)) continue
     if (row.ccSessionId) conversations.add(row.ccSessionId)
     if (hasThreadLog(row.id)) {
-      entries.push(loggedEntry(ctx, row, about))
+      entries.push(withOffMain(ctx, row, loggedEntry(ctx, row, about)))
       continue
     }
     const source = transcriptRow(ctx, row)
-    if (source) entries.push(transcriptEntry(ctx, row, source))
-    else if (row.status !== 'ended') entries.push(freshEntry(ctx, row, about))
+    if (source) entries.push(withOffMain(ctx, row, transcriptEntry(ctx, row, source)))
+    else if (row.status !== 'ended') entries.push(withOffMain(ctx, row, freshEntry(ctx, row, about)))
   }
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
 }

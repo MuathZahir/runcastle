@@ -29,6 +29,7 @@ export function ProjectChat({
   onStarted,
   onOpenThread,
   landing,
+  epic,
   routing,
   tail,
   composerStrip,
@@ -43,6 +44,12 @@ export function ProjectChat({
   onStarted?: (threadId: string) => void
   onOpenThread: (threadId: string) => void
   landing: SessionBranchApi
+  /**
+   * Set for an epic's chat (an-epic-has-its-own-branch decision 1): its work
+   * stays on its own branch until the human merges it, so the line under the
+   * composer names that branch instead of "Lands on main". No branch yet, no line.
+   */
+  epic?: { branch?: string }
   /** Where the New chat's routing card sends work, and where accepting it lands. */
   routing?: RoutingDockProps
   /** At the thread's end: an epic's close offer (close-and-delete-epics decision 8). */
@@ -73,7 +80,13 @@ export function ProjectChat({
       {...(onStarted ? { onStarted } : {})}
       onOpenThread={onOpenThread}
       empty={<OrchestratorOpening />}
-      {...(landing.value ? { meta: `Lands on ${landing.value}` } : {})}
+      {...(epic
+        ? epic.branch
+          ? { meta: `Works on ${epic.branch}` }
+          : {}
+        : landing.value
+          ? { meta: `Lands on ${landing.value}` }
+          : {})}
       startMeta={
         <BranchMenu
           prefix="Lands on"

@@ -30,6 +30,12 @@ export interface Epic {
    * behind the "2 parked" line. Up-next drafts are in `features`, with the work in motion.
    */
   parked?: FeatureListItem[]
+  /**
+   * How many of its features merged into its branch and not yet into main
+   * (an-epic-has-its-own-branch): the tray's "3 not on main". Absent or 0 while
+   * main has everything.
+   */
+  offMain?: number
 }
 
 /** One group of the list, in display order: an epic. Features with no epic have their own section (new-work-finds-its-own-home). */
@@ -137,6 +143,8 @@ export function epicsFrom(
     icon: chat.icon ?? null,
     // The list carries shipped features for the Shipped shelf, so the count needs no server read.
     shipped: features.filter((f) => f.status === 'shipped' && f.chatId === chat.id).length,
+    // The server counts what of the epic's branch main lacks (an-epic-has-its-own-branch decision 4).
+    offMain: chat.featuresOffMain ?? 0,
   }))
   const other = moving.filter((f) => !f.chatId || !ids.has(f.chatId))
   return { epics, other }
@@ -167,4 +175,15 @@ export function isNewChat(chat: ThreadEntry, features: readonly Pick<FeatureList
 export function epicNameOf(f: Pick<FeatureListItem, 'chatId'>, chats: readonly ThreadEntry[]): string | null {
   if (!f.chatId) return null
   return chats.find((t) => t.id === f.chatId && t.role === 'project')?.title ?? null
+}
+
+/**
+ * The epic branch a feature merges into (an-epic-has-its-own-branch decision 2):
+ * its base, when that is its origin epic's own branch; null for a lone feature
+ * or one started before its epic had a branch (it merges into main).
+ */
+export function epicBaseOf(f: Pick<FeatureListItem, 'chatId' | 'baseBranch'>, chats: readonly ThreadEntry[]): string | null {
+  if (!f.chatId || !f.baseBranch) return null
+  const branch = chats.find((t) => t.id === f.chatId && t.role === 'project')?.epicBranch
+  return branch && branch === f.baseBranch ? branch : null
 }

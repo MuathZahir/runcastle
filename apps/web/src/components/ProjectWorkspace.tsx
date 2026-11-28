@@ -28,6 +28,8 @@ import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
+import { EpicMainStatus } from './EpicMainBar'
+import { EpicMerge } from './project/EpicMerge'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -37,7 +39,7 @@ import { epicIsOpen } from '@runcastle/core'
 import type { ThreadEntry } from '../lib/chat-thread'
 import type { FeatureListItem } from '../lib/api'
 import { featuresOf, useEpicActions } from './epic-actions'
-import { EpicCloseOffer, EpicClosedLine } from './chat/thread/EpicClose'
+import { EpicCompleteOffer, EpicClosedLine } from './chat/thread/EpicClose'
 import { relTime } from '../lib/format'
 import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
 import { DotField } from './project/DotField'
@@ -401,10 +403,11 @@ export function ProjectWorkspace({
     drive: projectDrive.slot,
     projectId,
   })
-  // The human's Test drive: the click is the drive's page at once.
+  // The human's Test drive: the click is the drive's page at once. From an
+  // epic's page it drives the epic's branch (an-epic-has-its-own-branch decision 12).
   const startDrive = (scenario: string | null = null): void => {
     panel.dispatch({ type: 'follow', click: 'testDrive' })
-    projectDrive.start(scenario, () => panel.dispatch({ type: 'close' }))
+    projectDrive.start(scenario, () => panel.dispatch({ type: 'close' }), epicInFront)
   }
 
   // A phone shows the chat alone: the drive and the Notes inbox are the computer's.
@@ -412,11 +415,13 @@ export function ProjectWorkspace({
   // The drive stays mounted while it runs, so the app is as it was left on the
   // way back (test-drive-looks-the-part decision 13).
   const onDrive = shown === 'drive' && !phone
+  // While it starts from an epic's page, the drive is that epic's branch.
+  const startingBranch = threads.find((t) => t.id === inFront && t.role === 'project')?.epicBranch
   const shownDrive: SlotDrive | null = phone
     ? null
     : (drive ??
       (projectDrive.starting
-        ? ({ state: 'idle', branch: branchesQ.data?.current ?? '', holderLabel: '', devReady: false, devConfigured: true } as SlotDrive)
+        ? ({ state: 'idle', branch: startingBranch ?? branchesQ.data?.current ?? '', holderLabel: '', devReady: false, devConfigured: true } as SlotDrive)
         : null))
   const scenarioInFront = !!scenarioChat.sessionId && inFront === scenarioChat.sessionId
   const workerHeader = useWorkerHeader(workerRow ? { kind: 'worker', row: workerRow } : null)
@@ -441,14 +446,12 @@ export function ProjectWorkspace({
   })
   // An unstarted project's one action is its Start button: the header names nothing more.
   const inFrontEntry = inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
-  // An epic's Close, Reopen and Delete (close-and-delete-epics decisions 4, 7, 9):
+  // An epic's Complete, Reopen, Archive and Unarchive (an-epic-has-its-own-branch):
   // the All epics page's rows and bar, and the epic chat's offer and closed line.
-  // Deleting the epic in front leaves for All epics.
+  // Archiving the epic in front leaves for All epics.
   const epicActions = useEpicActions({
-    projectId,
-    threads: listed,
     features: featuresQ.data ?? [],
-    onDeleted: (ids) => {
+    onArchived: (ids) => {
       if (inFront && ids.includes(inFront)) {
         setFront(undefined)
         setListing(true)
@@ -469,6 +472,12 @@ export function ProjectWorkspace({
   const chatInFront = !allChats && !chatHidden && (drafting || (!!inFront && !workerFront))
   // The epic whose features the header's "Set all to…" sets: a saved epic in front, never a draft or a worker.
   const epicInFront = !allChats && !drafting && inFrontEntry?.role === 'project' ? inFrontEntry.id : null
+  // The epic in front, for its bar (an-epic-has-its-own-branch decisions 4, 13):
+  // its place against main and Merge to main while open; a completed or
+  // archived one shows neither, nor its "⋯".
+  const epicEntry = epicInFront ? inFrontEntry : undefined
+  const epicOpen = !!epicEntry && epicEntry.closedAt === undefined && epicEntry.archivedAt === undefined
+  const epicBranch = epicEntry?.epicBranch
 
   const panelView = (view: PanelView) => {
     switch (view) {
@@ -528,11 +537,22 @@ export function ProjectWorkspace({
           allChats
             ? [{ label: 'Epics', icon: <EpicGlyph small /> }]
             : inFrontTitle
-              ? [{ label: inFrontTitle, ...(workerFront ? {} : { icon: inFrontGlyph }) }]
+              ? [
+                  {
+                    label: inFrontTitle,
+                    ...(workerFront ? {} : { icon: inFrontGlyph }),
+                    // An epic's bar steps down by its own width, as a feature's does.
+                    ...(epicEntry ? { shrink: true, floor: 'min-w-22' } : {}),
+                  },
+                ]
               : []
         }
         trail
+        {...(epicEntry ? { actionsGiveWay: true } : {})}
         {...(workerHeader ? { status: workerHeader.status } : {})}
+        {...(epicOpen && epicBranch
+          ? { status: <EpicMainStatus branch={epicBranch} features={epicEntry.featuresOffMain ?? 0} notes={epicEntry.notesOffMain ?? false} /> }
+          : {})}
         actions={
           <>
             {workerHeader?.actions}
@@ -543,9 +563,12 @@ export function ProjectWorkspace({
               onStart={startDrive}
               onSetUp={setUpDrives}
               onReturn={() => openView('drive')}
+              {...(epicBranch ? { branch: epicBranch } : {})}
             />}
+            {/* Merge to main, quiet beside the drive (an-epic-has-its-own-branch decision 13). */}
+            {epicOpen && <EpicMerge epic={epicEntry} />}
             {/* "Set all 4 features to…" in the epic's own "⋯" (a-simpler-feature-top-bar decisions 4, 9). */}
-            {epicInFront && <EpicActions projectId={projectId} chatId={epicInFront} />}
+            {epicOpen && <EpicActions projectId={projectId} chatId={epicEntry.id} />}
             <PanelToggle
               open={!!shown}
               views={tabs}
@@ -605,6 +628,9 @@ export function ProjectWorkspace({
                     : {})}
                   onOpenThread={open}
                   landing={landing}
+                  {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
+                    ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
+                    : {})}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
@@ -675,10 +701,12 @@ export function ProjectWorkspace({
 
 /**
  * What an epic's chat shows of its lifecycle (close-and-delete-epics decisions 8,
- * 10): while closed, the line above the composer with Reopen; while its agent's
- * close offer stands and nothing of it is in progress, the wrap-up card at the
- * thread's end. Its recent merges are its shipped features, newest first, each
- * dated by its last activity (the merge is a shipped feature's last).
+ * 10; an-epic-has-its-own-branch decisions 8, 9): archived, the line above the
+ * composer with Unarchive; completed, the same line with Reopen; while its
+ * agent's offer stands and nothing of it is in progress, the Complete card at
+ * the thread's end, saying how many features Complete merges to main first.
+ * Its recent merges are its shipped features, newest first, each dated by its
+ * last activity (the merge is a shipped feature's last).
  */
 function epicChatTail(
   chat: ThreadEntry | undefined,
@@ -686,6 +714,11 @@ function epicChatTail(
   actions: ReturnType<typeof useEpicActions>,
 ): { tail?: ReactNode; composerStrip?: ReactNode } {
   if (!chat || chat.role !== 'project') return {}
+  if (chat.archivedAt !== undefined) {
+    return {
+      composerStrip: <EpicClosedLine archivedAt={chat.archivedAt} busy={actions.unarchiving} onUnarchive={() => actions.unarchive([chat.id])} />,
+    }
+  }
   if (chat.closedAt !== undefined) {
     return {
       composerStrip: <EpicClosedLine closedAt={chat.closedAt} busy={actions.reopening} onReopen={() => actions.reopen([chat.id])} />,
@@ -696,14 +729,15 @@ function epicChatTail(
   const shipped = own.filter((f) => f.status === 'shipped').sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return {
     tail: (
-      <EpicCloseOffer
+      <EpicCompleteOffer
         epic={{ title: chat.title, color: chat.color ?? null, icon: chat.icon ?? null }}
         shipped={shipped.length}
         drafts={own.filter((f) => f.status === 'draft').length}
         startedAt={chat.createdAt}
         recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
-        busy={actions.closing}
-        onClose={() => actions.close([chat.id])}
+        offMain={chat.featuresOffMain ?? 0}
+        busy={actions.completing}
+        onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}
       />
     ),

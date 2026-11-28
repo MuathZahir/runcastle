@@ -21,7 +21,7 @@ import type {
   ScenarioFailure,
 } from '@runcastle/core'
 import { DEFAULT_DOCS_COMMIT_PREFIX, DRIVE_LOOP_KEYS, driveDenialOf, newId } from '@runcastle/core'
-import { PROJECT_WORKTREE_SLUG, scenarioDataDir, worktreeDir } from '@runcastle/core/paths'
+import { NEW_CHAT_WORKTREE_SLUG, epicWorktreeSlug, scenarioDataDir, worktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
 import type { AppCtx } from '../db/types'
@@ -680,7 +680,7 @@ export async function ensureTalkWorktree(
   // post-test-drive state (the drive detaches the talk worktree to take the
   // branch, and the reattach on stop is best-effort), which used to make the next
   // terminal on the feature unlaunchable — findings F3. Same move as
-  // `ensureProjectWorktree`.
+  // `ensureEpicWorktree`.
   if (existsSync(worktreePath) && registered) {
     if (await checkoutInWorktree(worktreePath, branch)) return worktreePath
     return reclaimTalkBranch(g, project.repoPath, worktreePath, branch)
@@ -921,111 +921,141 @@ function slash(path: string): string {
   return path.replace(/\\/g, '/')
 }
 
-/** The project worktree and the branch this launch resolved it against. */
-export interface ProjectWorktree {
-  worktreePath: string
-  /** The resolved session branch the worktree was cut from and will land on. */
-  base: string
+// --- epic branches and folders (an-epic-has-its-own-branch) -----------------
+
+/** Every epic's branch lives under this prefix: `epic/<slug of its name>` (decision 1). */
+export const EPIC_BRANCH_PREFIX = 'epic/'
+
+/** Whether `branch` is an epic's own branch. */
+export function isEpicBranch(branch: string | null | undefined): branch is string {
+  return !!branch && branch.startsWith(EPIC_BRANCH_PREFIX)
+}
+
+/** The repository's local branch names. */
+export async function localBranches(repoPath: string): Promise<string[]> {
+  return (await git(repoPath).branchLocal()).all
+}
+
+/** Create `branch` at `from` (`git branch`); one that exists already is left where it is. */
+export async function createBranchAt(repoPath: string, branch: string, from: string): Promise<void> {
+  await ensureBranchExists(git(repoPath), branch, from)
+}
+
+/** The epic's own folder: one worktree per epic branch, under the project's worktrees. */
+export function epicFolder(projectId: string, branch: string): string {
+  return worktreeDir(projectId, epicWorktreeSlug(branch))
 }
 
 /**
- * Ensure the PROJECT session's worktree exists at
- * `worktreeDir(projectId, '__project')`, checked out on {@link PROJECT_BRANCH}
- * cut from the resolved session branch ({@link resolveSessionBranch}, decision
- * 18). Never the human's checkout: this session writes the whole repo, so it
- * works on a runcastle-owned branch and lands via {@link mergeTempBranch},
- * exactly like every other AFK writer.
- *
- * The resolved base comes back with the path because this is the launch's one
- * resolution: the prompt the session is handed has to name the same branch the
- * worktree was cut from, and a pick made while the previous session was live
- * takes effect here, at the next launch, not under a running one.
- *
- * A previous session that crashed (or whose landing hit a conflict) leaves
- * commits on the branch, so this lands them BEFORE recutting — best-effort,
- * because a failed landing must never be an excuse to throw the work away. If
- * they still cannot land, the branch is left exactly as it is and the session
- * reopens on top of its own unlanded work; the next end-of-session landing (or
- * the next launch) tries again. Only a branch with nothing ahead of the base is
- * recut.
+ * An unused epic branch name for `slug`: `epic/<slug>`, then `-2`, `-3` on a
+ * clash with a local branch or a name in `taken` (another epic's, whose branch
+ * may not be cut yet).
  */
-export async function ensureProjectWorktree(
-  project: Project,
-  onLanded?: (res: ProjectLandResult) => void,
-  onHealed?: HeadHealedReporter,
-): Promise<ProjectWorktree> {
-  const worktreePath = worktreeDir(project.id, PROJECT_WORKTREE_SLUG)
+export async function uniqueEpicBranch(repoPath: string, slug: string, taken: ReadonlySet<string> = new Set()): Promise<string> {
+  const local = new Set((await git(repoPath).branchLocal()).all)
+  const used = (name: string) => local.has(name) || taken.has(name)
+  const first = `${EPIC_BRANCH_PREFIX}${slug}`
+  if (!used(first)) return first
+  let n = 2
+  while (used(`${first}-${n}`)) n += 1
+  return `${first}-${n}`
+}
+
+/**
+ * The epic's folder, checked out on its branch: the branch cut from `base`
+ * first if it is missing (an epic open at the upgrade, or one reopened after
+ * Complete removed it). Reuses a valid folder; a registered one on another
+ * commit just checks the branch out again; a stray worktree holding the branch
+ * is detached, since git checks a branch out in one place at a time.
+ */
+export async function ensureEpicWorktree(project: Project, branch: string, base: string): Promise<string> {
+  const worktreePath = epicFolder(project.id, branch)
   const g = git(project.repoPath)
-  await healUnbornHead(project.repoPath, onHealed)
-  // Resolved once, before anything is cut or landed: a stored pick that has
-  // vanished fails the launch here, rather than after the work has moved.
-  const base = await resolveSessionBranch(project, onHealed)
-
-  // The retry the landing protocol promises. Reported through `onLanded`,
-  // because this merge puts commits on the human's own branch: a silent success
-  // leaves the earlier `project.land_conflict` standing as the timeline's last
-  // word, so the UI keeps claiming the work is stranded after it has landed.
-  const landed = await landProjectBranch(project, base)
-  if (landed) onLanded?.(landed)
-
-  const stillAhead = await branchCommitsAhead(project.repoPath, base, PROJECT_BRANCH)
-  // Nothing to lose: cut the branch again at the base tip.
-  if (stillAhead.length === 0) await recutProjectBranch(g, project.repoPath, base)
-
-  if (await worktreeIsValid(g, worktreePath, PROJECT_BRANCH)) return { worktreePath, base }
-
-  // A registered worktree that is merely detached (landing deletes the branch it
-  // held) or sitting on the previous cut just needs the new branch checked out —
-  // recreating it would be a needless delete of a directory git still owns.
-  if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
-    if (await checkoutInWorktree(worktreePath, PROJECT_BRANCH)) return { worktreePath, base }
+  await ensureBranchExists(g, branch, base)
+  if (await worktreeIsValid(g, worktreePath, branch)) return worktreePath
+  for (const stray of await worktreesOnBranch(g, branch, project.repoPath)) {
+    if (canon(stray) !== canon(worktreePath)) await detachWorktree(stray)
   }
-
-  const added = await addWorktree(g, worktreePath, PROJECT_BRANCH, 'project worktree')
-  return { worktreePath: added, base }
+  if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
+    if (await checkoutInWorktree(worktreePath, branch)) return worktreePath
+  }
+  return addWorktree(g, worktreePath, branch, 'epic folder')
 }
 
 /**
- * Put {@link PROJECT_BRANCH} back at the base tip for a fresh launch — called
- * only once the branch has nothing ahead of the base, so there is no work here
- * to lose.
- *
- * Cutting it is `delete, then create`, and BOTH halves have to survive a branch
- * that will not go: a launch is not allowed to die because the previous session
- * left a mess. `git branch -D` refuses a branch any worktree has checked out,
- * and the unconditional `git branch` behind it then failed the launch outright
- * with "a branch named 'runcastle/project' already exists" — the report this
- * function exists to answer.
- *
- * Two pins, two answers. A worktree that still has its checkout is detached, as
- * ever. A worktree whose checkout is gone while its registration survived
- * CANNOT be detached — there is nothing left to run `checkout` in — and only
- * `worktree prune` drops such a registration, so an obstructed delete earns one
- * prune and a second attempt.
- *
- * If the branch outlives both attempts, something we may not touch holds it
- * (the human's own checkout sitting on it). Reuse it: it has nothing ahead of
- * the base, so opening the session on it as it stands loses no work — and it is
- * a far better answer than refusing to open the session at all.
+ * The folder every New chat still routing shares (decision 1): `base`,
+ * detached, so nothing it could commit lands on a branch. A clean folder is
+ * moved up to the base tip; one somebody left dirty is used as it stands.
  */
-async function recutProjectBranch(g: SimpleGit, repoPath: string, base: string): Promise<void> {
-  const branchIsThere = async (): Promise<boolean> =>
-    (await g.branchLocal()).all.includes(PROJECT_BRANCH)
-
-  // Usually it is already gone — a landing deletes it — and then there is
-  // nothing to delete, prune or reuse, only a branch to cut.
-  if (await branchIsThere()) {
-    if (!(await deleteBranchDetachingWorktrees(g, repoPath, PROJECT_BRANCH))) {
+export async function ensureNewChatWorktree(project: Project, base: string): Promise<string> {
+  const worktreePath = worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG)
+  const g = git(project.repoPath)
+  if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
+    if ((await worktreeState(worktreePath)) === 'clean') {
       try {
-        await g.raw(['worktree', 'prune'])
+        await git(worktreePath).raw(['checkout', '--detach', base])
       } catch {
-        // best-effort — the second attempt is what says whether this helped
+        // best-effort — an older main is still a place to route from
       }
-      await deleteBranchDetachingWorktrees(g, repoPath, PROJECT_BRANCH)
     }
-    if (await branchIsThere()) return // survived both — reuse it as it stands
+    return worktreePath
   }
-  await g.raw(['branch', PROJECT_BRANCH, base])
+  mkdirSync(dirname(worktreePath), { recursive: true })
+  try {
+    await g.raw(['worktree', 'prune'])
+  } catch {
+    // best-effort — the add below surfaces whatever is still in the way
+  }
+  try {
+    await g.raw(['worktree', 'add', '--detach', worktreePath, base])
+  } catch (e) {
+    throw new InvalidInputError(`could not create the New chat folder at ${worktreePath}: ${errMsg(e)}`)
+  }
+  return worktreePath
+}
+
+/**
+ * Remove the epic's folder and delete its branch, after Complete merged it
+ * (decision 8). Best-effort for the folder (a locked file survives, swept
+ * later); returns whether the branch is gone.
+ */
+export async function removeEpicBranch(project: Project, branch: string): Promise<boolean> {
+  await discardWorktree(project.repoPath, epicFolder(project.id, branch), { attempts: 2, delayMs: 300 })
+  return deleteBranchDetachingWorktrees(git(project.repoPath), project.repoPath, branch)
+}
+
+/** One commit on the epic branch's own line that main lacks (see {@link epicLineAhead}). */
+export interface EpicLineCommit {
+  sha: string
+  /** A merge commit: a feature merged in, or main brought in. */
+  merge: boolean
+  subject: string
+}
+
+/**
+ * The commits on `branch`'s first-parent line that `main` lacks, newest
+ * first: a feature merged into the epic is one merge commit there, and the
+ * epic's own notes are plain commits. `[]` when either ref is missing.
+ */
+export async function epicLineAhead(repoPath: string, main: string, branch: string): Promise<EpicLineCommit[]> {
+  try {
+    const out = await git(repoPath).raw(['log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, '--'])
+    return out
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [head = '', subject = ''] = line.split('\t')
+        const [sha = '', ...parents] = head.trim().split(' ')
+        return { sha, merge: parents.length > 1, subject }
+      })
+  } catch {
+    return []
+  }
+}
+
+/** The worktree that has `branch` checked out, the human's checkout included; undefined when none does. */
+export async function branchHolder(repoPath: string, branch: string): Promise<string | undefined> {
+  return (await listWorktrees(git(repoPath))).find((e) => e.branch === branch)?.path
 }
 
 /**
@@ -1230,15 +1260,6 @@ export const TICKET_BRANCH_PREFIX = 'runcastle/ticket/'
  * feature's serial landing queue, swept at boot when it is fully merged.
  */
 export const CHAT_BRANCH_PREFIX = 'runcastle/chat/'
-/**
- * The branch the orchestrator works on (decision 18 of feature-grouping).
- * One per project — the session is a singleton — cut fresh from the base tip at
- * each launch and landed back onto the base branch by {@link mergeTempBranch}
- * when the session ends. Same `runcastle/*` namespace as every other AFK
- * writer's temp branch, for the same reason: no agent ever writes the human's
- * checkout directly.
- */
-export const PROJECT_BRANCH = 'runcastle/project'
 const TEMP_BRANCH_PREFIXES = [
   TICKET_BRANCH_PREFIX,
   CHAT_BRANCH_PREFIX,
@@ -1751,57 +1772,6 @@ async function deleteBranchDetachingWorktrees(
   }
 }
 
-export interface ProjectLandResult {
-  /** The branch it landed onto — carried so every report names it without re-resolving. */
-  base: string
-  /** How many commits were ahead of the base branch when landing started. */
-  commits: number
-  landed: boolean
-  /** True when a real merge conflict kept the branch (nothing was clobbered). */
-  conflict?: boolean
-  /** Repo-relative conflicting paths, when git reported them. */
-  files?: string[]
-  error?: string
-}
-
-/**
- * Land the orchestrator's commits onto the base branch (decision 18) —
- * `null` when the session wrote nothing, so a quiet conversation costs no
- * timeline noise. Landing is {@link mergeTempBranch} unchanged: it merges in
- * whichever checkout holds the base branch (the human's, fast-forwarded like a
- * `git pull`), fast-forwards the ref when nobody holds it, and merges in a
- * disposable worktree when the base moved ahead. On conflict it refuses rather
- * than clobbers, and `runcastle/project` survives with the work on it —
- * {@link ensureProjectWorktree} retries the landing at the next launch.
- *
- * `base` is the already-resolved session branch ({@link resolveSessionBranch}) —
- * passed in rather than resolved here so one launch resolves once and every
- * message about it names the same branch.
- *
- * `keepBranch` lands mid-chat: the orchestrator is still working on
- * `runcastle/project` in its worktree, so the branch survives the merge and its
- * next commits simply sit ahead of the base again.
- */
-export async function landProjectBranch(
-  project: Project,
-  base: string,
-  opts: { keepBranch?: boolean } = {},
-): Promise<ProjectLandResult | null> {
-  const ahead = await branchCommitsAhead(project.repoPath, base, PROJECT_BRANCH)
-  if (ahead.length === 0) return null
-  const res = await mergeTempBranch(project.repoPath, base, PROJECT_BRANCH, {
-    keepTemp: opts.keepBranch ?? false,
-  })
-  return {
-    base,
-    commits: ahead.length,
-    landed: res.ok,
-    ...(res.conflict ? { conflict: true } : {}),
-    ...(res.files ? { files: res.files } : {}),
-    ...(res.error ? { error: res.error } : {}),
-  }
-}
-
 export interface TempBranchCleanup {
   deleted: string[]
   kept: string[]
@@ -2070,11 +2040,13 @@ type DriveState = CommonDriveFields &
   | (ScenarioDriveFields & {
       kind: 'project'
       projectId: string
-      /** The repo's real current branch — a project drive switches nothing. */
+      /** The repo's real current branch — a project drive switches nothing — or the epic's branch an epic drive drives. */
       branch: string
       /** Short HEAD SHA at start, `+dirty` when the tree had uncommitted changes. */
       commit: string
       startedAt: number
+      /** An epic drive's: where the human's checkout was (a branch, or a sha when detached), put back on stop. */
+      previousBranch?: string
       devPaneId?: string
       devUrl?: string
       devReadiness?: DevReadiness
@@ -2258,6 +2230,7 @@ async function cutOffDriveOf(ctx: AppCtx, project: Project): Promise<DriveState 
         branch: text(data.branch) ?? head,
         commit: text(data.commit) ?? '',
         startedAt: last.ts,
+        ...(text(data.previousBranch) ? { previousBranch: text(data.previousBranch) } : {}),
       }
     default:
       return { ...common, kind: 'dryRun', branch: text(data.branch) ?? head, observed: {} }
@@ -3241,7 +3214,18 @@ export async function projectDrive(
 
   const scope: EmitScope = { projectId: project.id }
   const g = git(project.repoPath)
-  const branch = (await g.revparse(['--abbrev-ref', 'HEAD'])).trim()
+  // An epic drive (decision 12): the epic's branch tip, detached in the human's
+  // checkout, which goes back where it was on stop. Refused over uncommitted
+  // files, as a feature drive is: they would ride along into the drive.
+  let previousBranch: string | undefined
+  if (opts.epicBranch) {
+    const dirty = await dirtyPaths(g)
+    if (dirty.length > 0) return deniedStart(DENY_DIRTY, 'dirty', dirty)
+    const head = (await g.revparse(['--abbrev-ref', 'HEAD'])).trim()
+    previousBranch = head === 'HEAD' ? (await g.revparse(['HEAD'])).trim() : head
+    await g.raw(['checkout', '--detach', opts.epicBranch])
+  }
+  const branch = opts.epicBranch ?? (await g.revparse(['--abbrev-ref', 'HEAD'])).trim()
   const sha = (await g.revparse(['--short', 'HEAD'])).trim()
   const commit = (await dirtyPaths(g)).length > 0 ? `${sha}+dirty` : sha
   const identity: DriveIdentity = { slug: PROJECT_DRIVE_SLUG, branch }
@@ -3254,13 +3238,14 @@ export async function projectDrive(
     startedAt: Date.now(),
     devConfigured: !!project.devCommand,
     ...(opts.scenario ? { pendingScenario: opts.scenario } : {}),
+    ...(previousBranch ? { previousBranch } : {}),
   }
   drives.set(project.id, state)
 
   emitProject(ctx, project.id, {
     type: 'projectdrive.started',
     message: `project drive of ${branch} @ ${commit} as \`${PROJECT_DRIVE_SLUG}\``,
-    data: { branch, commit, slug: PROJECT_DRIVE_SLUG },
+    data: { branch, commit, slug: PROJECT_DRIVE_SLUG, ...(previousBranch ? { previousBranch, epic: true } : {}) },
   })
 
   const setup = await runDriveHookStep(
@@ -3316,6 +3301,16 @@ async function stopProjectDrive(
   )
   await state.setupJob?.kill()
   rmSync(driveEnvFilePath(project.repoPath), { force: true })
+  // An epic drive puts the human's checkout back where it was (best-effort: the drive is over either way).
+  if (state.previousBranch) {
+    const g = git(project.repoPath)
+    try {
+      if (/^[0-9a-f]{40}$/.test(state.previousBranch)) await g.raw(['checkout', '--detach', state.previousBranch])
+      else await g.checkout(state.previousBranch)
+    } catch {
+      // left on the epic's commit; the human's branch is untouched
+    }
+  }
   drives.delete(project.id)
 
   emitProject(ctx, project.id, {
@@ -3354,6 +3349,12 @@ export interface DriveStartOptions {
   retry?: boolean
   /** On a review drive's `start`: the Review worker taking the slot (triage-batch decision 5). */
   worker?: DriveWorker
+  /**
+   * On a project drive's `start` from an epic's page: the epic's branch, driven
+   * detached in the human's checkout (an-epic-has-its-own-branch decision 12),
+   * since the epic's folder holds the branch itself.
+   */
+  epicBranch?: string
 }
 
 /** The worker driving an agent's drive: its id, to open its chat, and its label, to name it. */
@@ -3854,6 +3855,9 @@ async function detectDbDrift(
  */
 export async function mergeFeature(project: Project, feature: Feature): Promise<MergeResult> {
   const target = featureBase(feature)
+  // An epic's feature merges into the epic's branch, in the epic's own folder:
+  // the human's checkout and the drive slot are not involved (an-epic-has-its-own-branch decision 2).
+  if (isEpicBranch(target)) return mergeIntoEpic(project, feature, target)
 
   const held = driveOf(project.id)
   if (held) {
@@ -3896,6 +3900,117 @@ export async function mergeFeature(project: Project, feature: Feature): Promise<
       return { ok: false, conflict: true, target, files }
     }
     // Not a conflict (e.g. unknown branch) — surface the real failure.
+    throw e instanceof Error ? e : new Error(errMsg(e))
+  }
+}
+
+/**
+ * Merge an epic's feature into the epic's branch, inside the folder that holds
+ * it (the epic's own; brought back when it went missing), never by checking
+ * the branch out in the human's checkout. Refused when the folder's
+ * uncommitted files would be touched; a conflict is aborted and reported as a
+ * feature merge's is.
+ */
+async function mergeIntoEpic(project: Project, feature: Feature, target: string): Promise<MergeResult> {
+  const g = git(project.repoPath)
+  if (!(await g.branchLocal()).all.includes(target)) {
+    throw new GateError(`Cannot merge — the epic's branch "${target}" no longer exists`)
+  }
+  const holder = (await branchHolder(project.repoPath, target)) ?? (await ensureEpicWorktree(project, target, target))
+  const gw = git(holder)
+  const branch = featureBranch(feature.slug)
+  const blocking = await mergeBlockingPaths(gw, { head: target, target, branch })
+  if (blocking.length > 0) {
+    throw new GateError(
+      `Cannot merge into ${target} — ${blocking.length} uncommitted file(s) in the epic's folder the merge would touch: ` +
+        `${truncatedFileList(blocking)}. Ask the epic to commit or discard them first.`,
+    )
+  }
+  try {
+    await gw.merge(['--no-ff', branch])
+    return { ok: true, target }
+  } catch (e) {
+    if (await mergeInProgress(gw)) {
+      const files = await conflictedFiles(gw)
+      await gw.raw(['merge', '--abort'])
+      return { ok: false, conflict: true, target, files }
+    }
+    throw e instanceof Error ? e : new Error(errMsg(e))
+  }
+}
+
+/**
+ * Run `action` in a checkout of `branch`: the worktree that holds it when one
+ * other than the human's does (an epic's folder), else the human's checkout
+ * switched to it and back ({@link onBranch}). `action` gets the checkout's root.
+ */
+export async function inCheckoutOf<T>(repoPath: string, branch: string, action: (root: string) => Promise<T>): Promise<T> {
+  const holder = await branchHolder(repoPath, branch)
+  if (holder && canon(holder) !== canon(repoPath)) return action(holder)
+  return onBranch(repoPath, branch, () => action(repoPath))
+}
+
+/** What "Merge to main" answers (decision 3): merged (or nothing to merge), or why not. */
+export type EpicMainMerge =
+  | { ok: true; merged: boolean; target: string; sha?: string | null }
+  | { ok: false; kind: 'dirty'; target: string; files: string[]; message: string }
+  | { ok: false; kind: 'conflict'; target: string; files: string[]; message: string }
+
+/** What a conflicting Merge to main says (decision 7: the epic's agent brings main in). */
+export const EPIC_MAIN_CONFLICT = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+
+/**
+ * Merge the epic's branch into `main` in the human's checkout, as a feature
+ * merge is (decision 3): refused while a drive holds the slot (thrown, as
+ * {@link mergeFeature} does); refused, naming them, when uncommitted files the
+ * merge would touch are in the way; the checkout put back on the branch (or
+ * the detached commit) it was on; a conflict aborted. Nothing ahead of main
+ * merges nothing and answers `merged: false`.
+ */
+export async function mergeEpicToMain(project: Project, branch: string, main: string): Promise<EpicMainMerge> {
+  const held = driveOf(project.id)
+  if (held) throw new GateError(`Cannot merge to ${main} while ${holderLabel(held)} is running — stop it first`)
+  const g = git(project.repoPath)
+  const local = (await g.branchLocal()).all
+  if (!local.includes(main)) throw new GateError(`Cannot merge — "${main}" does not exist`)
+  if (!local.includes(branch)) return { ok: true, merged: false, target: main }
+  if ((await branchCommitsAhead(project.repoPath, main, branch)).length === 0) return { ok: true, merged: false, target: main }
+
+  const previous = (await g.revparse(['--abbrev-ref', 'HEAD'])).trim()
+  const previousSha = previous === 'HEAD' ? (await g.revparse(['HEAD'])).trim() : null
+  const blocking = await mergeBlockingPaths(g, { head: previous === 'HEAD' ? (previousSha as string) : previous, target: main, branch })
+  if (blocking.length > 0) {
+    return {
+      ok: false,
+      kind: 'dirty',
+      target: main,
+      files: blocking,
+      message: `${blocking.length} uncommitted file(s) in your checkout the merge would touch: ${truncatedFileList(blocking)}. Commit or discard them first.`,
+    }
+  }
+  const putBack = async (): Promise<void> => {
+    if (previousSha) {
+      try {
+        await g.raw(['checkout', '--detach', previousSha])
+      } catch {
+        // leave the checkout on main — the merge's outcome stands either way
+      }
+    } else await restoreBranch(g, previous, main)
+  }
+  if (previous !== main) await g.checkout(main)
+  try {
+    await g.merge(['--no-ff', '-m', `Merge ${branch} into ${main}`, branch])
+    const sha = (await headSha(project.repoPath, main)) ?? null
+    await putBack()
+    return { ok: true, merged: true, target: main, sha }
+  } catch (e) {
+    if (await mergeInProgress(g)) {
+      const files = await conflictedFiles(g)
+      await g.raw(['merge', '--abort'])
+      await putBack()
+      return { ok: false, kind: 'conflict', target: main, files, message: EPIC_MAIN_CONFLICT }
+    }
+    await putBack()
     throw e instanceof Error ? e : new Error(errMsg(e))
   }
 }

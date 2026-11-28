@@ -9,7 +9,9 @@ import { ScenarioPickerContent } from '../review/ScenarioPicker'
  * the scenario picker on its caret, disabled with its reason while another
  * drive holds the slot; Set up drives (a new Orchestrator chat) with no command
  * set; Back to the drive
- * while this project's drive runs; nothing on a born-empty project.
+ * while this project's drive runs; nothing on a born-empty project. On an
+ * epic with its own branch it drives that branch (an-epic-has-its-own-branch),
+ * and says so: everything the epic merged, before it reaches main.
  */
 export function ProjectDriveButton({
   card,
@@ -18,6 +20,7 @@ export function ProjectDriveButton({
   onStart,
   onSetUp,
   onReturn,
+  branch,
 }: {
   card: ProjectDriveCard
   starting: boolean
@@ -29,6 +32,8 @@ export function ProjectDriveButton({
   onSetUp: () => void
   /** This project's drive is live: back to its page. */
   onReturn: () => void
+  /** The epic's own branch, e.g. `epic/billing-export`: the drive runs it instead of main. */
+  branch?: string
 }) {
   if (card.state === 'setUp') {
     return (
@@ -48,14 +53,21 @@ export function ProjectDriveButton({
   return (
     // A project drive has no feature to own a scenario, so the main click is
     // always the blank app (drive-scenarios decision 7).
+    // Bordered, as the feature bar's buttons are, so its caret reads as part of it beside Merge to main.
     <SplitButton
       size="sm"
-      variant="ghost"
+      variant="secondary"
       icon={<IconPlay />}
       className="mr-1"
       loading={starting}
       disabled={card.state === 'blocked'}
-      title={card.state === 'blocked' ? card.reason : 'Run everything that has shipped and jot what you notice'}
+      title={
+        card.state === 'blocked'
+          ? card.reason
+          : branch
+            ? `Run ${branch}, the epic's branch with all it merged, and jot what you notice`
+            : 'Run everything that has shipped and jot what you notice'
+      }
       onClick={() => onStart(null)}
       menuLabel="Choose a scenario"
       picker={<ScenarioPickerContent menu={scenarios} onPick={onStart} align="end" />}

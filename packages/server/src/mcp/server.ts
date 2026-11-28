@@ -88,7 +88,7 @@ import { appendSaw, readSaw } from '../services/review-saw'
 import { captureReviewShot } from '../services/review-capture'
 import type { LaunchSessionOptions } from '../launcher/launcher'
 import { getRuntimeCtx } from '../launcher/runtime'
-import { getSessionRow, landProjectBranchNow, mostRecentLiveSession } from '../launcher/sessions'
+import { getSessionRow, mostRecentLiveSession } from '../launcher/sessions'
 import {
   createFeature,
   declareReady,
@@ -1371,22 +1371,8 @@ export async function toolDryRunDrive(
         'prepares the project may run them.',
     )
   }
-  // The orchestrator writes `.runcastle/` in its own worktree, and the drive runs
-  // in the human's checkout: its commits have to be there before they can be
-  // proven. A refused landing refuses the start, with the reason to relay. A
-  // start the held slot would refuse anyway is refused first, so it lands nothing.
-  if (input.action === 'start') {
-    const held = git.driveSlotHeldReason(project.id)
-    if (held) return { ok: false, action: 'start', deniedReason: held }
-    const landing = await landProjectBranchNow(ctx, project, session.id)
-    if (!landing.ok) {
-      return {
-        ok: false,
-        action: 'start',
-        deniedReason: `the orchestrator's commits could not land first, so nothing was started: ${landing.reason}`,
-      }
-    }
-  }
+  // The drive runs the human's checkout as it stands: what the epic prepared on
+  // its branch reaches it through "Merge to main" (an-epic-has-its-own-branch decision 1).
   return git.dryRunDrive(ctx, project, input.action)
 }
 
@@ -1861,9 +1847,8 @@ function createFeatureProject(
  * Creating starts it or parks it, nothing in between
  * (`creating-a-feature-starts-it-or-parks-it`): a non-draft create from an
  * orchestrator also launches the feature's lead by its level, as
- * `start_feature` does — after the orchestrator's own commits land on the base
- * branch, so the feature is cut from a base that has them. A landing that
- * refuses refuses the whole create, and nothing is made. A draft launches
+ * `start_feature` does; it is cut from the epic's own branch, which holds the
+ * epic's commits (an-epic-has-its-own-branch decision 2). A draft launches
  * nothing. From an orchestrator it runs as the orchestrator, so every event it
  * emits carries `actor: 'orchestrator'`, and the calling thread holds what it
  * created (`threads-hold-features` decision 13). `launch` is the start's test
@@ -1883,15 +1868,6 @@ export async function toolCreateFeature(
     return created
   }
   return runAsActor('orchestrator', async () => {
-    if (!input.draft) {
-      const landing = await landProjectBranchNow(ctx, requireProject(ctx, session), session.id)
-      if (!landing.ok) {
-        throw new GateError(
-          `the orchestrator's commits could not land first, so \`${input.title}\` was not created: ` +
-            `${landing.reason} To keep it meanwhile, create it with \`draft: true\`.`,
-        )
-      }
-    }
     const created = await createFeatureFor(
       ctx,
       session,
@@ -2912,8 +2888,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Dry-run the test drive',
         description:
           'Prove the recorded drive keys by running the real test-drive machinery under a ' +
-          "synthetic identity in the human's checkout. Ask the human before `start`: it starts services and creates a database. " +
-          '`start` first lands your commits, and is refused if they cannot land.',
+          "synthetic identity in the human's checkout, as it stands. Ask the human before `start`: it starts services and creates a database.",
         inputSchema: {
           action: z
             .enum(['start', 'status', 'stop'])
@@ -3112,8 +3087,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Create a feature',
         description:
-          'Create a feature from a title, one-liner and brief, and start it: its branch is cut after ' +
-          'your commits land, and its lead launches and acts by its level (at Everything it asks the ' +
+          'Create a feature from a title, one-liner and brief, and start it: its branch is cut from ' +
+          'your epic’s branch, and its lead launches and acts by its level (at Everything it asks the ' +
           'human first). With `draft: true` it is parked instead (up next or backlog) and nothing ' +
           'launches. Never create a started feature the human did not agree to start now. It is your ' +
           'epic’s feature.',

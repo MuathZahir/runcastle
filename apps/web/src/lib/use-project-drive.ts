@@ -19,9 +19,11 @@ export interface ProjectDriveApi {
   drive: SlotDrive | null
   /**
    * Start a drive, landing on `scenario` once the app answers (null: the blank
-   * app); `onRefused` runs when the server did not take it.
+   * app); `onRefused` runs when the server did not take it. From an epic's
+   * page, `threadId` is the epic: the drive runs its branch
+   * (an-epic-has-its-own-branch decision 12).
    */
-  start: (scenario: string | null, onRefused?: () => void) => void
+  start: (scenario: string | null, onRefused?: () => void, threadId?: string | null) => void
   stop: (onStopped?: () => void) => void
   starting: boolean
   stopping: boolean
@@ -54,16 +56,22 @@ export function useProjectDrive(projectId: string): ProjectDriveApi {
       }
     }
 
-  const run = (action: 'start' | 'stop', then?: () => void, scenario?: string | null, refused?: () => void): void =>
+  const run = (
+    action: 'start' | 'stop',
+    then?: () => void,
+    scenario?: string | null,
+    refused?: () => void,
+    threadId?: string | null,
+  ): void =>
     testDrive.mutate(
-      { projectId, action, ...(scenario ? { scenario } : {}) },
+      { projectId, action, ...(scenario ? { scenario } : {}), ...(threadId ? { threadId } : {}) },
       { onSuccess: answered(action, then, refused), onError: () => refused?.() },
     )
 
   return {
     slot,
     drive: isThisProjectDrive(slot, projectId) ? slot : null,
-    start: (scenario, onRefused) => run('start', undefined, scenario, onRefused),
+    start: (scenario, onRefused, threadId) => run('start', undefined, scenario, onRefused, threadId),
     stop: (onStopped) =>
       slot?.dryRun
         ? dryRunStop.mutate({ projectId }, { onSuccess: answered('stop', onStopped) })

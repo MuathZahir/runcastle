@@ -2,10 +2,9 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { epicIsOpen, type Project, type SessionRow } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
-import { eq } from 'drizzle-orm'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { features, sessions } from '../src/db/schema'
+import { features } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError, NotFoundError } from '../src/errors'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
@@ -13,18 +12,19 @@ import { activeProjectSession, createSessionRow, getSessionRow, markSessionLive,
 import { toolOfferCloseEpic } from '../src/mcp/orchestrator-tools'
 import { toolsForAudience } from '../src/mcp/server'
 import {
-  closeEpic,
-  closeEpics,
+  archiveEpics,
+  completeEpics,
   dismissCloseOffer,
   offerCloseEpic,
   reopenEpic,
+  THREAD_ARCHIVED,
   THREAD_CLOSE_OFFER_DISMISSED,
   THREAD_CLOSE_OFFERED,
-  THREAD_CLOSED,
+  THREAD_COMPLETED,
   THREAD_REOPENED,
+  THREAD_UNARCHIVED,
 } from '../src/services/epic-close'
-import { deleteEpics, THREAD_DELETED } from '../src/services/epic-delete'
-import { emit, listByProject } from '../src/services/events'
+import { listByProject } from '../src/services/events'
 import { list as listFeatures, startDraft } from '../src/services/features'
 import { __resetTestDriveState } from '../src/services/git'
 import { openProject } from '../src/services/projects'
@@ -45,10 +45,12 @@ import { rmTemp, seedFeature, tmpRepo } from './helpers/fixtures'
 import { createFakeAcp, FAKE_LAUNCH } from './support/fake-acp-agent'
 
 /**
- * Closing, reopening and deleting epics (docs/features/close-and-delete-epics,
- * decisions 1, 2, 6-10): the services and the thread router, what blocks them,
- * the close offer, the paths that reopen by themselves, and the places that
- * pick or list epics skipping closed ones.
+ * Completing, reopening and archiving epics (docs/features/close-and-delete-epics,
+ * decisions 1, 6-10; docs/features/an-epic-has-its-own-branch, decisions 8, 9):
+ * the services and the thread router, what blocks them, the Complete offer, the
+ * paths that bring an epic back by themselves, and the places that pick or list
+ * epics skipping completed and archived ones. An epic here has no branch yet, so
+ * Complete has nothing to merge; the merging half is in epic-branch.test.ts.
  */
 
 let ctx: AppCtx
@@ -106,58 +108,59 @@ function working(id: string): void {
   vi.spyOn(host, 'isRunning').mockImplementation((t: string) => t === id || real(t))
 }
 
-describe('closing an epic', () => {
-  it('closes through the router: closedAt on the list, the wait cleared, one event', async () => {
+describe('completing an epic with nothing to merge', () => {
+  it('completes through the router: closedAt on the list, the wait cleared, one event', async () => {
     const e = epic('Payments')
     setWait(ctx, e.id, 'Which provider?')
-    await caller().thread.close({ threadIds: [e.id] })
+    expect(await caller().thread.complete({ threadIds: [e.id] })).toEqual({ ok: true, completed: [e.id] })
     expect(entry(e.id)?.closedAt).toBeTypeOf('number')
     expect(waitOf(ctx, e.id)).toBeNull()
-    expect(eventsOf(THREAD_CLOSED).map((ev) => (ev.data as { sessionId: string }).sessionId)).toEqual([e.id])
+    expect(eventsOf(THREAD_COMPLETED).map((ev) => (ev.data as { sessionId: string }).sessionId)).toEqual([e.id])
     // Closing it again says nothing.
-    closeEpic(ctx, e.id)
-    expect(eventsOf(THREAD_CLOSED)).toHaveLength(1)
+    await completeEpics(ctx, [e.id])
+    expect(eventsOf(THREAD_COMPLETED)).toHaveLength(1)
   })
 
   it('is refused while one of its features is in progress', async () => {
     const e = epic('Payments')
     seedFeature(ctx, project.id, { slug: 'card', chatId: e.id, status: 'active' })
     seedFeature(ctx, project.id, { slug: 'idea', chatId: e.id, status: 'draft' })
-    await expect(caller().thread.close({ threadIds: [e.id] })).rejects.toMatchObject({
+    await expect(caller().thread.complete({ threadIds: [e.id] })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
-      message: 'Cannot close "Payments": 1 feature still in progress.',
+      message: 'Cannot complete "Payments": 1 feature still in progress.',
     })
     expect(row(e.id).closedAt).toBeUndefined()
   })
 
-  it('is refused while its own agent is working', () => {
+  it('is refused while its own agent is working', async () => {
     const e = epic('Payments')
     working(e.id)
-    expect(() => closeEpic(ctx, e.id)).toThrow('Cannot close "Payments": Working — wait for it or stop it.')
+    await expect(completeEpics(ctx, [e.id])).rejects.toThrow('Cannot complete "Payments": Working — wait for it or stop it.')
   })
 
-  it('refuses a chat that is no epic, and an unknown id', () => {
+  it('refuses a chat that is no epic, and an unknown id', async () => {
     const lead = createSessionRow(ctx, { featureId: seedFeature(ctx, project.id).id, kind: 'chat', worktreePath: repoPath })
-    expect(() => closeEpic(ctx, lead.id)).toThrow(GateError)
-    expect(() => closeEpic(ctx, 'sess_nope')).toThrow(NotFoundError)
+    await expect(completeEpics(ctx, [lead.id])).rejects.toThrow(GateError)
+    await expect(completeEpics(ctx, ['sess_nope'])).rejects.toThrow(NotFoundError)
+    expect(() => archiveEpics(ctx, [lead.id])).toThrow(GateError)
   })
 
-  it('closes several at once, or none when one is blocked', async () => {
+  it('completes several at once, or none when one is blocked', async () => {
     const a = epic('A')
     const b = epic('B')
     const c = epic('C')
     seedFeature(ctx, project.id, { slug: 'busy', chatId: c.id, status: 'active' })
-    expect(() => closeEpics(ctx, [a.id, b.id, c.id])).toThrow('Cannot close "C"')
+    await expect(completeEpics(ctx, [a.id, b.id, c.id])).rejects.toThrow('Cannot complete "C"')
     expect([a, b, c].map((e) => row(e.id).closedAt)).toEqual([undefined, undefined, undefined])
-    await caller().thread.close({ threadIds: [a.id, b.id, a.id] })
+    await caller().thread.complete({ threadIds: [a.id, b.id, a.id] })
     expect(row(a.id).closedAt).toBeTypeOf('number')
     expect(row(b.id).closedAt).toBeTypeOf('number')
-    expect(eventsOf(THREAD_CLOSED)).toHaveLength(2)
+    expect(eventsOf(THREAD_COMPLETED)).toHaveLength(2)
   })
 
   it('reopens through the router, with one event; an open epic is left alone', async () => {
     const e = epic('Payments')
-    closeEpic(ctx, e.id)
+    await completeEpics(ctx, [e.id])
     await caller().thread.reopen({ threadId: e.id })
     expect(entry(e.id)?.closedAt).toBeUndefined()
     reopenEpic(ctx, e.id)
@@ -166,9 +169,9 @@ describe('closing an epic', () => {
 })
 
 describe('opening again by itself (decisions 1, 6)', () => {
-  it('opens when the human writes in it', () => {
+  it('opens when the human writes in it', async () => {
     const e = epic('Payments')
-    closeEpic(ctx, e.id)
+    await completeEpics(ctx, [e.id])
     threadLifecycle(ctx).humanPrompted?.(row(e.id))
     expect(row(e.id).closedAt).toBeUndefined()
     expect(eventsOf(THREAD_REOPENED)).toHaveLength(1)
@@ -177,50 +180,72 @@ describe('opening again by itself (decisions 1, 6)', () => {
   it('opens when one of its drafts starts', async () => {
     const e = epic('Payments')
     const draft = seedFeature(ctx, project.id, { slug: 'parked', chatId: e.id, status: 'draft', baseBranch: null })
-    closeEpic(ctx, e.id)
+    await completeEpics(ctx, [e.id])
     await startDraft(ctx, draft.id)
     expect(row(e.id).closedAt).toBeUndefined()
   })
 })
 
-describe('deleting epics (decisions 2, 9)', () => {
-  it('deletes its drafts, keeps shipped and archived features without the epic, and removes the chat', async () => {
-    const e = epic('Payments')
-    const draft = seedFeature(ctx, project.id, { slug: 'draft-one', chatId: e.id, status: 'draft', baseBranch: null })
-    const archived = seedFeature(ctx, project.id, { slug: 'archived', chatId: e.id, status: 'archived' })
-    const shipped = seedFeature(ctx, project.id, { slug: 'shipped', chatId: e.id, status: 'shipped' })
-    const shippedThenArchived = seedFeature(ctx, project.id, { slug: 'old', chatId: e.id, status: 'archived' })
-    emit(ctx, shippedThenArchived.id, { type: 'feature.shipped', message: 'shipped' })
-    expect(existsSync(sessionDir(e.id))).toBe(true)
+describe('archiving epics (an-epic-has-its-own-branch decision 9)', () => {
+  it('archives through the router: archivedAt on the list, everything else untouched, one event each', async () => {
+    const a = epic('A')
+    const b = epic('B')
+    const draft = seedFeature(ctx, project.id, { slug: 'draft-one', chatId: a.id, status: 'draft', baseBranch: null })
+    const shipped = seedFeature(ctx, project.id, { slug: 'shipped', chatId: a.id, status: 'shipped' })
+    setWait(ctx, a.id, 'Which provider?')
 
-    const { deleted } = await caller().thread.delete({ threadIds: [e.id] })
+    expect(await caller().thread.archive({ threadIds: [a.id, b.id, a.id] })).toEqual({ archived: [a.id, b.id] })
 
-    expect(deleted).toEqual([e.id])
+    expect(entry(a.id)?.archivedAt).toBeTypeOf('number')
+    expect(entry(b.id)?.archivedAt).toBeTypeOf('number')
+    expect(entry(a.id)?.closedAt).toBeUndefined()
+    expect(waitOf(ctx, a.id)).toBeNull()
+    // Its features, drafts and chat stay as they were.
     const left = ctx.db.select({ id: features.id, chatId: features.chatId }).from(features).all()
-    expect(left.map((f) => f.id).sort()).toEqual([archived.id, shipped.id, shippedThenArchived.id].sort())
-    expect(left.every((f) => f.chatId === null)).toBe(true)
-    expect(ctx.db.select().from(sessions).where(eq(sessions.id, e.id)).get()).toBeUndefined()
-    expect(existsSync(sessionDir(e.id))).toBe(false)
-    expect(eventsOf(THREAD_DELETED).map((ev) => ev.data)).toEqual([{ sessionId: e.id, name: 'Payments' }])
-    expect(listFeatures(ctx, project.id).some((f) => f.id === draft.id)).toBe(false)
+    expect(left.map((f) => f.id).sort()).toEqual([draft.id, shipped.id].sort())
+    expect(left.every((f) => f.chatId === a.id)).toBe(true)
+    expect(existsSync(sessionDir(a.id))).toBe(true)
+    expect(eventsOf(THREAD_ARCHIVED).map((ev) => (ev.data as { sessionId: string }).sessionId)).toEqual([a.id, b.id])
+    // Archiving it again says nothing.
+    archiveEpics(ctx, [a.id])
+    expect(eventsOf(THREAD_ARCHIVED)).toHaveLength(2)
   })
 
-  it('is refused, deleting nothing, while one of them is blocked', async () => {
+  it('is refused, archiving nothing, while one of them is blocked', async () => {
     const a = epic('A')
     const b = epic('B')
     seedFeature(ctx, project.id, { slug: 'busy', chatId: b.id, status: 'active' })
-    seedFeature(ctx, project.id, { slug: 'idea', chatId: a.id, status: 'draft', baseBranch: null })
-    await expect(caller().thread.delete({ threadIds: [a.id, b.id] })).rejects.toMatchObject({
+    await expect(caller().thread.archive({ threadIds: [a.id, b.id] })).rejects.toMatchObject({
       code: 'PRECONDITION_FAILED',
-      message: 'Cannot delete "B": 1 feature still in progress.',
+      message: 'Cannot archive "B": 1 feature still in progress.',
     })
-    expect(row(a.id)).toBeDefined()
-    expect(ctx.db.select().from(features).all()).toHaveLength(2)
+    expect(row(a.id).archivedAt).toBeUndefined()
+  })
+
+  it('unarchives through the router, with one event; one not archived is left alone', async () => {
+    const a = epic('A')
+    const b = epic('B')
+    archiveEpics(ctx, [a.id])
+    expect(await caller().thread.unarchive({ threadIds: [a.id, b.id] })).toEqual({ unarchived: [a.id] })
+    expect(entry(a.id)?.archivedAt).toBeUndefined()
+    expect(eventsOf(THREAD_UNARCHIVED)).toHaveLength(1)
+  })
+
+  it('unarchives when the human writes in it, or one of its drafts starts', async () => {
+    const a = epic('A')
+    archiveEpics(ctx, [a.id])
+    threadLifecycle(ctx).humanPrompted?.(row(a.id))
+    expect(row(a.id).archivedAt).toBeUndefined()
+    const draft = seedFeature(ctx, project.id, { slug: 'parked', chatId: a.id, status: 'draft', baseBranch: null })
+    archiveEpics(ctx, [a.id])
+    await startDraft(ctx, draft.id)
+    expect(row(a.id).archivedAt).toBeUndefined()
   })
 
   it('needs at least one id', async () => {
-    await expect(caller().thread.delete({ threadIds: [] })).rejects.toThrow('Too small')
-    await expect(caller().thread.close({ threadIds: [] })).rejects.toThrow('Too small')
+    await expect(caller().thread.archive({ threadIds: [] })).rejects.toThrow('Too small')
+    await expect(caller().thread.unarchive({ threadIds: [] })).rejects.toThrow('Too small')
+    await expect(caller().thread.complete({ threadIds: [] })).rejects.toThrow('Too small')
   })
 })
 
@@ -246,50 +271,50 @@ describe('the close offer (decision 8)', () => {
     expect(eventsOf(THREAD_CLOSE_OFFER_DISMISSED)).toHaveLength(1)
   })
 
-  it('goes when the epic closes, and does not come back on reopening', () => {
+  it('goes when the epic closes, and does not come back on reopening', async () => {
     const e = epic('Payments')
     offerCloseEpic(ctx, e.id)
-    closeEpic(ctx, e.id)
+    await completeEpics(ctx, [e.id])
     expect(entry(e.id)?.closeOfferedAt).toBeUndefined()
     reopenEpic(ctx, e.id)
     expect(entry(e.id)?.closeOfferedAt).toBeUndefined()
   })
 
-  it('is refused while the epic is closed or one of its features is in progress', () => {
+  it('is refused while the epic is closed or one of its features is in progress', async () => {
     const closed = epic('Closed')
-    closeEpic(ctx, closed.id)
-    expect(() => offerCloseEpic(ctx, closed.id)).toThrow('You cannot offer to close this epic: this epic is closed already.')
+    await completeEpics(ctx, [closed.id])
+    expect(() => offerCloseEpic(ctx, closed.id)).toThrow('You cannot offer to complete this epic: this epic is completed already.')
     const busy = epic('Busy')
     seedFeature(ctx, project.id, { slug: 'busy', chatId: busy.id, status: 'active' })
-    expect(() => offerCloseEpic(ctx, busy.id)).toThrow('You cannot offer to close this epic: 1 feature still in progress.')
+    expect(() => offerCloseEpic(ctx, busy.id)).toThrow('You cannot offer to complete this epic: 1 feature still in progress.')
   })
 })
 
 describe('closed epics are skipped wherever an epic is picked or listed', () => {
-  it('newestThread and activeProjectSession pass over a closed epic', () => {
+  it('newestThread and activeProjectSession pass over a closed epic', async () => {
     const older = epic('Older')
     const newer = epic('Newer')
     expect(newestThread(ctx, { projectId: project.id }, 'project')?.id).toBe(newer.id)
     expect(activeProjectSession(ctx, project.id, 'project')?.id).toBe(newer.id)
-    closeEpic(ctx, newer.id)
+    await completeEpics(ctx, [newer.id])
     expect(newestThread(ctx, { projectId: project.id }, 'project')?.id).toBe(older.id)
     expect(activeProjectSession(ctx, project.id, 'project')?.id).toBe(older.id)
   })
 
-  it('a closed epic is not listed, and the naming pass leaves it', () => {
+  it('a closed epic is not listed, and the naming pass leaves it', async () => {
     const named = epic('Named')
     const unnamed = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
     appendThreadEvent(unnamed.id, { type: 'prompt', id: 'p-u', text: 'make a thing', source: 'human' })
     const now = Date.now()
     expect(epicIsListed(entry(named.id)!, [], now)).toBe(true)
     expect(chatsToName(ctx, now).map((c) => c.id)).toContain(unnamed.id)
-    closeEpic(ctx, named.id)
-    closeEpic(ctx, unnamed.id)
+    await completeEpics(ctx, [named.id])
+    await completeEpics(ctx, [unnamed.id])
     expect(epicIsListed(entry(named.id)!, [], now)).toBe(false)
     expect(chatsToName(ctx, now).map((c) => c.id)).not.toContain(unnamed.id)
   })
 
-  it("openEpics and core's epicIsOpen agree, and both leave a closed epic out", () => {
+  it("openEpics and core's epicIsOpen agree, and both leave a completed or archived epic out", async () => {
     const open = epic('Open')
     const closed = epic('Closed')
     const holder = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
@@ -297,7 +322,9 @@ describe('closed epics are skipped wherever an epic is picked or listed', () => 
     seedFeature(ctx, project.id, { slug: 'held', chatId: holder.id, status: 'shipped' })
     const stray = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
     appendThreadEvent(stray.id, { type: 'prompt', id: 'p-s', text: 'hi', source: 'human' })
-    closeEpic(ctx, closed.id)
+    const archived = epic('Archived')
+    await completeEpics(ctx, [closed.id])
+    archiveEpics(ctx, [archived.id])
 
     const threads = listThreads(ctx, { projectId: project.id })
     const feats = listFeatures(ctx, project.id)

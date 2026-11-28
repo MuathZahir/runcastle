@@ -38,10 +38,12 @@ vi.mock('../src/trpc', () => {
         entry: { useQuery: query(null) },
         new: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         rename: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
-        // epic lifecycle (close-and-delete-epics)
-        close: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        // epic lifecycle (close-and-delete-epics; an-epic-has-its-own-branch)
+        complete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         reopen: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
-        delete: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        archive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        unarchive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       project: {

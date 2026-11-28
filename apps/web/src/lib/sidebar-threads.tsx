@@ -94,9 +94,10 @@ export function threadIsActive(
     drafted?: (threadId: string) => boolean
   },
 ): boolean {
-  // A closed epic has left the sidebar, even in front (close-and-delete-epics
-  // decision 1): All epics → Closed is where it lives until it reopens.
-  if (thread.closedAt !== undefined) return false
+  // A completed or archived epic has left the sidebar, even in front
+  // (close-and-delete-epics decision 1; an-epic-has-its-own-branch decision 9):
+  // All epics → Completed or Archived is where it lives until it comes back.
+  if (thread.closedAt !== undefined || thread.archivedAt !== undefined) return false
   return (
     thread.state !== 'idle' ||
     !!thread.need ||

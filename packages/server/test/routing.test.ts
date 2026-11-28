@@ -3,6 +3,9 @@ import { join } from 'node:path'
 import { foldThread, type Project, type RoutePiece, type SessionRow, threadActivity } from '@runcastle/core'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { NEW_CHAT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
+import { sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError, InvalidInputError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
@@ -13,7 +16,7 @@ import { openProject } from '../src/services/projects'
 import { getFeatureRow } from '../src/services/repo'
 import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
 import { routeCard, routeLanding } from '../src/services/routing'
-import { __resetTestDriveState } from '../src/services/git'
+import { __resetTestDriveState, epicFolder } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
 import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
@@ -226,6 +229,8 @@ describe('thread.route', () => {
 
   it('new, alone: this chat becomes the epic, carries on, and lands on itself', async () => {
     const chat = projectChat()
+    // A New chat sits in the shared New chat folder until it becomes an epic.
+    ctx.db.update(sessions).set({ worktreePath: worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG) }).where(eq(sessions.id, chat.id)).run()
     toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
 
     const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
@@ -238,6 +243,8 @@ describe('thread.route', () => {
     expect(promptsOf(chat.id).at(-1)?.text).toContain('this chat is now the epic "Data Export"')
     expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
     expect(listThreads(ctx, { projectId: project.id }).find((t) => t.id === chat.id)).toMatchObject({ title: 'Data Export', epicNamed: true })
+    // Its own branch, cut from main, and a folder on it (an-epic-has-its-own-branch decision 1).
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', worktreePath: epicFolder(project.id, 'epic/data-export') })
     // Now an epic, it routes nothing more.
     expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p2', { kind: 'quick' })] })).toThrow(GateError)
   })
@@ -259,7 +266,9 @@ describe('thread.route', () => {
     expect(prompts.at(-2)).toMatchObject({ source: 'runcastle' })
     expect(prompts.at(-2)?.text).toContain('This chat is the epic "Data Export"')
     expect(prompts.at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+    expect(getSessionRow(ctx, made)?.epicBranch).toBe('epic/data-export')
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+    expect(getSessionRow(ctx, chat.id)?.epicBranch).toBeUndefined()
   })
 
   it('a piece that fails reopens the card with only what did not go, so routing again sends nothing twice', async () => {

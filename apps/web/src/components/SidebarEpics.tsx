@@ -451,7 +451,8 @@ export function SidebarEpics({
   const cardBody = (epic: Epic) =>
     epic.features.length === 0 &&
     !epic.parked?.length &&
-    !epic.shipped ? undefined : (
+    !epic.shipped &&
+    !epic.offMain ? undefined : (
       <EpicCardBody
         epicId={epic.chat.id}
         label={epic.chat.title}
@@ -465,6 +466,8 @@ export function SidebarEpics({
         newWorkerFor={newWorkerFor}
         onShipped={onShipped && (() => onShipped(epic.chat.id))}
         onMoreParked={onMoreParked && (() => onMoreParked(epic.chat.id))}
+        offMain={epic.offMain ?? 0}
+        onOffMain={() => onOpenEpic(epic.chat.id)}
       />
     );
   return (

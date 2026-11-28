@@ -15,7 +15,7 @@ import { features } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError, InvalidInputError } from '../errors'
 import type { LaunchSessionOptions } from '../launcher/launcher'
-import { activeSessionsForFeature, landProjectBranchNow } from '../launcher/sessions'
+import { activeSessionsForFeature } from '../launcher/sessions'
 import { type EpicAction, requireMayAct } from '../services/epic-acts'
 import { offerCloseEpic } from '../services/epic-close'
 import { type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
@@ -180,16 +180,17 @@ export interface OfferCloseResult {
 }
 
 /**
- * Offer the human to close this chat's epic (close-and-delete-epics decision
- * 8): runcastle draws the close card at the end of the chat. Refused while the
- * epic is closed or one of its features is in progress.
+ * Offer the human to complete this chat's epic (close-and-delete-epics decision
+ * 8; an-epic-has-its-own-branch decision 13): runcastle draws the Complete card
+ * at the end of the chat. Refused while the epic is completed or one of its
+ * features is in progress.
  */
 export function toolOfferCloseEpic(ctx: AppCtx, session: SessionRow): OfferCloseResult {
   requireOrchestratorSession(ctx, session)
   const { offeredAt } = offerCloseEpic(ctx, session.id)
   return {
     offeredAt,
-    note: 'The close card is up at the end of this chat. Do not repeat what it says; end your turn.',
+    note: 'The Complete card is up at the end of this chat. Do not repeat what it says; end your turn.',
   }
 }
 
@@ -203,10 +204,8 @@ export interface StartFeatureResult extends Pick<Feature, 'slug' | 'status' | 'b
 
 /**
  * Start a feature and launch its lead as its level says (`autopilot-retires`
- * decision 4): a draft is cut first, as Start does, after the orchestrator's
- * own commits (prepared `.runcastle/` scripts, charter edits, the draft's
- * brief) land on the base branch so the feature is cut from a base that has
- * them; a refused landing refuses the start, with its reason. A started
+ * decision 4): a draft is cut first, as Start does, from the epic's own
+ * branch, which holds the epic's commits (an-epic-has-its-own-branch decision 2). A started
  * feature whose lead is not running just launches; one whose lead runs is
  * refused, pointing at `send_to_feature`.
  */
@@ -222,12 +221,6 @@ export const toolStartFeature = orchestratorTool(
       throw new GateError(`\`${feature.slug}\` has shipped, so there is nothing to start.`)
     }
     if (feature.status === 'draft') {
-      const landing = await landProjectBranchNow(ctx, projectForFeature(ctx, feature), session.id)
-      if (!landing.ok) {
-        throw new GateError(
-          `the orchestrator's commits could not land first, so \`${input.slug}\` was not started: ${landing.reason}`,
-        )
-      }
       await startDraft(ctx, feature.id, { baseBranch: input.baseBranch })
     } else if (activeSessionsForFeature(ctx, feature.id).some((s) => s.kind === 'chat')) {
       throw new GateError(
@@ -377,11 +370,12 @@ export function registerOrchestratorTools(
   acting(
     'offer_close_epic',
     {
-      title: 'Offer to close your epic',
+      title: 'Offer to complete your epic',
       description:
-        'Show the human runcastle’s card offering to close this epic, at the end of this chat. Call it when merge ' +
-        'news says nothing of the epic is left in progress and the conversation reads finished; not when the human ' +
-        'said more is coming. Refused while the epic is closed or one of its features is in progress.',
+        'Show the human runcastle’s Complete card at the end of this chat: Complete merges what is left of your branch ' +
+        'to main and closes the epic. Call it when merge news says nothing of the epic is left in progress and the ' +
+        'conversation reads finished; not when the human said more is coming. Refused while the epic is completed ' +
+        'or one of its features is in progress.',
       inputSchema: {},
     },
     toolOfferCloseEpic,
@@ -392,9 +386,9 @@ export function registerOrchestratorTools(
     {
       title: 'Start a feature',
       description:
-        'Start one of your features and launch its lead, as Start does: a draft is cut after your commits land. ' +
+        'Start one of your features and launch its lead, as Start does: a draft is cut from your epic’s branch. ' +
         'At Everything the lead asks the human first; below it, it plans and builds alone. A started feature whose ' +
-        'lead is not running just launches. Refused if your commits cannot land, on an unmerged dependency, once ' +
+        'lead is not running just launches. Refused on an unmerged dependency, once ' +
         'shipped, or while its lead runs (use send_to_feature).',
       inputSchema: {
         slug: SlugInput,

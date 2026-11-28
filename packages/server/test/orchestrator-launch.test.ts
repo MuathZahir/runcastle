@@ -11,9 +11,8 @@ import type { AppCtx } from '../src/db/types'
 import { type ProjectBrief, renderProjectPrompt } from '../src/launcher/artifacts'
 import { launchProjectSession } from '../src/launcher/launcher'
 import { codexHomeDir } from '../src/launcher/runtimes/codex'
-import { awaitProjectLandings, getSessionRow } from '../src/launcher/sessions'
+import { getSessionRow } from '../src/launcher/sessions'
 import { endSession } from '../src/pty/end-session'
-import { PROJECT_BRANCH } from '../src/services/git'
 import { emit, listByProject, runAsActor } from '../src/services/events'
 import { useDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
@@ -58,7 +57,6 @@ describe('the orchestrator launch is the orchestrator', () => {
   })
 
   afterEach(async () => {
-    await awaitProjectLandings()
     restoreDataDir()
     for (const d of cleanup) rmTemp(d)
     cleanup.length = 0
@@ -84,7 +82,6 @@ describe('the orchestrator launch is the orchestrator', () => {
       .set({ ccSessionId: 'cc-prior', endedAt: Date.now() - ago })
       .where(eq(sessions.id, sessionId))
       .run()
-    await awaitProjectLandings()
     return sessionId
   }
 
@@ -134,8 +131,8 @@ describe('the orchestrator launch is the orchestrator', () => {
 describe('the project prompt', () => {
   const brief: ProjectBrief = {
     project: { id: 'proj_1', name: 'acme', repoPath: '/repo' },
-    branch: PROJECT_BRANCH,
-    worktreePath: '/wt/__project',
+    branch: 'epic/billing',
+    worktreePath: '/wt/__epic-billing',
     base: 'main',
     openNotes: 0,
   }
