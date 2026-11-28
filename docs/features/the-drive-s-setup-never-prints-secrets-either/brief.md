@@ -74,3 +74,16 @@ Left out: events already written by past drives still hold command text. The lea
 - Database reset hint: still shown, masked.
 - Verify commands: the server never runs them, so nothing prints there. Worker setup: done by the earlier feature, now on the shared helper with its wording unchanged.
 - No log or console line on these paths prints a command.
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 5 commits · 25 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Fix drive's brief still shows passwords passed by short flags (-p, -pPASS, curl -u user:pass) in the drive commands it lists** (defect, medium) — fixed: ddab5d7e: the shared masking now catches `mysql -pPASS`, `docker/podman/helm ... login -p PASS`, `sshpass -p PASS` and `-u`/`--user user:pass`, in a command shown to an agent and wherever the command echoes the value back. `mkdir -p` and `docker run -p 8080:80` are left alone. Tested in setup-command.test.ts.
+- **Saving a command setting writes its full text, keys and all, into the same event log the drive events were cleaned out of** (observation, medium) — open
+- **Events written by drives before this change still carry command text (deferred by the lead)** (observation, low) — open
