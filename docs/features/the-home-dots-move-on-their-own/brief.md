@@ -61,3 +61,15 @@ Check first: 5, 6
 **Decision:** On a standard (1x) screen the resting dots are drawn a little larger and brighter, so they look as they do on a sharp screen; sharp screens keep today's look.
 **Why:** A dot this small covers barely one pixel on a 1x screen and nearly disappears; raising it everywhere would make the sharp screens louder than the approved home.
 **Decided without you.** Alternative: raise the resting dots on every screen.
+
+## Build notes
+
+The drift lives entirely inside the existing dot field: a 3D Perlin noise (two layers) sampled at each dot's grid spot and over time, sliding slowly up and to the right while it changes shape. Most of the field reads zero; soft, broad patches ease up to full. The value adds to a dot's size and brightness before the existing edge fade, so the cursor glow and click ring sit on top unchanged. The phone's old sideways wobble is gone (decision 6).
+
+Cost: the loop now runs while the home is open, so with only the drift moving it draws about 28 times a second, and it still stops when the tab is hidden. One redraw measured about 1.3ms in headless Chrome. Reduced motion draws one still frame with no drift.
+
+Standard screens (pixel ratio under 1.5) draw resting dots at radius 0.7 instead of 0.55 and 1.5x brighter (decision 7).
+
+The design page is the home's own (`preview/home.html`), with a "Standard screen (1x)" state and a Tweaks menu for the drift's strength and speed. Once the human approves, the picked values go into the code, the Tweaks menu and the live tuning hook go, and the component and page are committed together. Nothing else is left to build after that: the design is the real component. Checks are the web typecheck and test suite; the review drives the home.
+
+Left out: the home's layout, the message box, quick access.
