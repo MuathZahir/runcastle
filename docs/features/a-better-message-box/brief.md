@@ -70,3 +70,17 @@ The lead builds all of it: it is one component and its wiring.
 - `ModelControls` (`ComposerParts.tsx`) is the one chip; it reuses the app's `SegmentedControl` and `Switch`. `compact` is the phone's icon-only form.
 - `WorkerStatusLine` takes a `tip` for what the worker needs you for.
 - The design page is `apps/web/preview/message-box.html`.
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 6 commits · 30 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Effort labels in the new model panel are cut off: "Defa…" on a computer, "X-hi…" on a phone** (defect, medium) — fixed: Fixed in "fix(web): the effort levels fit their row in the model panel": the panel is 22rem wide and the effort segments have no side padding, so seven levels including "Default" fit from 360px-wide screens up (measured 43.7px per segment against 41.2px needed).
+- **Glass strength and corners are still open; the build ships the quiet glass and the app's corners, not what the human had selected** (observation, medium) — open
+- **No scenario reaches a chat with subagents running** (observation, low) — open
+- **Two decided behaviours were not seen live: fast mode in the chip, and the line outlasting the turn** (observation, low) — open
