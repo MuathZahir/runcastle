@@ -69,3 +69,18 @@ Who builds what: the lead alone (small feature), then one review reading the dif
 - Tool results of `set_scenario_runner` and `start_design_server`: echo the command the agent itself sent; left.
 - Onboarding's setup runner log: runs runcastle's own install commands, not a project's; left.
 - Agents' own words and tool calls in the event log (chat relays, burn-era tool calls, findings, ticket notes): they sometimes quote a command, as prose. Left as they are: they are the agents' own text, and masking every mention of `bun install` there would wreck it. Old chat transcripts are left too (decision 4).
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 6 commits · 13 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The upgrade step skips old "could not run verification" events, which still quote the project's verify command** (defect, low) — fixed: 65ea75f8: ticket.gate_unrunnable is now masked (message, data.command, data.error), with a test. All 23 on this install mask in the dry run.
+- **No test covers the new key masking in the scenario worker's brief or the machine-move report** (observation, low) — open
+- **The upgrade step permanently masks failure lines that hold no command, including the branch where a container-era worker's commits are** (defect, medium) — fixed: 65ea75f8: only failure lines that are old folder-setup failures (quote `the setup command \`…\``) are masked, on the worker row and in worker.failed events; all others stay as they are. Test seeds the branch-name line and checks it survives. Dry run on this install: 2 worker lines change, none loses a branch name.
+- **The final search missed the Review worker's brief, which still prints the verify commands in full** (defect, low) — fixed: 65ea75f8: the Review worker's checks block masks keys in the verify commands with the shared maskCommand (shape kept so the reviewer can still run them), with a test. Added to the brief's places-checked list.
+- **origin/main is 227 commits behind local main, so the assignment's three-dot diff shows far more than this feature** (observation, low) — open
