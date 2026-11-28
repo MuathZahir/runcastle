@@ -1,3 +1,4 @@
+import { maskCommand } from '../util/mask-secrets'
 import { formatBytes } from './shell'
 import type { DestinationAnswer, MoveInResult, MoveReport } from './types'
 
@@ -71,7 +72,7 @@ export function formatMoveInResult(result: MoveInResult): string {
   }
   if (result.commandsWindows.length > 0) {
     out.push('', 'Commands that only work on Windows; change these in the project settings')
-    out.push(...result.commandsWindows.map((c) => `  ${c.project}, ${c.field}: ${c.value}`))
+    out.push(...result.commandsWindows.map((c) => `  ${c.project}, ${c.field}: ${maskCommand(c.value)}`))
   }
   if (result.commandsChanged.length > 0) {
     out.push('', 'Commands with their paths rewritten')
