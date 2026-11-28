@@ -77,3 +77,15 @@ Standard screens (pixel ratio under 1.5) draw resting dots at radius 0.7 instead
 The design page is the home's own (`preview/home.html`), with a "Standard screen (1x)" state. The human's picks from its Tweaks menu (decision 8) are now constants in the dot field; the menu and the live tuning hook are gone. Nothing else is left to build: the design is the real component. Checks are the web typecheck and test suite; the review drives the home.
 
 Left out: the home's layout, the message box, quick access.
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 9 commits · 3 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The human approved the 1x look on an enlarged preview; worth one glance on a real 1x monitor** (observation, low) — open
+- **No scenario reaches the project home (New screen); reached by hand** (observation, low) — open
