@@ -424,7 +424,6 @@ describe('openApp', () => {
 describe('driveFailure', () => {
   const hookFailure = {
     phase: 'setup' as const,
-    command: 'bash .runcastle/drive-setup.sh',
     exitCode: 3,
     timedOut: false,
     output: 'psql: FATAL: role "app" does not exist',
@@ -440,12 +439,19 @@ describe('driveFailure', () => {
     expect(driveFailure(cameUp)).toBeNull()
   })
 
-  it('surfaces the command, how it ended and its own output', () => {
+  it('surfaces which setting failed, how it ended and its own output, never the command', () => {
     expect(driveFailure({ hookFailure })).toEqual({
-      command: 'bash .runcastle/drive-setup.sh',
+      setting: { label: 'Before a test drive', field: 'driveSetupCommand' },
       outcome: 'exited 3',
       output: 'psql: FATAL: role "app" does not exist',
       canFix: true,
+    })
+  })
+
+  it('names the stop command by its own setting', () => {
+    expect(driveFailure({ hookFailure: { ...hookFailure, phase: 'teardown' } })?.setting).toEqual({
+      label: 'After a test drive',
+      field: 'driveStopCommand',
     })
   })
 

@@ -92,7 +92,7 @@ const scenarioWorkerOf = (featureId: string) => listWorkers(ctx, featureId).find
 /** A feature drive whose setup fails: what Fix drive works from. */
 async function failedDrive(): Promise<void> {
   await configure('driveSetupCommand', 'echo could-not-reach-postgres && exit 3')
-  expect((await testDrive(ctx, project, feature, 'start')).hookFailure?.command).toContain('exit 3')
+  expect((await testDrive(ctx, project, feature, 'start')).hookFailure).toMatchObject({ phase: 'setup', exitCode: 3 })
 }
 
 /** The human's feature drive with its app answering: what the scenario buttons work from. */
@@ -174,7 +174,8 @@ describe('Fix drive', () => {
     expect(getSessionRow(ctx, sessionId)).toMatchObject({ kind: 'worker', worktreePath: repo })
     const first = promptsOf(sessionId)[0]?.text ?? ''
     expect(first).toContain('could-not-reach-postgres')
-    expect(first).toContain('exit 3')
+    expect(first).toContain('the "Before a test drive" command, exited 3')
+    expect(first).not.toContain('echo could-not-reach-postgres')
     await until(() => turnEnded(sessionId))
 
     // The drive stops; a later drive fails again and the same worker picks it up.

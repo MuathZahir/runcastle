@@ -31,13 +31,14 @@ import type { Containment } from '../pty/job-object'
 import type { AppReadyTiming } from './app-readiness'
 import { pollAppReady } from './app-readiness'
 import type { DriveHookFailure, DriveHookResult } from './drive-hooks'
-import { describeHookResult, runDriveHook } from './drive-hooks'
+import { DRIVE_HOOK_SETTING, describeHookResult, driveHookSubject, runDriveHook } from './drive-hooks'
 import type { DriveIdentity } from './drive-env'
 import { describeDriveEnv, driveIdentityEnv, driveProcessEnv, parseEnvFile } from './drive-env'
 import type { EmitScope } from './events'
 import { emit, emitProject, emitScoped, newestProjectEvent } from './events'
 import { markVerified } from './findings'
 import { fillHttpRequest, parseHttpRequest } from './http-request'
+import { maskCommand } from '../util/mask-secrets'
 import { allProjects, getProjectById, hasActiveRun, tryGetFeature } from './repo'
 import type { ScenarioRunResult } from './scenarios'
 import {
@@ -2897,11 +2898,12 @@ const DRY_RUN_SLUG = 'prep-dry-run'
 
 /** A hook as the dry-run result reports it — the tail is what the agent debugs from. */
 export interface DryRunHookReport {
-  command: string
+  /** The hook's setting ("Before a test drive"); never the command's text. */
+  setting: string
   ok: boolean
   exitCode: number | null
   timedOut: boolean
-  /** Trailing lines of the command's own output (tail-limited by the runner). */
+  /** Trailing lines of the command's own output (tail-limited and masked by the runner). */
   output: string
 }
 
@@ -3031,7 +3033,7 @@ async function startDryRun(ctx: AppCtx, project: Project): Promise<DryRunResult>
     ok: true,
     action: 'start',
     envKeys: keys,
-    ...(setup ? { setup: hookReport(setup) } : {}),
+    ...(setup ? { setup: hookReport(setup, 'setup') } : {}),
     ...liveFields(state),
   }
 }
@@ -3092,7 +3094,7 @@ async function stopDryRun(
     ok: true,
     action: 'stop',
     identity: { slug: DRY_RUN_SLUG, branch: state.branch },
-    ...(teardown ? { teardown: hookReport(teardown) } : {}),
+    ...(teardown ? { teardown: hookReport(teardown, 'teardown') } : {}),
     verified: failure ? [] : participating,
     ...(failure ? { failure } : {}),
   }
@@ -3167,9 +3169,9 @@ function liveFields(
   }
 }
 
-function hookReport(run: DriveHookRun): DryRunHookReport {
+function hookReport(run: DriveHookRun, phase: 'setup' | 'teardown'): DryRunHookReport {
   const { ok, exitCode, timedOut, output } = run.result
-  return { command: run.command, ok, exitCode, timedOut, output }
+  return { setting: DRIVE_HOOK_SETTING[phase], ok, exitCode, timedOut, output }
 }
 
 // --- project drive ----------------------------------------------------------
@@ -3702,13 +3704,16 @@ async function runDriveHookStep(
   const cmd = command?.trim()
   if (!cmd) return undefined
 
+  // Every event names the hook by its setting, never quotes it: a project may
+  // write keys into the command (the-drive-s-setup-never-prints-secrets-either
+  // decision 4). `result.output` arrives masked from the runner.
   emitScoped(ctx, scope, {
     type: `testdrive.${phase}_started`,
     message:
       phase === 'setup'
-        ? `preparing environment: \`${cmd}\``
-        : `tearing down environment: \`${cmd}\``,
-    data: { command: cmd },
+        ? `preparing environment: running ${driveHookSubject(phase)}`
+        : `tearing down environment: running ${driveHookSubject(phase)}`,
+    data: { setting: DRIVE_HOOK_SETTING[phase] },
   })
 
   // A setup hook's job is held and handed back on `result.containment`: what it
@@ -3717,17 +3722,17 @@ async function runDriveHookStep(
   if (result.ok) {
     emitScoped(ctx, scope, {
       type: `testdrive.${phase}_ok`,
-      message: describeHookResult(cmd, result),
-      data: { command: cmd, durationMs: result.durationMs },
+      message: describeHookResult(phase, cmd, result),
+      data: { setting: DRIVE_HOOK_SETTING[phase], durationMs: result.durationMs },
     })
     return { command: cmd, result }
   }
 
   emitScoped(ctx, scope, {
     type: `testdrive.${phase}_failed`,
-    message: `${describeHookResult(cmd, result)}${result.output ? `\n${result.output}` : ''}`,
+    message: describeHookResult(phase, cmd, result),
     data: {
-      command: cmd,
+      setting: DRIVE_HOOK_SETTING[phase],
       exitCode: result.exitCode,
       timedOut: result.timedOut,
       output: result.output,
@@ -3738,7 +3743,6 @@ async function runDriveHookStep(
     result,
     failure: {
       phase,
-      command: cmd,
       exitCode: result.exitCode,
       timedOut: result.timedOut,
       output: result.output,
@@ -3811,7 +3815,9 @@ async function detectDbDrift(
   }
   if (files.length === 0) return undefined
 
-  const resetCommand = project.dbResetCommand?.trim() || undefined
+  // Shown so the human can run it, so it stays, with its keys masked (decision 6).
+  const configuredReset = project.dbResetCommand?.trim()
+  const resetCommand = configuredReset ? maskCommand(configuredReset) : undefined
   const drift: DbDrift = { files, ...(resetCommand ? { resetCommand } : {}) }
 
   emit(ctx, feature.id, {

@@ -191,7 +191,7 @@ describe.skipIf(!AVAILABLE)('design server', () => {
       command: FAKE_DEV,
     })
     const started = listAfter(ctx, feature.id, 0).find((e) => e.type === 'design.server_started')
-    expect(started?.data).toEqual({ url: info.url, port: info.port, command: FAKE_DEV })
+    expect(started?.data).toEqual({ url: info.url, port: info.port })
     expect(ptyRegistry().has(designPaneId(feature.id))).toBe(true)
   }, 15000)
 

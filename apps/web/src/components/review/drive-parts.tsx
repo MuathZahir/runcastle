@@ -93,8 +93,7 @@ export function DriveSetupFailed({
       failure={failure}
       explanation={
         <>
-          The branch is checked out, but <code className="font-mono">{failure.command}</code>{' '}
-          {failure.outcome} — so whatever it was meant to bring up is probably not running. An agent
+          The branch is checked out, but <DriveCommandName failure={failure} /> {failure.outcome} — so whatever it was meant to bring up is probably not running. An agent
           can read this failure on your machine, repair the environment and retry the drive.
         </>
       }
@@ -129,7 +128,22 @@ export function DriveButtonRefusal({ reason }: { reason: string }) {
 }
 
 /**
- * The setup failure as read: what the command was, how it ended, and its own
+ * Which drive command failed, by its setting and linked to it: never its text,
+ * since a project may write keys into it
+ * (the-drive-s-setup-never-prints-secrets-either decision 4).
+ */
+export function DriveCommandName({ failure }: { failure: DriveFailure }) {
+  return (
+    <>
+      the “
+      <SettingsLink location={{ page: 'project', field: failure.setting.field }}>{failure.setting.label}</SettingsLink>
+      ” command
+    </>
+  )
+}
+
+/**
+ * The setup failure as read: which command it was, how it ended, and its own
  * output behind a disclosure. The way out is the caller's — a feature drive
  * offers Fix drive, a project drive offers preparation.
  */
