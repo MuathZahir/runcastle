@@ -54,7 +54,7 @@ Tested at the service seam: settings tests check the new events carry no value; 
 
 Who builds what: the lead alone (small feature), then one review reading the diff (`gates`): nothing a user meets changes on screen.
 
-**What the upgrade step will change on this install.** A dry run on a copy of this install's database (126,311 events) changed **3,089 events** and **17 failed workers' failure lines**. The live database changes once, at the first start of a server with this change, and that cannot be undone; the server's terminal prints the count, and the marker file `command-text-masked` in the data folder keeps it. The event types it rewrites: settings changes of command settings, the drive's setup and teardown lines, the dev server and design server lines, the dev database drift line, worker setup failures, and the retired burn engine's and preparation's setup and "established" lines (the dry run found these two also quoted commands).
+**What the upgrade step will change on this install.** A dry run on a copy of this install's database (126,311 events) changed **3,097 events** and **2 failed workers' failure lines** (only old folder-setup failures; every other failure line, such as one naming the branch where a worker's commits are, is left as it is). The live database changes once, at the first start of a server with this change, and that cannot be undone; the server's terminal prints the count, and the marker file `command-text-masked` in the data folder keeps it. The event types it rewrites: settings changes of command settings, the drive's setup and teardown lines, the dev server and design server lines, the dev database drift line, worker setup failures, the retired burn engine's setup and "could not run verification" lines, and preparation's setup and "established" lines (the dry run and the review found these also quoted commands).
 
 **Places checked for any remaining writer of command text.**
 - Settings-change events: fixed (decision 2).
@@ -63,6 +63,7 @@ Who builds what: the lead alone (small feature), then one review reading the dif
 - Worker failure line on the worker's record: old rows masked (decision 4).
 - Scenario worker's brief: now masks keys in the runner (decision 5).
 - Fix drive brief: already masked.
+- Review worker's brief: now masks keys in the verify commands it gives the reviewer to run (found by the review).
 - Machine-move report (terminal and file): now masks the commands it lists (decision 5).
 - Machine-move pack: copies the database whole, so it carries whatever the event log holds; clean once the step has run.
 - Tool results of `set_scenario_runner` and `start_design_server`: echo the command the agent itself sent; left.
