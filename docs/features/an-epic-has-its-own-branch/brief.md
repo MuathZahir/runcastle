@@ -118,7 +118,9 @@ Involve me in: Everything
 
 **A feature's Merge in an epic.** The feature bar's quiet Merge (from "A simpler feature top bar") merges an epic's feature into the epic's branch, not main; its tip says so ("Merge into epic/billing-export"), so the button never claims to ship to main.
 
-**Archive.** Archive replaces Delete: a state beside closed (hidden from the sidebar and from routing targets), Unarchive clears it; branch, folder and features untouched. The delete service and its dialog go.
+**Archive.** Archive replaces Delete: a state beside closed (hidden from the sidebar and from routing targets), Unarchive clears it; branch, folder and features untouched. The delete service and its dialog go. An archived epic's page shows only "Archived · Unarchive" above the composer, with no branch status or Merge to main; a message written in it unarchives it (as in the approved design).
+
+**Designs.** Approved 2026-11-28: "An epic's page" (`apps/web/preview/epic-branch.html`: the bar's `EpicMainStatus` and `EpicMergeButton` from `EpicMainBar.tsx`, the Complete card, the Completed and Archived lines, the sidebar's "N not on main") and "All epics" (`apps/web/preview/all-epics-archive.html`: Open, Completed and Archived tabs). The wiring connects them to real data and never restyles.
 
 **Epic drive.** The project drive started from an epic's page drives the epic's branch (detached in the human's checkout, since the epic's folder holds the branch).
 
