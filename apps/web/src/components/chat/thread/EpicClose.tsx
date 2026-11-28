@@ -59,24 +59,32 @@ export interface ShippedFeature {
   mergedAt: number
 }
 
+/** What Complete will do, in a line: merge what main lacks, then close; or only close. */
+export function completeWords(offMain: number): string {
+  if (offMain <= 0) return 'Everything is on main; this closes the epic.'
+  return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to main, then closes the epic.`
+}
+
 /**
  * The offer at the end of an epic's chat once nothing it started is still in
- * progress (close-and-delete-epics decision 8): runcastle's own card, shown
- * when the epic's agent judges the epic finished, so it has one look and one
- * wording. A wrap-up: the epic's mark and name on its own colour, that its work
- * has all merged, what it shipped and how long it ran, its last few merges, and
- * Close epic as the one primary. It stays at the thread's end until it is
- * answered or new work starts; "Not now" hides it.
+ * progress (close-and-delete-epics decision 8; an-epic-has-its-own-branch):
+ * runcastle's own card, shown when the epic's agent judges the epic finished,
+ * so it has one look and one wording. A wrap-up: the epic's mark and name on
+ * its own colour, that its work has all merged into its branch, what it
+ * shipped and how long it ran, its last few merges, what Complete does to
+ * main, and Complete epic as the one primary. It stays at the thread's end
+ * until it is answered or new work starts; "Not now" hides it.
  */
-export function EpicCloseOffer({
+export function EpicCompleteOffer({
   epic,
   shipped,
   drafts,
   startedAt,
   recent,
+  offMain = 0,
   now: nowProp,
   busy = false,
-  onClose,
+  onComplete,
   onLater,
 }: {
   /** The epic as the sidebar draws it: its name, colour and icon. */
@@ -89,9 +97,11 @@ export function EpicCloseOffer({
   startedAt: number
   /** Its last few merges, newest first (about three). */
   recent: readonly ShippedFeature[]
+  /** Its features on its branch and not yet on main, which Complete merges first. */
+  offMain?: number
   now?: number
   busy?: boolean
-  onClose: () => void
+  onComplete: () => void
   onLater: () => void
 }) {
   const now = nowProp ?? Date.now()
@@ -165,19 +175,19 @@ export function EpicCloseOffer({
                 <IconChevronRight size={12} className="text-icon" />
                 Backlog
               </span>{' '}
-              when it closes.
+              when it completes.
             </span>
           </p>
         )}
 
         <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border-subtle bg-fill-card px-5 py-3">
-          <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">Leaves the sidebar · writing here opens it again</p>
+          <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain)}</p>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" disabled={busy} onClick={onLater}>
               Not now
             </Button>
-            <Button variant="primary" icon={<IconArchive />} loading={busy} onClick={onClose}>
-              Close epic
+            <Button variant="primary" icon={<IconCheck />} loading={busy} onClick={onComplete}>
+              {busy && offMain > 0 ? 'Merging…' : 'Complete epic'}
             </Button>
           </div>
         </div>
@@ -187,25 +197,53 @@ export function EpicCloseOffer({
 }
 
 /**
- * The bar above a closed epic's composer (decision 10): that it is closed and
- * when, that writing opens it again, and Reopen for opening it without a word.
+ * The bar above a finished epic's composer (close-and-delete-epics decision
+ * 10; an-epic-has-its-own-branch). Completed: when, that writing opens it
+ * again, and Reopen for opening it without a word. Archived: when, that it is
+ * out of the sidebar, and Unarchive.
  */
-export function EpicClosedLine({ closedAt, now, busy = false, onReopen }: { closedAt: number; now?: number; busy?: boolean; onReopen: () => void }) {
+export function EpicClosedLine({
+  closedAt,
+  archivedAt,
+  now,
+  busy = false,
+  onReopen,
+  onUnarchive,
+}: {
+  closedAt?: number
+  /** Archived outranks completed: an archived epic only comes back with Unarchive. */
+  archivedAt?: number
+  now?: number
+  busy?: boolean
+  onReopen?: () => void
+  onUnarchive?: () => void
+}) {
+  const archived = archivedAt !== undefined
+  const at = archivedAt ?? closedAt
+  if (at === undefined) return null
   return (
     <div
       role="status"
       className="card flex min-h-11 min-w-0 animate-rise-in items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-2"
     >
       <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-well text-icon ring-1 ring-border-subtle ring-inset">
-        <IconArchive size={14} />
+        {archived ? <IconArchive size={14} /> : <IconCheck size={14} />}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">
-        <span className="font-medium text-text">Closed {agoWords(closedAt, now ?? Date.now())}</span>
-        <span className="text-text-tertiary"> · Writing here opens it again</span>
+        <span className="font-medium text-text">
+          {archived ? 'Archived' : 'Completed'} {agoWords(at, now ?? Date.now())}
+        </span>
+        <span className="text-text-tertiary">{archived ? ' · Out of the sidebar, everything kept' : ' · Writing here opens it again'}</span>
       </span>
-      <Button icon={<IconUndo />} loading={busy} onClick={onReopen}>
-        Reopen
-      </Button>
+      {archived ? (
+        <Button icon={<IconUndo />} loading={busy} onClick={onUnarchive}>
+          Unarchive
+        </Button>
+      ) : (
+        <Button icon={<IconUndo />} loading={busy} onClick={onReopen}>
+          Reopen
+        </Button>
+      )}
     </div>
   )
 }

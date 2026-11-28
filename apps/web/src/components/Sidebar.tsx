@@ -183,12 +183,10 @@ export function Sidebar(props: SidebarProps) {
   const published = useSidebarThreads()
   const threadActions = useThreadActions()
   const [renaming, setRenaming] = useState<{ threadId: string; title: string } | null>(null)
-  // An epic's menu, with Close and Delete (close-and-delete-epics decision 4): the same builder the All epics page uses.
+  // An epic's menu, with Complete and Archive (an-epic-has-its-own-branch): the same builder the All epics page uses.
   const epicActions = useEpicActions({
-    projectId,
-    threads: threadList ?? [],
     features,
-    onDeleted: (ids) => {
+    onArchived: (ids) => {
       if (projectThreads?.current && ids.includes(projectThreads.current)) projectThreads.allConversations?.()
     },
   })

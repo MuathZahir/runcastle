@@ -381,10 +381,10 @@ describe('the header drive door', () => {
     threads = [entry('sess_started', 'Started', Date.now())]
   })
 
-  it('is a quiet Test drive in the header, around every chat', () => {
+  it('is a bordered Test drive in the header, around every chat', () => {
     mount()
     const button = screen.getByRole('button', { name: 'Test drive' })
-    expect(button.getAttribute('data-variant')).toBe('ghost')
+    expect(button.getAttribute('data-variant')).toBe('secondary')
     expect(button.closest('header')).not.toBeNull()
   })
 

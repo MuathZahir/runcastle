@@ -30,6 +30,12 @@ export interface Epic {
    * behind the "2 parked" line. Up-next drafts are in `features`, with the work in motion.
    */
   parked?: FeatureListItem[]
+  /**
+   * How many of its features merged into its branch and not yet into main
+   * (an-epic-has-its-own-branch): the tray's "3 not on main". Absent or 0 while
+   * main has everything.
+   */
+  offMain?: number
 }
 
 /** One group of the list, in display order: an epic. Features with no epic have their own section (new-work-finds-its-own-home). */

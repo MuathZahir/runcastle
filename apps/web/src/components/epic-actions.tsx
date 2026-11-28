@@ -5,10 +5,9 @@ import { useToast } from '../lib/toast'
 import type { FeatureListItem } from '../lib/api'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { useThreadActions } from '../lib/use-thread'
-import { IconArchive, IconDoc, IconTrash, IconUndo } from '../icons'
+import { IconArchive, IconCheck, IconDoc, IconUndo } from '../icons'
 import type { FeatureAction } from './FeatureActionsMenu'
-import type { EpicBulkActions } from './project/ConversationsPage'
-import { DeleteEpicsDialog } from './DeleteEpicsDialog'
+import type { ArchivableEpic, EpicBulkActions } from './project/ConversationsPage'
 import { EpicLookPopover } from './EpicLookPopover'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
 
@@ -18,7 +17,7 @@ export function featuresOf(epicId: string, features: readonly FeatureListItem[])
 }
 
 /**
- * Why the epic cannot be closed or deleted now (close-and-delete-epics decision 7),
+ * Why the epic cannot be completed or archived now (close-and-delete-epics decision 7),
  * or null: one of its features in progress, or its own agent working. The same
  * rule the server refuses by (`epicBlockedReason` in core).
  */
@@ -26,32 +25,67 @@ export function blockedReasonOf(t: ThreadEntry, features: readonly FeatureListIt
   return epicBlockedReason({ working: t.state === 'working', features: featuresOf(t.id, features) })
 }
 
+/** What each item of an epic's "…" does. */
+export interface EpicMenuHandlers {
+  rename: () => void
+  look: () => void
+  exportMarkdown: () => void
+  complete: () => void
+  reopen: () => void
+  archive: () => void
+  unarchive: () => void
+}
+
+/**
+ * An epic's "…" items, in order (an-epic-has-its-own-branch): Rename, Colour
+ * and icon, Export; then, open, Complete epic and Archive epic, greyed with
+ * `blocked` while the epic is busy; completed, Reopen epic and Archive epic;
+ * archived, Unarchive epic alone.
+ */
+export function epicMenu(t: ArchivableEpic, blocked: string | null, on: EpicMenuHandlers): FeatureAction[] {
+  const busy = blocked ? { disabled: blocked } : {}
+  const own: FeatureAction[] = [
+    { key: 'rename', label: 'Rename…', onSelect: on.rename },
+    { key: 'look', label: 'Colour and icon…', onSelect: on.look },
+    { key: 'export', label: 'Export as Markdown', icon: <IconDoc />, onSelect: on.exportMarkdown, ruleAfter: true },
+  ]
+  // Archived, it only comes back; Unarchive returns it to the shelf it left.
+  if (t.archivedAt !== undefined) return [...own, { key: 'unarchive', label: 'Unarchive epic', icon: <IconUndo />, onSelect: on.unarchive }]
+  return [
+    ...own,
+    t.closedAt !== undefined
+      ? { key: 'reopen', label: 'Reopen epic', icon: <IconUndo />, onSelect: on.reopen }
+      : { key: 'complete', label: 'Complete epic', icon: <IconCheck />, onSelect: on.complete, ...busy },
+    { key: 'archive', label: 'Archive epic', icon: <IconArchive />, onSelect: on.archive, ...busy },
+  ]
+}
+
 /**
  * An epic's "…" menu and what its lifecycle actions open (close-and-delete-epics
- * decisions 4, 7, 9): Rename, Colour and icon, Export, then Close (or Reopen)
- * and Delete, greyed with the reason while the epic is busy. One builder for the
+ * decisions 4, 7, 9; an-epic-has-its-own-branch): Rename, Colour and icon,
+ * Export, then Complete epic (or Reopen) and Archive epic (or Unarchive), the
+ * open epic's two greyed with the reason while it is busy. One builder for the
  * sidebar's epics and the All epics page, so they read and act alike; `bulk` is
  * the page's selection bar over the same calls. Render `dialogs` beside the rows.
+ *
+ * Complete is today's close: the merge of what is left to main comes with the
+ * server half. Archive and Unarchive have no server call yet, so they only say
+ * so; `onArchived` is where the epic in front will leave once they do.
  */
 export function useEpicActions({
-  projectId,
-  threads,
   features,
-  onDeleted,
 }: {
-  projectId: string
-  threads: readonly ThreadEntry[]
   features: readonly FeatureListItem[]
-  /** After the server deleted these epics: leave a page that showed one. */
-  onDeleted?: (ids: string[]) => void
+  /** After the server archived these epics: leave a page that showed one. */
+  onArchived?: (ids: string[]) => void
 }): {
-  menuFor: (t: ThreadEntry) => FeatureAction[]
+  menuFor: (t: ArchivableEpic) => FeatureAction[]
   blockedFor: (t: ThreadEntry) => string | null
   bulk: EpicBulkActions
-  close: (ids: string[]) => void
+  complete: (ids: string[]) => void
   reopen: (ids: string[]) => void
   dismissOffer: (id: string) => void
-  closing: boolean
+  completing: boolean
   reopening: boolean
   dialogs: ReactNode
 } {
@@ -60,7 +94,6 @@ export function useEpicActions({
   const threadActions = useThreadActions()
   const [renaming, setRenaming] = useState<{ threadId: string; title: string } | null>(null)
   const [lookOf, setLookOf] = useState<ThreadEntry | null>(null)
-  const [deleting, setDeleting] = useState<string[] | null>(null)
 
   // The server's events refresh both lists; these only spare the wait.
   const refresh = () => {
@@ -70,38 +103,26 @@ export function useEpicActions({
   const closeM = trpc.thread.close.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const reopenM = trpc.thread.reopen.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const dismissM = trpc.thread.dismissCloseOffer.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
-  const deleteM = trpc.thread.delete.useMutation({
-    onSuccess: (_r, { threadIds }) => {
-      // Gone from the project's list at once, not when the refetch lands a moment later.
-      utils.thread.list.setData({ projectId }, (list) => list?.filter((t) => !threadIds.includes(t.id)))
-      refresh()
-      setDeleting(null)
-      onDeleted?.(threadIds)
-    },
-    onError: (e) => toast.push(e.message),
-  })
 
   const blockedFor = (t: ThreadEntry) => blockedReasonOf(t, features)
-  const close = (ids: string[]) => ids.length > 0 && closeM.mutate({ threadIds: ids })
+  const complete = (ids: string[]) => ids.length > 0 && closeM.mutate({ threadIds: ids })
   // Reopen takes one epic; the selection bar's reopens them one call each.
   const reopen = (ids: string[]) => ids.forEach((threadId) => reopenM.mutate({ threadId }))
+  // No server call yet (the server half of an-epic-has-its-own-branch).
+  const archive = (ids: string[]) => ids.length > 0 && toast.push('Archiving epics comes with the server change')
+  const unarchive = (ids: string[]) => ids.length > 0 && toast.push('Unarchiving epics comes with the server change')
 
-  const menuFor = (t: ThreadEntry): FeatureAction[] => {
-    const blocked = blockedFor(t)
-    const busy = blocked ? { disabled: blocked } : {}
-    return [
-      { key: 'rename', label: 'Rename…', onSelect: () => setRenaming({ threadId: t.id, title: t.title }) },
-      { key: 'look', label: 'Colour and icon…', onSelect: () => setLookOf(t) },
-      { key: 'export', label: 'Export as Markdown', icon: <IconDoc />, onSelect: () => threadActions.exportMarkdown(t.id, t.title), ruleAfter: true },
-      t.closedAt !== undefined
-        ? { key: 'reopen', label: 'Reopen epic', icon: <IconUndo />, onSelect: () => reopen([t.id]) }
-        : { key: 'close', label: 'Close epic', icon: <IconArchive />, onSelect: () => close([t.id]), ...busy },
-      { key: 'delete', label: 'Delete epic…', icon: <IconTrash />, danger: true, onSelect: () => setDeleting([t.id]), ...busy },
-    ]
-  }
+  const menuFor = (t: ArchivableEpic): FeatureAction[] =>
+    epicMenu(t, blockedFor(t), {
+      rename: () => setRenaming({ threadId: t.id, title: t.title }),
+      look: () => setLookOf(t),
+      exportMarkdown: () => threadActions.exportMarkdown(t.id, t.title),
+      complete: () => complete([t.id]),
+      reopen: () => reopen([t.id]),
+      archive: () => archive([t.id]),
+      unarchive: () => unarchive([t.id]),
+    })
 
-  const picked = deleting ? threads.filter((t) => deleting.includes(t.id)) : []
-  const theirs = features.filter((f) => f.chatId !== null && deleting?.includes(f.chatId))
   const dialogs = (
     <>
       {lookOf && <EpicLookPopover key={lookOf.id} chat={lookOf} onClose={() => setLookOf(null)} />}
@@ -115,27 +136,17 @@ export function useEpicActions({
           }}
         />
       )}
-      {deleting && picked.length > 0 && (
-        <DeleteEpicsDialog
-          titles={picked.map((t) => t.title)}
-          drafts={theirs.filter((f) => f.status === 'draft').length}
-          shipped={theirs.filter((f) => f.status === 'shipped').length}
-          busy={deleteM.isPending}
-          onCancel={() => setDeleting(null)}
-          onConfirm={() => deleteM.mutate({ threadIds: deleting })}
-        />
-      )}
     </>
   )
 
   return {
     menuFor,
     blockedFor,
-    bulk: { close, reopen, delete: (ids) => setDeleting(ids) },
-    close,
+    bulk: { complete, reopen, archive, unarchive },
+    complete,
     reopen,
     dismissOffer: (threadId) => dismissM.mutate({ threadId }),
-    closing: closeM.isPending,
+    completing: closeM.isPending,
     reopening: reopenM.isPending,
     dialogs,
   }

@@ -9,7 +9,7 @@ import { ToastProvider } from '../src/lib/toast'
 import type { ThreadItem } from '../src/lib/chat-thread'
 import { ChatThread } from '../src/components/chat/thread/ChatThread'
 import { Composer } from '../src/components/chat/thread/Composer'
-import { EpicCloseOffer, EpicClosedLine } from '../src/components/chat/thread/EpicClose'
+import { EpicCompleteOffer, EpicClosedLine } from '../src/components/chat/thread/EpicClose'
 import { EpicGlyph } from '../src/components/SidebarEpics'
 import { applyStoredTheme } from '../src/lib/theme'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
@@ -101,13 +101,13 @@ function Page() {
             state="idle"
             tail={
               offer ? (
-                <EpicCloseOffer
+                <EpicCompleteOffer
                   epic={EPIC}
                   startedAt={now - 23 * DAY}
                   recent={RECENT}
                   shipped={28}
                   drafts={s.drafts}
-                  onClose={() => {
+                  onComplete={() => {
                     setOffer(false)
                     setClosedAt(Date.now())
                   }}

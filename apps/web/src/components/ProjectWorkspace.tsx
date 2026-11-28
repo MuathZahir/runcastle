@@ -37,7 +37,7 @@ import { epicIsOpen } from '@runcastle/core'
 import type { ThreadEntry } from '../lib/chat-thread'
 import type { FeatureListItem } from '../lib/api'
 import { featuresOf, useEpicActions } from './epic-actions'
-import { EpicCloseOffer, EpicClosedLine } from './chat/thread/EpicClose'
+import { EpicCompleteOffer, EpicClosedLine } from './chat/thread/EpicClose'
 import { relTime } from '../lib/format'
 import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
 import { DotField } from './project/DotField'
@@ -441,14 +441,12 @@ export function ProjectWorkspace({
   })
   // An unstarted project's one action is its Start button: the header names nothing more.
   const inFrontEntry = inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
-  // An epic's Close, Reopen and Delete (close-and-delete-epics decisions 4, 7, 9):
+  // An epic's Complete, Reopen, Archive and Unarchive (an-epic-has-its-own-branch):
   // the All epics page's rows and bar, and the epic chat's offer and closed line.
-  // Deleting the epic in front leaves for All epics.
+  // Archiving the epic in front leaves for All epics.
   const epicActions = useEpicActions({
-    projectId,
-    threads: listed,
     features: featuresQ.data ?? [],
-    onDeleted: (ids) => {
+    onArchived: (ids) => {
       if (inFront && ids.includes(inFront)) {
         setFront(undefined)
         setListing(true)
@@ -696,14 +694,14 @@ function epicChatTail(
   const shipped = own.filter((f) => f.status === 'shipped').sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return {
     tail: (
-      <EpicCloseOffer
+      <EpicCompleteOffer
         epic={{ title: chat.title, color: chat.color ?? null, icon: chat.icon ?? null }}
         shipped={shipped.length}
         drafts={own.filter((f) => f.status === 'draft').length}
         startedAt={chat.createdAt}
         recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
-        busy={actions.closing}
-        onClose={() => actions.close([chat.id])}
+        busy={actions.completing}
+        onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}
       />
     ),
