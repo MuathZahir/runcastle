@@ -23,7 +23,7 @@ import { epicCrumb } from './SidebarEpics'
 import { featureInvolvement, involvementOpen, useSetInvolvement } from './involvement/InvolvementControls'
 import { InvolvementMenuLine } from './involvement/Involvement'
 import { jumpInChat, rowsShown } from '../lib/chat-jump'
-import { epicNameOf } from '../lib/feature-ui/epics'
+import { epicBaseOf, epicNameOf } from '../lib/feature-ui/epics'
 import {
   isNewThreadHotkey,
   newThreadShortcut,
@@ -933,9 +933,13 @@ export function Workspace({
   const refuseDrive = (a: NextAction | undefined): NextAction | undefined =>
     a && driveRefusal && a.kind === 'testDriveStart' ? { ...a, disabled: driveRefusal } : a
   const unrefused: HeaderActions = status ? headerActions(ns, status) : { overflow: [] }
+  // An epic's feature merges into the epic's branch, not main: Merge's tip says
+  // so (an-epic-has-its-own-branch build notes), so it never claims to ship to main.
+  const epicBase = epicBaseOf(feature, projectThreads.data ?? [])
   const headerRow: HeaderActions = {
     ...unrefused,
     ...(unrefused.action ? { action: refuseDrive(unrefused.action) } : {}),
+    ...(unrefused.merge && epicBase ? { merge: { ...unrefused.merge, hint: `Merge into ${epicBase}` } } : {}),
     overflow: unrefused.overflow.map((a) => refuseDrive(a)!),
   }
 

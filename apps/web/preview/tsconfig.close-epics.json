@@ -8,7 +8,10 @@
     "jsx": "react-jsx",
     "paths": {
       "@runcastle/server": ["../../../packages/server/src/trpc/router.ts"],
-      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"]
+      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"],
+      // The shared design-report helper lives outside apps/web: point its imports here.
+      "react": ["../node_modules/@types/react"],
+      "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
   "include": ["./all-epics.tsx", "./epic-close.tsx", "./close-epics-data.ts"]

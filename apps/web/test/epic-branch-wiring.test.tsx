@@ -1,0 +1,307 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState, type ReactNode } from 'react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ThreadEntry } from '../src/lib/chat-thread'
+
+/**
+ * The epic's branch wired to the server (an-epic-has-its-own-branch decisions
+ * 3, 8, 9, 13): the bar's Merge to main and its refusal card, Complete's
+ * refusal, Archive and Unarchive through their mutations, and the All epics
+ * page's Archived tab over the real hook.
+ */
+
+/** Each mutation the components ask for: what it was sent, and a way to answer it as the server would. */
+const server = vi.hoisted(() => ({
+  sent: {} as Record<string, unknown[]>,
+  answer: {} as Record<string, (result: unknown) => void>,
+  fail: {} as Record<string, (message: string) => void>,
+}))
+
+vi.mock('../src/trpc', async () => {
+  const { useState: useHookState } = await import('react')
+  const mutation =
+    (name: string) =>
+    (opts: { onSuccess?: (r: never) => void; onError?: (e: { message: string }) => void } = {}) => {
+      const [pending, setPending] = useHookState(false)
+      server.answer[name] = (result) => {
+        setPending(false)
+        opts.onSuccess?.(result as never)
+      }
+      server.fail[name] = (message) => {
+        setPending(false)
+        opts.onError?.({ message })
+      }
+      return {
+        isPending: pending,
+        mutate: (input: unknown) => {
+          ;(server.sent[name] ??= []).push(input)
+          setPending(true)
+        },
+      }
+    }
+  const invalidate = { invalidate: () => Promise.resolve() }
+  return {
+    trpc: {
+      useUtils: () => ({ thread: { list: invalidate, export: { fetch: vi.fn() } }, feature: { list: invalidate } }),
+      thread: {
+        mergeToMain: { useMutation: mutation('mergeToMain') },
+        complete: { useMutation: mutation('complete') },
+        reopen: { useMutation: mutation('reopen') },
+        archive: { useMutation: mutation('archive') },
+        unarchive: { useMutation: mutation('unarchive') },
+        dismissCloseOffer: { useMutation: mutation('dismissCloseOffer') },
+        rename: { useMutation: mutation('rename') },
+      },
+    },
+  }
+})
+
+import { EpicMerge, askEpicWords } from '../src/components/project/EpicMerge'
+import { useEpicActions } from '../src/components/epic-actions'
+import { ConversationsPage } from '../src/components/project/ConversationsPage'
+import { ToastProvider } from '../src/lib/toast'
+import { TooltipProvider } from '../src/ui/tooltip'
+import { readDraft, writeDraft } from '../src/lib/drafts'
+import { setEpicRefusal } from '../src/lib/epic-refusals'
+import { epicBaseOf, epicsFrom } from '../src/lib/feature-ui/epics'
+import { threadIsActive } from '../src/lib/sidebar-threads'
+import type { FeatureListItem } from '../src/lib/api'
+
+const NOW = new Date(2026, 10, 28, 12, 0, 0).getTime()
+const DAY = 24 * 3_600_000
+
+const epic = (over: Partial<ThreadEntry> = {}): ThreadEntry => ({
+  id: 'sess_billing',
+  title: 'Billing Export',
+  role: 'project',
+  state: 'idle',
+  createdAt: NOW - 3 * DAY,
+  updatedAt: NOW - DAY,
+  runtime: 'claude-code',
+  need: null,
+  epicNamed: true,
+  epicBranch: 'epic/billing-export',
+  featuresOffMain: 3,
+  notesOffMain: true,
+  ...over,
+})
+
+const wrap = (node: ReactNode) =>
+  render(
+    <TooltipProvider>
+      <ToastProvider>{node}</ToastProvider>
+    </TooltipProvider>,
+  )
+
+/** The toasts on screen, by their words. */
+const toasts = () => document.body.textContent ?? ''
+
+beforeEach(() => {
+  for (const k of Object.keys(server.sent)) delete server.sent[k]
+})
+afterEach(() => {
+  cleanup()
+  setEpicRefusal('sess_billing', null)
+  writeDraft('sess_billing', '', true)
+})
+
+describe("the epic bar's Merge to main", () => {
+  it('merges the epic, says Merging while it runs, and says what reached main', () => {
+    wrap(<EpicMerge epic={epic()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
+    expect(server.sent.mergeToMain).toEqual([{ threadId: 'sess_billing' }])
+    expect(screen.getByRole('button', { name: /Merging/ })).toBeTruthy()
+    act(() => server.answer.mergeToMain!({ ok: true, merged: true, target: 'main', sha: 'abc' }))
+    expect(screen.queryByRole('button', { name: /Merging/ })).toBeNull()
+    expect(toasts()).toContain('3 features merged to main')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('names the uncommitted files a dirty checkout holds, in the server’s words', () => {
+    wrap(<EpicMerge epic={epic()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
+    const message = '2 uncommitted file(s) in your checkout the merge would touch: src/a.ts, src/b.ts. Commit or discard them first.'
+    act(() => server.answer.mergeToMain!({ ok: false, kind: 'dirty', target: 'main', files: ['src/a.ts', 'src/b.ts'], message }))
+    const card = screen.getByRole('alert')
+    expect(card.textContent).toContain(message)
+    // Only a conflict is the epic's to fix.
+    expect(screen.queryByRole('button', { name: 'Ask the epic' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('on a conflict, Ask the epic puts the ask in the epic’s composer and the card goes', () => {
+    wrap(<EpicMerge epic={epic()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
+    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    act(() => server.answer.mergeToMain!({ ok: false, kind: 'conflict', target: 'main', files: ['src/billing.ts'], message }))
+    expect(screen.getByRole('alert').textContent).toContain(message)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the epic' }))
+    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts']))
+    expect(readDraft('sess_billing')).toContain('bring main into the epic’s branch')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('says a drive holding the slot in a toast', () => {
+    wrap(<EpicMerge epic={epic()} />)
+    fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
+    act(() => server.fail.mergeToMain!('A test drive holds the slot. Stop it first.'))
+    expect(toasts()).toContain('A test drive holds the slot')
+    expect(screen.getByRole('button', { name: /Merge to main/ })).toBeTruthy()
+  })
+
+  it('has no button once everything is on main', () => {
+    wrap(<EpicMerge epic={epic({ featuresOffMain: 0, notesOffMain: false })} />)
+    expect(screen.queryByRole('button', { name: /Merge to main/ })).toBeNull()
+  })
+})
+
+/** The hook as a surface uses it, its API handed to the test. */
+function Actions({ onArchived, onApi, children }: { onArchived?: (ids: string[]) => void; onApi: (a: ReturnType<typeof useEpicActions>) => void; children?: ReactNode }) {
+  const api = useEpicActions({ features: [], ...(onArchived ? { onArchived } : {}) })
+  onApi(api)
+  return (
+    <>
+      {children}
+      {api.dialogs}
+    </>
+  )
+}
+
+const select = (actions: ReturnType<typeof useEpicActions>, t: ThreadEntry, key: string) =>
+  act(() => actions.menuFor(t).find((a) => a.key === key)!.onSelect({ current: null }))
+
+describe("an epic's Complete, Archive and Unarchive", () => {
+  let api: ReturnType<typeof useEpicActions>
+  const onApi = (a: ReturnType<typeof useEpicActions>) => (api = a)
+
+  it('archives through the server, then leaves the archived epic’s page', () => {
+    const onArchived = vi.fn()
+    wrap(<Actions onApi={onApi} onArchived={onArchived} />)
+    select(api, epic(), 'archive')
+    expect(server.sent.archive).toEqual([{ threadIds: ['sess_billing'] }])
+    expect(onArchived).not.toHaveBeenCalled()
+    act(() => server.answer.archive!({ archived: ['sess_billing'] }))
+    expect(onArchived).toHaveBeenCalledWith(['sess_billing'])
+    expect(toasts()).toContain('Epic archived')
+    expect(toasts()).not.toContain('comes with the server change')
+  })
+
+  it('unarchives an archived epic, the one thing its menu offers', () => {
+    wrap(<Actions onApi={onApi} />)
+    const archived = epic({ archivedAt: NOW - DAY })
+    expect(api.menuFor(archived).map((a) => a.key)).toEqual(['rename', 'look', 'export', 'unarchive'])
+    select(api, archived, 'unarchive')
+    expect(server.sent.unarchive).toEqual([{ threadIds: ['sess_billing'] }])
+  })
+
+  it('completes through the server; a refused merge says why in a toast when the epic is not in front', () => {
+    wrap(<Actions onApi={onApi} />)
+    select(api, epic(), 'complete')
+    expect(server.sent.complete).toEqual([{ threadIds: ['sess_billing'] }])
+    const message = "The epic's folder has 1 uncommitted file(s): notes.md. Ask the epic to commit them first."
+    act(() => server.answer.complete!({ ok: false, kind: 'dirty', target: '', files: ['notes.md'], message, threadId: 'sess_billing', completed: [] }))
+    expect(toasts()).toContain(message)
+  })
+
+  it('a refused Complete shows on the bar’s card when the epic is in front, not in a toast', () => {
+    wrap(
+      <Actions onApi={onApi}>
+        <EpicMerge epic={epic()} />
+      </Actions>,
+    )
+    select(api, epic(), 'complete')
+    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    act(() => server.answer.complete!({ ok: false, kind: 'conflict', target: 'main', files: ['a.ts'], message, threadId: 'sess_billing', completed: [] }))
+    const card = screen.getByRole('alert')
+    expect(card.textContent).toContain(message)
+    // The words are the card's alone: no toast repeats them.
+    expect(document.body.textContent!.split(message).length - 1).toBe(1)
+    expect(screen.getByRole('button', { name: 'Ask the epic' })).toBeTruthy()
+  })
+
+  it('says a completed epic is done', () => {
+    wrap(<Actions onApi={onApi} />)
+    select(api, epic(), 'complete')
+    act(() => server.answer.complete!({ ok: true, completed: ['sess_billing'] }))
+    expect(toasts()).toContain('Epic completed')
+  })
+})
+
+/** All epics as ProjectWorkspace wires it: the page over the hook. */
+function AllEpics({ threads }: { threads: ThreadEntry[] }) {
+  const actions = useEpicActions({ features: [] })
+  const [shown] = useState(threads)
+  return (
+    <>
+      <ConversationsPage threads={shown} onOpen={() => {}} actionsFor={actions.menuFor} blockedFor={actions.blockedFor} bulk={actions.bulk} now={NOW} />
+      {actions.dialogs}
+    </>
+  )
+}
+
+describe('All epics → Archived', () => {
+  const threads = [
+    epic({ id: 'e_open', title: 'Open one' }),
+    epic({ id: 'e_done', title: 'Done one', closedAt: NOW - 2 * DAY }),
+    epic({ id: 'e_arch', title: 'Shelved one', archivedAt: NOW - DAY }),
+  ]
+
+  it('counts each tab from closedAt and archivedAt, and lists the archived epic on Archived alone', () => {
+    wrap(<AllEpics threads={threads} />)
+    expect(screen.getByRole('radio', { name: /Open\s*1/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Completed\s*1/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Archived\s*1/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Shelved one' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: /Archived/ }))
+    expect(screen.getByRole('button', { name: 'Shelved one' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Open one' })).toBeNull()
+  })
+
+  it('unarchives the ticked ones through the server', () => {
+    wrap(<AllEpics threads={threads} />)
+    fireEvent.click(screen.getByRole('radio', { name: /Archived/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Shelved one' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive 1' }))
+    expect(server.sent.unarchive).toEqual([{ threadIds: ['e_arch'] }])
+  })
+
+  it('archives and completes several open epics through the server', () => {
+    const many = [epic({ id: 'e1', title: 'One' }), epic({ id: 'e2', title: 'Two' }), threads[2]!]
+    wrap(<AllEpics threads={many} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick One' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Two' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Archive 2' }))
+    expect(server.sent.archive).toEqual([{ threadIds: ['e1', 'e2'] }])
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick One' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Complete 1' }))
+    expect(server.sent.complete).toEqual([{ threadIds: ['e1'] }])
+  })
+})
+
+describe('the epic branch in the sidebar and on a feature', () => {
+  const feature = (over: Partial<FeatureListItem>): FeatureListItem => ({ id: 'f1', chatId: 'sess_billing', ...over }) as FeatureListItem
+
+  it("carries the server's off-main count to the sidebar's epic card", () => {
+    const { epics } = epicsFrom([epic({ featuresOffMain: 2 })], [], () => true)
+    expect(epics[0]!.offMain).toBe(2)
+  })
+
+  it('leaves an archived epic out of the sidebar, even in front', () => {
+    const at = { current: 'sess_billing', features: [], now: NOW }
+    expect(threadIsActive(epic(), at)).toBe(true)
+    expect(threadIsActive(epic({ archivedAt: NOW - DAY }), at)).toBe(false)
+  })
+
+  it("names the epic's branch as a feature's merge target only when it is the feature's base", () => {
+    const chats = [epic()]
+    expect(epicBaseOf(feature({ baseBranch: 'epic/billing-export' }), chats)).toBe('epic/billing-export')
+    // Started before the epic had a branch: it merges into main.
+    expect(epicBaseOf(feature({ baseBranch: 'main' }), chats)).toBeNull()
+    expect(epicBaseOf(feature({ chatId: null, baseBranch: 'epic/billing-export' }), chats)).toBeNull()
+  })
+})

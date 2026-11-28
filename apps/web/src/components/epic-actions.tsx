@@ -5,6 +5,7 @@ import { useToast } from '../lib/toast'
 import type { FeatureListItem } from '../lib/api'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { useThreadActions } from '../lib/use-thread'
+import { epicRefusalShown, refusalOf, setEpicRefusal } from '../lib/epic-refusals'
 import { IconArchive, IconCheck, IconDoc, IconUndo } from '../icons'
 import type { FeatureAction } from './FeatureActionsMenu'
 import type { ArchivableEpic, EpicBulkActions } from './project/ConversationsPage'
@@ -68,12 +69,14 @@ export function epicMenu(t: ArchivableEpic, blocked: string | null, on: EpicMenu
  * sidebar's epics and the All epics page, so they read and act alike; `bulk` is
  * the page's selection bar over the same calls. Render `dialogs` beside the rows.
  *
- * Complete is today's close: the merge of what is left to main comes with the
- * server half. Archive and Unarchive have no server call yet, so they only say
- * so; `onArchived` is where the epic in front will leave once they do.
+ * Complete merges what is left to main, then closes (`thread.complete`); a
+ * refused merge says why on the epic's bar when it is in front, else in a
+ * toast. Archive and Unarchive are `thread.archive` / `thread.unarchive`;
+ * `onArchived` is where the epic in front leaves once archived.
  */
 export function useEpicActions({
   features,
+  onArchived,
 }: {
   features: readonly FeatureListItem[]
   /** After the server archived these epics: leave a page that showed one. */
@@ -84,9 +87,11 @@ export function useEpicActions({
   bulk: EpicBulkActions
   complete: (ids: string[]) => void
   reopen: (ids: string[]) => void
+  unarchive: (ids: string[]) => void
   dismissOffer: (id: string) => void
   completing: boolean
   reopening: boolean
+  unarchiving: boolean
   dialogs: ReactNode
 } {
   const toast = useToast()
@@ -100,17 +105,44 @@ export function useEpicActions({
     void utils.thread.list.invalidate()
     void utils.feature.list.invalidate()
   }
-  const closeM = trpc.thread.complete.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
+  const completeM = trpc.thread.complete.useMutation({
+    onSuccess: (res) => {
+      refresh()
+      if (res.ok) {
+        const n = res.completed.length
+        if (n > 0) toast.push(n === 1 ? 'Epic completed' : `${n} epics completed`, 'success')
+        return
+      }
+      // Refused at one epic: its bar shows why when it is in front, else a toast says it.
+      setEpicRefusal(res.threadId, refusalOf(res))
+      if (!epicRefusalShown(res.threadId)) toast.push(res.message)
+    },
+    onError: (e) => toast.push(e.message),
+  })
+  const archiveM = trpc.thread.archive.useMutation({
+    onSuccess: ({ archived }) => {
+      refresh()
+      if (archived.length > 0) {
+        toast.push(archived.length === 1 ? 'Epic archived — All epics → Archived has it' : `${archived.length} epics archived — All epics → Archived has them`, 'info')
+        onArchived?.(archived)
+      }
+    },
+    onError: (e) => toast.push(e.message),
+  })
+  const unarchiveM = trpc.thread.unarchive.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const reopenM = trpc.thread.reopen.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const dismissM = trpc.thread.dismissCloseOffer.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
 
   const blockedFor = (t: ThreadEntry) => blockedReasonOf(t, features)
-  const complete = (ids: string[]) => ids.length > 0 && closeM.mutate({ threadIds: ids })
+  const complete = (ids: string[]) => {
+    if (ids.length === 0) return
+    ids.forEach((id) => setEpicRefusal(id, null))
+    completeM.mutate({ threadIds: ids })
+  }
   // Reopen takes one epic; the selection bar's reopens them one call each.
   const reopen = (ids: string[]) => ids.forEach((threadId) => reopenM.mutate({ threadId }))
-  // No server call yet (the server half of an-epic-has-its-own-branch).
-  const archive = (ids: string[]) => ids.length > 0 && toast.push('Archiving epics comes with the server change')
-  const unarchive = (ids: string[]) => ids.length > 0 && toast.push('Unarchiving epics comes with the server change')
+  const archive = (ids: string[]) => ids.length > 0 && archiveM.mutate({ threadIds: ids })
+  const unarchive = (ids: string[]) => ids.length > 0 && unarchiveM.mutate({ threadIds: ids })
 
   const menuFor = (t: ArchivableEpic): FeatureAction[] =>
     epicMenu(t, blockedFor(t), {
@@ -146,8 +178,10 @@ export function useEpicActions({
     complete,
     reopen,
     dismissOffer: (threadId) => dismissM.mutate({ threadId }),
-    completing: closeM.isPending,
+    unarchive,
+    completing: completeM.isPending,
     reopening: reopenM.isPending,
+    unarchiving: unarchiveM.isPending,
     dialogs,
   }
 }

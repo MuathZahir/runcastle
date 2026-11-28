@@ -5,12 +5,16 @@ import { IconAlert, IconBranch, IconCheck, IconGitMerge, IconX } from '../icons'
 /**
  * Why the last Merge to main was refused (an-epic-has-its-own-branch): main
  * moved under the epic and the two conflict, or the human's checkout holds
- * uncommitted files the merge would overwrite.
+ * uncommitted files the merge would overwrite. `message` is the server's own
+ * sentence, which the card says when it has one.
  */
-export type EpicMergeRefusal = { kind: 'conflict' } | { kind: 'dirty'; files: readonly string[] }
+export type EpicMergeRefusal =
+  | { kind: 'conflict'; files?: readonly string[]; message?: string }
+  | { kind: 'dirty'; files: readonly string[]; message?: string }
 
 /** A refusal in the human's words: what stopped it, then what to do. */
 export function refusalWords(r: EpicMergeRefusal): string {
+  if (r.message) return r.message
   if (r.kind === 'conflict') return 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
   const n = r.files.length
   return `${n} uncommitted ${n === 1 ? 'file' : 'files'} the merge would touch: ${r.files.join(', ')}. Commit or discard them first.`

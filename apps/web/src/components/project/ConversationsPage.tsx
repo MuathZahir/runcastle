@@ -56,10 +56,7 @@ const CONCEAL = 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacit
  */
 export type EpicShelf = 'open' | 'completed' | 'archived'
 
-/**
- * An epic as this page lists it: the wire's thread, and when it was archived.
- * `archivedAt` is the web's own field until the server sends it.
- */
+/** An epic as this page lists it: the wire's thread, `archivedAt` set once it is archived. */
 export type ArchivableEpic = ThreadEntry & { archivedAt?: number }
 
 /** Which list an epic is on: archived outranks completed, which an archived epic may also be. */
