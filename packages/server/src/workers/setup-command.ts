@@ -158,7 +158,8 @@ export function setupFailureMessage(
         : outcome.code === null
           ? 'the setup command was stopped before it finished'
           : `the setup command failed (exit ${outcome.code})`
-  const tail = maskSecrets(opts.output.trim(), known).slice(-1500).trim()
+  // One line: the output's line breaks become ` | `, so the message reads as one line wherever it lands.
+  const tail = maskSecrets(opts.output.trim(), known).slice(-1500).trim().split(/\s*\r?\n\s*/).filter(Boolean).join(' | ')
   const said = tail ? `. Its last output: ${tail}` : ''
   const bash =
     opts.shell.kind === 'bash'

@@ -134,6 +134,15 @@ describe('what a failed setup says', () => {
     )
   })
 
+  it('is one line, however many lines the output had', () => {
+    const message = setupFailureMessage(
+      { kind: 'exit', code: 1 },
+      { command: 'make', output: 'one\r\n\n  two\nthree\n', shell: system },
+    )
+    expect(message).not.toMatch(/\n/)
+    expect(message).toContain('Its last output: one | two | three.')
+  })
+
   it('on Windows, says it ran in Git Bash; exit 127 says a program is missing', () => {
     const message = setupFailureMessage(
       { kind: 'exit', code: 127 },

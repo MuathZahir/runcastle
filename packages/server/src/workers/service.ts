@@ -73,6 +73,7 @@ import { type HandbackNote, type HostWorkerPlace, type WorkerBrief, workersDir }
 import { mayStartInBackground } from '../services/database-copy'
 import { threadNeed } from '../threads/read'
 import { type SetupOutcome, setupFailureMessage, setupShell } from './setup-command'
+import { killProcessTree } from '../pty/kill-tree'
 
 /**
  * Interactive workers (docs/features/interactive-workers): a feature's lead
@@ -487,11 +488,14 @@ function runSetupCommand(command: string, cwd: string): Promise<void> {
     }
     child.stdout?.on('data', keep)
     child.stderr?.on('data', keep)
+    const failWith = (outcome: SetupOutcome): void => fail(new Error(setupFailureMessage(outcome, { command, output: tail, shell })))
     const timer = setTimeout(() => {
       timedOut = true
-      child.kill()
+      if (shell.kind !== 'bash') return void child.kill()
+      // Git Bash's bash.exe is a wrapper: killing it alone leaves the real bash holding the pipes, and `close` never comes.
+      if (child.pid) void killProcessTree(child.pid)
+      failWith({ kind: 'timeout', minutes: Math.round(SETUP_TIMEOUT_MS / 60_000) })
     }, SETUP_TIMEOUT_MS)
-    const failWith = (outcome: SetupOutcome): void => fail(new Error(setupFailureMessage(outcome, { command, output: tail, shell })))
     child.on('error', (err: NodeJS.ErrnoException) => {
       clearTimeout(timer)
       failWith({ kind: 'spawn-error', ...(err.code ? { code: err.code } : {}), detail: err.message })
