@@ -131,3 +131,15 @@ Involve me in: Everything
 **Testing.** Server seams: the git service against a temp repo (epic branch cut, feature cut from it and merged into it in the epic's folder, merge to main refused on dirty and on conflict, Complete closing and removing the branch, the upgrade step), the tRPC routers for the new actions, and the briefing text. The web: the component tests of the approved designs.
 
 **Left out.** A pull-request flow; renaming a branch with its epic.
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 23 commits · 77 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **An epic's chat still says "Lands on main" under its composer, though its work now lands on its own branch** (defect, medium) — fixed: c9485dd9: an epic's chat now reads "Works on epic/<slug>" under its composer (no line before its branch exists); a New chat keeps "Lands on main". Test in project-live.test.tsx.
+- **The sidebar's drive chip says "Test drive · main" while it drives an epic's branch** (defect, low) — fixed: c9485dd9: the sidebar's drive chip reads "Test drive", the branch it drives shown beside it as before.
