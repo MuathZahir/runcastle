@@ -31,7 +31,34 @@ export function assignedValues(command: string): string[] {
   for (const m of command.matchAll(/--?[A-Za-z][\w-]*(?:=|\s+)("[^"]*"|'[^']*'|[^\s;&|)-][^\s;&|)]*)/g)) {
     if (SECRET_NAME.test(m[0])) add(m[1])
   }
+  for (const rule of PASSWORD_FLAGS) for (const m of command.matchAll(rule.find)) add(m[rule.value])
   return [...values].sort((a, b) => b.length - a.length)
+}
+
+/**
+ * Passwords passed by short flags, which carry no secret-sounding name: each
+ * rule keeps everything before the password (`$1`, plus `$2` when the rule has
+ * one) and names the group holding it. Tied to the tools that take them, since
+ * `-p` alone also means `mkdir -p` and `docker run -p 8080:80`.
+ */
+const PASSWORD_FLAGS: ReadonlyArray<{ find: RegExp; value: number }> = [
+  // `mysql -phunter2`: MySQL and MariaDB take the password glued to `-p`.
+  { find: /(\b(?:mysql\w*|mariadb\w*)\b[^;&|\n]*?\s-p)("[^"]*"|'[^']*'|[^\s;&|'"]+)/g, value: 2 },
+  // `docker login -u me -p hunter2`, `sshpass -p hunter2 ssh …`.
+  { find: /(\b(?:login|sshpass)\b[^;&|\n]*?\s-p)(\s*)("[^"]*"|'[^']*'|[^\s;&|'"]+)/g, value: 3 },
+  // `curl -u admin:pass`, `--user=admin:pass`: the part after the colon.
+  { find: /((?:\s-u\s*|\s--user[=\s]\s*)["']?[^\s:;&|'"]+:)([^\s;&|'"]+)/g, value: 2 },
+]
+
+function maskPasswordFlags(text: string): string {
+  let out = text
+  for (const { find, value } of PASSWORD_FLAGS) {
+    out = out.replace(find, (...m: string[]) => {
+      if (m[value] === MASK) return m[0] as string
+      return m.slice(1, value).join('') + MASK
+    })
+  }
+  return out
 }
 
 /**
@@ -43,6 +70,7 @@ export function assignedValues(command: string): string[] {
 export function maskSecrets(text: string, known: readonly string[] = []): string {
   let out = text
   for (const value of known) out = out.split(value).join(MASK)
+  out = maskPasswordFlags(out)
   // NAME=value where NAME is env-style (upper case) or names a secret.
   out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"';&|,)]+)/g, (all, name: string, eq: string, value: string) =>
     isSecretName(name) && value !== MASK ? `${name}${eq}${MASK}` : all,
