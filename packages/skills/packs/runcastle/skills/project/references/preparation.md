@@ -11,7 +11,7 @@ Record each with `record_finding`, with `evidence`: what you ran and what it pri
 - `devCommand`: starts the app in a drive; its first localhost URL is the "Open app" link.
 - `driveSetupCommand`, `driveStopCommand`: one line each, invoking scripts you commit.
 - `dbResetCommand`: offered only when a drive leaves the database's migrations out of step.
-- `setupCommand`: what runs in a worker's own folder, on this machine, before it starts; it replaces install detection, so include the install.
+- `setupCommand`: what runs in a worker's own folder, on this machine, before it starts; include the install. It runs in bash (Git Bash on Windows), so write it for bash with paths that exist on this machine, and never put a key in it: read keys from the project's own env files.
 - `verifyCommands`: the exact typecheck, test and lint lines, one per line.
 - `knownFailures`: what already fails on the main branch; a count and the suite names.
 - `driveInstructions`: how to exercise the app in a drive (seeded account, scratch data, how to reach deep states, what a driver may touch), as the human's standing instructions; evidence is the dry run.
