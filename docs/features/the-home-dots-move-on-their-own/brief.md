@@ -62,6 +62,10 @@ Check first: 5, 6
 **Why:** A dot this small covers barely one pixel on a 1x screen and nearly disappears; raising it everywhere would make the sharp screens louder than the approved home.
 **Decided without you.** Alternative: raise the resting dots on every screen.
 
+### 8. The approved look
+**Decision:** Soft strength and slow speed, more dots than before (15px apart instead of 20), patches of medium size, and many clusters, so the drift covers most of the field instead of leaving wide empty stretches.
+**Why:** The human picked these on the live design and approved it (2026-11-28): "By "more dots", I meant more clusters. Because right now I feel like there's too much empty space where I would like to have dots."
+
 ## Build notes
 
 The drift lives entirely inside the existing dot field: a 3D Perlin noise (two layers) sampled at each dot's grid spot and over time, sliding slowly up and to the right while it changes shape. Most of the field reads zero; soft, broad patches ease up to full. The value adds to a dot's size and brightness before the existing edge fade, so the cursor glow and click ring sit on top unchanged. The phone's old sideways wobble is gone (decision 6).
