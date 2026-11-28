@@ -31,8 +31,9 @@ import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait } from '../../services/waits'
 import { routeCard } from '../../services/routing'
-import { closeEpics, dismissCloseOffer, reopenEpic } from '../../services/epic-close'
-import { deleteEpics } from '../../services/epic-delete'
+import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
+import { mergeEpicToMain } from '../../services/epic-branch'
+import type { EpicMainMerge } from '../../services/git'
 import { publicProcedure, router } from '../context'
 
 /**
@@ -260,34 +261,46 @@ export const threadRouter = router({
       }),
     ),
 
-  // ---- an epic's lifecycle (close-and-delete-epics decisions 1-3, 7-9) ----
+  // ---- an epic's lifecycle (close-and-delete-epics; an-epic-has-its-own-branch decisions 3, 8, 9) ----
 
   /**
-   * Close epics: from an epic's menu, the All epics selection bar or the close
-   * offer's card. Refused, with none closed, while any is blocked (one of its
-   * features in progress, or its agent working); the error says which and why.
+   * "Merge to main": the epic's branch merged into main in the human's
+   * checkout; the epic stays open. A drive holding the slot refuses it (an
+   * error); uncommitted files it would touch answer `kind: 'dirty'` with them;
+   * a conflict is aborted and answers `kind: 'conflict'`. Nothing ahead of main
+   * answers `merged: false`.
    */
-  close: publicProcedure
-    .input(z.object({ threadIds: z.array(z.string()).min(1) }))
-    .mutation(({ ctx, input }): { ok: true } => {
-      closeEpics(ctx, input.threadIds)
-      return { ok: true }
-    }),
+  mergeToMain: publicProcedure.input(threadId).mutation(({ ctx, input }): Promise<EpicMainMerge> => mergeEpicToMain(ctx, input.threadId)),
 
-  /** Open a closed epic again ("Reopen"). */
+  /**
+   * Complete epics: from an epic's menu, the All epics selection bar or the
+   * Complete card. Refused, with none completed, while any is blocked (one of
+   * its features in progress, or its agent working). Each merges what is left
+   * to main, then closes and its branch and folder go; a refused merge answers
+   * `ok: false` as `mergeToMain` does, with the epic it stopped at.
+   */
+  complete: publicProcedure
+    .input(z.object({ threadIds: z.array(z.string()).min(1) }))
+    .mutation(({ ctx, input }): Promise<CompleteResult> => completeEpics(ctx, input.threadIds)),
+
+  /** Open a completed epic again ("Reopen"). */
   reopen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
     reopenEpic(ctx, input.threadId)
     return { ok: true }
   }),
 
   /**
-   * Delete epics for good: their chats, drafts and never-shipped archived
-   * features; shipped features stay, with no epic. Refused, with none deleted,
-   * while any is blocked.
+   * Archive epics: hidden from the sidebar and from routing, kept whole (branch,
+   * folder, features, drafts, chat). Refused, with none archived, while any is blocked.
    */
-  delete: publicProcedure
+  archive: publicProcedure
     .input(z.object({ threadIds: z.array(z.string()).min(1) }))
-    .mutation(({ ctx, input }): Promise<{ deleted: string[] }> => deleteEpics(ctx, input.threadIds)),
+    .mutation(({ ctx, input }): { archived: string[] } => archiveEpics(ctx, input.threadIds)),
+
+  /** Bring archived epics back to the sidebar ("Unarchive"). */
+  unarchive: publicProcedure
+    .input(z.object({ threadIds: z.array(z.string()).min(1) }))
+    .mutation(({ ctx, input }): { unarchived: string[] } => unarchiveEpics(ctx, input.threadIds)),
 
   /** "Not now" on the close offer's card: the card goes until the epic's agent offers again. */
   dismissCloseOffer: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {

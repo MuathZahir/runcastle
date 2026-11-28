@@ -16,6 +16,7 @@ import {
   reorderProjects,
 } from '../../services/projects'
 import { requireProjectById } from '../../services/repo'
+import { epicDriveBranch } from '../../services/epic-branch'
 import { publicProcedure, router } from '../context'
 
 export const projectRouter = router({
@@ -189,11 +190,16 @@ export const projectRouter = router({
         action: z.enum(['start', 'stop']),
         // A scenario file to land on once the app answers (drive-scenarios).
         scenario: z.string().optional(),
+        // Started from an epic's page: drive the epic's branch (an-epic-has-its-own-branch decision 12).
+        threadId: z.string().optional(),
       }),
     )
-    .mutation(({ ctx, input }) =>
-      git.projectDrive(ctx, requireProjectById(ctx, input.projectId), input.action, {
+    .mutation(async ({ ctx, input }) => {
+      const project = requireProjectById(ctx, input.projectId)
+      const epicBranch = input.action === 'start' && input.threadId ? await epicDriveBranch(ctx, project, input.threadId) : undefined
+      return git.projectDrive(ctx, project, input.action, {
         ...(input.scenario ? { scenario: input.scenario } : {}),
-      }),
-    ),
+        ...(epicBranch ? { epicBranch } : {}),
+      })
+    }),
 })

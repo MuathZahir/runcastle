@@ -15,7 +15,6 @@ import type { AppCtx } from '../db/types'
 import { features, sessions } from '../db/schema'
 import { GateError, InvalidInputError } from '../errors'
 import { createProjectThread, type LaunchSessionOptions, openingSummary, routedEpicOpening } from '../launcher/launcher'
-import { landProjectBranchNow } from '../launcher/sessions'
 import { givenNames } from '../threads/naming'
 import { writeEpicName } from '../threads/epic-name'
 import { listThreads, threadRow, threadView } from '../threads/read'
@@ -27,6 +26,7 @@ import { tagRuncastlePrompt } from './lead-prompt'
 import { requireAnnotatedModels } from './model-settings'
 import { dismissNote, getNote, triageNotes } from './project-notes'
 import { requireProjectById } from './repo'
+import { becomeEpic } from './epic-branch'
 
 /**
  * Routing (new-work-finds-its-own-home decisions 1, 5, 6, 11-13): the first
@@ -66,11 +66,7 @@ export function openEpics(ctx: AppCtx, projectId: string, except?: string): Open
     }))
 }
 
-/** Whether the chat is an epic already: named by its orchestrator, or holding features. */
-export function isEpic(ctx: AppCtx, chatId: string): boolean {
-  if (givenNames(readThreadEvents(chatId)).epicName !== undefined) return true
-  return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
-}
+export { isEpic } from './epic-branch'
 
 /** Refuse a piece's home that cannot be routed to: an epic that is not open, or a note set aside that is no note. */
 export function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: RouteHome, open: readonly OpenEpic[]): void {
@@ -169,7 +165,6 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   const becomes = kept.length === 1 && kept[0]?.home.kind === 'new' ? kept[0] : null
 
   return runAsActor('orchestrator', async () => {
-    if (quick.length) await landFirst(ctx, project, chat, quick.map((p) => p.piece.title))
     const routed: RoutedPiece[] = []
     for (const [n, { piece, home }] of pieces.entries()) {
       try {
@@ -199,14 +194,6 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
     }
     return { landing: routeLanding(routed, becomes ? chat.id : null), routed, notes: card.notes }
   })
-}
-
-/** The New chat's own commits land before a quick feature is cut, as `create_feature`'s do. */
-async function landFirst(ctx: AppCtx, project: Project, chat: SessionRow, titles: string[]): Promise<void> {
-  const landing = await landProjectBranchNow(ctx, project, chat.id)
-  if (!landing.ok) {
-    throw new GateError(`this chat's commits could not land first, so nothing was routed (${titles.join(', ')}): ${landing.reason}`)
-  }
 }
 
 /** Send one piece to its home: where it went, and the outcome its notes keep. */
@@ -251,11 +238,14 @@ async function routePiece(
       if (becomesThisChat) {
         const named = writeEpicName(chat.id, name)
         const shown = named.named ? named.name : named.humanName
+        // The chat is the epic now: its own branch, and its own folder on it (an-epic-has-its-own-branch decision 1).
+        await becomeEpic(ctx, project, chat.id, () => host.stop(chat.id, 'idle'))
         await host.prompt(chat.id, { text: becameEpicLine(shown) }, { source: 'runcastle', display: { summary: `Became the epic "${shown}"` } })
         return { place: { chatId: chat.id }, outcome: { name: shown } }
       }
       const row = await createProjectThread(ctx, project)
       writeEpicName(row.id, name)
+      await becomeEpic(ctx, project, row.id, async () => {})
       const summary = openingSummary(row)
       await host.prompt(
         row.id,

@@ -437,6 +437,21 @@ export const sessions = sqliteTable('sessions', {
   closeOfferedAt: integer('close_offered_at'),
   /** When the human last answered that offer with "Not now", ms; an offer newer than this stands. */
   closeOfferDismissedAt: integer('close_offer_dismissed_at'),
+  /**
+   * The epic's own branch (an-epic-has-its-own-branch decisions 1, 10):
+   * `epic/<slug of its name>`, cut from main when the chat became an epic (or,
+   * for an epic open at the upgrade, at its next launch). Its features are cut
+   * from it and merge into it; the human merges it to main. Null for a New chat
+   * still routing, and again once Complete has merged and removed it. Renaming
+   * the epic never renames it.
+   */
+  epicBranch: text('epic_branch'),
+  /**
+   * When the human archived this epic (decision 9), ms: hidden from the sidebar
+   * and from routing, its branch, folder, features and chat untouched. Null
+   * while it is not archived.
+   */
+  archivedAt: integer('archived_at'),
 })
 
 /**

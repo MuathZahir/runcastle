@@ -11,10 +11,7 @@ import { launchProjectSession } from '../src/launcher/launcher'
 import { KICKOFF_LINES } from '../src/launcher/runtimes/claude'
 import { KICKOFF_LINES as CODEX_KICKOFF_LINES } from '../src/launcher/runtimes/codex'
 import { selfPlanKickoffFor } from '../src/launcher/runtimes/skills'
-import {
-  awaitProjectLandings,
-  getSessionRow,
-} from '../src/launcher/sessions'
+import { getSessionRow } from '../src/launcher/sessions'
 import { endSession } from '../src/pty/end-session'
 import { deriveTitle, TITLE_MAX } from '../src/services/conversations'
 import type { TranscriptTurn } from '../src/services/transcripts'
@@ -148,7 +145,6 @@ describe('the project conversation list', () => {
   })
 
   afterEach(async () => {
-    await awaitProjectLandings()
     restoreDataDir()
     for (const d of cleanup) rmTemp(d)
     cleanup.length = 0
@@ -620,7 +616,6 @@ describe('opening a project conversation', () => {
   })
 
   afterEach(async () => {
-    await awaitProjectLandings()
     restoreDataDir()
     for (const d of cleanup) rmTemp(d)
     cleanup.length = 0

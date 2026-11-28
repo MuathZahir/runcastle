@@ -116,6 +116,8 @@ export function rowToSession(row: SessionSelect): SessionRow {
     closedAt: row.closedAt ?? undefined,
     closeOfferedAt: row.closeOfferedAt ?? undefined,
     closeOfferDismissedAt: row.closeOfferDismissedAt ?? undefined,
+    epicBranch: row.epicBranch ?? undefined,
+    archivedAt: row.archivedAt ?? undefined,
   })
 }
 

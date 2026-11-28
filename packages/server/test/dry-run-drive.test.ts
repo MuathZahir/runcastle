@@ -440,12 +440,11 @@ describe('the preparation dry-run drive', () => {
 })
 
 /**
- * Decision 4: the orchestrator writes `.runcastle/` in its own worktree on
- * `runcastle/project`, and a drive runs in the human's checkout — so its start
- * lands those commits on the base branch first, like a `git pull`, and refuses
- * (moving nothing) wherever a pull would hurt the human.
+ * The orchestrator's dry run drives the human's checkout as it stands: the
+ * epic's commits reach it only through "Merge to main"
+ * (an-epic-has-its-own-branch decision 1), so a start merges nothing.
  */
-describe("the orchestrator's dry-run drive lands its commits first", () => {
+describe("the orchestrator's dry-run drive lands nothing", () => {
   let ctx: AppCtx
   let repo: string
   let worktree: string
@@ -458,7 +457,7 @@ describe("the orchestrator's dry-run drive lands its commits first", () => {
     await initRepo(repo)
     project = await openProject(ctx, repo)
     worktree = join(mkTmp('rc-dryrun-wt-'), 'wt')
-    await simpleGit(repo).raw(['worktree', 'add', '-b', 'runcastle/project', worktree, 'main'])
+    await simpleGit(repo).raw(['worktree', 'add', '-b', 'epic/prep', worktree, 'main'])
     session = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: worktree })
   })
 
@@ -467,95 +466,32 @@ describe("the orchestrator's dry-run drive lands its commits first", () => {
     for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
   })
 
-  /** Commit `content` to `file` in the orchestrator's worktree. */
-  async function orchestratorCommits(file: string, content: string): Promise<void> {
-    mkdirSync(join(worktree, file, '..'), { recursive: true })
-    writeFileSync(join(worktree, file), content)
-    await simpleGit(worktree).add([file]).commit(`orchestrator: ${file}`)
-  }
-
-  async function mainSha(): Promise<string> {
-    return (await simpleGit(repo).revparse(['main'])).trim()
-  }
-
-  it("lands the orchestrator's scripts in the human's checkout, then drives them", async () => {
-    await orchestratorCommits('.runcastle/drive-setup.sh', 'echo set up\n')
-    recordFinding(ctx, project.id, { key: 'driveSetupCommand', value: 'sh .runcastle/drive-setup.sh', source: 'session' })
+  it("drives the checkout as it is, leaving the epic's commits on its branch", async () => {
+    mkdirSync(join(worktree, '.runcastle'), { recursive: true })
+    writeFileSync(join(worktree, '.runcastle', 'drive-setup.sh'), 'echo set up\n')
+    await simpleGit(worktree).add(['.runcastle/drive-setup.sh']).commit('orchestrator: drive setup')
+    const before = (await simpleGit(repo).revparse(['main'])).trim()
 
     const start = await toolDryRunDrive(ctx, session, { action: 'start' })
 
     expect(start.ok).toBe(true)
-    expect(start.setup).toMatchObject({ ok: true, exitCode: 0 })
-    expect(readFileSync(join(repo, '.runcastle', 'drive-setup.sh'), 'utf8')).toBe('echo set up\n')
-    // The orchestrator is still working on its branch: the landing keeps it.
-    expect((await simpleGit(repo).branchLocal()).all).toContain('runcastle/project')
-    expect(listByProject(ctx, project.id, 0).map((e) => e.type)).toContain('project.landed')
+    expect((await simpleGit(repo).revparse(['main'])).trim()).toBe(before)
+    expect(existsSync(join(repo, '.runcastle', 'drive-setup.sh'))).toBe(false)
+    expect(listByProject(ctx, project.id, 0).map((e) => e.type)).not.toContain('project.landed')
 
     await toolDryRunDrive(ctx, session, { action: 'stop' })
   })
 
-  it('refuses, moving nothing, when the checkout is on another branch', async () => {
-    await orchestratorCommits('.runcastle/drive-setup.sh', 'echo set up\n')
-    await simpleGit(repo).checkoutLocalBranch('elsewhere')
-    const before = await mainSha()
-
-    const start = await toolDryRunDrive(ctx, session, { action: 'start' })
-
-    expect(start.ok).toBe(false)
-    expect(start.deniedReason).toMatch(/is on elsewhere.*switch it to main/)
-    expect(await mainSha()).toBe(before)
-    expect(activeDriveInfo(project.id)).toBeNull()
-  })
-
-  it('refuses on a conflict, leaving the base and the work as they were', async () => {
-    await orchestratorCommits('README.md', 'the orchestrator\n')
-    writeFileSync(join(repo, 'README.md'), 'the human\n')
-    await simpleGit(repo).add(['README.md']).commit('human edit')
-    const before = await mainSha()
-
-    const start = await toolDryRunDrive(ctx, session, { action: 'start' })
-
-    expect(start.ok).toBe(false)
-    expect(start.deniedReason).toMatch(/conflict with main \(README\.md\)/)
-    expect(await mainSha()).toBe(before)
-    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('the human\n')
-    expect(activeDriveInfo(project.id)).toBeNull()
-    // A mid-chat landing is retried by the orchestrator's next dry run or
-    // feature start, not by a launch it is already past.
-    const conflict = listByProject(ctx, project.id, 0).find((e) => e.type === 'project.land_conflict')
-    expect(conflict?.message).toMatch(/retried at its next dry run or feature start/)
-    expect(conflict?.message).not.toMatch(/next launch/)
-  })
-
-  it('refuses a start while the drive slot is held, landing nothing', async () => {
+  it('refuses a start while the drive slot is held', async () => {
     const feature = seedFeature(ctx, project.id, { slug: 'held' })
     await createFeatureBranch(project, feature.slug, 'main')
     expect((await testDrive(ctx, project, feature, 'start')).ok).toBe(true)
-    await simpleGit(repo).checkout('main')
-    await orchestratorCommits('.runcastle/drive-setup.sh', 'echo set up\n')
-    const before = await mainSha()
 
     const start = await toolDryRunDrive(ctx, session, { action: 'start' })
 
     expect(start.ok).toBe(false)
     expect(start.deniedReason).toMatch(/stop it first/)
-    expect(await mainSha()).toBe(before)
-    expect(listByProject(ctx, project.id, 0).map((e) => e.type)).not.toContain('project.landed')
 
     await testDrive(ctx, project, feature, 'stop')
-  })
-
-  it("refuses when the human's uncommitted edits touch the same files, and keeps them", async () => {
-    await orchestratorCommits('README.md', 'the orchestrator\n')
-    writeFileSync(join(repo, 'README.md'), 'half-typed by the human\n')
-    const before = await mainSha()
-
-    const start = await toolDryRunDrive(ctx, session, { action: 'start' })
-
-    expect(start.ok).toBe(false)
-    expect(start.deniedReason).toMatch(/uncommitted edits/)
-    expect(await mainSha()).toBe(before)
-    expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('half-typed by the human\n')
-    expect(activeDriveInfo(project.id)).toBeNull()
   })
 })

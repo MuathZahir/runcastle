@@ -5,7 +5,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { events } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { chatKickoffHeader, kickoffFor } from '../launcher/launcher'
-import { landProjectSession, setThreadPurpose } from '../launcher/sessions'
+import { setThreadPurpose } from '../launcher/sessions'
 import { stopDesignServerForSession } from '../services/design'
 import { startDocsWatch } from '../services/docs-watch'
 import { emitForSession } from '../services/events'
@@ -64,8 +64,6 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
       // A planning run stopped mid-turn (the human's Stop, a crash) is over too; one a shutdown
       // cut off is woken as one at the next boot, which closes it if it is not (a-restart-wakes-the-chats-it-cut-off).
       if (reason !== 'shutdown' || !stoppedByShutdown(readThreadEvents(row.id))) endSelfPlan(ctx, row)
-      // A project conversation's commits land on the base branch when it stops (decision 18).
-      landProjectSession(ctx, row)
       // An idle stop is invisible to the human, so it leaves the design server they may be looking at.
       if (reason !== 'idle' || row.purpose === 'self-plan') stopDesignServerForSession(ctx, row)
       // A lead's drive goes back when its session ends, as a review's does when its worker ends.
@@ -83,7 +81,7 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
 
     // The human writing anywhere lifts an account hold on the worker queue (burns-become-workers decision 21).
     // The human writing in a chat answers what its agent waited on them for (needs-you decision 7).
-    // Writing in a closed epic opens it again (close-and-delete-epics decision 1).
+    // Writing in a completed or archived epic brings it back (close-and-delete-epics decision 1; an-epic-has-its-own-branch decision 9).
     humanPrompted(row) {
       humanWrote(ctx, row)
       clearWait(ctx, row.id, 'human')

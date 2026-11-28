@@ -845,6 +845,22 @@ export interface ThreadEntry {
    * set only while that offer stands — not dismissed since, and the epic still open.
    */
   closeOfferedAt?: number
+  /**
+   * When the human archived this epic (an-epic-has-its-own-branch decision 9):
+   * hidden from the sidebar and from routing, listed on the All epics page's
+   * Archived tab. Absent while it is not archived. `closedAt` is its Completed state.
+   */
+  archivedAt?: number
+  /** The epic's own branch, `epic/<slug>` (decision 1); absent for a New chat still routing and for a completed epic. */
+  epicBranch?: string
+  /**
+   * What of the epic's branch main lacks (decision 4), set with `epicBranch`
+   * while the epic is open: its features merged into the branch and not yet
+   * reachable from main…
+   */
+  featuresOffMain?: number
+  /** …and whether the epic's own commits (its notes, its docs) are ahead of main. */
+  notesOffMain?: boolean
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

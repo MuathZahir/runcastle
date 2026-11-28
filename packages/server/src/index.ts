@@ -16,6 +16,7 @@ import type { AppCtx } from './db/types'
 import { reconcileStaleSessions, wakeCutOffChats } from './launcher/reconcile'
 import { holdUpgradeNotes } from './services/upgrade-note'
 import { upgradeAutopilotFeatures } from './services/autopilot-upgrade'
+import { upgradeToEpicBranches } from './services/epic-upgrade'
 import { runEpicNamingPassOnce } from './threads/epic-naming-pass'
 import { followConfigFile, setRuntimeCtx } from './launcher/runtime'
 import mcpApp from './mcp/server'
@@ -278,7 +279,16 @@ export async function startServer(): Promise<void> {
   // Then a worker it caught before its turn began gets its message again (a-worker-never-shows-working-with-nothing-running decision 9).
   // The upgrade step (sandboxes-are-removed decisions 3, 4) runs once per install: a worker still in a container is closed
   // before anything could wake it, then what the containers left is removed or named. Never on a copied database.
-  const leftoversClosed = isDatabaseCopy() ? Promise.resolve() : startContainerLeftovers(ctx).closed
+  // The upgrade to epic branches (an-epic-has-its-own-branch decision 10) runs first too: the old shared
+  // branch lands on main one last time before any epic cuts its own branch from main.
+  const leftoversClosed = isDatabaseCopy()
+    ? Promise.resolve()
+    : startContainerLeftovers(ctx).closed.then(() =>
+        upgradeToEpicBranches(ctx).then(
+          () => undefined,
+          (err) => console.error('could not upgrade to epic branches', err),
+        ),
+      )
   void leftoversClosed
     .then(() => wakeCutOffChats(ctx, cutOffChats))
     .catch((err) => console.error('could not wake the chats a restart cut off', err))

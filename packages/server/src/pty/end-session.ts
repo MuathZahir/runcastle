@@ -1,5 +1,5 @@
 import type { AppCtx } from '../db/types'
-import { getSessionRow, landProjectSession, markSessionEnded } from '../launcher/sessions'
+import { getSessionRow, markSessionEnded } from '../launcher/sessions'
 import { stopDesignServerForSession } from '../services/design'
 import { emitForSession } from '../services/events'
 import { agentHost } from '../threads/types'
@@ -29,9 +29,6 @@ export function endSession(
 
   const session = markSessionEnded(ctx, sessionId)
   if (!session) return { sessionId, ok: !!getSessionRow(ctx, sessionId), killed }
-  // An orchestrator's commits live on `runcastle/project` until someone
-  // moves them; ending it is that moment (decision 18). No-op for other kinds.
-  landProjectSession(ctx, session)
   stopDesignServerForSession(ctx, session)
   emitForSession(ctx, session, {
     type: 'session.ended',

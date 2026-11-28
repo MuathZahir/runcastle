@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, Feature, Project } from '@runcastle/core'
-import { PROJECT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
+import { NEW_CHAT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -14,7 +14,7 @@ import { codexRuntime } from '../src/launcher/runtimes/codex'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { subscribeLive, type LiveSignal } from '../src/services/bus'
 import { getEventRow, listAfter } from '../src/services/events'
-import { createFeatureBranch, PROJECT_BRANCH } from '../src/services/git'
+import { createFeatureBranch } from '../src/services/git'
 import { openProject } from '../src/services/projects'
 import { updateSettings } from '../src/services/settings'
 import { listSessionsByFeature } from '../src/services/repo'
@@ -177,14 +177,14 @@ describe('each conversation kind’s ACP launch', () => {
     await expect(acpLaunchInput(ctx, side)).rejects.toThrow(/old side chat/)
   })
 
-  it('runs the orchestrator in its own worktree without approvals', async () => {
+  it('runs a New chat in the shared New chat folder without approvals, with no branch', async () => {
     const id = (await caller().thread.new({ projectId: project.id })).threadId
     const spec = await acpLaunchOf(ctx, id)
 
     expect(spec.sessionMode).toBe('bypassPermissions')
-    expect(getSessionRow(ctx, id)?.worktreePath).toBe(worktreeDir(project.id, PROJECT_WORKTREE_SLUG))
+    expect(getSessionRow(ctx, id)?.worktreePath).toBe(worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG))
     const brief = await briefOf(ctx, id)
-    expect(brief).toContain(PROJECT_BRANCH)
+    expect(brief).toContain('No branch yet')
   })
 
   it('starts a thread with no conversation yet in its kind’s worktree now, not the folder its row names', async () => {
@@ -199,7 +199,7 @@ describe('each conversation kind’s ACP launch', () => {
     await acpLaunchFor(ctx, getSessionRow(ctx, fresh)!)
     await acpLaunchFor(ctx, getSessionRow(ctx, resumed)!)
 
-    expect(getSessionRow(ctx, fresh)?.worktreePath).toBe(worktreeDir(project.id, PROJECT_WORKTREE_SLUG))
+    expect(getSessionRow(ctx, fresh)?.worktreePath).toBe(worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG))
     // A conversation resumes from where it was recorded.
     expect(getSessionRow(ctx, resumed)?.worktreePath).toBe('/live/install/worktree')
   })

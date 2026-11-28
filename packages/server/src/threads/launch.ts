@@ -7,7 +7,7 @@ import { serverUrlFor } from '../launcher/artifacts'
 import { ensureFeatureWorktree } from '../launcher/launcher'
 import { runtimeAdapterFor } from '../launcher/runtimes'
 import type { AcpLaunchSpec, RuntimeLaunchInput } from '../launcher/runtimes/types'
-import * as git from '../services/git'
+import { projectChatPlace } from '../services/epic-branch'
 import { featurePick, modelRunFor } from '../services/model-settings'
 import { openCount as openProjectNoteCount } from '../services/project-notes'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
@@ -190,13 +190,14 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
       throw new GateError('this worker ran in a container, which runcastle no longer has: start a new worker instead')
     }
     case 'project': {
-      const { worktreePath, base: branchBase } = await git.ensureProjectWorktree(project)
+      // An epic in its own folder on its branch; a New chat still routing on main, detached (an-epic-has-its-own-branch decision 1).
+      const { worktreePath, branch, base: branchBase } = await projectChatPlace(ctx, project, row)
       return {
         ...base,
         worktreePath,
         projectBrief: {
           project,
-          branch: git.PROJECT_BRANCH,
+          branch,
           worktreePath,
           base: branchBase,
           openNotes: openProjectNoteCount(ctx, project.id),

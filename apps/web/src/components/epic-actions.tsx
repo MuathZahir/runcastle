@@ -100,7 +100,7 @@ export function useEpicActions({
     void utils.thread.list.invalidate()
     void utils.feature.list.invalidate()
   }
-  const closeM = trpc.thread.close.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
+  const closeM = trpc.thread.complete.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const reopenM = trpc.thread.reopen.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
   const dismissM = trpc.thread.dismissCloseOffer.useMutation({ onSuccess: refresh, onError: (e) => toast.push(e.message) })
 

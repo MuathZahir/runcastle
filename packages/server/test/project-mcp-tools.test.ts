@@ -10,7 +10,9 @@ import { projectNotes, runs, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError, InvalidInputError, NotFoundError } from '../src/errors'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
-import { createSessionRow, markSessionLive } from '../src/launcher/sessions'
+import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
+import { claimEpicBranch } from '../src/services/epic-branch'
+import { ensureEpicWorktree } from '../src/services/git'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import mcpApp, {
@@ -36,7 +38,7 @@ import {
   attachScreenshot,
   getNote as getProjectNote,
 } from '../src/services/project-notes'
-import { getFeatureRow, listSessionsByFeature, setFeatureStatus } from '../src/services/repo'
+import { getFeatureRow, listSessionsByFeature, requireProjectById, setFeatureStatus } from '../src/services/repo'
 import { listByFeature } from '../src/services/tickets'
 import { storeTickets, updateTicket } from './helpers/tickets'
 import { withTempDataDir } from './helpers/data-dir'
@@ -319,35 +321,29 @@ describe('project-session MCP tools', () => {
     expect(listSessionsByFeature(ctx, out.id).map((s) => s.id)).toEqual([out.sessionId])
   })
 
-  it('create_feature lands the orchestrator’s commits first and cuts the feature from a base that has them', async () => {
-    const wt = join(tmpRepo(), 'wt')
-    await simpleGit(repoPath).raw(['worktree', 'add', '-b', 'runcastle/project', wt, 'main'])
+  it('create_feature cuts the feature from the epic’s own branch, which holds the epic’s commits, and records it as the base', async () => {
+    const project = requireProjectById(ctx, projectId)
+    const branch = await claimEpicBranch(ctx, project, session.id)
+    const wt = await ensureEpicWorktree(project, branch, 'main')
     writeFileSync(join(wt, 'drive-setup.ts'), '// prepared\n')
     await simpleGit(wt).add(['drive-setup.ts']).commit('orchestrator: drive-setup.ts')
 
+    // The base it names is overruled: an epic's features are cut from its branch (an-epic-has-its-own-branch decision 2).
     const out = await toolCreateFeature(ctx, session, { title: 'Prepared', oneLiner: 'p', baseBranch: 'main' }, { spawn: false })
 
+    expect(branch).toMatch(/^epic\//)
+    expect(getFeatureRow(ctx, out.id).baseBranch).toBe(branch)
     expect(await simpleGit(repoPath).raw(['show', `${out.branch}:drive-setup.ts`])).toBe('// prepared\n')
-    rmTemp(join(wt, '..'))
+    // main is untouched: nothing landed
+    expect(await simpleGit(repoPath).raw(['ls-tree', '--name-only', 'main'])).not.toContain('drive-setup.ts')
   })
 
-  it('create_feature makes nothing when the orchestrator’s commits cannot land, and says to park it instead', async () => {
-    const g = simpleGit(repoPath)
-    const wt = join(tmpRepo(), 'wt')
-    await g.raw(['worktree', 'add', '-b', 'runcastle/project', wt, 'main'])
-    writeFileSync(join(wt, 'drive-setup.ts'), '// prepared\n')
-    await simpleGit(wt).add(['drive-setup.ts']).commit('orchestrator: drive-setup.ts')
-    await g.checkoutLocalBranch('elsewhere')
-
-    const thrown = await toolCreateFeature(ctx, session, { title: 'Blocked', oneLiner: 'b', baseBranch: 'main' }, { spawn: false }).catch(
-      (e: unknown) => e,
-    )
-
-    expect(thrown).toBeInstanceOf(GateError)
-    expect((thrown as Error).message).toMatch(/could not land first.*was not created.*is on elsewhere.*draft: true/s)
-    expect(listFeatures(ctx, projectId).map((f) => f.slug)).not.toContain('blocked')
-    expect((await g.branchLocal()).all).not.toContain('feature/blocked')
-    rmTemp(join(wt, '..'))
+  it('create_feature claims the epic’s branch the first time an epic open since before the upgrade needs one', async () => {
+    expect(getSessionRow(ctx, session.id)?.epicBranch).toBeUndefined()
+    const out = await toolCreateFeature(ctx, session, { title: 'First', oneLiner: 'f' }, { spawn: false })
+    const branch = getSessionRow(ctx, session.id)?.epicBranch
+    expect(branch).toMatch(/^epic\//)
+    expect(getFeatureRow(ctx, out.id).baseBranch).toBe(branch)
   })
 
   it('create_feature falls back to the generated brief stub when none is passed', async () => {

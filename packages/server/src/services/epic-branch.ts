@@ -1,0 +1,420 @@
+import { spawnSync } from 'node:child_process'
+import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { projectWorktreesDir } from '@runcastle/core/paths'
+import { homedir } from 'node:os'
+import type { Project, SessionRow } from '@runcastle/core'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { events, features, sessions } from '../db/schema'
+import type { AppCtx } from '../db/types'
+import { GateError, NotFoundError } from '../errors'
+import { getSessionRow } from '../launcher/sessions'
+import { encodeClaudeFolder } from '../move/paths'
+import { chatNameOf } from '../threads/chat-name'
+import { readThreadEvents } from '../threads/log'
+import { givenNames } from '../threads/naming'
+import { claudeTranscriptPath } from '../threads/side-channels'
+import { emitForSession, emitProject } from './events'
+import * as git from './git'
+import { getProjectById, requireProjectById } from './repo'
+
+/**
+ * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
+ * decisions 1-4, 10): each epic works on `epic/<slug of its name>` in a folder
+ * of its own; its features are cut from that branch and merge back into it; the
+ * human merges it to main with "Merge to main" or "Complete". A New chat still
+ * routing has no branch: it sits on main, detached, in the one shared New chat
+ * folder, and writes nothing.
+ */
+
+/** The event an epic's branch being cut leaves. */
+export const EPIC_BRANCH_CUT = 'epic.branch_cut'
+/** The event "Merge to main" landing the epic's branch leaves. */
+export const EPIC_MERGED_TO_MAIN = 'epic.merged_to_main'
+/** The event a refused "Merge to main" leaves (uncommitted files in the way, or a conflict). */
+export const EPIC_MERGE_REFUSED = 'epic.merge_refused'
+/** The event Complete removing the epic's branch and folder leaves. */
+export const EPIC_BRANCH_REMOVED = 'epic.branch_removed'
+
+/** The epic's row; an unknown id or a chat that is no epic is the caller's mistake. */
+export function requireEpicRow(ctx: AppCtx, id: string): SessionRow {
+  const row = getSessionRow(ctx, id)
+  if (!row) throw new NotFoundError(`no epic ${id}`)
+  if (row.kind !== 'project' || !row.projectId) throw new GateError('only an epic (a project chat) can be completed, reopened or archived')
+  return row
+}
+
+/** Whether the chat is an epic already: named by its orchestrator, or holding features. */
+export function isEpic(ctx: AppCtx, chatId: string): boolean {
+  if (givenNames(readThreadEvents(chatId)).epicName !== undefined) return true
+  return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
+}
+
+/** The branch an epic's work reaches main on: the project's session branch, else the detected main line. */
+export function epicMain(ctx: AppCtx, project: Project): Promise<string> {
+  return git.resolveSessionBranch(project, () =>
+    emitProject(ctx, project.id, { type: 'repo.head_healed', message: 'created runcastle: initial commit so branches can be cut' }),
+  )
+}
+
+/** lowercase, non-alphanumeric runs → single hyphen, trimmed; `epic` for a name with no letters. */
+function slugOf(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48)
+      .replace(/-+$/, '') || 'epic'
+  )
+}
+
+/** Claims in flight, per epic: a launch and a feature start racing for one epic cut one branch. */
+const claiming = new Map<string, Promise<string>>()
+
+/**
+ * The epic's branch, cut from main and stored on its row the first time it is
+ * needed (decisions 1, 10): when its routing card makes the chat the epic, or,
+ * for an epic open at the upgrade, at its next launch or first feature start.
+ * Named from the epic's name now, unique among the repo's branches and the
+ * project's other epics (`-2`, `-3`); a later rename leaves it alone. A stored
+ * branch that has gone (Complete removed it, then the epic was reopened) is
+ * cut again under the same name. Emits `epic.branch_cut` when it cuts one.
+ */
+export function claimEpicBranch(ctx: AppCtx, project: Project, id: string): Promise<string> {
+  const inFlight = claiming.get(id)
+  if (inFlight) return inFlight
+  const claim = cutEpicBranch(ctx, project, id).finally(() => claiming.delete(id))
+  claiming.set(id, claim)
+  return claim
+}
+
+async function cutEpicBranch(ctx: AppCtx, project: Project, id: string): Promise<string> {
+  const row = requireEpicRow(ctx, id)
+  const main = await epicMain(ctx, project)
+  const local = new Set(await git.localBranches(project.repoPath))
+  if (row.epicBranch && local.has(row.epicBranch)) return row.epicBranch
+  const taken = new Set(
+    ctx.db
+      .select({ branch: sessions.epicBranch, id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.projectId, project.id), isNotNull(sessions.epicBranch)))
+      .all()
+      .filter((r) => r.id !== id)
+      .map((r) => r.branch as string),
+  )
+  const branch =
+    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken)
+  await git.createBranchAt(project.repoPath, branch, main)
+  ctx.db.update(sessions).set({ epicBranch: branch }).where(eq(sessions.id, id)).run()
+  emitForSession(ctx, row, {
+    type: EPIC_BRANCH_CUT,
+    message: `the epic "${chatNameOf(ctx, id)}" works on ${branch}, cut from ${main}`,
+    data: { sessionId: id, branch, base: main },
+  })
+  return branch
+}
+
+/** Where a project chat works, and on what: its folder, its epic branch (null for a New chat still routing), and main. */
+export interface ProjectChatPlace {
+  worktreePath: string
+  branch: string | null
+  base: string
+}
+
+/**
+ * The folder a project chat's agent launches in (decision 1): an epic's own,
+ * on its branch (cut first when it has none yet), or, for a New chat still
+ * routing, the shared New chat folder on main, detached. The row takes the
+ * folder, and a conversation it already holds is carried over to it
+ * ({@link moveChatFolder}).
+ */
+export async function projectChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
+  const base = await epicMain(ctx, project)
+  if (row.epicBranch || isEpic(ctx, row.id)) {
+    const branch = await claimEpicBranch(ctx, project, row.id)
+    const worktreePath = await git.ensureEpicWorktree(project, branch, base)
+    moveChatFolder(ctx, row, worktreePath)
+    return { worktreePath, branch, base }
+  }
+  const worktreePath = await git.ensureNewChatWorktree(project, base)
+  moveChatFolder(ctx, row, worktreePath)
+  return { worktreePath, branch: null, base }
+}
+
+/**
+ * Make the chat an epic now (its routing card accepted, decision 1): cut its
+ * branch and give it its folder. A chat whose agent runs elsewhere is stopped
+ * first, so the next message opens it in the epic's folder. Returns the branch.
+ */
+export async function becomeEpic(ctx: AppCtx, project: Project, id: string, stop: () => Promise<void>): Promise<string> {
+  const branch = await claimEpicBranch(ctx, project, id)
+  const worktreePath = await git.ensureEpicWorktree(project, branch, await epicMain(ctx, project))
+  const row = requireEpicRow(ctx, id)
+  if (row.worktreePath !== worktreePath) {
+    await stop()
+    moveChatFolder(ctx, requireEpicRow(ctx, id), worktreePath)
+  }
+  return branch
+}
+
+/**
+ * Move the chat's row to `worktreePath`. Claude Code keeps a conversation under
+ * its folder's encoded name and resumes it only from there, so one the chat
+ * already holds is copied beside the new folder's name first (the copy left
+ * behind is harmless). Codex finds its conversations by id, wherever it runs.
+ * A conversation recorded in a folder outside this project's worktrees (a test
+ * drive's copied row naming the live install's) stays where it was recorded.
+ */
+export function moveChatFolder(ctx: AppCtx, row: SessionRow, worktreePath: string): void {
+  if (row.worktreePath === worktreePath) return
+  if (row.ccSessionId && row.projectId && !insideDir(row.worktreePath, projectWorktreesDir(row.projectId))) return
+  if (row.ccSessionId && (row.runtime ?? 'claude-code') === 'claude-code') carryClaudeConversation(row.ccSessionId, worktreePath)
+  ctx.db.update(sessions).set({ worktreePath }).where(eq(sessions.id, row.id)).run()
+}
+
+/** Whether `path` is `dir` or inside it. */
+function insideDir(path: string, dir: string): boolean {
+  const rel = relative(resolve(dir), resolve(path))
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/** Copy the Claude Code conversation `id` (and its subagents' folder) under `worktreePath`'s encoded name. Best-effort. */
+export function carryClaudeConversation(id: string, worktreePath: string): void {
+  try {
+    const from = claudeTranscriptPath(id)
+    if (!from) return
+    const projects = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), '.claude'), 'projects')
+    const dir = join(projects, encodeClaudeFolder(worktreePath))
+    const to = join(dir, `${id}.jsonl`)
+    if (resolve(from) === resolve(to)) return
+    mkdirSync(dir, { recursive: true })
+    cpSync(from, to)
+    const sub = join(dirname(from), id)
+    if (existsSync(sub) && statSync(sub).isDirectory()) cpSync(sub, join(dir, id), { recursive: true })
+  } catch (err) {
+    console.error(`could not carry conversation ${id} to ${worktreePath}`, err)
+  }
+}
+
+/**
+ * The base a feature of the epic `chatId` is cut from (decision 2): the epic's
+ * branch, claimed now when it has none (an epic open at the upgrade). Undefined
+ * when `chatId` is no epic, so the caller keeps its own base.
+ */
+export async function epicBaseFor(ctx: AppCtx, project: Project, chatId: string | null | undefined): Promise<string | undefined> {
+  if (!chatId) return undefined
+  const row = getSessionRow(ctx, chatId)
+  if (row?.kind !== 'project' || row.projectId !== project.id) return undefined
+  return claimEpicBranch(ctx, project, chatId)
+}
+
+/**
+ * The branch a drive from the chat's page drives (decision 12): an epic's own
+ * (cut now if it has none yet); undefined for a New chat still routing or no
+ * project chat, whose drive drives the checkout as it is.
+ */
+export async function epicDriveBranch(ctx: AppCtx, project: Project, chatId: string): Promise<string | undefined> {
+  const row = getSessionRow(ctx, chatId)
+  if (row?.kind !== 'project' || row.projectId !== project.id || row.closedAt !== undefined) return undefined
+  if (!row.epicBranch && !isEpic(ctx, chatId)) return undefined
+  return claimEpicBranch(ctx, project, chatId)
+}
+
+// --- Merge to main (decision 3) ----------------------------------------------
+
+/**
+ * "Merge to main": the epic's branch merged into main in the human's checkout
+ * ({@link git.mergeEpicToMain}): refused while a drive holds the slot (thrown),
+ * refused on uncommitted files it would touch, a conflict aborted. Emits
+ * `epic.merged_to_main` when it merged, `epic.merge_refused` when it would not.
+ * An epic with no branch, or nothing ahead of main, merges nothing.
+ */
+export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.EpicMainMerge> {
+  const row = requireEpicRow(ctx, id)
+  const project = requireProjectById(ctx, row.projectId as string)
+  const main = await epicMain(ctx, project)
+  if (!row.epicBranch) return { ok: true, merged: false, target: main }
+  const features = offMainNow(ctx, project, row).features
+  const res = await git.mergeEpicToMain(project, row.epicBranch, main)
+  const name = chatNameOf(ctx, id)
+  if (res.ok && res.merged) {
+    emitForSession(ctx, row, {
+      type: EPIC_MERGED_TO_MAIN,
+      message: `the epic "${name}" was merged to ${main} (${row.epicBranch})`,
+      data: { sessionId: id, branch: row.epicBranch, target: main, sha: res.sha ?? null, features },
+    })
+  } else if (!res.ok) {
+    emitForSession(ctx, row, {
+      type: EPIC_MERGE_REFUSED,
+      message: `"Merge to main" of "${name}" was refused: ${res.message}`,
+      data: { sessionId: id, branch: row.epicBranch, target: main, kind: res.kind, files: res.files },
+    })
+  }
+  return res
+}
+
+/** Remove the completed epic's folder and branch (decision 8), and forget the branch on its row. Emits `epic.branch_removed`. */
+export async function removeEpicBranch(ctx: AppCtx, id: string): Promise<void> {
+  const row = requireEpicRow(ctx, id)
+  if (!row.epicBranch) return
+  const project = requireProjectById(ctx, row.projectId as string)
+  const gone = await git.removeEpicBranch(project, row.epicBranch)
+  ctx.db.update(sessions).set({ epicBranch: null }).where(eq(sessions.id, id)).run()
+  emitForSession(ctx, row, {
+    type: EPIC_BRANCH_REMOVED,
+    message: gone ? `${row.epicBranch} was merged and removed` : `${row.epicBranch} was merged; its branch could not be deleted`,
+    data: { sessionId: id, branch: row.epicBranch, deleted: gone },
+  })
+}
+
+// --- what is not on main (decision 4) ----------------------------------------
+
+/** What of an epic's branch main lacks: its merged features, and whether its own notes are ahead. */
+export interface OffMain {
+  features: number
+  notes: boolean
+}
+
+/** Computed counts, per epic, kept while main's and the epic branch's tips stay where they were. */
+const offMainCache = new Map<string, { key: string; value: OffMain }>()
+
+/**
+ * The thread list's "not on main" fields for an open epic with a branch
+ * (decision 4), else nothing. Cheap enough for every list read: both tips are
+ * read from the repository's ref files, and the counts are worked out again
+ * (one `git log`) only when one of them has moved.
+ */
+export function offMainFields(ctx: AppCtx, row: SessionRow, project?: Project | null): { featuresOffMain?: number; notesOffMain?: boolean } {
+  if (row.kind !== 'project' || !row.epicBranch || row.closedAt !== undefined || !row.projectId) return {}
+  const p = project ?? getProjectById(ctx, row.projectId)
+  if (!p) return {}
+  const off = offMainNow(ctx, p, row)
+  return { featuresOffMain: off.features, notesOffMain: off.notes }
+}
+
+/** {@link offMainFields}'s counts, from the cache when neither tip moved. */
+export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffMain {
+  const branch = row.epicBranch
+  if (!branch) return { features: 0, notes: false }
+  const main = project.sessionBranch?.trim() || mainBranchSync(project.repoPath)
+  const mainSha = refSha(project.repoPath, main)
+  const branchSha = refSha(project.repoPath, branch)
+  if (!mainSha || !branchSha) return { features: 0, notes: false }
+  const key = `${main}:${mainSha}:${branchSha}`
+  const hit = offMainCache.get(row.id)
+  if (hit?.key === key) return hit.value
+  const value = countOffMain(ctx, project.repoPath, row.id, branch, main)
+  offMainCache.set(row.id, { key, value })
+  return value
+}
+
+/**
+ * Count it: the epic's features merged into its branch whose merge commit is
+ * on the branch's own line and not on main, and whether any plain commit on
+ * that line is the epic's own (not a feature's outcome record).
+ */
+function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string, main: string): OffMain {
+  const out = spawnSync('git', ['-C', repoPath, 'log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, '--'], {
+    encoding: 'utf8',
+    timeout: 10_000,
+  })
+  if (out.status !== 0) return { features: 0, notes: false }
+  const line = out.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => {
+      const [head = '', subject = ''] = l.split('\t')
+      const [sha = '', ...parents] = head.trim().split(' ')
+      return { sha, merge: parents.length > 1, subject }
+    })
+  if (line.length === 0) return { features: 0, notes: false }
+  const merged = ctx.db
+    .select({ id: features.id, slug: features.slug })
+    .from(features)
+    .where(and(eq(features.chatId, id), eq(features.baseBranch, branch), eq(features.status, 'shipped')))
+    .all()
+  const shas = new Map<string, string>()
+  if (merged.length) {
+    const shipped = ctx.db
+      .select({ featureId: events.featureId, data: events.data })
+      .from(events)
+      .where(and(eq(events.type, 'feature.shipped'), inArray(events.featureId, merged.map((f) => f.id))))
+      .all()
+    for (const e of shipped) {
+      const sha = (e.data as { sha?: unknown } | null)?.sha
+      if (typeof sha === 'string' && e.featureId) shas.set(e.featureId, sha)
+    }
+  }
+  const ahead = new Set(line.map((c) => c.sha))
+  const features_ = merged.filter((f) => {
+    const sha = shas.get(f.id)
+    return sha !== undefined && ahead.has(sha)
+  }).length
+  const outcomes = merged.map((f) => `outcome for ${f.slug}`)
+  const notes = line.some((c) => !c.merge && !outcomes.some((o) => c.subject.endsWith(o)))
+  return { features: features_, notes }
+}
+
+/** Forget an epic's counts (tests, and a branch that went). */
+export function forgetOffMain(id?: string): void {
+  if (id) offMainCache.delete(id)
+  else offMainCache.clear()
+}
+
+// --- reading refs without a git process ----------------------------------------
+
+/** The repository's common git dir (the main checkout's `.git`, also for a linked worktree), or undefined. */
+function commonGitDir(repoPath: string): string | undefined {
+  const dotGit = join(repoPath, '.git')
+  try {
+    if (statSync(dotGit).isDirectory()) return dotGit
+    const pointer = readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m)?.[1]?.trim()
+    if (!pointer) return undefined
+    const gitdir = isAbsolute(pointer) ? pointer : resolve(repoPath, pointer)
+    const common = existsSync(join(gitdir, 'commondir')) ? readFileSync(join(gitdir, 'commondir'), 'utf8').trim() : '.'
+    return isAbsolute(common) ? common : resolve(gitdir, common)
+  } catch {
+    return undefined
+  }
+}
+
+/** A ref's sha from its loose file or `packed-refs`; undefined when neither holds it. */
+function readRef(gitDir: string, ref: string): string | undefined {
+  try {
+    const loose = readFileSync(join(gitDir, ...ref.split('/')), 'utf8').trim()
+    if (/^[0-9a-f]{40}/.test(loose)) return loose.slice(0, 40)
+  } catch {
+    // not loose — try packed-refs
+  }
+  try {
+    for (const l of readFileSync(join(gitDir, 'packed-refs'), 'utf8').split('\n')) {
+      if (l.endsWith(` ${ref}`)) return l.slice(0, 40)
+    }
+  } catch {
+    // no packed-refs
+  }
+  return undefined
+}
+
+/** The local branch's tip, read from the ref files. */
+function refSha(repoPath: string, branch: string): string | undefined {
+  const dir = commonGitDir(repoPath)
+  return dir ? readRef(dir, `refs/heads/${branch}`) : undefined
+}
+
+/** {@link git.detectMainBranch}'s answer, read from the ref files: origin's HEAD, else `main`, else `master`, else `main`. */
+function mainBranchSync(repoPath: string): string {
+  const dir = commonGitDir(repoPath)
+  if (!dir) return 'main'
+  try {
+    const head = readFileSync(join(dir, 'refs', 'remotes', 'origin', 'HEAD'), 'utf8').trim()
+    const m = head.match(/^ref:\s*refs\/remotes\/origin\/(.+)$/)
+    if (m?.[1]) return m[1]
+  } catch {
+    // no origin/HEAD
+  }
+  if (readRef(dir, 'refs/heads/main')) return 'main'
+  if (readRef(dir, 'refs/heads/master')) return 'master'
+  return 'main'
+}

@@ -18,6 +18,7 @@ import { chatKickoffFor, projectTriageKickoffFor, routedEpicKickoffFor, selfPlan
 import { listNotes } from '../services/project-notes'
 import { GateError } from '../errors'
 import { emit, emitForSession, emitProject, emitScoped, type EmitScope } from '../services/events'
+import { epicMain } from '../services/epic-branch'
 import { featurePick, modelRunFor } from '../services/model-settings'
 import * as git from '../services/git'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
@@ -37,7 +38,6 @@ import {
   newestThread,
   planKickoff,
   reentryCount,
-  reportProjectLanding,
   resumeCapExceeded,
   resumeGoneReason,
   setSessionTitle,
@@ -442,21 +442,13 @@ export interface ProjectLaunchInput {
 }
 
 /**
- * A new orchestrator chat's row, in its runcastle-owned worktree on
- * `runcastle/project` (decision 18) — never the human's checkout. Ensuring the
- * worktree also retries a landing an earlier conversation left behind.
+ * A new orchestrator chat's row, in the shared New chat folder on main,
+ * detached (an-epic-has-its-own-branch decision 1) — never the human's
+ * checkout. It moves to an epic folder of its own once it becomes an epic.
  */
 export async function createProjectThread(ctx: AppCtx, project: Project): Promise<SessionRow> {
   const model = modelRunFor(ctx, 'project', project)
-  const { worktreePath } = await git.ensureProjectWorktree(
-    project,
-    (res) => reportProjectLanding(ctx, project, res, { retried: true }),
-    () =>
-      emitProject(ctx, project.id, {
-        type: 'repo.head_healed',
-        message: 'created runcastle: initial commit so branches can be cut',
-      }),
-  )
+  const worktreePath = await git.ensureNewChatWorktree(project, await epicMain(ctx, project))
   // Its epic colour is stamped as it is first saved (epics-that-look-alive decision 2).
   const row = assignEpicColor(ctx, createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath, model }))
   emitProject(ctx, project.id, {
@@ -505,7 +497,7 @@ export async function launchProjectSession(
   emitProject(ctx, project.id, {
     type: 'session.launching',
     message: 'launching a new orchestrator chat',
-    data: { sessionId: row.id, kind: 'project', worktreePath: row.worktreePath, branch: git.PROJECT_BRANCH, ...modelStamp(row), fresh: true },
+    data: { sessionId: row.id, kind: 'project', worktreePath: row.worktreePath, ...modelStamp(row), fresh: true },
   })
   if (input.resumeSessionId && !input.fresh && !input.purpose) {
     emitProject(ctx, project.id, {

@@ -715,6 +715,10 @@ export const SessionRow = z.object({
   closeOfferedAt: z.number().optional(),
   /** When the human last dismissed that offer; unset when they never did. */
   closeOfferDismissedAt: z.number().optional(),
+  /** The epic's own branch (an-epic-has-its-own-branch decision 1); unset for a New chat still routing — see the db schema. */
+  epicBranch: z.string().optional(),
+  /** When the human archived this epic (decision 9); unset while it is not archived. */
+  archivedAt: z.number().optional(),
 })
 export type SessionRow = z.infer<typeof SessionRow>
 

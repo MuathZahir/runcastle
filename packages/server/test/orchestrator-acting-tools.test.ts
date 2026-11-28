@@ -36,7 +36,9 @@ import {
   ensureTalkWorktree,
 } from '../src/services/git'
 import { openProject } from '../src/services/projects'
-import { getFeatureRow, projectForFeature } from '../src/services/repo'
+import { getFeatureRow, projectForFeature, requireProjectById } from '../src/services/repo'
+import { claimEpicBranch } from '../src/services/epic-branch'
+import { ensureEpicWorktree } from '../src/services/git'
 import { withTempDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, tmpRepo } from './helpers/fixtures'
@@ -140,7 +142,10 @@ describe('the orchestrator’s acting tools', () => {
 
     const out = await toolStartFeature(ctx, session, { slug: 'parked', baseBranch: 'main' }, { spawn: false })
     cleanup.push(sessionDir(out.sessionId))
-    expect(out).toEqual({ slug: 'parked', status: 'active', baseBranch: 'main', sessionId: out.sessionId, lead: 'asksFirst' })
+    // An epic's draft is cut from the epic's own branch, whatever base is named (an-epic-has-its-own-branch decision 10).
+    const epicBranch = getSessionRow(ctx, session.id)?.epicBranch
+    expect(epicBranch).toMatch(/^epic\//)
+    expect(out).toEqual({ slug: 'parked', status: 'active', baseBranch: epicBranch, sessionId: out.sessionId, lead: 'asksFirst' })
     expect(getSessionRow(ctx, out.sessionId)).toMatchObject({ featureId: draft.id, kind: 'chat' })
     expect(getSessionRow(ctx, out.sessionId)?.purpose).toBeFalsy()
     expect(getFeatureRow(ctx, draft.id).status).toBe('active')
@@ -153,56 +158,24 @@ describe('the orchestrator’s acting tools', () => {
     )
   })
 
-  /**
-   * Decision 4: a feature cut from the base must carry what the orchestrator
-   * prepared, so its commits on `runcastle/project` land before the branch is
-   * cut — and a landing that would hurt the human's checkout refuses the start.
-   */
-  describe('start_feature lands the orchestrator’s commits first', () => {
-    async function orchestratorCommits(file: string, content: string): Promise<void> {
-      const wt = join(tmpRepo(), 'wt')
-      cleanup.push(dirname(wt))
-      await g.raw(['worktree', 'add', '-b', 'runcastle/project', wt, 'main'])
-      writeFileSync(join(wt, file), content)
-      await simpleGit(wt).add([file]).commit(`orchestrator: ${file}`)
-    }
-
-    it('cuts the feature from a base that has them', async () => {
+  /** An epic's draft is cut from the epic's branch, which carries what the epic prepared; main is left alone. */
+  describe('start_feature cuts an epic’s draft from the epic’s branch', () => {
+    it('cuts the feature from the branch that has the epic’s commits, landing nothing on main', async () => {
       const session = orchestrator()
-      seedFeature(ctx, projectId, { slug: 'parked', status: 'draft', chatId: session.id })
+      const draft = seedFeature(ctx, projectId, { slug: 'parked', status: 'draft', chatId: session.id })
       cleanup.push(worktreeDir(projectId, 'parked'))
-      await orchestratorCommits('drive-setup.ts', '// prepared\n')
+      const project = requireProjectById(ctx, projectId)
+      const branch = await claimEpicBranch(ctx, project, session.id)
+      const wt = await ensureEpicWorktree(project, branch, 'main')
+      writeFileSync(join(wt, 'drive-setup.ts'), '// prepared\n')
+      await simpleGit(wt).add(['drive-setup.ts']).commit('orchestrator: drive-setup.ts')
+      await g.checkoutLocalBranch('elsewhere')
 
       await toolStartFeature(ctx, session, { slug: 'parked', baseBranch: 'main' }, { spawn: false })
 
+      expect(getFeatureRow(ctx, draft.id).baseBranch).toBe(branch)
       expect(await g.raw(['show', 'feature/parked:drive-setup.ts'])).toBe('// prepared\n')
-      expect(await g.raw(['show', 'main:drive-setup.ts'])).toBe('// prepared\n')
-    })
-
-    it('refuses the start, cutting nothing, when the checkout is on another branch', async () => {
-      const session = orchestrator()
-      const draft = seedFeature(ctx, projectId, { slug: 'parked', status: 'draft', chatId: session.id })
-      await orchestratorCommits('drive-setup.ts', '// prepared\n')
-      await g.checkoutLocalBranch('elsewhere')
-
-      expect(await refusal(() => toolStartFeature(ctx, session, { slug: 'parked', baseBranch: 'main' }, { spawn: false }))).toMatch(
-        /could not land first.*is on elsewhere/,
-      )
-      expect(getFeatureRow(ctx, draft.id).status).toBe('draft')
-      expect((await g.branchLocal()).all).not.toContain('feature/parked')
-    })
-
-    it('refuses the start on a conflict', async () => {
-      const session = orchestrator()
-      const draft = seedFeature(ctx, projectId, { slug: 'parked', status: 'draft', chatId: session.id })
-      await orchestratorCommits('README.md', 'the orchestrator\n')
-      writeFileSync(join(repoPath, 'README.md'), 'the human\n')
-      await g.add(['README.md']).commit('human edit')
-
-      expect(await refusal(() => toolStartFeature(ctx, session, { slug: 'parked', baseBranch: 'main' }, { spawn: false }))).toMatch(
-        /conflict with main/,
-      )
-      expect(getFeatureRow(ctx, draft.id).status).toBe('draft')
+      expect(await g.raw(['ls-tree', '--name-only', 'main'])).not.toContain('drive-setup.ts')
     })
   })
 
