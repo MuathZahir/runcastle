@@ -53,3 +53,18 @@ The settings service builds the change event from a small table of command setti
 Tested at the service seam: settings tests check the new events carry no value; a new test seeds every old event shape and checks the step masks each, leaves other events alone, and runs once. Before the review, the step runs on a copy of this install's database to get the real count for the review package.
 
 Who builds what: the lead alone (small feature), then one review reading the diff (`gates`): nothing a user meets changes on screen.
+
+**What the upgrade step will change on this install.** A dry run on a copy of this install's database (126,311 events) changed **3,089 events** and **17 failed workers' failure lines**. The live database changes once, at the first start of a server with this change, and that cannot be undone; the server's terminal prints the count, and the marker file `command-text-masked` in the data folder keeps it. The event types it rewrites: settings changes of command settings, the drive's setup and teardown lines, the dev server and design server lines, the dev database drift line, worker setup failures, and the retired burn engine's and preparation's setup and "established" lines (the dry run found these two also quoted commands).
+
+**Places checked for any remaining writer of command text.**
+- Settings-change events: fixed (decision 2).
+- Drive, dev pane, design server, db drift and worker setup events: already clean since the two earlier features; old rows masked by the upgrade step.
+- Old burn and preparation events: no longer written; old rows masked by the upgrade step.
+- Worker failure line on the worker's record: old rows masked (decision 4).
+- Scenario worker's brief: now masks keys in the runner (decision 5).
+- Fix drive brief: already masked.
+- Machine-move report (terminal and file): now masks the commands it lists (decision 5).
+- Machine-move pack: copies the database whole, so it carries whatever the event log holds; clean once the step has run.
+- Tool results of `set_scenario_runner` and `start_design_server`: echo the command the agent itself sent; left.
+- Onboarding's setup runner log: runs runcastle's own install commands, not a project's; left.
+- Agents' own words and tool calls in the event log (chat relays, burn-era tool calls, findings, ticket notes): they sometimes quote a command, as prose. Left as they are: they are the agents' own text, and masking every mention of `bun install` there would wreck it. Old chat transcripts are left too (decision 4).
