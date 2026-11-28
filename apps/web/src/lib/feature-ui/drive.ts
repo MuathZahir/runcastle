@@ -130,10 +130,27 @@ export function stopAgentDriveConfirm(driver: AgentDriver): { title: string; des
   }
 }
 
+/** A drive command, as the project settings page names and finds it. */
+export interface DriveHookSetting {
+  label: 'Before a test drive' | 'After a test drive'
+  field: 'driveSetupCommand' | 'driveStopCommand'
+}
+
+/** The setting a drive hook's phase runs. */
+export function driveHookSetting(phase: 'setup' | 'teardown'): DriveHookSetting {
+  return phase === 'setup'
+    ? { label: 'Before a test drive', field: 'driveSetupCommand' }
+    : { label: 'After a test drive', field: 'driveStopCommand' }
+}
+
 /** A drive whose setup hook failed, as the review panel surfaces it. */
 export interface DriveFailure {
-  /** The setup command the project ran, verbatim. */
-  command: string
+  /**
+   * Which drive command failed, by its setting: the command's text never
+   * reaches the UI, since a project may write keys into it
+   * (the-drive-s-setup-never-prints-secrets-either decision 4).
+   */
+  setting: DriveHookSetting
   /** How it ended, in words: `exited 3`, `timed out`. */
   outcome: string
   /** The command's own output tail — the part actually worth reading. */
@@ -156,14 +173,14 @@ export interface DriveFailure {
  */
 export function driveFailure(
   drive?: {
-    hookFailure?: { command: string; exitCode?: number | null; timedOut: boolean; output: string }
+    hookFailure?: { phase: 'setup' | 'teardown'; exitCode?: number | null; timedOut: boolean; output: string }
   } | null,
   opts: { sessionLive?: boolean } = {},
 ): DriveFailure | null {
   const f = drive?.hookFailure
   if (!f) return null
   return {
-    command: f.command,
+    setting: driveHookSetting(f.phase),
     outcome: f.timedOut ? 'timed out' : `exited ${f.exitCode ?? 'without a code'}`,
     output: f.output,
     canFix: !opts.sessionLive,

@@ -72,6 +72,8 @@ import { DRIVE_WORKER_REFUSAL, deliverDriveHandback, isHostWorker, noteWorkerTur
 import { type HandbackNote, type HostWorkerPlace, type WorkerBrief, workersDir } from './worker'
 import { mayStartInBackground } from '../services/database-copy'
 import { threadNeed } from '../threads/read'
+import { type SetupOutcome, setupFailureMessage, setupShell } from './setup-command'
+import { killProcessTree } from '../pty/kill-tree'
 
 /**
  * Interactive workers (docs/features/interactive-workers): a feature's lead
@@ -465,25 +467,44 @@ export function workerFolder(id: string): string {
 /** How long the project's setup command may run in a new worker folder before the start fails. */
 const SETUP_TIMEOUT_MS = 20 * 60_000
 
-/** Run the project's setup command in a worker's new folder, through the platform's shell; throws with its output's tail when it fails. */
+/**
+ * Run the project's setup command in a worker's new folder: the system shell off
+ * Windows, Git Bash on it. A failure throws one line that never holds the
+ * command's text and masks anything secret-looking in its output tail
+ * (worker-folder-setup-works-on-windows decisions 1, 2, 5).
+ */
 function runSetupCommand(command: string, cwd: string): Promise<void> {
+  const shell = setupShell()
+  if (shell.kind === 'missing') return Promise.reject(new Error(shell.message))
   return new Promise((done, fail) => {
-    const child = spawn(command, { cwd, shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: process.env })
+    const child =
+      shell.kind === 'bash'
+        ? spawn(shell.file, ['-c', command], { cwd, stdio: ['ignore', 'pipe', 'pipe'], env: process.env, windowsHide: true })
+        : spawn(command, { cwd, shell: true, stdio: ['ignore', 'pipe', 'pipe'], env: process.env })
     let tail = ''
+    let timedOut = false
     const keep = (chunk: Buffer): void => {
       tail = (tail + chunk.toString('utf8')).slice(-4000)
     }
     child.stdout?.on('data', keep)
     child.stderr?.on('data', keep)
-    const timer = setTimeout(() => child.kill(), SETUP_TIMEOUT_MS)
-    child.on('error', (err) => {
+    const failWith = (outcome: SetupOutcome): void => fail(new Error(setupFailureMessage(outcome, { command, output: tail, shell })))
+    const timer = setTimeout(() => {
+      timedOut = true
+      if (shell.kind !== 'bash') return void child.kill()
+      // Git Bash's bash.exe is a wrapper: killing it alone leaves the real bash holding the pipes, and `close` never comes.
+      if (child.pid) void killProcessTree(child.pid)
+      failWith({ kind: 'timeout', minutes: Math.round(SETUP_TIMEOUT_MS / 60_000) })
+    }, SETUP_TIMEOUT_MS)
+    child.on('error', (err: NodeJS.ErrnoException) => {
       clearTimeout(timer)
-      fail(new Error(`the setup command \`${command}\` could not run: ${err.message}`))
+      failWith({ kind: 'spawn-error', ...(err.code ? { code: err.code } : {}), detail: err.message })
     })
     child.on('close', (code) => {
       clearTimeout(timer)
       if (code === 0) done()
-      else fail(new Error(`the setup command \`${command}\` failed (exit ${code ?? 'killed'}): ${tail.trim().slice(-1500)}`))
+      else if (timedOut) failWith({ kind: 'timeout', minutes: Math.round(SETUP_TIMEOUT_MS / 60_000) })
+      else failWith({ kind: 'exit', code })
     })
   })
 }

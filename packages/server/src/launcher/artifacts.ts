@@ -14,7 +14,8 @@ import type {
 } from '@runcastle/core'
 import { DEFAULT_RUNTIME } from '@runcastle/core'
 import { designCropsDir, featureDocsRel, sessionDir } from '@runcastle/core/paths'
-import type { DriveHookFailure } from '../services/drive-hooks'
+import { type DriveHookFailure, driveHookSubject } from '../services/drive-hooks'
+import { maskCommand } from '../util/mask-secrets'
 import type { BranchDelta } from '../services/git'
 import { ASSET_ENV, resolveAsset } from './asset-paths'
 import { PRE_TOOL_MATCHER } from './install-guard'
@@ -286,10 +287,15 @@ export interface DriveFixBrief {
  * because the drive contract says a branch carries its own setup and because the
  * retry cannot even start on a dirty tree.
  */
-/** A drive command as the brief renders it — or the fact that it is unset. */
+/**
+ * A drive command as the brief renders it, masked: the session repairs these,
+ * so it sees their shape, never a key written into them
+ * (the-drive-s-setup-never-prints-secrets-either decision 5). Or the fact that
+ * it is unset.
+ */
 function cmdOrUnset(command?: string | null): string {
   return command && command.trim() !== ''
-    ? `\`${command}\``
+    ? `\`${maskCommand(command.trim())}\``
     : '**not set** — the drive had nothing to run for this step'
 }
 
@@ -306,7 +312,7 @@ export function renderDriveFixPrompt(brief: DriveFixBrief): string {
     '## What failed',
     `The \`${failure.phase}\` hook of the drive on \`${delta.branch}\` did not succeed.`,
     '',
-    `- command: \`${failure.command}\``,
+    `- setting: ${driveHookSubject(failure.phase)} (\`${failure.phase === 'setup' ? 'driveSetupCommand' : 'driveStopCommand'}\`)`,
     `- outcome: ${failure.timedOut ? 'timed out' : `exited ${failure.exitCode ?? 'without a code'}`}`,
     '',
     'Its output (tail):',

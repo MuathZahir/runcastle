@@ -29,6 +29,7 @@ import {
   transcriptBytes,
 } from '../launcher/sessions'
 import { requireNotDraft } from '../services/features'
+import { driveHookSubject } from '../services/drive-hooks'
 import * as git from '../services/git'
 import { deliverToLead } from '../services/lead-delivery'
 import { tagRuncastlePrompt } from '../services/lead-prompt'
@@ -121,7 +122,7 @@ function fixDrivePress(ctx: AppCtx, featureId: string): PressedDrive {
   const f = drive.hookFailure
   const ask = [
     `The human pressed Fix drive: the \`${f.phase}\` hook of the drive on \`${drive.branch}\` failed ` +
-      `(\`${f.command}\`, ${f.timedOut ? 'timed out' : `exited ${f.exitCode ?? 'without a code'}`}). Its output (tail):`,
+      `(${driveHookSubject(f.phase)}, ${f.timedOut ? 'timed out' : `exited ${f.exitCode ?? 'without a code'}`}). Its output (tail):`,
     '',
     '```',
     f.output.length > 0 ? f.output : '(the command produced no output)',

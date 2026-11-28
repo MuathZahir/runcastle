@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import type { Containment } from '../pty/job-object'
 import { killProcessTree } from '../pty/kill-tree'
 import { containHostProcess } from '../util/contain-host'
+import { commandFailureMessage, maskCommandOutput } from '../util/mask-secrets'
 
 /**
  * Test-drive hooks — the project's own "bring my environment up / take it down"
@@ -18,8 +19,13 @@ import { containHostProcess } from '../util/contain-host'
  *
  * Best-effort by construction — a failing hook never fails the drive. By the
  * time setup runs the checkout has already switched, and reverting it would
- * strand the user somewhere they did not ask to be. A loud, quoted failure with
- * the command's own output is more useful than a refusal.
+ * strand the user somewhere they did not ask to be. A loud failure with the
+ * command's own output is more useful than a refusal.
+ *
+ * What is reported never quotes the command, and the output is masked where it
+ * is produced (the-drive-s-setup-never-prints-secrets-either): a project may
+ * write keys into its drive commands, and every report of a hook (events, the
+ * drive panel, agents' tool results, Fix drive) reads from here.
  */
 
 /** How long a hook may run before it is killed. Generous: a cold `docker compose
@@ -38,7 +44,10 @@ export interface DriveHookResult {
   /** `null` when the process was killed or never started. */
   exitCode: number | null
   timedOut: boolean
-  /** Trailing lines of combined stdout+stderr (interleaved as received). */
+  /**
+   * Trailing lines of combined stdout+stderr (interleaved as received), with the
+   * command's own values and anything secret-looking masked.
+   */
   output: string
   /**
    * The whole of stdout, untailed and unmixed with stderr — for a caller that
@@ -54,11 +63,13 @@ export interface DriveHookResult {
   containment?: Containment
 }
 
-/** A failed hook, as the drive result carries it to the UI. */
+/**
+ * A failed hook, as the drive result carries it to the UI. No command: the
+ * phase names the setting, and the command's text never leaves the server.
+ */
 export interface DriveHookFailure {
   /** Which hook: the pre-drive setup or the post-drive teardown. */
   phase: 'setup' | 'teardown'
-  command: string
   exitCode: number | null
   timedOut: boolean
   output: string
@@ -169,7 +180,7 @@ export function runDriveHook(
         ok: !timedOut && exitCode === 0,
         exitCode,
         timedOut,
-        output: tailLines(output),
+        output: maskCommandOutput(tailLines(output), command),
         stdout,
         durationMs: now() - startedAt,
         ...(held ? { containment: held } : {}),
@@ -244,10 +255,34 @@ export function runDriveHook(
   })
 }
 
-/** One-line summary of a hook outcome, for an event message. */
-export function describeHookResult(command: string, result: DriveHookResult): string {
+/** Each hook's setting, as the project settings page labels it. */
+export const DRIVE_HOOK_SETTING: Record<DriveHookFailure['phase'], string> = {
+  setup: 'Before a test drive',
+  teardown: 'After a test drive',
+}
+
+/** A hook named by its setting, never by its text: `the "Before a test drive" command`. */
+export function driveHookSubject(phase: DriveHookFailure['phase']): string {
+  return `the "${DRIVE_HOOK_SETTING[phase]}" command`
+}
+
+/**
+ * One line for an event about a hook that ran: how it ended and, for a failure,
+ * its masked last output and where to change it. Never the command's text.
+ */
+export function describeHookResult(phase: DriveHookFailure['phase'], command: string, result: DriveHookResult): string {
+  const subject = driveHookSubject(phase)
   const secs = Math.max(1, Math.round(result.durationMs / 1000))
-  if (result.timedOut) return `\`${command}\` timed out after ${secs}s`
-  if (result.ok) return `\`${command}\` finished in ${secs}s`
-  return `\`${command}\` exited ${result.exitCode ?? 'without a code'} after ${secs}s`
+  if (result.ok) return `${subject} finished in ${secs}s`
+  return commandFailureMessage(
+    result.timedOut
+      ? { kind: 'timeout', minutes: Math.max(1, Math.round(DRIVE_HOOK_TIMEOUT_MS / 60_000)) }
+      : { kind: 'exit', code: result.exitCode },
+    {
+      subject,
+      command,
+      output: result.output,
+      whereToChange: `Change it under Settings → This project → ${DRIVE_HOOK_SETTING[phase]}.`,
+    },
+  )
 }

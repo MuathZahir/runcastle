@@ -244,20 +244,55 @@ describe('runDriveHook — the Job Object a hook runs in (win32)', () => {
 describe('describeHookResult', () => {
   const base = { exitCode: 0, timedOut: false, output: '', stdout: '', durationMs: 4200 }
 
-  it('distinguishes the three outcomes a user must tell apart', () => {
-    expect(describeHookResult('make up', { ...base, ok: true })).toBe('`make up` finished in 4s')
-    expect(describeHookResult('make up', { ...base, ok: false, exitCode: 7 })).toBe(
-      '`make up` exited 7 after 4s',
+  // Named by its setting, never quoted: a project may write keys into the command
+  // (the-drive-s-setup-never-prints-secrets-either decisions 4, 7).
+  it('distinguishes the three outcomes a user must tell apart, naming the setting', () => {
+    expect(describeHookResult('setup', 'make up', { ...base, ok: true })).toBe(
+      'the "Before a test drive" command finished in 4s',
     )
-    expect(describeHookResult('make up', { ...base, ok: false, exitCode: null, timedOut: true })).toBe(
-      '`make up` timed out after 4s',
+    expect(describeHookResult('setup', 'make up', { ...base, ok: false, exitCode: 7 })).toBe(
+      'the "Before a test drive" command failed (exit 7). Change it under Settings → This project → Before a test drive.',
+    )
+    expect(describeHookResult('teardown', 'make down', { ...base, ok: false, exitCode: null, timedOut: true })).toBe(
+      'the "After a test drive" command was stopped after 10 minutes. Change it under Settings → This project → After a test drive.',
     )
   })
 
-  // A killed process reports no code; "exited without a code" beats "exited null".
   it('does not print a null exit code at the user', () => {
-    const msg = describeHookResult('x', { ...base, ok: false, exitCode: null })
-    expect(msg).toContain('without a code')
+    const msg = describeHookResult('setup', 'x', { ...base, ok: false, exitCode: null })
+    expect(msg).toContain('stopped before it finished')
     expect(msg).not.toContain('null')
+  })
+
+  it('never carries the command, and masks keys in the output it keeps, on one line', () => {
+    const command = 'export STRIPE_SECRET_KEY=sk_test_abc123XYZ789 && docker compose up -d'
+    const msg = describeHookResult('setup', command, {
+      ...base,
+      ok: false,
+      exitCode: 1,
+      output: 'using sk_test_abc123XYZ789\nDATABASE_URL=postgres://app:hunter22@localhost/app\nport 5432 in use',
+    })
+    expect(msg).not.toContain('docker compose')
+    expect(msg).not.toContain('sk_test_abc123XYZ789')
+    expect(msg).not.toContain('hunter22')
+    expect(msg).toContain('port 5432 in use')
+    expect(msg).not.toContain('\n')
+  })
+})
+
+describe('runDriveHook output', () => {
+  it('masks the values the command assigns and secret-looking lines, at the source', async () => {
+    const res = await runDriveHook('API_TOKEN=tok_9f8e7d6c5b4a; echo "token is $API_TOKEN"; echo "SECRET_KEY=abcdef123456"; exit 2', {
+      cwd: cwd(),
+    })
+    expect(res.ok).toBe(false)
+    expect(res.output).not.toContain('tok_9f8e7d6c5b4a')
+    expect(res.output).not.toContain('abcdef123456')
+    expect(res.output).toContain('token is ***')
+  })
+
+  it('keeps stdout whole, for the contract lines a caller reads out of it', async () => {
+    const res = await runDriveHook('echo "ENTRY_URL=/x?token=abcdef1234567890ABCDEFGH"', { cwd: cwd() })
+    expect(res.stdout).toContain('abcdef1234567890ABCDEFGH')
   })
 })

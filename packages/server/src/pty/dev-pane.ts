@@ -1,6 +1,7 @@
 import type { AppCtx } from '../db/types'
 import { emitScoped, type EmitScope } from '../services/events'
 import { ptyRegistry, type TerminalSink } from './registry'
+import { maskCommandOutput } from '../util/mask-secrets'
 
 /**
  * Test-drive dev pane (SPEC §7 / issue #41). A test drive spawns the project's
@@ -158,7 +159,7 @@ export function startDevPane(input: StartDevPaneInput): string | undefined {
   } catch (err) {
     emitScoped(ctx, scope, {
       type: 'testdrive.dev_failed',
-      message: `dev server failed to start: ${err instanceof Error ? err.message : String(err)}`,
+      message: `dev server failed to start: ${maskCommandOutput(err instanceof Error ? err.message : String(err), devCommand)}`,
       data: { paneId },
     })
     return undefined
@@ -166,7 +167,9 @@ export function startDevPane(input: StartDevPaneInput): string | undefined {
 
   emitScoped(ctx, scope, {
     type: 'testdrive.dev_started',
-    message: `dev server spawned: ${devCommand}`,
+    // Named by its setting, never quoted: a project may write keys into it
+    // (the-drive-s-setup-never-prints-secrets-either decision 4).
+    message: 'dev server spawned: running the "Dev server" command',
     data: { paneId },
   })
   return paneId

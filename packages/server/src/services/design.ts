@@ -8,6 +8,7 @@ import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { devPaneLive, spawnDevPane, stopDevPane } from '../pty/dev-pane'
 import { exitTail } from '../pty/exit-tail'
+import { maskCommandOutput } from '../util/mask-secrets'
 import { ptyRegistry } from '../pty/registry'
 import { emit } from './events'
 import { getFeatureRow, projectForFeature } from './repo'
@@ -333,7 +334,9 @@ async function spawnDesignServer(
   // Both failure paths abort with the output tail BEFORE stopping, so the stop's
   // own generic abort finds the start already settled. The tail is kept for
   // `design.status`, since the pane and its output go with the stop.
-  const fail = (what: string, tail: string) => {
+  const fail = (what: string, rawTail: string) => {
+    // Masked like any configured command's output (the-drive-s-setup-never-prints-secrets-either decision 6).
+    const tail = maskCommandOutput(rawTail, command)
     lastErrors.set(featureId, tail || `${what} and printed nothing`)
     server.abort(what + (tail ? `. Its output ended:\n${tail}` : ' and printed nothing'))
     void stopDesignServer(ctx, featureId, 'failed')
@@ -379,7 +382,8 @@ async function spawnDesignServer(
         emit(ctx, featureId, {
           type: 'design.server_started',
           message: `design server at ${url}${skipped}`,
-          data: { url, port, command },
+          // No command text in the event log (the-drive-s-setup-never-prints-secrets-either decision 4).
+          data: { url, port },
         })
         settle.resolve({ url, port, command })
       },
@@ -402,7 +406,7 @@ async function spawnDesignServer(
   } catch (err) {
     servers.delete(featureId)
     clearTimeout(timer)
-    throw new GateError(`design server failed to start: ${err instanceof Error ? err.message : String(err)}`)
+    throw new GateError(`design server failed to start: ${maskCommandOutput(err instanceof Error ? err.message : String(err), command)}`)
   }
   ensureSweep()
   return ready
