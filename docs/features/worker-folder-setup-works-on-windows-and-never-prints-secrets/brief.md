@@ -29,3 +29,43 @@ Not runcastle's: Helix's own setup command (paths like `/home/agent/cache/tmp`, 
 - Finding Git Bash: Claude Code on Windows needs it too; look at how runcastle already locates it, if it does, before adding a second way.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 4, 3
+
+### 1. A failed setup never prints secrets, on any system
+**Decision:** The error leaves the setup command's text out and keeps the tail of its output, with anything that looks like `KEY=value` or a token masked. It covers every place the message goes: the worker-failed event, the lead's tool result, the UI, the logs.
+**Why:** The human's call (2026-11-28): Helix's failure put two API keys into all of those.
+
+### 2. On Windows, setup commands run through Git Bash
+**Decision:** On Windows the worker folder's setup command runs in Git Bash; when it cannot run, the error says so plainly and says what to change. Linux and macOS behave as before.
+**Why:** The human's call (2026-11-28): setup commands are written for bash, and cmd.exe cannot run them.
+
+### 3. Git Bash is found the way Claude Code finds it
+**Decision:** First the `CLAUDE_CODE_GIT_BASH_PATH` variable Claude Code already honours, then the Git install that owns the `git` on PATH, then Git's usual install folders. Windows' own `bash.exe` (the WSL one in System32) is never used. Not found: the start fails with "install Git for Windows, or set `CLAUDE_CODE_GIT_BASH_PATH` to its bash.exe".
+**Why:** Runcastle has no Git Bash lookup yet, and Claude Code on Windows needs Git Bash anyway, so one variable fixes both. Chosen over a new runcastle setting for the path.
+**Decided without you.**
+
+### 4. What counts as a secret in the output
+**Decision:** Masked to `***`: the value in any `NAME=value` or `NAME: value` where the name is env-style (`COMPOSIO_API_KEY`) or contains key, token, secret, password or auth; `Bearer …`; passwords in URLs; any long token-like string (20+ letters and digits mixed); and any value the setup command itself assigns, wherever it shows up in the output.
+**Why:** Masking a harmless `NODE_ENV=production` costs nothing; missing one key costs a rotation. Chosen over masking only names that contain KEY, TOKEN or SECRET, which misses keys printed without their name.
+**Decided without you.**
+
+### 5. What a failed setup says
+**Decision:** One line: whether the command could not start, failed with an exit code, or was stopped after 20 minutes; then its last output (masked); then "change it under Settings → This project → Setup". On Windows, a failure also says it ran in Git Bash, so it needs bash syntax and paths that exist on this machine.
+**Why:** The human asked that the error say what to change; the command itself is the project's to fix.
+**Decided without you.**
+
+### 6. The setup field and the orchestrator's preparation say it runs in bash
+**Decision:** The Setup field's tooltip adds "Runs in bash (Git Bash on Windows). Never write keys into it." The orchestrator's preparation guidance says the same when it records a setup command. The field never mentioned a sandbox, so no sandbox wording needed changing.
+**Why:** The brief asked to fix sandbox wording if any; there was none, and this is the closest place that tells a project what its command must be.
+**Decided without you.**
+
+## Build notes
+
+A small helper module beside the worker service picks the shell (plain `shell: true` off Windows, Git Bash's `bash.exe -c` on Windows), masks output, and words the failure. The function that runs the setup command (`runSetupCommand`) uses it; since the worker row, the event and the lead's tool result all take that one message, fixing it at the source covers them. The lead builds it alone; it is small.
+
+Tests sit on the helper with injected platform, env and file checks: the Windows lookup order, the WSL bash refused, the not-found message, masking of the Helix command's shape, and the command text never in any message. One test runs a real failing setup on Linux through the service to prove no key reaches the worker's failure or its event.
+
+Left out: rows already written by Helix's failed start still hold the keys; the human should rotate those two keys. The drive's own setup command shows its text verbatim on failure: parked as a backlog feature.
