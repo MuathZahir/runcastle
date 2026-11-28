@@ -204,7 +204,7 @@ describe('the project drive', () => {
     expect(activeDriveInfo(project.id)).toMatchObject({
       projectDrive: true,
       state: 'setup-failed',
-      hookFailure: { command: 'exit 3', exitCode: 3 },
+      hookFailure: { phase: 'setup', exitCode: 3 },
     })
   })
 

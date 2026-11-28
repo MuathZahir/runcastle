@@ -5,6 +5,7 @@ import { simpleGit } from 'simple-git'
 import { readyDeclarations } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { runDriveHook, tailLines } from './drive-hooks'
+import { maskCommandOutput } from '../util/mask-secrets'
 import { driveProcessEnv } from './drive-env'
 
 /**
@@ -272,7 +273,7 @@ export async function runScenario(opts: RunScenarioOptions): Promise<ScenarioRun
       ? {
           onData: (chunk: string) => {
             live += chunk
-            opts.onOutput?.(tailLines(live))
+            opts.onOutput?.(maskCommandOutput(tailLines(live), command))
           },
         }
       : {}),

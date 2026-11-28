@@ -52,6 +52,7 @@ import {
   unresolvedMergeConflict,
   upNextBasesDiffer,
   verificationState,
+  driveHookSetting,
   type ActionKind,
   type DraftBaseMissing,
   type NextAction,
@@ -433,12 +434,13 @@ export function Workspace({
       // The project's own setup/teardown command failed. Surfaced first and as
       // an error: everything below is advisory, but a failed setup means the
       // app you are about to open probably is not running. The command's output
-      // is in the timeline — the toast names which command, not why.
+      // is in the timeline — the toast names which setting failed, never the
+      // command's text (the-drive-s-setup-never-prints-secrets-either decision 4).
       if (res.hookFailure) {
         const f = res.hookFailure
         toast.push(
-          `${f.phase === 'setup' ? 'Test drive setup' : 'Test drive teardown'} failed: ${f.command}${
-            f.timedOut ? ' (timed out)' : ''
+          `${f.phase === 'setup' ? 'Test drive setup' : 'Test drive teardown'} failed: the “${driveHookSetting(f.phase).label}” command${
+            f.timedOut ? ' timed out' : ` exited ${f.exitCode ?? 'without a code'}`
           } — see the timeline for its output`,
         )
       }
