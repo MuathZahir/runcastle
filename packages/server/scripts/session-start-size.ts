@@ -93,7 +93,7 @@ const rows: Row[] = [
       session: session('project'),
       project,
       config,
-      projectBrief: { project, branch: 'runcastle/project', worktreePath: '/wt/__project', base: 'main', openNotes: 0 },
+      projectBrief: { project, branch: 'epic/demo', worktreePath: '/wt/__epic-demo', base: 'main', openNotes: 0 },
     }),
     ['project/SKILL.md'],
     'project',

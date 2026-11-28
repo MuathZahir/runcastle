@@ -180,16 +180,17 @@ export interface OfferCloseResult {
 }
 
 /**
- * Offer the human to close this chat's epic (close-and-delete-epics decision
- * 8): runcastle draws the close card at the end of the chat. Refused while the
- * epic is closed or one of its features is in progress.
+ * Offer the human to complete this chat's epic (close-and-delete-epics decision
+ * 8; an-epic-has-its-own-branch decision 13): runcastle draws the Complete card
+ * at the end of the chat. Refused while the epic is completed or one of its
+ * features is in progress.
  */
 export function toolOfferCloseEpic(ctx: AppCtx, session: SessionRow): OfferCloseResult {
   requireOrchestratorSession(ctx, session)
   const { offeredAt } = offerCloseEpic(ctx, session.id)
   return {
     offeredAt,
-    note: 'The close card is up at the end of this chat. Do not repeat what it says; end your turn.',
+    note: 'The Complete card is up at the end of this chat. Do not repeat what it says; end your turn.',
   }
 }
 
@@ -369,11 +370,12 @@ export function registerOrchestratorTools(
   acting(
     'offer_close_epic',
     {
-      title: 'Offer to close your epic',
+      title: 'Offer to complete your epic',
       description:
-        'Show the human runcastle’s card offering to close this epic, at the end of this chat. Call it when merge ' +
-        'news says nothing of the epic is left in progress and the conversation reads finished; not when the human ' +
-        'said more is coming. Refused while the epic is closed or one of its features is in progress.',
+        'Show the human runcastle’s Complete card at the end of this chat: Complete merges what is left of your branch ' +
+        'to main and closes the epic. Call it when merge news says nothing of the epic is left in progress and the ' +
+        'conversation reads finished; not when the human said more is coming. Refused while the epic is completed ' +
+        'or one of its features is in progress.',
       inputSchema: {},
     },
     toolOfferCloseEpic,

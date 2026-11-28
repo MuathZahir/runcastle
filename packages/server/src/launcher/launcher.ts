@@ -463,7 +463,7 @@ export async function createProjectThread(ctx: AppCtx, project: Project): Promis
  * Open a project conversation (backs `project.talkToProject`) — the project's
  * orchestrator (`one-orchestrator-no-mode` decision 1), which turns raw intent
  * into features (decisions 17–20). It writes the whole repo from its own
- * worktree, and its commits land on the base branch when its process stops.
+ * worktree: an epic on its own branch, which the human merges to main with "Merge to main" or "Complete".
  *
  * The orchestrator chat is a list of threads. `resumeSessionId` names one (a row id
  * from the list) to open as it is; anything else opens a new thread briefed
