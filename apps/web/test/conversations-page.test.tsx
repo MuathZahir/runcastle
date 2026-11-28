@@ -135,18 +135,17 @@ describe('ConversationsPage', () => {
   })
 })
 
-/** Close and delete epics (decisions 3, 5, 7, 9): the Open · Closed switch, Select, and the bar. */
-describe('ConversationsPage — closing and deleting', () => {
-  const calls: { close: string[][]; reopen: string[][]; delete: string[][] } = { close: [], reopen: [], delete: [] }
+/** Complete and archive epics (an-epic-has-its-own-branch): the Open · Completed · Archived switch, Select, and the bar. */
+describe('ConversationsPage — completing and archiving', () => {
+  const calls: Record<'complete' | 'reopen' | 'archive' | 'unarchive', string[][]> = { complete: [], reopen: [], archive: [], unarchive: [] }
   const bulk = {
-    close: (ids: string[]) => calls.close.push(ids),
+    complete: (ids: string[]) => calls.complete.push(ids),
     reopen: (ids: string[]) => calls.reopen.push(ids),
-    delete: (ids: string[]) => calls.delete.push(ids),
+    archive: (ids: string[]) => calls.archive.push(ids),
+    unarchive: (ids: string[]) => calls.unarchive.push(ids),
   }
   afterEach(() => {
-    calls.close.length = 0
-    calls.reopen.length = 0
-    calls.delete.length = 0
+    for (const k of Object.keys(calls) as (keyof typeof calls)[]) calls[k].length = 0
   })
   const titles = () => groups().flatMap(([, rows]) => rows as string[])
   const mixed = [
@@ -155,8 +154,9 @@ describe('ConversationsPage — closing and deleting', () => {
     chat({ id: 'b1', title: 'Busy one', state: 'working' }),
     chat({ id: 'c1', title: 'Old audit', closedAt: NOW - 3 * DAY }),
     chat({ id: 'c2', title: 'Older audit', closedAt: NOW - 40 * DAY }),
+    { ...chat({ id: 'a1', title: 'Shelved idea', closedAt: NOW - 50 * DAY }), archivedAt: NOW - 2 * DAY },
   ]
-  const mountBulk = (threads: ThreadEntry[]) =>
+  const mountBulk = (threads: typeof mixed) =>
     render(
       <ConversationsPage
         threads={threads}
@@ -167,29 +167,37 @@ describe('ConversationsPage — closing and deleting', () => {
       />,
     )
 
-  it('opens on the open epics, with a switch counting both', () => {
+  it('opens on the open epics, with a switch counting all three', () => {
     mountBulk(mixed)
     expect(titles().sort()).toEqual(['Billing', 'Busy one', 'Search'])
     expect(screen.getByRole('radio', { name: /Open\s*3/ })).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /Closed\s*2/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Completed\s*2/ })).toBeTruthy()
+    expect(screen.getByRole('radio', { name: /Archived\s*1/ })).toBeTruthy()
   })
 
-  it('shows the closed ones on Closed, by when they were closed, each saying so', () => {
+  it('shows the completed ones on Completed, by when they were completed, each saying so', () => {
     mountBulk(mixed)
-    fireEvent.click(screen.getByRole('radio', { name: /Closed/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Completed/ }))
     expect(groups()).toEqual([
       ['This week', ['Old audit']],
       ['Earlier', ['Older audit']],
     ])
-    expect(document.body.textContent).toContain('Closed 3d ago')
+    expect(document.body.textContent).toContain('Completed 3d ago')
   })
 
-  it('has no switch while nothing is closed', () => {
+  it('lists an archived epic on Archived only, by when it was archived', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('radio', { name: /Archived/ }))
+    expect(groups()).toEqual([['This week', ['Shelved idea']]])
+    expect(document.body.textContent).toContain('Archived 2d ago')
+  })
+
+  it('has no switch while every epic is open', () => {
     mountBulk(mixed.filter((t) => t.closedAt === undefined))
-    expect(screen.queryByRole('radio', { name: /Closed/ })).toBeNull()
+    expect(screen.queryByRole('radio', { name: /Completed/ })).toBeNull()
   })
 
-  it('ticks open epics and closes them from the bar; a busy one cannot be ticked', () => {
+  it('ticks open epics and completes them from the bar; a busy one cannot be ticked', () => {
     mountBulk(mixed)
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     const busy = screen.getByRole('button', { name: 'Tick Busy one' }) as HTMLButtonElement
@@ -197,24 +205,35 @@ describe('ConversationsPage — closing and deleting', () => {
     expect(busy.title).toBe('Busy one — Working — wait for it or stop it')
     fireEvent.click(screen.getByRole('button', { name: 'Tick Billing' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tick Search' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Close 2' }))
-    expect(calls.close).toEqual([['o1', 'o2']])
+    fireEvent.click(screen.getByRole('button', { name: 'Complete 2' }))
+    expect(calls.complete).toEqual([['o1', 'o2']])
   })
 
-  it('selects all that can be ticked, and Delete… hands them to the caller to ask', () => {
+  it('selects all that can be ticked and archives them; nothing offers Delete', () => {
     mountBulk(mixed)
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     fireEvent.click(screen.getByRole('button', { name: 'Select all 2' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Delete…' }))
-    expect(calls.delete).toEqual([['o1', 'o2']])
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Archive 2' }))
+    expect(calls.archive).toEqual([['o1', 'o2']])
   })
 
-  it('reopens from the Closed side', () => {
+  it('reopens from the Completed side', () => {
     mountBulk(mixed)
-    fireEvent.click(screen.getByRole('radio', { name: /Closed/ }))
+    fireEvent.click(screen.getByRole('radio', { name: /Completed/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Select' }))
     fireEvent.click(screen.getByRole('button', { name: 'Tick Old audit' }))
     fireEvent.click(screen.getByRole('button', { name: 'Reopen 1' }))
     expect(calls.reopen).toEqual([['c1']])
+  })
+
+  it('unarchives from the Archived side, and offers nothing else there', () => {
+    mountBulk(mixed)
+    fireEvent.click(screen.getByRole('radio', { name: /Archived/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Select' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Tick Shelved idea' }))
+    expect(screen.queryByRole('button', { name: /^Archive/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Unarchive 1' }))
+    expect(calls.unarchive).toEqual([['a1']])
   })
 })
