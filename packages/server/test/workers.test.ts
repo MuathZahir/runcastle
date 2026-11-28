@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Feature } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
-import { features } from '../src/db/schema'
+import { features, projects } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { resolvedThreadRun } from '../src/threads/launch'
@@ -206,6 +206,28 @@ describe("where a worker builds (workers-build-in-the-feature-s-folder)", () => 
     expect(git(w2.folder!, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe(w2.branch)
     expect(git(repo, 'rev-parse', w2.branch!).trim()).toBe(featureTip())
     expect(getSessionRow(ctx, second)?.worktreePath).toBe(w2.folder)
+  })
+
+  it('a failed setup in its own folder names neither the command nor a key, and the folder goes', async () => {
+    const key = 'ak_7Fq2Lm9XzR4tB8vN1cK3'
+    const command = `export COMPOSIO_API_KEY=${key}; echo "using $COMPOSIO_API_KEY"; exit 3`
+    ctx.db.update(projects).set({ setupCommand: command }).where(eq(projects.id, feature.projectId)).run()
+    await startHeader('with-you', 'First')
+    const thrown = await startHeader('on-its-own', 'Second').then(
+      () => null,
+      (err: Error) => err.message,
+    )
+    expect(thrown).toContain('could not set up its folder: the setup command failed (exit 3)')
+    expect(thrown).toContain('Settings → This project → Setup')
+    const failed = listAfter(ctx, feature.id, 0).find((e) => e.type === 'worker.failed')!
+    const row = getWorker(ctx, (failed.data as { workerId: string }).workerId)
+    for (const said of [thrown!, JSON.stringify(failed), row?.failure ?? '']) {
+      expect(said).not.toContain(key)
+      expect(said).not.toContain('exit 3`')
+      expect(said).not.toContain('echo "using')
+    }
+    expect(row?.failure).toContain('using ***')
+    expect(existsSync(row!.folder!)).toBe(false)
   })
 
   it("gives the feature's folder to a new worker once the one holding it has landed", async () => {

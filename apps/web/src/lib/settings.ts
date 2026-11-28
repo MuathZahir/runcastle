@@ -253,7 +253,7 @@ const FIELD_META: Record<string, FieldMeta> = {
   setupCommand: {
     label: 'Setup',
     tooltip:
-      'Takes a clean checkout to a buildable state in a worker’s own folder — dependency install plus any codegen. Blank auto-detects from the lockfile.',
+      'Takes a clean checkout to a buildable state in a worker’s own folder — dependency install plus any codegen. Runs in bash (Git Bash on Windows). Never write keys into it. Blank runs nothing.',
     control: 'text',
     page: 'project',
     group: 'commands',
