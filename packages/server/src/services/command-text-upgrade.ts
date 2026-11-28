@@ -38,6 +38,8 @@ const COMMAND_EVENT_TYPES = [
   'prep.setup',
   // The retired preparation engine's record of each setting it established, value and evidence.
   'prep.established',
+  // The retired burn engine's "could not run verification: <command>" line.
+  'ticket.gate_unrunnable',
 ]
 
 /** The project columns that hold a command. */
@@ -57,6 +59,16 @@ const OLD_DEV_STARTED = /^dev server spawned: (.+)$/s
 const OLD_INSTALL = /(?:deps install|deps before agent start|before the agent starts \(best-effort\)): (.+)$/s
 /** The old worker setup failure: ``the setup command `<command>` failed …``. */
 const OLD_SETUP_FAILURE = /the setup command `([^`]+)`/g
+
+/**
+ * Whether a worker failure line is an old setup failure, the only kind that
+ * quoted a command. Every other failure is left as it is: the masking's
+ * long-token rule would blank a branch name, and some name where a worker's
+ * commits are.
+ */
+function isOldSetupFailure(failure: unknown): failure is string {
+  return typeof failure === 'string' && /the setup command `[^`]+`/.test(failure)
+}
 
 export interface CommandTextMaskResult {
   ran: boolean
@@ -120,7 +132,7 @@ function secretsOf(commands: readonly string[]): string[] {
  * the rest (ids, urls, branches) never held one, and the masking's long-token
  * rule would wreck an id.
  */
-const COMMAND_FIELDS = ['command', 'resetCommand', 'output', 'failure']
+const COMMAND_FIELDS = ['command', 'resetCommand', 'output', 'failure', 'error']
 
 /** A command setting's value, and the evidence preparation gave for it, held one too. */
 const COMMAND_SETTING_FIELDS = ['value', 'evidence']
@@ -144,6 +156,8 @@ function maskedEvent(row: EventRow, secrets: readonly string[]): { message: stri
     message = commandSettingChange(old.key as string, cleared ? 'cleared' : 'changed') ?? row.message
     data = { key: old.key, ...(old.scope !== undefined ? { scope: old.scope } : {}) }
   } else if (row.type === 'settings.updated') {
+    return undefined
+  } else if (row.type === 'worker.failed' && !isOldSetupFailure(record(row.data)?.failure)) {
     return undefined
   } else {
     message = maskSecrets(row.message, secrets)
@@ -176,6 +190,7 @@ export function maskStoredCommandText(ctx: AppCtx): CommandTextMaskResult {
     .from(workers)
     .where(isNotNull(workers.failure))
     .all()
+    .filter((w) => isOldSetupFailure(w.failure))
   const secrets = secretsOf(knownCommands(ctx, rows, failed.map((w) => w.failure as string)))
 
   let eventCount = 0

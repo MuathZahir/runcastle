@@ -228,6 +228,12 @@ describe('the scenario briefing', () => {
     ...over,
   })
 
+  it('shows the runner with any key in it masked (the-event-log-holds-no-command-text decision 5)', () => {
+    const text = renderScenarioPrompt(brief({ runner: 'API_TOKEN=sk_live_9f8e7d6c5b4a3f2e1d0c bun {file}' }))
+    expect(text).toContain('`API_TOKEN=*** bun {file}`')
+    expect(text).not.toContain('sk_live')
+  })
+
   it('carries the drive, the runner, the scenarios, the ask and the rules', () => {
     const text = renderScenarioPrompt(brief())
     for (const expected of [

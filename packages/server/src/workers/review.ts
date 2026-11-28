@@ -27,6 +27,7 @@ import { startSaw } from '../services/review-saw'
 import { listFeatureScenarios } from '../services/scenarios'
 import { buildDriveInstructions, buildScenarioBlock, driveWithheldReason, probeDriveHost } from '../services/drive-host'
 import type { HandbackNote } from './worker'
+import { maskCommand } from '../util/mask-secrets'
 
 /**
  * The Review worker (burns-become-workers decisions 3–5): the end-of-feature
@@ -158,7 +159,7 @@ export function buildChecksBlock(
 ): string {
   const { verifyCommands, knownFailures } = resolvePreparedSettings(config, project)
   const commands = verifyCommands
-    ? ['```', verifyCommands, '```']
+    ? ['```', maskCommand(verifyCommands), '```']
     : [
         'This project has no verify commands recorded. Find its checks the way its own docs and scripts say (the typecheck and the tests ' +
           'its `package.json`, `Makefile` or CI config name), run those, and say in your hand-back which you ran.',

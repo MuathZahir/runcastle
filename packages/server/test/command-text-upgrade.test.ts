@@ -168,6 +168,27 @@ describe('masking the command text stored events carry', () => {
     expect(read(unrelated)).toEqual(before)
   })
 
+  it('masks only old setup failures among worker failures, so a branch name in another failure survives', () => {
+    const branchLine = 'container closed; its commits are on branch runcastle/worker/nscf0fktex9a8b7c6d5e4f3'
+    const workerId = seedWorker(branchLine)
+    const otherEvent = seed('worker.failed', 'worker "Header" failed', { failure: branchLine })
+    const before = read(otherEvent)
+
+    expect(maskStoredCommandText(ctx)).toEqual({ ran: true, events: 0, workers: 0 })
+    expect(ctx.db.select().from(workers).where(eq(workers.id, workerId)).get()?.failure).toBe(branchLine)
+    expect(read(otherEvent)).toEqual(before)
+  })
+
+  it("masks the burn engine's old unrunnable verification line", () => {
+    const verify = `PW_TOKEN=${KEY} pnpm test:e2e`
+    const id = seed('ticket.gate_unrunnable', `ticket 1 could not run verification: ${verify}`, { command: verify, error: `browserType.launch failed with PW_TOKEN=${KEY}` })
+    maskStoredCommandText(ctx)
+    expect(read(id)).toMatchObject({
+      message: 'ticket 1 could not run verification: ***',
+      data: { command: '***', error: 'browserType.launch failed with PW_TOKEN=***' },
+    })
+  })
+
   it('leaves an event already in the new wording as it is', () => {
     const fresh = seed('testdrive.setup_started', 'preparing environment: running the "Before a test drive" command', { setting: 'Before a test drive' })
     const before = read(fresh)

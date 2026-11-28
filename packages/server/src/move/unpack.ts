@@ -408,7 +408,7 @@ function addTalkWorktree(repoPath: string, path: string, wip: CheckoutWip): void
   gitOrThrow(repoPath, ['worktree', 'add', '-q', '--detach', path, wip.sha ?? 'HEAD'])
 }
 
-function renderReport(manifest: MoveManifest, result: Omit<MoveInResult, 'reportPath'>): string {
+export function renderReport(manifest: MoveManifest, result: Omit<MoveInResult, 'reportPath'>): string {
   const lines = [
     '# runcastle move report',
     '',
