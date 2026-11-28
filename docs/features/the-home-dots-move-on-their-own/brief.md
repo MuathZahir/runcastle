@@ -70,6 +70,6 @@ Cost: the loop now runs while the home is open, so with only the drift moving it
 
 Standard screens (pixel ratio under 1.5) draw resting dots at radius 0.7 instead of 0.55 and 1.5x brighter (decision 7).
 
-The design page is the home's own (`preview/home.html`), with a "Standard screen (1x)" state and a Tweaks menu for the drift's strength and speed, the number of dots (grid spacing) and how grouped the drift is (patch width). Once the human approves, the picked values go into the code, the Tweaks menu and the live tuning hook go, and the component and page are committed together. Nothing else is left to build after that: the design is the real component. Checks are the web typecheck and test suite; the review drives the home.
+The design page is the home's own (`preview/home.html`), with a "Standard screen (1x)" state and a Tweaks menu for the drift's strength and speed, the number of dots (grid spacing) and how grouped the drift is (patch width), and how many clusters light up (how much of the field the drift covers). Once the human approves, the picked values go into the code, the Tweaks menu and the live tuning hook go, and the component and page are committed together. Nothing else is left to build after that: the design is the real component. Checks are the web typecheck and test suite; the review drives the home.
 
 Left out: the home's layout, the message box, quick access.
