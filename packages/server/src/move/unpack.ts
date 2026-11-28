@@ -21,6 +21,7 @@ import { countRows } from './pack'
 import { claudeJsonPath, HOST_COMMANDS } from './scan'
 import { formatBytes, freeBytes, gitOrThrow, run, stamp, systemTar, walkFiles } from './shell'
 import { hashFile } from './tar'
+import { maskCommand } from '../util/mask-secrets'
 import type {
   ChangedCommand,
   CheckoutWip,
@@ -422,11 +423,11 @@ function renderReport(manifest: MoveManifest, result: Omit<MoveInResult, 'report
   }
   if (result.commandsWindows.length > 0) {
     lines.push('', '## Commands that only work on Windows', '')
-    for (const c of result.commandsWindows) lines.push(`- ${c.project}, ${c.field}: \`${c.value}\``)
+    for (const c of result.commandsWindows) lines.push(`- ${c.project}, ${c.field}: \`${maskCommand(c.value)}\``)
   }
   if (result.commandsChanged.length > 0) {
     lines.push('', '## Commands with their paths rewritten', '')
-    for (const c of result.commandsChanged) lines.push(`- ${c.project}, ${c.field}: \`${c.from}\` became \`${c.to}\``)
+    for (const c of result.commandsChanged) lines.push(`- ${c.project}, ${c.field}: \`${maskCommand(c.from)}\` became \`${maskCommand(c.to)}\``)
   }
   if (result.claudeSetup && result.claudeSetup.failed.length > 0) {
     lines.push('', '## Claude setup that did not go in', '')

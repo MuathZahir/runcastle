@@ -573,7 +573,7 @@ export function renderScenarioPrompt(brief: ScenarioBrief): string {
     "  The human sends it from the drive's API view with **Try it**; you cannot send it yourself,",
     '  so landing its scenario with `run_scenario` is your proof.',
     '',
-    `The scenario runner: ${runner && runner.trim() !== '' ? `\`${runner}\` (\`{file}\` is the repo-relative path)` : '**not set** — record one with `set_scenario_runner` before landing'}.`,
+    `The scenario runner: ${runner && runner.trim() !== '' ? `\`${maskCommand(runner)}\` (\`{file}\` is the repo-relative path)` : '**not set** — record one with `set_scenario_runner` before landing'}.`,
     '',
     files.length > 0
       ? 'What `.runcastle/scenarios/` holds on this branch:'

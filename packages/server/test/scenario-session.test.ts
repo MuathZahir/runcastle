@@ -192,7 +192,8 @@ describe.skipIf(!RUNNER)('the scenario session', () => {
       expect(toolSetScenarioRunner(ctx, scn, 'bun {file}')).toEqual({ scenarioRunner: 'bun {file}' })
       expect(getProjectById(ctx, project.id)?.scenarioRunner).toBe('bun {file}')
       const updated = listByProject(ctx, project.id, 0).find((e) => e.type === 'settings.updated')
-      expect(updated?.data).toMatchObject({ key: 'scenarioRunner', value: 'bun {file}' })
+      expect(updated?.data).toEqual({ key: 'scenarioRunner', scope: 'project' })
+      expect(updated?.message).toBe('the "Scenario runner" command changed')
 
       // A side session is neither the Scenarios worker nor the feature's lead.
       const side = createSessionRow(ctx, { featureId: feature.id, kind: 'side', worktreePath: repo })

@@ -15,7 +15,7 @@ import type { AppCtx } from '../db/types'
 import { discoverySnapshot } from './model-discovery'
 import { projects } from '../db/schema'
 import { InvalidInputError } from '../errors'
-import { emitProject } from './events'
+import { type EmitInput, emitProject } from './events'
 import { recordHuman } from './findings'
 import { allProjects, requireProjectById } from './repo'
 
@@ -241,6 +241,40 @@ const DESCRIPTORS: FieldDescriptor[] = [
 
 const DEFAULTS = RuncastleConfigSchema.parse({})
 
+/**
+ * The settings that hold a command, by the label the settings page gives them.
+ * A change to one is named by this label and never carries the value: a project
+ * may write keys into its commands (the-event-log-holds-no-command-text decision 2).
+ */
+export const COMMAND_SETTING_LABELS: Readonly<Record<string, string>> = {
+  setupCommand: 'Setup',
+  verifyCommands: 'Verify',
+  devCommand: 'Dev server',
+  driveSetupCommand: 'Before a test drive',
+  driveStopCommand: 'After a test drive',
+  scenarioRunner: 'Scenario runner',
+  dbResetCommand: 'Reset dev database',
+}
+
+/** A command setting's change, as event text: `the "Setup" command changed`. */
+export function commandSettingChange(key: string, change: 'changed' | 'cleared'): string | undefined {
+  const label = COMMAND_SETTING_LABELS[key]
+  return label === undefined ? undefined : `the "${label}" command ${change}`
+}
+
+/**
+ * The `settings.updated` event for one write (`value` null: cleared). A command
+ * setting's names the setting and drops the value; any other keeps `message`.
+ */
+function settingEvent(key: string, scope: 'project' | 'global', value: unknown, message: string): EmitInput {
+  const command = commandSettingChange(key, value === null ? 'cleared' : 'changed')
+  return {
+    type: 'settings.updated',
+    message: command ?? message,
+    data: command ? { key, scope } : { key, scope, value },
+  }
+}
+
 export interface SettingsIO {
   /** Env source (default `process.env`); tests inject a fake map. */
   env?: Record<string, string | undefined>
@@ -398,11 +432,7 @@ export function updateSettings(
     // Clearing a prepared field drops its provenance too, which deliberately
     // makes it prep-writable again: clearing IS how you ask prep to re-derive.
     recordHuman(ctx, project.id, desc.key, null)
-    emitProject(ctx, project.id, {
-      type: 'settings.updated',
-      message: `${desc.key} override cleared`,
-      data: { key: desc.key, scope: 'project', value: null },
-    })
+    emitProject(ctx, project.id, settingEvent(desc.key, 'project', null, `${desc.key} override cleared`))
     return field(getSettings(ctx, input.projectId, io), desc.key)
   }
 
@@ -421,11 +451,7 @@ export function updateSettings(
       .run()
     // Stamp it human so no later preparation run overwrites what was typed here.
     recordHuman(ctx, project.id, desc.key, String(value))
-    emitProject(ctx, project.id, {
-      type: 'settings.updated',
-      message: `${desc.key} override set to ${String(value)}`,
-      data: { key: desc.key, scope: 'project', value },
-    })
+    emitProject(ctx, project.id, settingEvent(desc.key, 'project', value, `${desc.key} override set to ${String(value)}`))
     return field(getSettings(ctx, input.projectId, io), desc.key)
   }
 
@@ -437,11 +463,7 @@ export function updateSettings(
   // In-place refresh: `ctx.config` is the shared object the launcher reads at
   // each launch, so the next launch sees the new value with no restart.
   ;(ctx.config as Record<string, unknown>)[desc.configKey] = value
-  emitProject(ctx, GLOBAL_EVENT_KEY, {
-    type: 'settings.updated',
-    message: `${desc.key} set to ${describeValue(value)}`,
-    data: { key: desc.key, scope: 'global', value },
-  })
+  emitProject(ctx, GLOBAL_EVENT_KEY, settingEvent(desc.key, 'global', value, `${desc.key} set to ${describeValue(value)}`))
   return field(getSettings(ctx, input.projectId, io), desc.key)
 }
 
