@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEvent } from '@runcastle/core'
 import { fakeTrpc } from './fake-trpc'
-import { openMenu, pickOption } from './floating'
 
 /**
  * The chat column for one thread (chat-as-web-components decisions 7, 8): the
@@ -40,7 +39,7 @@ const ON_OPUS: ThreadEvent[] = [{ i: 0, at, type: 'model', model: 'claude-opus-5
 /** A fake server holding one thread's log; `after` reads what follows the cursor. */
 function server(log: ThreadEvent[], extra: Record<string, (input: never) => unknown> = {}) {
   return fakeTrpc({
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': ({ after }: { after?: number }) => ({ events: log.filter((e) => after === undefined || e.i > after) }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.answer': () => ({ ok: true }),
@@ -109,7 +108,7 @@ describe('ThreadColumn', () => {
     const api = fakeTrpc({
       'thread.view': async () => {
         await answered
-        return { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+        return { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
       },
       'thread.events': async () => {
         await answered
@@ -196,7 +195,7 @@ describe('ThreadColumn', () => {
     function twoThreads() {
       const logs: Record<string, ThreadEvent[]> = { th1: [...MID_TURN], th2: [...OTHER] }
       const api = fakeTrpc({
-        'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+        'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
         'thread.events': ({ threadId, after }: { threadId: string; after?: number }) => ({
           events: logs[threadId].filter((e) => after === undefined || e.i > after),
         }),
@@ -366,15 +365,17 @@ describe('ThreadColumn', () => {
     })
     const start = vi.fn(async () => 'th_new')
     render(<ThreadColumn threadId={null} start={start} startsAs={{ featureId: 'f1' }} draftKey="feature:f1:main" />, { wrapper: api.Wrapper })
-    const model = await screen.findByRole('button', { name: 'Model' })
-    expect(model.textContent).toBe('Opus 5.5')
+    const model = await screen.findByRole('button', { name: /^Model/ })
+    expect(model.textContent).toBe('Opus 5.5Default')
     expect(api.inputs('thread.models')).toEqual([{ featureId: 'f1' }])
     // No session has said what Opus starts on: the runtime's own level, unnamed.
-    expect(screen.getByRole('combobox', { name: 'Effort' }).textContent).toContain('Default')
-
     fireEvent.click(model)
+    expect(screen.getByRole('radio', { name: 'Default' }).getAttribute('aria-checked')).toBe('true')
+
+    // Picking a model closes the panel; the effort is one more open away.
     fireEvent.click(screen.getByRole('option', { name: /Sonnet 5.5/ }))
-    pickOption(screen.getByRole('combobox', { name: 'Effort' }), 'Low')
+    fireEvent.click(screen.getByRole('button', { name: /^Model/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
     // Nothing is set on a thread that does not exist yet.
     expect(api.inputs('thread.setModel')).toEqual([])
     expect(start).not.toHaveBeenCalled()
@@ -396,7 +397,7 @@ describe('ThreadColumn', () => {
     })
     render(<ThreadColumn threadId={null} start={async () => 'th_new'} startsAs={{ projectId: 'p1', kind: 'project' }} />, { wrapper: api.Wrapper })
     // The level a session on Opus starts on, not a guess.
-    expect((await screen.findByRole('combobox', { name: 'Effort' })).textContent).toContain('High')
+    expect((await screen.findByRole('button', { name: /^Model/ })).textContent).toContain('High')
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Hello' } })
     fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' })
     await waitFor(() => expect(api.inputs('thread.send')).toEqual([{ threadId: 'th_new', text: 'Hello' }]))
@@ -422,8 +423,7 @@ describe('ThreadColumn', () => {
       },
     )
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Model' }).textContent).toBe('Sonnet 5.5'))
-    expect(screen.getByRole('combobox', { name: 'Effort' }).textContent).toContain('Low')
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('Sonnet 5.5Low'))
   })
 
   it('names the model a switch moved to by its label once the list’s ids are the adapter’s own', async () => {
@@ -439,11 +439,11 @@ describe('ThreadColumn', () => {
       },
     })
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
-    fireEvent.click(await screen.findByRole('button', { name: 'Model' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Model/ }))
     fireEvent.click(screen.getByRole('option', { name: /Haiku 4.5/ }))
     await waitFor(() => expect(api.inputs('thread.setModel')).toEqual([{ threadId: 'th1', model: 'claude-haiku-4-5' }]))
     await waitFor(() => expect(api.inputs('thread.models')).toHaveLength(2))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Model' }).textContent).toBe('Haiku 4.5'))
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('Haiku 4.5'))
   })
 
   it('does not dock an old log’s open approval: the composer stays', async () => {
@@ -566,7 +566,7 @@ describe('ThreadColumn', () => {
       ...HISTORY.map((e) => ({ ...e, i: e.i + 2 })),
     ])
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
-    const picker = await screen.findByRole('button', { name: 'Model' })
+    const picker = await screen.findByRole('button', { name: /^Model/ })
     expect(picker.textContent).toContain('Sonnet 5.5')
     expect(screen.getByRole('button', { name: 'Context 20% used' })).toBeTruthy()
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'look at @src' } })
@@ -585,8 +585,9 @@ describe('ThreadColumn', () => {
     const plain = server(ON_SONNET, { 'thread.models': () => ({ runtime: 'claude-code', models: [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }], current: 'claude-sonnet-5-5' }) })
     const { unmount } = render(<ThreadColumn threadId="th1" />, { wrapper: plain.Wrapper })
     await waitFor(() => expect(plain.inputs('thread.models')).toHaveLength(1))
-    expect((await screen.findByRole('button', { name: 'Model' })).textContent).toBe('Sonnet 5.5')
-    expect(screen.queryByRole('button', { name: 'Fast mode' })).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: /^Model/ }))
+    expect(screen.getByRole('option', { name: /Sonnet 5.5/ })).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'Fast mode' })).toBeNull()
     unmount()
 
     const api = server(ON_SONNET, {
@@ -594,8 +595,9 @@ describe('ThreadColumn', () => {
       'thread.setModel': () => ({ ok: true }),
     })
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
-    const toggle = await screen.findByRole('button', { name: 'Fast mode' })
-    expect(toggle.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(await screen.findByRole('button', { name: /^Model/ }))
+    const toggle = screen.getByRole('switch', { name: 'Fast mode' })
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
     fireEvent.click(toggle)
     await waitFor(() => expect(api.inputs('thread.setModel')).toEqual([{ threadId: 'th1', model: 'claude-sonnet-5-5', fast: true }]))
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'Quickly now' } })

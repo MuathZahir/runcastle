@@ -57,7 +57,7 @@ function pretendDpr(dpr: number) {
 
 const MIN = 60_000
 const HOUR = 60 * MIN
-const IDLE = { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+const IDLE = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }], current: 'claude-opus-5-5' }
 
 function sample(state: StateKey): { features: FeatureListItem[]; chats: ThreadEntry[]; notes: typeof busyNotes } {

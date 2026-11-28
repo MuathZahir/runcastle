@@ -5,7 +5,6 @@ import type { FeatureFull } from '../src/lib/api'
 import type { ModelPick } from '../src/lib/use-thread'
 import { fakeTrpc, type FakeHandlers } from './fake-trpc'
 import { full as fixture } from './fixtures'
-import { pickOption } from './floating'
 
 /**
  * A never-run feature's chat waits for Start (a-new-feature-waits-for-start
@@ -41,7 +40,7 @@ const MODELS = {
 function server(extra: FakeHandlers = {}) {
   return fakeTrpc({
     'thread.list': () => [],
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': () => ({ events: [] }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.models': () => MODELS,
@@ -158,11 +157,12 @@ describe('a never-run feature’s chat', () => {
     const api = server()
     const start = vi.fn<Start>(() => new Promise((resolve) => (started = resolve)))
     render(<Chat start={start} />, { wrapper: api.Wrapper })
-    const model = await screen.findByRole('button', { name: 'Model' })
+    const model = await screen.findByRole('button', { name: /^Model/ })
     fireEvent.click(model)
     fireEvent.click(screen.getByRole('option', { name: /Sonnet 5.5/ }))
-    pickOption(screen.getByRole('combobox', { name: 'Effort' }), 'Low')
-    fireEvent.click(screen.getByRole('button', { name: 'Fast mode' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Model/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Low' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Fast mode' }))
 
     fireEvent.click(startButton())
     fireEvent.click(startButton())
@@ -182,7 +182,7 @@ describe('a never-run feature’s chat', () => {
     const api = server()
     const start = vi.fn<Start>(async () => 'th_started')
     render(<Chat start={start} />, { wrapper: api.Wrapper })
-    await screen.findByRole('button', { name: 'Model' })
+    await screen.findByRole('button', { name: /^Model/ })
     fireEvent.click(startButton())
     await waitFor(() => expect(start).toHaveBeenCalledWith({ holdOpening: false, pick: {} }))
   })

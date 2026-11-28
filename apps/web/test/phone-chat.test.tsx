@@ -83,7 +83,7 @@ describe('the chat column’s composer on a phone', () => {
   ]
   const server = (log: ThreadEvent[]) =>
     fakeTrpc({
-      'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'running', cursor: -1 }),
+      'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'running', cursor: -1 }),
       'thread.events': ({ after }: { after?: number }) => ({ events: log.filter((e) => after === undefined || e.i > after) }),
     })
 
@@ -91,19 +91,23 @@ describe('the chat column’s composer on a phone', () => {
     atWidth(true)
     const ended: ThreadEvent[] = [...opened, { i: 4, at, type: 'turn_ended', reason: 'end_turn' }]
     render(<ThreadColumn threadId="th1" meta="Feature worktree · feature/x" />, { wrapper: server(ended).Wrapper })
-    expect(await screen.findByRole('button', { name: 'Model' })).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /^Model/ })).toBeTruthy()
     // The meter shows on the phone as on the desktop (phone-fixes decision 4).
     expect(screen.getByRole('button', { name: /Context \d+% used/ })).toBeTruthy()
     expect(screen.queryByText('Feature worktree · feature/x')).toBeNull()
   })
 
-  it('shows only the working clock, Stop and Send while the agent works', async () => {
+  it('shows the compact model chip, the meter, the working clock, Stop and Send while the agent works', async () => {
     atWidth(true)
     render(<ThreadColumn threadId="th1" />, { wrapper: server(opened).Wrapper })
     expect(await screen.findByRole('button', { name: 'Stop' })).toBeTruthy()
-    expect(screen.queryByRole('button', { name: 'Model' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /Context/ })).toBeNull()
-    expect(screen.getByRole('status').textContent).toContain('Working')
+    // The model control stays, as its icon alone; the meter stays too.
+    expect(screen.getByRole('button', { name: /^Model/ }).textContent).toBe('')
+    expect(screen.getByRole('button', { name: /Context \d+% used/ })).toBeTruthy()
+    // The clock shows the time alone: "Working" is there for a screen reader only.
+    const clock = screen.getByRole('status')
+    expect(clock.textContent).toContain('Working')
+    expect(clock.querySelector('.sr-only')?.textContent).toContain('Working')
   })
 })
 
