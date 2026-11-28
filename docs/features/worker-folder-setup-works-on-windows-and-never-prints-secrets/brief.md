@@ -69,3 +69,18 @@ A small helper module beside the worker service picks the shell (plain `shell: t
 Tests sit on the helper with injected platform, env and file checks: the Windows lookup order, the WSL bash refused, the not-found message, masking of the Helix command's shape, and the command text never in any message. One test runs a real failing setup on Linux through the service to prove no key reaches the worker's failure or its event.
 
 Left out: rows already written by Helix's failed start still hold the keys; the human should rotate those two keys. The drive's own setup command shows its text verbatim on failure: parked as a backlog feature.
+
+## Review summary
+
+- Shipped: 2026-11-28
+- 4 commits · 7 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **A failed setup's message is not one line: the output tail keeps its newlines** (defect, low) — fixed: de1747a7: the output tail's line breaks become " | ", tested.
+- **Text users see changed, but the review was set to reading only** (defect, low) — accepted, not fixed: The visible changes are one tooltip string and the failure message; the message is pinned by tests, and the human's own test (two workers, then a forced failure) is where it is seen. A drive cannot reach the Windows path from this machine.
+- **The drive's own setup still prints its command text on failure, and the backlog feature for it does not exist yet** (observation, medium) — open
+- **The Windows path was never run, and a timed-out setup may hang there** (observation, low) — open
+- **The remote main is 213 commits behind local main, so the given base gave the wrong diff** (observation, low) — open
