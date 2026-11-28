@@ -137,7 +137,8 @@ describe('the preparation dry-run drive', () => {
     expect(start.ok).toBe(true)
     expect(start.identity).toEqual({ slug: 'prep-dry-run', branch: 'main' })
     expect(start.envKeys).toEqual(['DB_NAME'])
-    expect(start.setup).toMatchObject({ command: WRITE_DB_NAME, ok: true, exitCode: 0 })
+    expect(start.setup).toMatchObject({ setting: 'Before a test drive', ok: true, exitCode: 0 })
+    expect(start.setup).not.toHaveProperty('command')
 
     // No feature, no branch to move to: a dry run proves the environment where
     // the human already is.

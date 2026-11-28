@@ -144,7 +144,12 @@ describe('retry_drive', () => {
 
 describe('the drive-fix brief', () => {
   const brief = {
-    project: { id: 'proj_1', name: 'acme', repoPath: '/home/dev/acme' },
+    project: {
+      id: 'proj_1',
+      name: 'acme',
+      repoPath: '/home/dev/acme',
+      driveSetupCommand: 'STRIPE_SECRET_KEY=sk_test_51Habc123XYZ bash .runcastle/drive-setup.sh',
+    },
     feature: {
       id: 'feat_1',
       projectId: 'proj_1',
@@ -156,7 +161,7 @@ describe('the drive-fix brief', () => {
       createdAt: 0,
     },
     failure: {
-      command: 'bash .runcastle/drive-setup.sh',
+      phase: 'setup' as const,
       exitCode: 3,
       timedOut: false,
       output: 'psql: FATAL: database "acme_add_billing" does not exist',
@@ -169,11 +174,19 @@ describe('the drive-fix brief', () => {
     },
   }
 
-  it('hands over the failure in full — command, outcome and output', () => {
+  it('hands over the failure in full — which setting, outcome and output', () => {
     const prompt = renderDriveFixPrompt(brief)
-    expect(prompt).toContain('bash .runcastle/drive-setup.sh')
+    expect(prompt).toContain('the "Before a test drive" command (`driveSetupCommand`)')
     expect(prompt).toContain('exited 3')
     expect(prompt).toContain('database "acme_add_billing" does not exist')
+  })
+
+  // It repairs the drive's commands, so it sees them, masked
+  // (the-drive-s-setup-never-prints-secrets-either decision 5).
+  it('lists the drive commands with their keys masked', () => {
+    const prompt = renderDriveFixPrompt(brief)
+    expect(prompt).toContain('`STRIPE_SECRET_KEY=*** bash .runcastle/drive-setup.sh`')
+    expect(prompt).not.toContain('sk_test_51Habc123XYZ')
   })
 
   it('says a timeout was a timeout rather than an exit code', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { assignedValues, maskSecrets, setupFailureMessage, setupShell } from '../src/workers/setup-command'
+import { maskCommand } from '../src/util/mask-secrets'
 
 /**
  * A worker's own-folder setup (worker-folder-setup-works-on-windows-and-never-prints-secrets):
@@ -150,5 +151,29 @@ describe('what a failed setup says', () => {
     )
     expect(message).toContain('Exit 127 means a program it calls was not found.')
     expect(message).toContain('It ran in Git Bash, so it needs bash syntax and paths that exist on this machine.')
+  })
+})
+
+// Passwords passed by short flags carry no secret-sounding name
+// (the-drive-s-setup-never-prints-secrets-either review finding).
+describe('passwords passed by short flags', () => {
+  it('are masked in a command shown to an agent', () => {
+    expect(maskCommand('docker login -u me -p hunter2pass registry.io')).toBe('docker login -u me -p *** registry.io')
+    expect(maskCommand('mysql -u root -phunter2pass app < seed.sql')).toBe('mysql -u root -p*** app < seed.sql')
+    expect(maskCommand('curl -u admin:pass https://x.io')).toBe('curl -u admin:*** https://x.io')
+    expect(maskCommand('curl --user=admin:pass https://x.io')).toBe('curl --user=*** https://x.io')
+    expect(maskCommand('sshpass -p "s3cret pw" ssh host')).toBe('sshpass -p *** ssh host')
+  })
+
+  it('and wherever the command echoes them back', () => {
+    expect(assignedValues('docker login -u me -p hunter2pass')).toContain('hunter2pass')
+    expect(maskSecrets('login with hunter2pass ok', assignedValues('docker login -u me -p hunter2pass'))).toBe('login with *** ok')
+  })
+
+  it('leave the other meanings of -p alone', () => {
+    expect(maskCommand('mkdir -p node_modules/.cache && docker run -p 8080:80 app')).toBe(
+      'mkdir -p node_modules/.cache && docker run -p 8080:80 app',
+    )
+    expect(assignedValues('mkdir -p node_modules/.cache')).toEqual([])
   })
 })

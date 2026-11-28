@@ -5,20 +5,102 @@ import { memo, useEffect, useRef } from 'react'
  * a field of small, faint dots behind the New screen. Dots near the pointer
  * swell and light up, and a click sends a ring out.
  *
- * With no mouse (a phone) the dots drift on their own and a touch sends the
- * ring. The loop runs outside React: nothing here re-renders on a key in the
+ * A slow noise pattern drifts through the field on its own
+ * (the-home-dots-move-on-their-own decisions 1, 5, 6): where it passes the dots
+ * swell and brighten a little; no dot leaves its place. A phone has the same
+ * drift, fainter, and a touch sends the ring.
+ *
+ * The loop runs outside React: nothing here re-renders on a key in the
  * composer, so it can never make typing lag. It stops while the tab is hidden
- * and rests when nothing moves; with motion turned off in the system settings
- * it draws one still frame and listens to nothing.
+ * and draws at half rate while only the drift moves; with motion turned off in
+ * the system settings it draws one still frame and listens to nothing.
  *
  * Colours come from the theme (`--color-text` at rest, `--color-accent` where
  * the pointer is), read again when the theme flips.
  */
-const GAP = 20
 const BASE_R = 0.55
 // Dots are batched by alpha into this many steps, spaced on a square-root
 // scale so the faint edge of the field fades smoothly instead of in rings.
 const LEVELS = 16
+
+// The grid's spacing in px.
+const GAP = 15
+// The drift's patches: about this wide in px, and the noise level a patch
+// starts at (lower lights more of the field). The human's picks on the design.
+const PATCH = 300
+const START = -0.22
+
+// Perlin's gradient noise in three dimensions (x, y across the field, z through
+// time), from his reference implementation: smooth, about -1..1.
+const PERM = (() => {
+  const p = new Uint8Array(256)
+  for (let i = 0; i < 256; i++) p[i] = i
+  // A fixed shuffle, so the pattern is the same on every load.
+  let seed = 1013904223
+  for (let i = 255; i > 0; i--) {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    const j = seed % (i + 1)
+    const t = p[i]!
+    p[i] = p[j]!
+    p[j] = t
+  }
+  const out = new Uint8Array(512)
+  for (let i = 0; i < 512; i++) out[i] = p[i & 255]!
+  return out
+})()
+const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10)
+const lerp = (a: number, b: number, t: number) => a + t * (b - a)
+const grad = (h: number, x: number, y: number, z: number) => {
+  const g = h & 15
+  const u = g < 8 ? x : y
+  const v = g < 4 ? y : g === 12 || g === 14 ? x : z
+  return ((g & 1) === 0 ? u : -u) + ((g & 2) === 0 ? v : -v)
+}
+function noise3(x: number, y: number, z: number): number {
+  const xf = Math.floor(x)
+  const yf = Math.floor(y)
+  const zf = Math.floor(z)
+  const X = xf & 255
+  const Y = yf & 255
+  const Z = zf & 255
+  x -= xf
+  y -= yf
+  z -= zf
+  const u = fade(x)
+  const v = fade(y)
+  const w = fade(z)
+  const P = PERM
+  const A = P[X]! + Y
+  const AA = P[A]! + Z
+  const AB = P[A + 1]! + Z
+  const B = P[X + 1]! + Y
+  const BA = P[B]! + Z
+  const BB = P[B + 1]! + Z
+  return lerp(
+    lerp(lerp(grad(P[AA]!, x, y, z), grad(P[BA]!, x - 1, y, z), u), lerp(grad(P[AB]!, x, y - 1, z), grad(P[BB]!, x - 1, y - 1, z), u), v),
+    lerp(
+      lerp(grad(P[AA + 1]!, x, y, z - 1), grad(P[BA + 1]!, x - 1, y, z - 1), u),
+      lerp(grad(P[AB + 1]!, x, y - 1, z - 1), grad(P[BB + 1]!, x - 1, y - 1, z - 1), u),
+      v,
+    ),
+    w,
+  )
+}
+
+/**
+ * How far the drift lifts the dot at (x, y) at time t (ms): 0 between the
+ * patches, easing up to 1 inside the soft patches that wander across it.
+ */
+function driftAt(x: number, y: number, t: number): number {
+  // The pattern slides slowly up and to the right while it changes shape.
+  const nx = (x + t * 0.011) / PATCH
+  const ny = (y - t * 0.006) / PATCH
+  const nz = t * 0.000045
+  const n = noise3(nx, ny, nz) * 0.75 + noise3(nx * 2.1 + 17, ny * 2.1 + 31, nz * 1.6) * 0.25
+  // n sits mostly within ±0.5: keep the low half still, ease into the top.
+  const v = Math.min(1, Math.max(0, (n - START) / 0.4))
+  return v * v * (3 - 2 * v)
+}
 
 export const DotField = memo(function DotField({
   touch = false,
@@ -37,7 +119,9 @@ export const DotField = memo(function DotField({
     if (!canvas || !host || !ctx) return
 
     const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
-    const drift = touch
+    // A standard screen's dots are drawn a touch larger and brighter, or a dot
+    // this small covers barely one pixel and all but vanishes (decision 7).
+    let sharp = true
 
     let w = 0
     let h = 0
@@ -59,7 +143,7 @@ export const DotField = memo(function DotField({
       const s = getComputedStyle(host)
       base = s.getPropertyValue('--color-text').trim() || base
       accent = s.getPropertyValue('--color-accent').trim() || accent
-      baseAlpha = (document.documentElement.dataset.theme === 'light' ? 0.13 : 0.085) * (touch ? 0.55 : 1)
+      baseAlpha = (document.documentElement.dataset.theme === 'light' ? 0.13 : 0.085) * (touch ? 0.55 : 1) * (sharp ? 1 : 1.5)
     }
 
     const layout = () => {
@@ -67,6 +151,9 @@ export const DotField = memo(function DotField({
       w = Math.max(1, Math.round(r.width))
       h = Math.max(1, Math.round(r.height))
       const dpr = Math.min(2, globalThis.devicePixelRatio || 1)
+      const wasSharp = sharp
+      sharp = dpr >= 1.5
+      if (sharp !== wasSharp) readColours()
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
       canvas.style.width = `${w}px`
@@ -112,20 +199,20 @@ export const DotField = memo(function DotField({
       return Math.max(0, 1 - d * d) * 0.85 + 0.15
     }
 
+    let baseR = BASE_R
     const paths: Path2D[][] = [[], []]
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h)
+      baseR = sharp ? BASE_R : 0.7
       for (let c = 0; c < 2; c++) for (let l = 0; l < LEVELS; l++) paths[c]![l] = new Path2D()
       const n = hx.length
       for (let k = 0; k < n; k++) {
         const x = hx[k]! + ox[k]!
         const y = hy[k]! + oy[k]!
         const g = glow[k]!
-        let shimmer = 0
-        if (drift) shimmer = 0.5 + 0.5 * Math.sin(hx[k]! * 0.011 + hy[k]! * 0.017 + t * 0.0006)
-        // A phone's drift shimmers less, or it would undo its fainter field.
-        const r = BASE_R + g * 0.9 + shimmer * (touch ? 0.05 : 0.15)
-        const a = Math.min(1, (baseAlpha + shimmer * (touch ? 0.01 : 0.03)) * vignette(hx[k]!, hy[k]!) + g * (touch ? 0.3 : 0.5))
+        const d = still ? 0 : driftAt(hx[k]!, hy[k]!, t) * (touch ? 0.6 : 1)
+        const r = baseR + g * 0.9 + d * 0.5
+        const a = Math.min(1, (baseAlpha + d * 0.075) * vignette(hx[k]!, hy[k]!) + g * (touch ? 0.3 : 0.5))
         const level = Math.min(LEVELS - 1, Math.floor(Math.sqrt(a) * LEVELS))
         const path = paths[g > 0.28 ? 1 : 0]![level]!
         path.moveTo(x + r, y)
@@ -146,7 +233,6 @@ export const DotField = memo(function DotField({
     const step = (t: number, dt: number): boolean => {
       let moving = false
       const n = hx.length
-      const flowT = t * 0.00018
       for (let i = rings.length - 1; i >= 0; i--) if (t - rings[i]!.t > 1600) rings.splice(i, 1)
       for (let k = 0; k < n; k++) {
         const x = hx[k]!
@@ -158,12 +244,6 @@ export const DotField = memo(function DotField({
         let target = near * near
         let tx = 0
         let ty = 0
-
-        if (drift) {
-          const a = Math.sin(x * 0.006 + flowT * 3) * 1.6 + Math.cos(y * 0.007 - flowT * 2) * 1.6 + flowT
-          tx += Math.cos(a) * 5
-          ty += Math.sin(a) * 5
-        }
         for (const ring of rings) {
           const front = ((t - ring.t) / 1000) * 520
           const rd = Math.hypot(x - ring.x, y - ring.y)
@@ -193,14 +273,18 @@ export const DotField = memo(function DotField({
 
     let frame = 0
     let last = 0
+    let drawn = 0
     const tick = (t: number) => {
       frame = 0
       const dt = last ? Math.min(2.5, (t - last) / 16.67) : 1
       last = t
       const busy = step(t, dt)
-      draw(t)
-      if (busy || drift) wake()
-      else last = 0
+      // With only the slow drift moving, every other frame is enough.
+      if (busy || t - drawn > 28) {
+        draw(t)
+        drawn = t
+      }
+      wake()
     }
     const wake = () => {
       if (!frame && !document.hidden && !still) frame = requestAnimationFrame(tick)

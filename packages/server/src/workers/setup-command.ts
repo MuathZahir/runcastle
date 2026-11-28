@@ -1,6 +1,9 @@
 import { existsSync } from 'node:fs'
 import { win32 } from 'node:path'
 import { resolveExecutable } from '../util/resolve-executable'
+import { type CommandOutcome, commandFailureMessage } from '../util/mask-secrets'
+
+export { assignedValues, maskSecrets } from '../util/mask-secrets'
 
 /**
  * The pieces of running a project's setup command in a worker's own folder that
@@ -77,69 +80,8 @@ function isWindowsWslBash(path: string, env: NodeJS.ProcessEnv): boolean {
   return p.startsWith(win32.join(systemRoot, '\\').toLowerCase()) || /\\windows\\(system32|syswow64|sysnative)\\bash\.exe$/.test(p)
 }
 
-const MASK = '***'
-
-/** Names that hold a secret however they are spelled. */
-const SECRET_NAME = /(key|token|secret|passw(or)?d|pwd|auth|credential|cookie|session)/i
-
-/**
- * The values a command assigns itself (`KEY=value`, `export KEY="value"`,
- * `--token value`), so a value echoed back with no name beside it is still
- * masked (decision 4). Short values are skipped: masking `1` everywhere would
- * wreck the output and protect nothing.
- */
-export function assignedValues(command: string): string[] {
-  const values = new Set<string>()
-  const add = (raw: string | undefined): void => {
-    const value = raw?.replace(/^['"]|['"]$/g, '')
-    if (value && value.length >= 6) values.add(value)
-  }
-  // A value stops at a quote or a backslash too: `printf 'A=x\nB=y'` assigns two.
-  for (const m of command.matchAll(/\b[A-Za-z_][A-Za-z0-9_]*=("[^"]*"|'[^']*'|[^\s;&|)\\'"]+)/g)) add(m[1])
-  for (const m of command.matchAll(/--?[A-Za-z][\w-]*(?:=|\s+)("[^"]*"|'[^']*'|[^\s;&|)-][^\s;&|)]*)/g)) {
-    if (SECRET_NAME.test(m[0])) add(m[1])
-  }
-  return [...values].sort((a, b) => b.length - a.length)
-}
-
-/**
- * `text` with anything that looks like a secret replaced by `***` (decision 4):
- * env-style or secret-named `NAME=value` and `NAME: value`, `Bearer …`, URL
- * passwords, long mixed letter-and-digit tokens, and each of `known` wherever
- * it appears.
- */
-export function maskSecrets(text: string, known: readonly string[] = []): string {
-  let out = text
-  for (const value of known) out = out.split(value).join(MASK)
-  // NAME=value where NAME is env-style (upper case) or names a secret.
-  out = out.replace(/\b([A-Za-z_][A-Za-z0-9_]*)(\s*=\s*)("[^"]*"|'[^']*'|[^\s"';&|,)]+)/g, (all, name: string, eq: string, value: string) =>
-    isSecretName(name) && value !== MASK ? `${name}${eq}${MASK}` : all,
-  )
-  out = out.replace(/\b(Bearer|Basic|token)\s+[A-Za-z0-9._~+/=-]{8,}/gi, (_all, word: string) => `${word} ${MASK}`)
-  // NAME: value, as in YAML, JSON-ish dumps and HTTP headers.
-  out = out.replace(/(["']?)\b([A-Za-z_][A-Za-z0-9_-]*)\1(\s*:\s*)("[^"]*"|'[^']*'|[^\s,}]+)/g, (all, q: string, name: string, colon: string, value: string) =>
-    SECRET_NAME.test(name) && value !== MASK && !/^(Bearer|Basic|token)$/i.test(value) ? `${q}${name}${q}${colon}${MASK}` : all,
-  )
-  out = out.replace(/(\w+:\/\/[^\s:/@]+:)[^\s@/]+@/g, `$1${MASK}@`)
-  out = out.replace(/[A-Za-z0-9_\-+/]{20,}={0,2}/g, (token) => (looksLikeToken(token) ? MASK : token))
-  return out
-}
-
-function isSecretName(name: string): boolean {
-  return SECRET_NAME.test(name) || (name.length >= 2 && /^[A-Z][A-Z0-9_]*$/.test(name))
-}
-
-/** A long run with letters and digits both, and not a path: what keys look like. */
-function looksLikeToken(run: string): boolean {
-  if (run.includes('/') && !/^[A-Za-z0-9+/]+={0,2}$/.test(run)) return false
-  return /[A-Za-z]/.test(run) && /[0-9]/.test(run)
-}
-
 /** How a setup run ended, as the runner saw it. */
-export type SetupOutcome =
-  | { kind: 'spawn-error'; code?: string; detail: string }
-  | { kind: 'exit'; code: number | null }
-  | { kind: 'timeout'; minutes: number }
+export type SetupOutcome = CommandOutcome
 
 /**
  * The one line a failed setup leaves (decision 5): how it ended, its masked last
@@ -149,22 +91,12 @@ export function setupFailureMessage(
   outcome: SetupOutcome,
   opts: { command: string; output: string; shell: SetupShell },
 ): string {
-  const known = [opts.command, ...assignedValues(opts.command)]
-  const how =
-    outcome.kind === 'spawn-error'
-      ? `the setup command could not start${outcome.code ? ` (${outcome.code})` : ''}: ${maskSecrets(outcome.detail, known)}`
-      : outcome.kind === 'timeout'
-        ? `the setup command was stopped after ${outcome.minutes} minutes`
-        : outcome.code === null
-          ? 'the setup command was stopped before it finished'
-          : `the setup command failed (exit ${outcome.code})`
-  // One line: the output's line breaks become ` | `, so the message reads as one line wherever it lands.
-  const tail = maskSecrets(opts.output.trim(), known).slice(-1500).trim().split(/\s*\r?\n\s*/).filter(Boolean).join(' | ')
-  const said = tail ? `. Its last output: ${tail}` : ''
-  const bash =
-    opts.shell.kind === 'bash'
-      ? ' It ran in Git Bash, so it needs bash syntax and paths that exist on this machine.'
-      : ''
-  const missingProgram = outcome.kind === 'exit' && outcome.code === 127 ? ' Exit 127 means a program it calls was not found.' : ''
-  return `${how}${said}.${missingProgram}${bash} ${WHERE_TO_CHANGE}`
+  const bash = opts.shell.kind === 'bash' ? ['It ran in Git Bash, so it needs bash syntax and paths that exist on this machine.'] : []
+  return commandFailureMessage(outcome, {
+    subject: 'the setup command',
+    command: opts.command,
+    output: opts.output,
+    whereToChange: WHERE_TO_CHANGE,
+    notes: bash,
+  })
 }

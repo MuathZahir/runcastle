@@ -519,7 +519,7 @@ describe('driving from the project page', () => {
     slot = {
       ...LIVE,
       state: 'setup-failed',
-      hookFailure: { command: 'bun run drive:setup', exitCode: 3, timedOut: false, output: 'port in use' },
+      hookFailure: { phase: 'setup', exitCode: 3, timedOut: false, output: 'port in use' },
     }
     mount()
     fireEvent.click(screen.getByRole('button', { name: 'Back to the drive' }))

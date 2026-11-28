@@ -42,7 +42,12 @@ const SERVING = {
   devReady: true,
 }
 
-const FAILURE = { command: 'bun setup', outcome: 'exited 3', output: 'port 5432 in use', canFix: true }
+const FAILURE = {
+  setting: { label: 'Before a test drive', field: 'driveSetupCommand' },
+  outcome: 'exited 3',
+  output: 'port 5432 in use',
+  canFix: true,
+} as const
 
 const render = (props: Partial<Parameters<typeof DriveStage>[0]> = {}): string =>
   renderToStaticMarkup(
@@ -163,10 +168,10 @@ describe('the stage over a failed setup', () => {
     failure: FAILURE,
   }
 
-  it('names the command, how it ended, and puts its output behind a disclosure', () => {
+  it('names the command by its setting, how it ended, and puts its output behind a disclosure', () => {
     const html = render(failed)
     expect(html).toContain('Drive setup failed')
-    expect(html).toContain('bun setup')
+    expect(html).toContain('the “Before a test drive” command exited 3')
     expect(html).toContain('exited 3')
     expect(html).toContain('<details')
     expect(html).toContain('port 5432 in use')

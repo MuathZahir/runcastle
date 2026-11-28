@@ -113,6 +113,15 @@ export function epicNamingPassMarkerPath(): string {
   return join(dataDir(), 'epic-naming-pass')
 }
 
+/**
+ * The marker that the one-off masking of command text in stored events ran on
+ * this install (the-event-log-holds-no-command-text decision 3):
+ * `<dataDir>/command-text-masked`, holding what it masked.
+ */
+export function commandTextMaskMarkerPath(): string {
+  return join(dataDir(), 'command-text-masked')
+}
+
 export function logsDir(): string {
   return join(dataDir(), 'logs')
 }
