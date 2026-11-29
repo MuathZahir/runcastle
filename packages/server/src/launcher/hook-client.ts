@@ -63,7 +63,9 @@ const AGENT_ID = /^[A-Za-z0-9_-]{1,128}$/
  * of this conversation's own subagents: Claude Code keeps each one's
  * `agent-<id>.meta.json` in `<transcript without .jsonl>/subagents/`. It fails
  * CLOSED, unlike the other hooks: with no transcript path, an address that is
- * not a bare id, or no such file, the message never leaves. The cost of a miss
+ * not a bare id, no such file, or a crash here, the message never leaves. A
+ * hook that runs past its timeout is the one gap (Claude Code then lets the
+ * tool through), so `renderSettings` gives this one 20s, not 5. The cost of a miss
  * is a subagent the agent spawns again instead of continuing.
  *
  * Returns the deny reason, or `null` to allow.

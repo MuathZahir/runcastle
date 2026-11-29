@@ -715,7 +715,7 @@ export interface SessionSettings {
    * Claude Code's own session-to-session inbox, switched off for every
    * runcastle session ({@link CROSS_SESSION_INBOUND}).
    */
-  crossSessionInbound: 'refuse'
+  crossSessionInbound: typeof CROSS_SESSION_INBOUND
   permissions: { allow: string[]; deny: string[] }
   hooks: {
     SessionStart: { matcher: string; hooks: CommandHook[] }[]
@@ -944,7 +944,8 @@ export const SESSION_START_SOURCES = ['startup', 'resume', 'clear', 'compact', '
  *   kinds ({@link entrySkillDenyRules}) — the enforcement behind flipping their
  *   `disable-model-invocation` frontmatter to false.
  * - `command` = `bun --no-env-file run "<abs hook-client.ts>" <route-event>` (`bunHookCommand`) where the route
- *   event is the kebab-case `/api/hooks/:event` segment the client POSTs to.
+ *   event is the kebab-case `/api/hooks/:event` segment the client POSTs to —
+ *   except `send-guard`, which the client answers itself and never posts.
  * - `SessionStart` is registered for EVERY source (see
  *   {@link SESSION_START_SOURCES}) — a resumed session is a started session.
  * - `UserPromptSubmit`/`Stop`/`SessionEnd` take NO `matcher` (unsupported →
@@ -964,7 +965,9 @@ export const SESSION_START_SOURCES = ['startup', 'resume', 'clear', 'compact', '
  *   session reaches or hears another Claude session.
  * - Timeouts (seconds): SessionStart 20 (room for the hook client's retries — it
  *   records the conversation id a resume needs), UserPromptSubmit 5 (well inside its 30s
- *   hard budget), SessionEnd 10, Stop 5, PreToolUse 5 (it blocks every edit).
+ *   hard budget), SessionEnd 10, Stop 5, PreToolUse 5 (it blocks every edit), the send
+ *   guard 20: Claude Code lets a tool through when its hook times out, so the
+ *   guard gets room on a loaded machine, and it runs only on a `SendMessage`.
  * - What runcastle says to a session later (the orchestrator's lines, the
  *   lead's wakes) is a prompt into its thread (ADR-0015), so no hook waits
  *   for messages.
@@ -979,7 +982,7 @@ export function renderSettings(
   const cmd = (event: string): CommandHook => ({
     type: 'command',
     command: bunHookCommand(hookClient, event),
-    timeout: event === 'session-start' ? 20 : event === 'session-end' ? 10 : 5,
+    timeout: event === 'session-start' || event === SEND_GUARD_EVENT ? 20 : event === 'session-end' ? 10 : 5,
   })
   return {
     crossSessionInbound: CROSS_SESSION_INBOUND,

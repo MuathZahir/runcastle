@@ -373,7 +373,7 @@ describe('renderSettings', () => {
         expect(s.crossSessionInbound).toBe('refuse')
         expect(s.hooks.PreToolUse).toContainEqual({
           matcher: 'SendMessage',
-          hooks: [{ type: 'command', command: 'bun --no-env-file run "C:\\hooks\\hook-client.ts" send-guard', timeout: 5 }],
+          hooks: [{ type: 'command', command: 'bun --no-env-file run "C:\\hooks\\hook-client.ts" send-guard', timeout: 20 }],
         })
         // The edit tools' guard never matches SendMessage, so the send guard is its only hook.
         expect(s.hooks.PreToolUse?.[0]?.matcher.split('|')).not.toContain('SendMessage')
