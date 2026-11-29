@@ -412,6 +412,55 @@ describe('a failed worker', () => {
   })
 })
 
+describe("the lead's message to a worker that waits on an answer (a-lead-s-message-wakes-a-waiting-worker)", () => {
+  /** The text of every prompt the fake agent was given, oldest first. */
+  function promptedTurns(): { fake: FakeAcp; prompts: string[] } {
+    const prompts: string[] = []
+    const fake = createFakeAcp({
+      turn: async (t) => {
+        prompts.push(t.prompt.map((b) => (b.type === 'text' ? b.text : '')).join(''))
+      },
+    })
+    return { fake, prompts }
+  }
+  const turnsEnded = (id: string) => readThreadEvents(id).filter((e) => e.type === 'turn_ended').length
+
+  it('starts its next turn with the lead’s words, and it still needs the human', async () => {
+    const { fake, prompts } = promptedTurns()
+    const host = realHost(fake)
+    const id = await startWorker()
+    await until(() => turnsEnded(id) === 1)
+    // It asks, as its agent's own wait_for_you would, and its turn is over.
+    await toolWaitForYou(ctx, getSessionRow(ctx, id)!, { why: 'Allow a Chrome install?' } as never)
+    expect(status(id)).toBe('needs-you')
+
+    await toolMessageWorker(ctx, leadSession(), { workerId: id, text: 'Hand back without numbers' })
+    await until(() => turnsEnded(id) === 2)
+    expect(prompts).toHaveLength(2)
+    expect(prompts[1]).toContain('Hand back without numbers')
+    // Only the human's word answers its wait (needs-you decision 7).
+    expect(status(id)).toBe('needs-you')
+    expect(needOf(ctx, feature)).toMatchObject({ threadId: id })
+    await host.stopAll('shutdown')
+  })
+
+  it('starts its agent again when it had stopped idle, in the same conversation', async () => {
+    const { fake, prompts } = promptedTurns()
+    const host = realHost(fake)
+    const id = await startWorker()
+    await until(() => turnsEnded(id) === 1)
+    await toolWaitForYou(ctx, getSessionRow(ctx, id)!, { why: 'Allow a Chrome install?' } as never)
+    const conversation = getSessionRow(ctx, id)!.ccSessionId
+    await host.stop(id, 'idle')
+
+    await toolMessageWorker(ctx, leadSession(), { workerId: id, text: 'Hand back without numbers' })
+    await until(() => turnsEnded(id) === 2)
+    expect(prompts[1]).toContain('Hand back without numbers')
+    expect(fake.last().received[1]).toMatchObject({ method: 'session/load', params: { sessionId: conversation } })
+    await host.stopAll('shutdown')
+  })
+})
+
 describe('idle stop and wake', () => {
   it('leaves a host worker’s folder alone on idle; a message starts its agent again and reloads the same conversation', async () => {
     const fake = createFakeAcp()
