@@ -116,7 +116,7 @@ describe('Bun launch guard', () => {
   it('finds no runcastle Bun launch outside the shared helper', () => {
     const offenders = hits
       .filter((h) => !allowedBy(h))
-      .map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}\n  Start Bun through src/${HELPER} so it carries --no-env-file, or allow-list it here with a reason.`)
+      .map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}\n  Start Bun through src/${HELPER} so it carries --no-env-file and runcastle's empty Bun config, or allow-list it here with a reason.`)
     expect(offenders).toEqual([])
   })
 
