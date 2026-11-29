@@ -634,7 +634,7 @@ export function ProjectWorkspace({
                   {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
                     ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
                     : {})}
-                  routing={{ epics: routeEpics(drafting ? null : inFront), onRouted: (r) => void onRouted(r) }}
+                  routing={{ epics: routeEpics(drafting ? null : inFront), onRouted }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}

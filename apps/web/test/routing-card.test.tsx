@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RoutePiece, RouteResult, ThreadEvent } from '@runcastle/core'
 import { fakeTrpc } from './fake-trpc'
@@ -176,6 +176,39 @@ describe('the routing card', () => {
     const { api } = mount(log([TYPOS]))
     fireEvent.keyDown(await card(), { key: 'Enter', ctrlKey: true })
     await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(1))
+  })
+
+  it('keeps the card up with Accept busy through the whole wait, and never routes twice', async () => {
+    const events = log([TYPOS])
+    let answer!: () => void
+    const route = () =>
+      new Promise<RouteResult>((resolve) => {
+        // What the server does first: it closes the card, then finishes routing.
+        events.push({ i: 5, at, type: 'routing_done', routingId: 'r1', routed: [] })
+        answer = () => resolve(RESULT)
+      })
+    let landed!: () => void
+    const onRouted = vi.fn(() => new Promise<void>((resolve) => (landed = resolve)))
+    const api = server(events, route)
+    render(<ThreadColumn threadId="th_new" routing={{ epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
+    const accept = within(await card()).getByRole('button', { name: /Create it/ })
+    fireEvent.click(accept)
+    // A double click and the chord, before the busy state draws.
+    fireEvent.click(accept)
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Where this goes' }), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(1))
+    // The live signal for "routing done": the card is gone from the view, but stays docked.
+    await api.queryClient.invalidateQueries()
+    const busy = () => screen.getByRole('button', { name: /Create it/ })
+    await waitFor(() => expect(busy().getAttribute('aria-busy')).toBe('true'))
+    expect((busy() as HTMLButtonElement).disabled).toBe(true)
+    act(() => answer())
+    await waitFor(() => expect(onRouted).toHaveBeenCalledWith(RESULT))
+    // Landing is part of the wait.
+    expect(busy().getAttribute('aria-busy')).toBe('true')
+    act(() => landed())
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Where this goes' })).toBeNull())
+    expect(api.inputs('thread.route')).toHaveLength(1)
   })
 
   it('says why when routing fails, and keeps the card', async () => {
