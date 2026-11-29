@@ -29,6 +29,10 @@ Involve me in: Everything
 ### 3. The three-feature design is approved
 **Decision:** The human approved the design "Landing page: "Involve me in" section" in the Design tab on 2026-11-29, as shown, with no tweaks.
 
+### 4. The two "round" lines are fixed
+**Decision:** The review section's sentence now starts "Every feature comes back with a review package" (was "Every round…"), and the phone's status reads "Working" (was "Working · Round 1"). No other stale claims were found on the page.
+**Why:** Rounds went away with the old build engine. The human's answer to fixing both with that wording: "Yes fix them".
+
 ## Build notes
 
 - The section is hand-edited into the generated files `site/index.html`, `site/landing.css` and `site/landing.js` (section `lvl`). The Claude Design canvas "Runcastle Landing Refresh" does not have it, so the canvas now drifts from the site; standalone Claude Design closes on 2026-12-14.
