@@ -102,4 +102,18 @@ describe('the stall watch', () => {
     expect(events.filter((e) => e.type === 'turn_ended')).toEqual([expect.objectContaining({ reason: 'end_turn' })])
     expect(received('session/cancel')).toEqual([])
   })
+
+  it('still cancels an agent that goes silent once it has the prompt', async () => {
+    fake = createFakeAcp({ turn: (t) => t.cancelled.then(() => 'cancelled' as const) })
+    host = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH, stallBounds: () => ({ silenceMs: 30, commandMs: 60_000 }) })
+    const id = createSessionRow(ctx, { featureId, kind: 'chat', worktreePath: '/wt' }).id
+    await host.prompt(id, { text: 'Go' }, { source: 'human' })
+    await logUntil(id, (e) => e.some((x) => x.type === 'turn_started'))
+    snapshot.release()
+
+    const events = await logUntil(id, (e) => e.some((x) => x.type === 'turn_ended'))
+    expect(events.filter((e) => e.type === 'turn_ended')).toEqual([expect.objectContaining({ reason: 'error', error: expect.stringMatching(/^stalled: no progress/) })])
+    expect(received('session/prompt')).toHaveLength(1)
+    expect(received('session/cancel')).toHaveLength(1)
+  })
 })

@@ -2239,6 +2239,8 @@ class Host implements AgentHost {
     this.logAwaits(t.id, { type: 'turn_ended', reason: 'cancelled' })
     markAwaitingInput(this.ctx, t.id)
     t.turnEndedAt = Date.now()
+    // A compaction is no turn of the feature's (decision 14): it ends as one, with no lifecycle.
+    if (item.compaction) return this.compacted(t, 'cancelled')
     const row = getSessionRow(this.ctx, t.id)
     if (row) this.hook(() => this.lifecycle.turnEnded?.(row, item.source, { reason: 'cancelled' }))
     this.pump(t)
