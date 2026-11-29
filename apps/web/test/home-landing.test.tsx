@@ -65,7 +65,7 @@ function fakes(threads: ThreadEntry[]): TrpcFakes {
         ({ ...feature, feature: { ...feature.feature, title: FEATURE.title }, docs: [] }) as never,
       driveInfo: () => null,
     },
-    thread: { list: () => threads },
+    thread: { list: () => threads, events: () => ({ events: [] }) },
   } as TrpcFakes)
 }
 
@@ -141,6 +141,13 @@ describe('a computer opening a project', () => {
     render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'Plan the export')]} />)
     await new Promise((r) => setTimeout(r, 150))
     expect(window.location.pathname).toBe(`${BARE}/chat`)
+    expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
+  })
+
+  it("opens an old empty New chat as a plain empty chat, without the home's heading", async () => {
+    render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'New chat')]} />)
+    expect(await screen.findByText('New chat', { selector: 'div.font-medium' }, { timeout: 3000 })).toBeTruthy()
+    expect(heading()).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 
