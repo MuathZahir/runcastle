@@ -238,6 +238,25 @@ describe('runcastle on a phone', () => {
     expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
   })
 
+  it('lands the home’s address on the list, not an epic chat (a-home-screen-worth-opening decision 6)', async () => {
+    const epic: ThreadEntry = {
+      id: 'th_epic',
+      title: 'Plan the export',
+      role: 'project',
+      state: 'working',
+      createdAt: 1,
+      updatedAt: 1,
+      runtime: 'claude-code',
+      need: null,
+    }
+    render(<Root path={`/p/${PROJECT_ID}/chat`} threads={[epic]} />)
+    await onList()
+    await settle()
+    expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull()
+    expect(window.location.pathname).toBe(LIST)
+    expect(window.location.search).toBe('')
+  })
+
   it('switches epics from its title, which also offers New', async () => {
     const thread = (id: string, title: string, createdAt: number): ThreadEntry => ({
       id,
@@ -249,7 +268,7 @@ describe('runcastle on a phone', () => {
       runtime: 'claude-code',
       need: null,
     })
-    render(<Root path={`/p/${PROJECT_ID}/chat`} threads={[thread('th_new', 'Plan the export', 2), thread('th_old', 'Audit the journal', 1)]} />)
+    render(<Root path={`/p/${PROJECT_ID}/chat?thread=th_new`} threads={[thread('th_new', 'Plan the export', 2), thread('th_old', 'Audit the journal', 1)]} />)
     fireEvent.click(await screen.findByRole('button', { name: /— switch chat$/ }))
     const sheet = screen.getByRole('dialog', { name: 'Epics' })
     // First, above every thread, so it needs no scroll (phone-fixes decision 1).
@@ -259,24 +278,25 @@ describe('runcastle on a phone', () => {
     await waitFor(() => expect(window.location.search).toBe('?thread=th_old'))
   })
 
-  it.each([
-    ['a thread that no longer exists', `/p/${PROJECT_ID}/chat?thread=sess_gone`],
-    ['no thread, with none active', `/p/${PROJECT_ID}/chat`],
-  ])('lists the epics for a chats address naming %s', async (_name, path) => {
-    const old: ThreadEntry = {
-      id: 'th_old',
-      title: 'Audit the journal',
-      role: 'project',
-      state: 'idle',
-      createdAt: 1,
-      updatedAt: 1,
-      runtime: 'claude-code',
-      need: null,
-    }
-    render(<Root path={path} threads={[old]} />)
-    expect(await screen.findByRole('button', { name: /Audit the journal/ })).toBeTruthy()
-    expect(screen.queryByText('Loading feature…')).toBeNull()
-  })
+  // The address naming no thread is the home's, which lands on the list (above).
+  it.each([['a thread that no longer exists', `/p/${PROJECT_ID}/chat?thread=sess_gone`]])(
+    'lists the epics for a chats address naming %s',
+    async (_name, path) => {
+      const old: ThreadEntry = {
+        id: 'th_old',
+        title: 'Audit the journal',
+        role: 'project',
+        state: 'idle',
+        createdAt: 1,
+        updatedAt: 1,
+        runtime: 'claude-code',
+        need: null,
+      }
+      render(<Root path={path} threads={[old]} />)
+      expect(await screen.findByRole('button', { name: /Audit the journal/ })).toBeTruthy()
+      expect(screen.queryByText('Loading feature…')).toBeNull()
+    },
+  )
 
   it('opens note capture from the list’s +, which no longer offers New epic', async () => {
     render(<Root path={LIST} />)

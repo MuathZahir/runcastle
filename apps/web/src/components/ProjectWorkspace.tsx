@@ -165,6 +165,7 @@ export function ProjectWorkspace({
     front,
     pick: setFront,
     pending,
+    unread,
   } = useAddressedThread<undefined>(
     undefined,
     listQ.data && !(peekUnlisted && peekQ.isPending)
@@ -201,7 +202,9 @@ export function ProjectWorkspace({
   const [routed, setRouted] = useState<RouteResult | null>(null)
   // Arriving, or an errand's chat closing, lands once: a chat in front stays
   // there while others post, and so does the list while a chat turns active.
+  // Never before the address is read: a chat it names comes first.
   const landingOnLatest =
+    !unread &&
     !homeRequest &&
     !drafting &&
     !opening &&
