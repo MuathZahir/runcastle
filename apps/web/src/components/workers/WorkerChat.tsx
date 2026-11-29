@@ -162,7 +162,8 @@ export function useWorkerHeader(w: WorkerInFront): { status: ReactNode; actions:
   const status = shownWorkerStatus(row)
   const why = workerStatusWhy({ ...row, status })
   return {
-    status: <WorkerStatusLine status={status} {...(why ? { why } : {})} />,
+    // What it needs you for is the status's hover tip; a failure or a hold stays in words beside it.
+    status: <WorkerStatusLine status={status} {...(why ? (row.need ? { tip: why } : { why }) : {})} />,
     actions: (
       <WorkerHeaderActions
         {...(previews ? { onOpenPreview: () => window.open(workerPreviewAddress(window.location, row.passPort, previewPath), '_blank', 'noopener') } : {})}

@@ -25,6 +25,9 @@ import { busyNotes } from './orchestrator-data'
  * A home screen worth opening: the project's home, the real app on sample
  * data. The New screen with the dot field behind it and quick access under the
  * composer. Move the mouse over the background, and click to send a ring. Writes are refused; links go nowhere.
+ *
+ * The-home-dots-move-on-their-own: the field drifts on its own. "Standard
+ * screen" draws the field as a 1x screen would, enlarged.
  */
 
 applyStoredTheme()
@@ -37,17 +40,24 @@ const PAGE_PATH = location.pathname
 // AppAt clears storage as it mounts: read the theme first, put it back after.
 const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
 
-type StateKey = 'busy' | 'some' | 'empty' | 'phone'
+type StateKey = 'busy' | 'some' | 'empty' | 'standard' | 'phone'
 const STATES: { key: StateKey; label: string }[] = [
   { key: 'busy', label: 'Everything waiting' },
   { key: 'some', label: 'Only waiting' },
   { key: 'empty', label: 'Nothing waiting' },
+  { key: 'standard', label: 'Standard screen (1x)' },
   { key: 'phone', label: 'Phone' },
 ]
 
+// The real screen's pixel density, before "Standard screen" pretends it is 1x.
+const REAL_DPR = window.devicePixelRatio || 1
+function pretendDpr(dpr: number) {
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => dpr })
+}
+
 const MIN = 60_000
 const HOUR = 60 * MIN
-const IDLE = { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+const IDLE = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }], current: 'claude-opus-5-5' }
 
 function sample(state: StateKey): { features: FeatureListItem[]; chats: ThreadEntry[]; notes: typeof busyNotes } {
@@ -138,6 +148,9 @@ function Framed() {
 function Page() {
   const [state, setState] = useState<StateKey>(() => (STATES.find((s) => s.key === params.get('state'))?.key ?? 'busy'))
   useDesignReport(state)
+  const standard = state === 'standard'
+  // Before the app mounts below, so the field lays itself out at 1x.
+  pretendDpr(standard ? 1 : REAL_DPR)
   const pick = (k: StateKey) => {
     setState(k)
     const q = new URLSearchParams(location.search)
@@ -146,8 +159,10 @@ function Page() {
   }
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <DesignBar states={STATES} state={state} onPick={pick} hint="Move the mouse over the background; click to send a ring." />
+      <DesignBar states={STATES} state={state} onPick={pick} hint="The dots drift on their own. Move the mouse over them; click to send a ring." />
       <style>{'[data-preview-app] > div { height: 100% !important }'}</style>
+      {/* A 1x canvas on a sharp screen: show its pixels as they are, not smoothed. */}
+      {standard && REAL_DPR > 1 && <style>{'[data-dot-field] { image-rendering: pixelated }'}</style>}
       {state === 'phone' ? (
         <div className="grid min-h-0 flex-1 place-items-center overflow-auto bg-canvas p-6">
           <iframe
@@ -158,7 +173,7 @@ function Page() {
         </div>
       ) : (
         <div data-preview-app="" className="relative min-h-0 flex-1">
-          <Preview key={state} state={state} />
+          <Preview key={state} state={standard ? 'empty' : state} />
         </div>
       )}
     </div>

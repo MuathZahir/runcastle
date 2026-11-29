@@ -26,6 +26,7 @@ import {
   IconX,
 } from '../../icons'
 import { BARE_BUTTON, Button, StatusDot, cx } from '../../ui'
+import { Tooltip } from '../../ui/tooltip'
 import { Markdown } from '../Markdown'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { INSET, RAISED, WELL } from '../chat/thread/surfaces'
@@ -45,23 +46,41 @@ import { Delta, FilePath } from '../chat/thread/Work'
 
 /**
  * The worker's status in the header row, as quiet as a feature's: a dot and
- * the word, and for a failure what failed.
+ * the word, and for a failure what failed. What it waits on the human for is
+ * the hover tip, never on the bar, as on the feature's bar
+ * (a-simpler-feature-top-bar decision 2; a-better-message-box).
  */
 export function WorkerStatusLine({
   status,
   old,
   why,
+  tip,
 }: {
   status: WorkerStatus
   /** A chat from before workers: read-only, with no status of its own. */
   old?: OldChat
   /** A few words after the status: what failed, why a queued worker is held. */
   why?: string
+  /** The longer reason, on hover: what the worker needs the human for. */
+  tip?: string
 }) {
-  return (
-    <p className="m-0 flex min-w-0 items-center gap-2 text-sm text-text-tertiary" role="status">
+  const words = (
+    <>
       <StatusDot tone={old ? 'neutral' : WORKER_STATUS_TONE[status]} />
       <span className="min-w-0 truncate text-text-secondary">{old ? `${OLD_CHAT_WORDS[old]} · read-only` : WORKER_STATUS_WORDS[status]}</span>
+    </>
+  )
+  return (
+    <p className="m-0 flex min-w-0 items-center gap-2 text-sm text-text-tertiary" role="status">
+      {tip && !old ? (
+        <Tooltip label={tip} side="bottom" align="start">
+          <span className="flex min-w-0 items-center gap-2" tabIndex={0}>
+            {words}
+          </span>
+        </Tooltip>
+      ) : (
+        words
+      )}
       {why && !old && <span className="min-w-0 shrink-[100] truncate">· {why}</span>}
     </p>
   )

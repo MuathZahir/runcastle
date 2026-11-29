@@ -997,10 +997,35 @@ describe('testDrive', () => {
 
     expect(start.ok).toBe(true)
     expect(await currentBranch(simpleGit(project.repoPath))).toBe('feature/drive')
-    expect(start.hookFailure).toMatchObject({ command: 'exit 4', exitCode: 4 })
+    expect(start.hookFailure).toMatchObject({ phase: 'setup', exitCode: 4 })
     expect(listAfter(ctx, feature.id, 0).map((e) => e.type)).toContain('testdrive.setup_failed')
 
     await testDrive(ctx, withHook, feature, 'stop')
+  })
+
+  // A project may write keys into its drive commands; nothing the drive reports
+  // quotes the command or prints a key (the-drive-s-setup-never-prints-secrets-either).
+  it('a failing setup or stop hook never reports its command or a key, anywhere', async () => {
+    const key = 'sk_live_9QfW3xYz7Lm2Pk8R'
+    const withHook = {
+      ...project,
+      driveSetupCommand: `export PAYMENTS_API_KEY=${key}; echo "using $PAYMENTS_API_KEY"; echo "AUTH_TOKEN=tok_abcdef123456"; exit 4`,
+      driveStopCommand: `PAYMENTS_API_KEY=${key} sh -c 'echo "key $PAYMENTS_API_KEY"; exit 5'`,
+    }
+    const start = await testDrive(ctx, withHook, feature, 'start')
+    const during = activeDriveInfo(project.id)
+    const stop = await testDrive(ctx, withHook, feature, 'stop')
+
+    expect(start.hookFailure).toMatchObject({ phase: 'setup', exitCode: 4 })
+    expect(stop.hookFailure).toMatchObject({ phase: 'teardown', exitCode: 5 })
+    const events = listAfter(ctx, feature.id, 0).filter((e) => e.type.startsWith('testdrive.'))
+    const said = JSON.stringify({ start, stop, during, events })
+    expect(said).not.toContain(key)
+    expect(said).not.toContain('tok_abcdef123456')
+    expect(said).not.toContain('echo')
+    expect(said).toContain('using ***')
+    const failed = events.find((e) => e.type === 'testdrive.setup_failed')
+    expect(failed?.message).toContain('the "Before a test drive" command failed (exit 4)')
   })
 
   it('a failing teardown hook still returns the user to their branch', async () => {

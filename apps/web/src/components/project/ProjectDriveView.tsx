@@ -5,7 +5,7 @@ import { IconShield } from '../../icons'
 import { Button } from '../../ui'
 import { DrivePage } from '../review/DrivePage'
 import { DriveStage } from '../review/DriveStage'
-import { DriveFailureReport } from '../review/drive-parts'
+import { DriveCommandName, DriveFailureReport } from '../review/drive-parts'
 import { useProjectDriveNotes } from '../review/drive-note-stores'
 
 /**
@@ -72,8 +72,7 @@ export function ProjectDriveView({
               failure={failure}
               explanation={
                 <>
-                  Your checkout is as it was, but <code className="font-mono text-xs">{failure.command}</code>{' '}
-                  {failure.outcome} — so whatever it was meant to bring up is probably not running. An epic
+                  Your checkout is as it was, but <DriveCommandName failure={failure} /> {failure.outcome} — so whatever it was meant to bring up is probably not running. An epic
                   repairs and proves this project’s drive commands.
                 </>
               }

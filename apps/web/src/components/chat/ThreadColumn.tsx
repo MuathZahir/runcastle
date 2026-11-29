@@ -12,7 +12,7 @@ import { Spinner } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
-import { ContextMeter, ModelControls, PlanStrip } from './thread/ComposerParts'
+import { ContextMeter, ModelControls, PlanStrip, SubagentLine } from './thread/ComposerParts'
 import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
 
 /** What a New chat needs to dock its routing card (new-work-finds-its-own-home decisions 11, 13). */
@@ -231,7 +231,12 @@ export function ThreadColumn({
       onRecall={t.recall}
       {...(view.suggestion ? { suggestion: view.suggestion } : {})}
       // No onStopTask: both adapters keep stopping a background command for JetBrains AIR clients.
-      top={<PlanStrip plan={view.plan} tasks={view.tasks} />}
+      top={
+        <>
+          <SubagentLine agents={view.agents} edge />
+          <PlanStrip plan={view.plan} tasks={view.tasks} />
+        </>
+      }
       {...(view.turnStartedAt ? { workingSince: view.turnStartedAt } : {})}
       meter={
         view.context && (
@@ -245,8 +250,7 @@ export function ThreadColumn({
         )
       }
       footer={
-        t.model &&
-        !(phone && view.state === 'working') && (
+        t.model && (
           <ModelControls
             runtime={onRuntime}
             models={t.models}
@@ -256,6 +260,7 @@ export function ThreadColumn({
             onEffort={t.chooseEffort}
             fast={t.fast}
             onFast={t.chooseFast}
+            compact={phone && view.state === 'working'}
           />
         )
       }

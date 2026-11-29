@@ -464,7 +464,7 @@ describe('a design on a phone', () => {
         seen: (input: { designId: string }) => (seen.push(input), designs.find((d) => d.id === input.designId)!),
       },
       thread: {
-        view: () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+        view: () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
         events: ({ after }: { after?: number }) => ({ events: LOG.filter((e) => after === undefined || e.i > after) }),
       },
     } as TrpcFakes

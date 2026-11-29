@@ -239,7 +239,8 @@ export function ChatThread({
         className="pointer-events-none absolute inset-x-0 bottom-0 pb-4 pl-6"
         style={{ paddingRight: 24 + gutter }}
       >
-        <div className="absolute inset-x-0 -top-6 bottom-0 bg-[linear-gradient(to_bottom,transparent,var(--color-surface)_24px)]" />
+        {/* The message box is glass: the thread reaches it and is gone by its lower edge. */}
+        <div data-foot-fade className="absolute inset-x-0 top-0 bottom-0 bg-[linear-gradient(to_bottom,transparent_calc(100%-96px),var(--color-surface)_calc(100%-52px))]" />
         <div className="pointer-events-auto relative mx-auto w-full max-w-(--content-max)">
           {!atBottom && (
             <IconButton

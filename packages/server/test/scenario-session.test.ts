@@ -192,7 +192,8 @@ describe.skipIf(!RUNNER)('the scenario session', () => {
       expect(toolSetScenarioRunner(ctx, scn, 'bun {file}')).toEqual({ scenarioRunner: 'bun {file}' })
       expect(getProjectById(ctx, project.id)?.scenarioRunner).toBe('bun {file}')
       const updated = listByProject(ctx, project.id, 0).find((e) => e.type === 'settings.updated')
-      expect(updated?.data).toMatchObject({ key: 'scenarioRunner', value: 'bun {file}' })
+      expect(updated?.data).toEqual({ key: 'scenarioRunner', scope: 'project' })
+      expect(updated?.message).toBe('the "Scenario runner" command changed')
 
       // A side session is neither the Scenarios worker nor the feature's lead.
       const side = createSessionRow(ctx, { featureId: feature.id, kind: 'side', worktreePath: repo })
@@ -225,6 +226,12 @@ describe('the scenario briefing', () => {
     description: 'a buyer with an expired coupon',
     setup: false,
     ...over,
+  })
+
+  it('shows the runner with any key in it masked (the-event-log-holds-no-command-text decision 5)', () => {
+    const text = renderScenarioPrompt(brief({ runner: 'API_TOKEN=sk_live_9f8e7d6c5b4a3f2e1d0c bun {file}' }))
+    expect(text).toContain('`API_TOKEN=*** bun {file}`')
+    expect(text).not.toContain('sk_live')
   })
 
   it('carries the drive, the runner, the scenarios, the ask and the rules', () => {

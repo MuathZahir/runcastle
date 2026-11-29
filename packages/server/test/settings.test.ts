@@ -369,6 +369,35 @@ describe('settings service (#46)', () => {
 
 
 
+  it('a command setting change names the setting and never carries its text', () => {
+    const project = seedProject(ctx)
+    const secret = 'API_KEY=sk_live_9f8e7d6c5b4a3f2e1d0c ./prepare.sh'
+    updateSettings(ctx, { projectId: project.id, key: 'driveSetupCommand', value: secret }, io())
+    updateSettings(ctx, { projectId: project.id, key: 'driveSetupCommand', value: null }, io())
+    updateSettings(ctx, { key: 'setupCommand', value: secret }, io())
+    const written = [...listByProject(ctx, project.id, 0), ...listByProject(ctx, 'global', 0)].filter((e) => e.type === 'settings.updated')
+    expect(written.map((e) => e.message)).toEqual([
+      'the "Before a test drive" command changed',
+      'the "Before a test drive" command cleared',
+      'the "Setup" command changed',
+    ])
+    expect(written.map((e) => e.data)).toEqual([
+      { key: 'driveSetupCommand', scope: 'project' },
+      { key: 'driveSetupCommand', scope: 'project' },
+      { key: 'setupCommand', scope: 'global' },
+    ])
+    expect(JSON.stringify(written)).not.toContain('sk_live')
+    // The setting itself keeps its real value: only what is written about it changed.
+    expect(field(getSettings(ctx, undefined, io()), 'setupCommand').value).toBe(secret)
+  })
+
+  it('a setting that holds no command still writes its value', () => {
+    const project = seedProject(ctx)
+    updateSettings(ctx, { projectId: project.id, key: 'driveInstructions', value: 'sign in as admin' }, io())
+    const event = listByProject(ctx, project.id, 0).find((e) => e.type === 'settings.updated')
+    expect(event?.data).toEqual({ key: 'driveInstructions', scope: 'project', value: 'sign in as admin' })
+  })
+
   it('a global settings mutation emits an event', () => {
     updateSettings(ctx, { key: 'model', value: 'claude-sonnet-5' }, io())
     const types = listByProject(ctx, 'global', 0).map((e) => e.type)

@@ -34,16 +34,19 @@ function server() {
     'project.list': () => [{ id: 'proj_1', name: 'Demo' }],
     'thread.list': () => [],
     'thread.models': () => MODELS,
-    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }),
+    'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': () => ({ events: [] }),
     'thread.send': () => ({ promptId: 'p1' }),
   })
 }
 
 async function expectControls(): Promise<void> {
-  expect((await screen.findByRole('button', { name: 'Model' })).textContent).toBe('Opus 5')
-  expect(screen.getByRole('combobox', { name: 'Effort' }).textContent).toContain('High')
-  expect(screen.getByRole('button', { name: 'Fast mode' })).toBeTruthy()
+  const trigger = await screen.findByRole('button', { name: /^Model/ })
+  expect(trigger.textContent).toBe('Opus 5High')
+  fireEvent.click(trigger)
+  expect(screen.getByRole('radiogroup', { name: 'Effort' })).toBeTruthy()
+  expect(screen.getByRole('radio', { name: 'High' }).getAttribute('aria-checked')).toBe('true')
+  expect(screen.getByRole('switch', { name: 'Fast mode' })).toBeTruthy()
 }
 
 function send(text: string): void {
@@ -62,7 +65,7 @@ describe('the model controls on every chat surface', () => {
     const landing = { value: 'main', branches: ['main'], detected: 'main', missing: false, pick: () => undefined, picking: false }
     render(<ProjectChat threadId="th_project" onOpenThread={() => undefined} landing={landing} />, { wrapper: api.Wrapper })
     await expectControls()
-    fireEvent.click(screen.getByRole('button', { name: 'Fast mode' }))
+    fireEvent.click(screen.getByRole('switch', { name: 'Fast mode' }))
     send('Plan the audit')
     await waitFor(() => expect(api.inputs('thread.send')).toEqual([{ threadId: 'th_project', text: 'Plan the audit', fast: true }]))
   })

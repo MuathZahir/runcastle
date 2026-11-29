@@ -40,7 +40,7 @@ const asked = new URLSearchParams(location.search).get('sample')
 type Project = RouterOutputs['project']['list'][number]
 const tinyNotes = { ...project, name: 'tiny-notes', repoPath: '/home/you/code/tiny-notes' } as Project
 
-const IDLE = { items: [], state: 'idle', plan: [], tasks: [], commands: [], process: 'stopped', cursor: -1 }
+const IDLE = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }], current: 'claude-opus-5-5' }
 
 /** A new project: nothing on it yet, every prepared setting still open. */

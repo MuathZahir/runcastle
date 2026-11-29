@@ -1345,6 +1345,14 @@ describe('threadActivity with background work', () => {
       expect(threadActivity(log, true, at + 2 * BACKGROUND_WINDOW_MS)).toBe('background')
     })
 
+    // a-better-message-box: the line on the message box reads them from the view.
+    it('lists the running subagents on the view, past the turn, until the list drops them or the process stops', () => {
+      expect(foldThread(withAgents([AGENT], false)).agents).toEqual([AGENT])
+      expect(foldThread([...withAgents([AGENT], false), line({ type: 'tasks', tasks: [], agents: [] }, 6)]).agents).toEqual([])
+      expect(foldThread([...withAgents([AGENT], false), line({ type: 'process', state: 'stopped' }, 6)]).agents).toEqual([])
+      expect(foldThread(withAgents([], false)).agents).toEqual([])
+    })
+
     it('stops counting when the process stops', () => {
       const stopped = line({ type: 'process', state: 'stopped' }, 6)
       expect(threadActivity([...withAgents([AGENT], false), stopped], true, soon)).toBe('replied')

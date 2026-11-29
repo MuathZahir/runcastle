@@ -1,0 +1,30 @@
+/*
+ * The message box design page (a-better-message-box). The box itself is the
+ * app's own: quiet glass lives in the composer's classes. These overrides,
+ * keyed by the frame's `data-look` and `data-corners`, are only the page's
+ * comparisons.
+ */
+
+/* A little more of the thread showing through. */
+[data-look='clear'] [data-composer] {
+  background: color-mix(in oklab, var(--color-surface-raised) 50%, transparent);
+}
+/* The solid box as it was. */
+[data-look='today'] [data-composer] {
+  background: var(--color-surface-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+[data-look='today'] [data-foot-fade] {
+  top: -24px;
+  background: linear-gradient(to bottom, transparent, var(--color-surface) 24px);
+}
+
+[data-corners='rounder'] [data-composer] {
+  border-radius: 14px;
+}
+/* A strip on the box's top edge follows its corners. */
+[data-corners='rounder'] [data-composer] > :first-child {
+  border-top-left-radius: inherit;
+  border-top-right-radius: inherit;
+}

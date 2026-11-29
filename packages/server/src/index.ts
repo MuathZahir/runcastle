@@ -30,6 +30,7 @@ import threadsApp from './routes/threads'
 import designsApp from './routes/designs'
 import { mountWebAppIfBuilt } from './routes/web'
 import { detachCopyOnce, isDatabaseCopy } from './services/database-copy'
+import { maskStoredCommandTextOnce } from './services/command-text-upgrade'
 import { designServerStatus } from './services/design'
 import { sweepFeatureWorktrees } from './services/feature-worktrees'
 import { onDriveEnded, recoverCutOffDrives } from './services/git'
@@ -139,6 +140,20 @@ export async function startServer(): Promise<void> {
       `detached a copied database: ${detached.conversations} conversation(s), ${detached.runs} running run(s), ` +
         `${detached.tickets} burning ticket(s), ${detached.pushSubscriptions} phone subscription(s)`,
     )
+  }
+
+  // Once per install, the command text old events still carry is masked before
+  // anything reads the event log (the-event-log-holds-no-command-text decision 3).
+  // A copied database is the live install's, masked by the live install itself.
+  if (!isDatabaseCopy()) {
+    try {
+      const masked = maskStoredCommandTextOnce(ctx)
+      if (masked.ran && masked.events + masked.workers > 0) {
+        console.log(`masked the command text in ${masked.events} stored event(s) and ${masked.workers} worker failure line(s)`)
+      }
+    } catch (err) {
+      console.error('could not mask the command text in stored events', err)
+    }
   }
 
   const app = buildApp(ctx)
