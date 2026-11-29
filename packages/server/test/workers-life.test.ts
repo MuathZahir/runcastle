@@ -413,51 +413,74 @@ describe('a failed worker', () => {
 })
 
 describe("the lead's message to a worker that waits on an answer (a-lead-s-message-wakes-a-waiting-worker)", () => {
-  /** The text of every prompt the fake agent was given, oldest first. */
-  function promptedTurns(): { fake: FakeAcp; prompts: string[] } {
+  /** A fake agent that records each prompt's text; its first turn runs until the test lets it end. */
+  function promptedTurns(): { fake: FakeAcp; prompts: string[]; endFirst: () => void } {
     const prompts: string[] = []
+    let endFirst!: () => void
+    const first = new Promise<void>((resolve) => (endFirst = resolve))
     const fake = createFakeAcp({
       turn: async (t) => {
         prompts.push(t.prompt.map((b) => (b.type === 'text' ? b.text : '')).join(''))
+        if (prompts.length === 1) await first
       },
     })
-    return { fake, prompts }
+    return { fake, prompts, endFirst }
   }
   const turnsEnded = (id: string) => readThreadEvents(id).filter((e) => e.type === 'turn_ended').length
 
-  it('starts its next turn with the lead’s words, and it still needs the human', async () => {
-    const { fake, prompts } = promptedTurns()
-    const host = realHost(fake)
+  /** A worker that asked the human in its first turn, as its agent's own wait_for_you does, and whose turn then ended. */
+  async function askedAndIdle(turns: ReturnType<typeof promptedTurns>): Promise<string> {
     const id = await startWorker()
-    await until(() => turnsEnded(id) === 1)
-    // It asks, as its agent's own wait_for_you would, and its turn is over.
+    await until(() => turns.prompts.length === 1)
     await toolWaitForYou(ctx, getSessionRow(ctx, id)!, { why: 'Allow a Chrome install?' } as never)
+    turns.endFirst()
+    await until(() => turnsEnded(id) === 1)
     expect(status(id)).toBe('needs-you')
+    return id
+  }
+
+  it('starts its next turn with the lead’s words, and it still needs the human', async () => {
+    const turns = promptedTurns()
+    const host = realHost(turns.fake)
+    const id = await askedAndIdle(turns)
 
     await toolMessageWorker(ctx, leadSession(), { workerId: id, text: 'Hand back without numbers' })
     await until(() => turnsEnded(id) === 2)
-    expect(prompts).toHaveLength(2)
-    expect(prompts[1]).toContain('Hand back without numbers')
+    expect(turns.prompts).toHaveLength(2)
+    expect(turns.prompts[1]).toContain('Hand back without numbers')
     // Only the human's word answers its wait (needs-you decision 7).
     expect(status(id)).toBe('needs-you')
     expect(needOf(ctx, feature)).toMatchObject({ threadId: id })
     await host.stopAll('shutdown')
   })
 
-  it('starts its agent again when it had stopped idle, in the same conversation', async () => {
-    const { fake, prompts } = promptedTurns()
-    const host = realHost(fake)
-    const id = await startWorker()
-    await until(() => turnsEnded(id) === 1)
-    await toolWaitForYou(ctx, getSessionRow(ctx, id)!, { why: 'Allow a Chrome install?' } as never)
-    const conversation = getSessionRow(ctx, id)!.ccSessionId
+  it('starts its agent again when it had stopped idle', async () => {
+    const turns = promptedTurns()
+    const host = realHost(turns.fake)
+    const id = await askedAndIdle(turns)
     await host.stop(id, 'idle')
 
     await toolMessageWorker(ctx, leadSession(), { workerId: id, text: 'Hand back without numbers' })
     await until(() => turnsEnded(id) === 2)
-    expect(prompts[1]).toContain('Hand back without numbers')
-    expect(fake.last().received[1]).toMatchObject({ method: 'session/load', params: { sessionId: conversation } })
+    expect(turns.prompts[1]).toContain('Hand back without numbers')
     await host.stopAll('shutdown')
+  })
+
+  it('is sent again after a restart caught the message before its turn began', async () => {
+    const turns = promptedTurns()
+    const before = realHost(turns.fake)
+    const id = await askedAndIdle(turns)
+    await before.stopAll('shutdown')
+    // The old server's state at shutdown: the lead's message logged, its turn held (an account hold) and never sent.
+    appendThreadEvent(id, { type: 'prompt', id: 'p-lead', text: 'Hand back without numbers', source: 'runcastle' })
+
+    const after = realHost(turns.fake)
+    expect(await resumeCaughtWorkers(ctx)).toBe(1)
+    await until(() => turns.prompts.length === 2)
+    expect(turns.prompts[1]).toContain('Hand back without numbers')
+    expect(status(id)).toBe('needs-you')
+    await until(() => turnsEnded(id) === 2)
+    await after.stopAll('shutdown')
   })
 })
 

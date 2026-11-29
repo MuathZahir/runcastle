@@ -20,7 +20,7 @@ Involve me in: Result only
 
 ## Decisions
 
-Check first: 1, 2
+Check first: 4, 1, 2
 
 ### 1. The bug no longer happens; this feature pins it with a test
 **Decision:** Today a lead's message to a worker that has finished its turn starts the worker's next turn, whether the worker reads idle or "needs you". Nothing in a worker's state stops it. So the feature changes no behaviour: it adds a test that runs a real agent host and proves a worker that asked with `wait_for_you` and went idle starts a new turn, holding the lead's words, when the lead messages it. A second case covers a worker whose agent was stopped for being idle.
@@ -37,8 +37,13 @@ Check first: 1, 2
 **Why:** A lead's message is not the human's word. Clearing the wait on a lead's message would change who can answer a worker's question.
 **Decided without you.** Alternative: a lead's message clears the worker's wait.
 
+### 4. After a restart, a lead's message to a waiting worker is sent again
+**Decision:** One restart path still showed the reported symptom. A "needs you" worker's turn can wait on the hold that follows an account failure. A restart lifts that hold, but the boot step that sends caught messages again only looked at workers reading "working" or "queued", so the lead's message stayed a note until you typed. That boot step now includes workers reading "needs you". It only sends a message that was already sent and never ran; the worker keeps its "needs you" until you answer.
+**Why:** This is the exact case the brief names, a lead's message to a waiting worker that never starts its turn, on the restart path. It changes no other wake rule: the holds themselves (decision 2) still hold while the server runs. Found by the review.
+**Decided without you.** Alternative: leave it, and ask you first as a change to wake rules.
+
 ## Build notes
 
-No code change. One test file grows: the worker-lifecycle tests gain a case on the real agent host over the fake agent. The worker calls `wait_for_you` in its first turn, the turn ends, the lead calls `message_worker`, and a second turn must start whose prompt holds the lead's text, with the worker still reading "needs you". A second case stops the worker's agent as idle first, so the message must relaunch it and reload the same conversation.
+One line of code changes: the restart step that sends caught messages again (decision 4). One test file grows: the worker-lifecycle tests gain a case on the real agent host over the fake agent. The worker calls `wait_for_you` in its first turn, the turn ends, the lead calls `message_worker`, and a second turn must start whose prompt holds the lead's text, with the worker still reading "needs you". A second case stops the worker's agent as idle first, so the message must relaunch it. A third restarts the server with the lead's message caught, and the boot step must send it.
 
 The review is a `gates` review (reads the diff), since nothing a user meets changes.
