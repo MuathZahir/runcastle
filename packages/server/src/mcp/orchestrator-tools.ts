@@ -19,6 +19,7 @@ import { activeSessionsForFeature } from '../launcher/sessions'
 import { type EpicAction, requireMayAct } from '../services/epic-acts'
 import { offerCloseEpic } from '../services/epic-close'
 import { type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
+import { joinEpic } from '../services/epic-take'
 import { emit, runAsActor } from '../services/events'
 import { startDraft } from '../services/features'
 import { launchLeadByLevel } from '../services/lead-start'
@@ -241,6 +242,29 @@ export const toolStartFeature = orchestratorTool(
   },
 )
 
+/** What `take_feature` answers: the feature as it is now its epic's. */
+export interface TakeFeatureResult {
+  slug: string
+  status: Feature['status']
+  /** Its base branch: null on a draft, which is cut from the epic's branch when it starts. */
+  baseBranch: string | null
+}
+
+/**
+ * Take a feature that belongs to no epic, when the human asked
+ * (`an-epic-can-take-a-feature-that-has-no-epic`): it becomes this epic's,
+ * through the same {@link joinEpic} as the human's "Move to an epic". A draft
+ * is then the epic's in full; a started feature keeps its base branch.
+ */
+export const toolTakeFeature = orchestratorTool(
+  (ctx: AppCtx, session: SessionRow, input: { slug: string }): TakeFeatureResult => {
+    const found = requireProjectFeature(ctx, session, input.slug)
+    const { feature } = joinEpic(ctx, found.id, session.id, 'orchestrator')
+    recordFeatureAction(ctx, session, feature.id, 'taken')
+    return { slug: feature.slug, status: feature.status, baseBranch: feature.baseBranch ?? null }
+  },
+)
+
 /**
  * Merge through runcastle, as Merge does: the outcome doc, the shipped state
  * and the worktree clean-up all happen. A conflict comes back with its files so
@@ -400,6 +424,19 @@ export function registerOrchestratorTools(
       },
     },
     toolStartFeature,
+  )
+
+  acting(
+    'take_feature',
+    {
+      title: 'Take a feature',
+      description:
+        'Make a feature that belongs to no epic one of yours, only when the human asked. A draft is then cut from ' +
+        'your branch when it starts; a started one keeps its base branch and you follow it. Refused for a feature ' +
+        'of another epic (moving between epics is the human’s), or one merged or archived.',
+      inputSchema: { slug: SlugInput },
+    },
+    toolTakeFeature,
   )
 
   acting(

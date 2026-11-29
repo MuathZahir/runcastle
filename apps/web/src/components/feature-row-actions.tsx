@@ -6,9 +6,10 @@ import { pathFor } from '../lib/routes'
 import type { FeatureAction } from './FeatureActionsMenu'
 import { DeleteFeatureDialog } from './DeleteFeatureDialog'
 import { copyText } from './workspace/copy-text'
+import { useMoveToEpic } from './move-to-epic'
 
 /**
- * A feature row's "…" menu — Copy link, Archive or Unarchive, Delete… — and
+ * A feature row's "…" menu — Copy link, Move to an epic, Archive or Unarchive, Delete… — and
  * the confirm dialog Delete opens. One builder for every list of feature rows:
  * the sidebar's epics and the All features page (epics-hold-their-own-work
  * decision 7, the menu the shelf rows had). Render `dialog` beside the rows.
@@ -28,6 +29,7 @@ export function useFeatureRowActions({
     returnFocusRef: RefObject<HTMLButtonElement | null>
   } | null>(null)
 
+  const moveToEpic = useMoveToEpic(projectId)
   const invalidate = () => void utils.feature.list.invalidate()
   const archive = trpc.feature.archive.useMutation({
     onSuccess: invalidate,
@@ -58,6 +60,9 @@ export function useFeatureRowActions({
           ),
       },
     ]
+    // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
+    const move = moveToEpic.itemFor(f)
+    if (move) actions.push(move)
     // A draft is never offered Archive (decision 8): the server refuses it, and
     // a draft IS the backlog — Delete below covers the ideas that die there.
     if (f.status === 'archived') {

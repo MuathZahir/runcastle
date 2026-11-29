@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
@@ -144,12 +144,25 @@ describe('a computer opening a project', () => {
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 
-  it("opens an old empty New chat from the epics list as a plain empty chat, without the home's heading", async () => {
+  it("opens an old empty New chat as a plain empty chat, without the home's heading", async () => {
     render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'New chat')]} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'New chat' }, { timeout: 3000 }))
-    expect(await screen.findByText('New chat', { selector: 'div.font-medium' })).toBeTruthy()
+    expect(await screen.findByText('New chat', { selector: 'div.font-medium' }, { timeout: 3000 })).toBeTruthy()
     expect(heading()).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
+  })
+
+  it('opens the chat a link names, never the New chat waiting on a routing card (a-chat-link-always-opens-that-chat)', async () => {
+    // The landing would pick the waiting New chat: it is the newest active one.
+    const epic = { ...chat('th_epic', 'Notes Sync'), updatedAt: 1 }
+    const waiting: ThreadEntry = { ...chat('th_waiting', '2 open notes'), updatedAt: 5, need: need('Where it goes', { threadId: 'th_waiting' }) }
+    // Loaded many times, never once: a race shows up only some of the time.
+    for (let load = 0; load < 5; load++) {
+      const { unmount } = render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[waiting, epic]} />)
+      await new Promise((r) => setTimeout(r, 150))
+      expect(window.location.search).toBe('?thread=th_epic')
+      expect(screen.queryAllByRole('heading', { name: '2 open notes' })).toEqual([])
+      unmount()
+    }
   })
 
   it('keeps Start the project for a project with no chats', async () => {

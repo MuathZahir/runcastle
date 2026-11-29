@@ -9,8 +9,10 @@ import { describe, expect, it } from 'vitest'
  *
  * Any Bun process loads the `.env` files of the folder it starts in, so a Bun
  * that runcastle starts in a project folder can hand the project's
- * `ANTHROPIC_API_KEY` to Claude Code. Every runcastle Bun launch goes through
- * `src/util/bun-launch.ts`, which adds `--no-env-file`. This test parses every
+ * `ANTHROPIC_API_KEY` to Claude Code; it also applies that folder's `bunfig.toml`,
+ * so a project's `preload` would run inside runcastle. Every runcastle Bun launch
+ * goes through `src/util/bun-launch.ts`, which adds `--no-env-file` and
+ * `--config=<runcastle's empty Bun config>`. This test parses every
  * server source file and fails, naming file and line, on a Bun launch anywhere
  * else:
  * - `process.execPath`, `process.argv0` or `process.argv[0]` (this Bun);
@@ -116,7 +118,7 @@ describe('Bun launch guard', () => {
   it('finds no runcastle Bun launch outside the shared helper', () => {
     const offenders = hits
       .filter((h) => !allowedBy(h))
-      .map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}\n  Start Bun through src/${HELPER} so it carries --no-env-file, or allow-list it here with a reason.`)
+      .map((h) => `${h.file}:${h.line} ${h.what}: ${h.text}\n  Start Bun through src/${HELPER} so it carries --no-env-file and runcastle's empty Bun config, or allow-list it here with a reason.`)
     expect(offenders).toEqual([])
   })
 

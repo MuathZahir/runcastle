@@ -27,6 +27,7 @@ vi.mock('../src/trpc', () => ({
     feature: {
       list: { useQuery: () => ({ data: data.features, isPending: false }) },
       archive: { useMutation: () => ({ mutate: data.archive }) },
+      moveToEpic: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       unarchive: { useMutation: () => ({ mutate: data.unarchive }) },
       delete: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
     },
