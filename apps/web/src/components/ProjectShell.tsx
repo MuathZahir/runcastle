@@ -243,10 +243,15 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     const addressed = insideProject(urlAtMount, projectId)
 
     if (addressed?.kind === 'chat') {
-      selectProject()
       // The chat page with no chat named is the home's own address: a reload
-      // of the home stays on it (a-home-screen-worth-opening decision 6).
-      if (!phone && !threadInUrl()) setHomeRequest(true)
+      // of the home stays on it (a-home-screen-worth-opening decision 6), and a
+      // phone lands on its list there (a-chat-link-always-opens-that-chat decision 2).
+      if (threadInUrl()) selectProject()
+      else if (phone) select(null)
+      else {
+        selectProject()
+        setHomeRequest(true)
+      }
     }
     else if (addressed?.kind === 'conversations') openConversations()
     else if (addressed?.kind === 'features') openAllFeatures(addressed)

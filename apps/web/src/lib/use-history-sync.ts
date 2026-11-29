@@ -250,6 +250,8 @@ export interface AddressedThread<T extends null | undefined> {
   pick: (pick: string | T) => void
   /** The address's thread while the page's list has not yet said whether it is this page's. */
   pending: string | null
+  /** The address is not read yet, for the shell has not landed: the page must not land on a thread of its own. */
+  addressUnread: boolean
 }
 
 /**
@@ -262,6 +264,11 @@ export interface AddressedThread<T extends null | undefined> {
  * the id, and sends nothing. A foreign id is then dropped, and
  * {@link useThreadInUrl} writes the page's own front over it. A send can only
  * reach the thread in front, so it can only reach this page's threads.
+ *
+ * A pick made before the address is read (the stored guess landing on a
+ * thread of its own, or a click in the moment before the shell lands) leaves
+ * the address unread, so the address still wins once the shell lands: a link
+ * always opens its chat (a-chat-link-always-opens-that-chat decision 1).
  */
 export function useAddressedThread<T extends null | undefined>(
   absent: T,
@@ -277,11 +284,11 @@ export function useAddressedThread<T extends null | undefined>(
     if (belongs(addressed)) setPicked(addressed)
   }
   const pick = useCallback((next: string | T) => {
-    setAddressed(null)
+    setAddressed((was) => (was === undefined ? undefined : null))
     setPicked(next)
   }, [])
   const pending = typeof addressed === 'string' ? addressed : null
-  return { front: pending !== null ? absent : picked, pick, pending }
+  return { front: pending !== null ? absent : picked, pick, pending, addressUnread: addressed === undefined }
 }
 
 /**
