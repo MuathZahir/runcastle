@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
@@ -65,7 +65,7 @@ function fakes(threads: ThreadEntry[]): TrpcFakes {
         ({ ...feature, feature: { ...feature.feature, title: FEATURE.title }, docs: [] }) as never,
       driveInfo: () => null,
     },
-    thread: { list: () => threads },
+    thread: { list: () => threads, events: () => ({ events: [] }) },
   } as TrpcFakes)
 }
 
@@ -141,6 +141,14 @@ describe('a computer opening a project', () => {
     render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'Plan the export')]} />)
     await new Promise((r) => setTimeout(r, 150))
     expect(window.location.pathname).toBe(`${BARE}/chat`)
+    expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
+  })
+
+  it("opens an old empty New chat from the epics list as a plain empty chat, without the home's heading", async () => {
+    render(<Root path={`${BARE}/chat?thread=th_1`} threads={[chat('th_1', 'New chat')]} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'New chat' }, { timeout: 3000 }))
+    expect(await screen.findByText('New chat', { selector: 'div.font-medium' })).toBeTruthy()
+    expect(heading()).toBeNull()
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 

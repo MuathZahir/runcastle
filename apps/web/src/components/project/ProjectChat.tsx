@@ -79,7 +79,9 @@ export function ProjectChat({
       {...(home ? { home } : {})}
       {...(onStarted ? { onStarted } : {})}
       onOpenThread={onOpenThread}
-      empty={<OrchestratorOpening />}
+      // The home's question only stands with the home around it: an older empty
+      // New chat opened from the epics list falls back to the plain empty chat.
+      {...(home ? { empty: <OrchestratorOpening /> } : {})}
       {...(epic
         ? epic.branch
           ? { meta: `Works on ${epic.branch}` }
