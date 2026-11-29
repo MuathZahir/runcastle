@@ -106,7 +106,7 @@ function Row({ mark, title, end, onClick }: { mark?: ReactNode; title: string; e
       <button
         type="button"
         onClick={onClick}
-        className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-sm text-text hover:bg-surface-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+        className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-sm text-text hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         {mark && <span className="inline-flex size-5 shrink-0 items-center justify-center text-icon">{mark}</span>}
         <span className="min-w-0 flex-[1_1_auto] truncate">{title}</span>

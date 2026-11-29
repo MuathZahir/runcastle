@@ -50,7 +50,7 @@ const pickState = (): StateKey => STATES.find((s) => s.key === params.get('state
 function WorkerChat({ state }: { state: StateKey }) {
   const [draft, setDraft] = useState('')
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={ASSIGNMENT.label}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={ASSIGNMENT.label}>
       <PageTopbar
         crumbs={[{ label: FEATURE }, { label: ASSIGNMENT.label }]}
         trail

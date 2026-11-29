@@ -145,7 +145,7 @@ function AskNew({ epics, open, onClick, door }: { epics: readonly Epic[]; open: 
       </span>
     </>
   )
-  const shell = 'relative flex w-full shrink-0 flex-col gap-1.5 overflow-hidden rounded-lg border bg-surface-inset px-3 pt-2.5 pb-2 text-left'
+  const shell = 'relative flex w-full shrink-0 flex-col gap-1.5 overflow-hidden rounded-lg border bg-fill px-3 pt-2.5 pb-2 text-left'
   const lit =
     'border-[color-mix(in_oklab,var(--color-accent)_50%,transparent)] shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-accent)_12%,transparent)]'
   // New is open: the box leaves through the sidebar's right edge (the list

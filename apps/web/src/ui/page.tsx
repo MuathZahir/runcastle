@@ -124,7 +124,7 @@ export function Crumbs({ items, className, trail }: { items: Crumb[]; className?
 export const SidebarDoorContext = createContext<ReactNode>(null)
 
 /**
- * The content panel's 44px top bar (`border-b border-subtle`). Left: the
+ * The content panel's 44px top bar (`border-b border`). Left: the
  * closed sidebar's way back, then `crumbs` (or any `leading` node), then
  * `status`, a quiet line that truncates before the crumbs do. Right: view
  * `tabs`, then `actions` (secondary buttons, then IconButtons — more, panel
@@ -168,7 +168,7 @@ export function PageTopbar({
   return (
     <header
       className={cx(
-        'flex h-(--topbar-h) shrink-0 items-center gap-3 border-b border-border-subtle pr-3',
+        'flex h-(--topbar-h) shrink-0 items-center gap-3 border-b border-border pr-3',
         actionsGiveWay && '@container/topbar',
         door ? 'pl-2' : 'pl-4',
         className,
@@ -334,7 +334,7 @@ export function Aside({
         className,
       )}
     >
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-4">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
         <div className="min-w-0 flex-1 truncate text-sm font-medium text-text">{title}</div>
         {actions}
         <IconButton label="Close" size="sm" icon={<IconX />} onClick={onClose} />

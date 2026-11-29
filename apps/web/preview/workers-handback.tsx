@@ -53,7 +53,7 @@ function Entry({ entry }: { entry: LeadEntry }) {
 function LeadChat() {
   const [draft, setDraft] = useState('')
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={FEATURE}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={FEATURE}>
       <PageTopbar
         crumbs={[{ label: FEATURE }, { label: 'Lead' }]}
         trail
@@ -88,13 +88,13 @@ function Page() {
   const theme = useTheme()
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border-subtle px-3 text-xs text-text-tertiary">
-        <span className="h-6 rounded-md bg-surface-selected px-2 leading-6 text-text">All variants</span>
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-3 text-xs text-text-tertiary">
+        <span className="h-6 rounded-md bg-fill-strong px-2 leading-6 text-text">All variants</span>
         <span className="ml-auto" />
         <button
           type="button"
           onClick={theme.toggle}
-          className="h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover/50 hover:text-text-secondary"
+          className="h-6 cursor-pointer rounded-md px-2 hover:bg-fill/50 hover:text-text-secondary"
         >
           {theme.resolved === 'dark' ? 'Light' : 'Dark'}
         </button>

@@ -67,7 +67,7 @@ import { FeatureActionsMenu, type FeatureAction } from './FeatureActionsMenu'
  */
 
 /** A shade off the canvas: the hover fill, the same as every row's in the app. */
-const HOVER = 'hover:bg-surface-hover'
+const HOVER = 'hover:bg-fill'
 /** The card (theme.css `card`): the selected row, the Working bay, a live drive. */
 export const SIDEBAR_CARD = 'card rounded-lg'
 
@@ -430,7 +430,7 @@ export function SidebarFeatureRow({
  */
 const NEST_INDENT = 'ml-[18px]'
 /** The guide line: a hairline down the feature's glyph's centre, from under the row to its last worker. */
-const NEST_GUIDE = 'pointer-events-none absolute top-0 bottom-2 left-[15.5px] w-px bg-border-subtle'
+const NEST_GUIDE = 'pointer-events-none absolute top-0 bottom-2 left-[15.5px] w-px bg-border'
 
 /**
  * A feature's workers under its row (workers-nest-under-their-feature
@@ -474,7 +474,7 @@ function NestedWorkers({
               type="button"
               aria-expanded={doneOpen}
               onClick={() => setDoneOpen((v) => !v)}
-              className="group/done flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text-secondary"
+              className="group/done flex h-7 w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary"
             >
               <IconChevronRight
                 size={12}
@@ -497,7 +497,7 @@ function NestedWorkers({
 /** A shelf's count, in a small round well. */
 export function ShelfCount({ n }: { n: number }) {
   return (
-    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fill-well px-1.5 text-xs text-text-secondary tabular-nums">
+    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1.5 text-xs text-text-secondary tabular-nums">
       {n}
     </span>
   )
@@ -627,7 +627,7 @@ export function WorkingShelf({
         <div className={cx(SIDEBAR_CARD, 'orbit-light relative flex animate-rise-in flex-col p-1')}>
           {features.map((f, i) => (
             <Fragment key={f.id}>
-              {i > 0 && <span aria-hidden className="mx-2.5 h-px bg-border-subtle" />}
+              {i > 0 && <span aria-hidden className="mx-2.5 h-px bg-border" />}
               {renderRow(f, true)}
             </Fragment>
           ))}
@@ -857,7 +857,7 @@ export function SidebarThreadList({
       {shown.map((t, i) => (
         <li key={t.id} className="flex flex-col gap-px">
           {/* Divided: a hairline from the title column to the edge, between thread rows. */}
-          {i > 0 && <span aria-hidden className="mr-2.5 ml-[34px] h-px bg-border-subtle" />}
+          {i > 0 && <span aria-hidden className="mr-2.5 ml-[34px] h-px bg-border" />}
           <SidebarThreadRow
             thread={t}
             active={t.id === current}

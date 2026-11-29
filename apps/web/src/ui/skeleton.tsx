@@ -39,7 +39,7 @@ export function Skeleton({
 
 /** One placeholder bar inside a {@link Skeleton}; the caller gives it its size and shape. */
 export function SkeletonBar({ className }: { className: string }) {
-  return <span className={cx('block shrink-0 rounded-sm bg-surface-selected', className)} />
+  return <span className={cx('block shrink-0 rounded-sm bg-fill-strong', className)} />
 }
 
 /** The wait: a fast load shows nothing at all. */

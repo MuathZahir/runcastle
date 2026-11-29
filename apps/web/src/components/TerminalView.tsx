@@ -13,7 +13,7 @@ import { cx } from '../ui'
  * Props are pinned (`{ sessionId, wsBase? }`) — W2 mounts this via
  * `components/TerminalView` and must not depend on anything else.
  *
- * It sits on the `surface-inset` ground and its palette is the design tokens'
+ * It sits on the `fill` ground and its palette is the design tokens'
  * ({@link terminalTheme}): ink `text`, cursor `accent`, selection
  * `accent-subtle`, the status hues as ANSI red/green/yellow/blue — re-read and
  * re-applied whenever the painted theme flips, so the terminal follows dark and
@@ -163,7 +163,7 @@ export function TerminalView({ sessionId, wsBase, onEnded }: TerminalViewProps) 
   return (
     <div
       className={cx(
-        'relative box-border h-full w-full overflow-hidden bg-surface-inset pt-2 pr-0.5 pb-1.5 pl-2.5',
+        'relative box-border h-full w-full overflow-hidden bg-surface pt-2 pr-0.5 pb-1.5 pl-2.5',
         // xterm.css paints its viewport black (and, unlayered, beats a plain
         // utility); the ground is ours, so the viewport lets it through.
         '[&_.xterm-viewport]:bg-transparent!',
@@ -177,7 +177,7 @@ export function TerminalView({ sessionId, wsBase, onEnded }: TerminalViewProps) 
             'pointer-events-none absolute inset-x-0 top-0 px-2.5 py-1 text-xs animate-fade-in',
             strip.tone === 'down'
               ? 'bg-danger-subtle text-danger-text'
-              : 'border-b border-border-subtle bg-surface-inset text-text-tertiary',
+              : 'border-b border-border bg-fill text-text-tertiary',
           )}
         >
           {strip.text}

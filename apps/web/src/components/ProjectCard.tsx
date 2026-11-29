@@ -48,7 +48,7 @@ export function ProjectTile({ name, size, tone }: { name: string; size: keyof ty
         'inline-flex shrink-0 items-center justify-center font-medium tracking-tight select-none',
         SIZE[size],
         tone === 'outline' && 'text-text-tertiary ring-1 ring-border ring-inset',
-        tone === 'well' && 'bg-fill-well text-text-secondary',
+        tone === 'well' && 'bg-fill text-text-secondary',
       )}
     >
       {initialsOf(name)}
@@ -202,7 +202,7 @@ export function ProjectCard({
   const lines = cardLines(entry)
 
   return (
-    <div className="card group/row relative flex min-w-0 flex-col gap-3 rounded-lg p-3.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover">
+    <div className="card group/row relative flex min-w-0 flex-col gap-3 rounded-lg p-3.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-fill">
       {/* A text input inside the card's button is neither valid nor clickable,
           so while the name is edited the card is not the way into the project. */}
       {!renaming && (
@@ -289,7 +289,7 @@ export function QuietProject({ entry, onOpen }: { entry: PortfolioEntry; onOpen:
         type="button"
         title={`Open ${project.name}`}
         onClick={onOpen}
-        className="flex h-(--row-h) min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text"
+        className="flex h-(--row-h) min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text"
       >
         <ProjectTile name={project.name} size="sm" tone="outline" />
         <span className="min-w-0 flex-1 truncate">{project.name}</span>

@@ -254,7 +254,7 @@ function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey)
   const phone = useIsPhone()
   const [open, setOpen] = useState(!phone)
   const pill = (on: boolean) =>
-    cx('h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary')
+    cx('h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary')
   if (!open)
     return (
       <button

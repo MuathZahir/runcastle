@@ -278,7 +278,7 @@ export function OpenProject({
       {form}
 
       {!firstRun && (
-        <footer className="mt-10 flex items-center border-t border-border-subtle pt-5">
+        <footer className="mt-10 flex items-center border-t border-border pt-5">
           <Button variant="ghost" icon={<IconArrowLeft />} onClick={onCancel} disabled={busy}>
             Cancel
           </Button>

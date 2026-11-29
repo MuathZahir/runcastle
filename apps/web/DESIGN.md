@@ -77,7 +77,7 @@ before adding.
   - **The card** (§Space, size, shape — the app's one material, first drawn
     here): the selected row, the Working bay and a live drive wear it; rows
     inside a card take `rounded-md` so the corners nest. Hover is
-    `surface-hover`, as everywhere.
+    `fill`, as everywhere.
   - **The Orchestrator card** is the sidebar's one accent fill (a sanctioned
     exception to "never a gradient"): a dark accent wash from the icon side, a
     fine accent grid fading in from the far corner, `IconOrchestrator` in a
@@ -96,7 +96,7 @@ before adding.
     dot waiting, chat bubble at rest), the title at the row step (`text-md`,
     14px), the age; a hairline from the title column divides one row from the
     next. The thread in front is the card (`rounded-md`, nested in its
-    feature's card); hover is `surface-hover`, as on every row. Five rows, then "Show N
+    feature's card); hover is `fill`, as on every row. Five rows, then "Show N
     more" (a feature) or "All N conversations" (the Conversations page). The
     open row carries a fold chevron, and "+" and "…" on hover. A row's hover
     controls and the marks under them show and hide on the same conditions
@@ -110,7 +110,7 @@ before adding.
   own head button closes it, a drag of its edge under half its minimum width
   closes it, and while it is closed every topbar leads with a small
   open-sidebar `IconButton`. The choice is remembered per browser.
-- **Content topbar** (44px, `border-b border-border-subtle`): left = the
+- **Content topbar** (44px, `border-b border-border`): left = the
   closed sidebar's way back, then glyph + breadcrumb (current item in `text`,
   parents in `text-tertiary`) and a quiet status line; right = view `Tabs`,
   then secondary actions, then `IconButton`s (more, panel toggle). It is the
@@ -185,9 +185,9 @@ document, under **one header row**:
   message being edited, an ask, the notice strip); the **well** sits in the
   thread (your message, a turn's changed files, a subagent); **inset** is
   code-shaped and sits inside those two (a command, output, a diff, an attached
-  image). Raised and well catch one 1px highlight on their top edge, and raised
-  is every floating layer's elevation: dialogs, menus and the palette catch the
-  same edge. Space
+  image). Well and inset are the one `fill` and a hairline — nested, the inset
+  reads a shade deeper by itself. Only raised casts a shadow and catches the
+  1px highlight on its top edge, as every floating layer does. Space
   follows the conversation: 12px inside a turn, 40px before a new one. Thread,
   composer and asks share one 760 column edge.
   - **Work reads quietly**: settled, a turn folds to "Worked for 3m 43s". Calls
@@ -289,9 +289,8 @@ waiting before working. Rows are the sidebar thread row's three columns at 40px.
 ## Colour
 
 Tokens live in `src/theme.css` (both themes). Use them by utility:
-`bg-canvas`, `bg-surface`, `bg-surface-raised`, `bg-surface-hover`,
-`bg-surface-selected`, `bg-surface-inset`, `border-border`, `border-border-subtle`,
-`border-border-strong`, `text-text`, `text-text-secondary`, `text-text-tertiary`,
+`bg-canvas`, `bg-surface`, `bg-surface-raised`, `bg-fill`,
+`bg-fill-strong`, `border-border`, `border-border-strong`, `text-text`, `text-text-secondary`, `text-text-tertiary`,
 `text-text-disabled`, `text-icon`, `bg-primary` / `text-on-primary`, `text-accent`,
 `text-accent-text`, `bg-accent-subtle`, `text-success`, `text-warning`,
 `text-danger`, `bg-danger-subtle`, `text-phase-*`, and the word peers
@@ -302,27 +301,29 @@ Tokens live in `src/theme.css` (both themes). Use them by utility:
   chrome reads as a material, never as flat grey. Keep new greys on that ramp.
   **Few greys, clearly apart**: three solid grounds, two see-through strengths,
   two quiet text greys. Do not add a shade between two that exist.
-- Grounds: `canvas` frame + sidebar; `surface` content; `surface-raised` for
-  anything floating (menus, popovers, dialogs, toasts, palette). Dark keeps them
-  deep (`#04060b`, `#080c13`, `#0e131e`), an equal step of perceived lightness
-  apart. `surface-inset` (code, terminal, transcript, inputs) is the canvas
-  colour in both themes, not a fourth shade.
-- **Hover and selection are see-through**, never a solid lighter block: hover
-  is `surface-hover` (3% of `text` in dark, 3.5% in light) over whatever ground
-  is behind — canvas, surface or a raised menu alike. A selected row, list row
-  or tab is **the card** (`card`: `fill-card`, the same faint strength as hover,
-  with a hairline edge drawn inside); a pressed ghost or an open trigger is
-  `surface-selected` (6% in dark, 7% in light). Hover never changes a selected
-  row: the edge and full-strength text tell it from hover, in both themes. A
-  small count or press well is `fill-well`, the strong strength.
+- **One family, shaded by depth** (one-consistent-look-across-the-app).
+  Grounds: `canvas` frame + sidebar; `surface` content; `surface-raised` only
+  for what floats (menus, popovers, dialogs, toasts, palette, the message box).
+  Dark keeps them deep (`#04060b`, `#080c13`, `#0e131e`), an equal step of
+  perceived lightness apart. Everything placed inside one of them — inputs,
+  segmented tracks, code, terminal strips, your message, a tool call, a card —
+  wears **`fill`**, a see-through 4% of `text`, so it is a shade of whatever is
+  behind: an input in a menu is a shade of the menu, never a dark hole.
+- **Hover and selection are see-through too**, never a solid lighter block:
+  hover is `fill`. A selected row, list row or tab is **the card** (`card`:
+  `fill` with a hairline edge drawn inside); selected, pressed, an open trigger
+  or a chosen segment is `fill-strong` (7.5% of `text`). Hover never changes a
+  selected row: the edge and full-strength text tell it from hover, in both
+  themes.
 - Text: `text` primary, then two quiet greys clearly apart: `text-secondary`
   for descriptions, quieter rows and labels; `text-tertiary` — the *muted* grey —
   for metadata, status lines and tool-call lines. `icon` is the muted grey too.
   Both hold 4.5:1 on every ground in both themes (`theme-contrast.test.ts`).
   `text-disabled` is decorative only.
-- Lines: `border` for the panel edge and section rules, `border-subtle` between
-  rows and for dividers inside floating layers (it is translucent, so it reads
-  on `surface-raised` too). Never border + fill on the same idle element.
+- Lines: **one edge**, `border`, a translucent hairline that reads on every
+  ground — the panel edge, section rules, rows, inputs, dividers in floating
+  layers. `border-strong` is the same line stronger, only for a control's own
+  outline (a checkbox, a hovered field, a Kbd).
 - `accent` (blue) is spent only on focus, selection, links, *live* and the review
   phase. Never a button fill, never a gradient, never a glow. Violet is retired.
 - `success` / `warning` / `danger` appear as 6px dots, 16px glyphs or short words.
@@ -341,7 +342,7 @@ Tokens live in `src/theme.css` (both themes). Use them by utility:
   (`accent`), shipped green (`success`); draft stays `text-disabled`. The hue is
   on the glyph, and — only for the stepper's current step — a 14% wash of it
   behind the step. Never on rows or selection: selection stays
-  `surface-selected`. A word that must name a phase in its colour (a notice
+  `fill-strong`. A word that must name a phase in its colour (a notice
   eyebrow, "being fixed by") wears the phase's `-text` peer.
 - Dark is the default theme; light is a full peer (`<html data-theme="light">`).
 
@@ -397,12 +398,12 @@ everywhere** — no uppercase-tracked labels. Numbers that change use
 | `ListRow` | 44px list row at `text-md`, the card when active: glyph, one-line title (or wrapping prose), optional second line, trailing meta; hover actions float over the meta; a control (a model picker) sits beside the row's button, never inside it. |
 | `PropertyList` | Two quiet columns: `text-tertiary` keys, `text` values with a leading glyph. |
 | `MetaLine` | One line of small inline facts separated by space. |
-| `PhaseStepper` | Inline: done = check glyph, current = its glyph in its phase hue over a 14% wash of that hue, future = dashed ring; past step being viewed = `surface-selected`. |
+| `PhaseStepper` | Inline: done = check glyph, current = its glyph in its phase hue over a 14% wash of that hue, future = dashed ring; past step being viewed = `fill-strong`. |
 | `Tabs` | Text tabs; selected = the card. No underline. |
-| `TextField` / `Input` | `surface-inset`, hairline, focus → accent border + ring. |
+| `TextField` / `Input` | `fill`, hairline, focus → accent border + ring. |
 | `Disclosure` | Chevron + title + aside; closed by default; animated open. `sm`: a compact 12px line for detail under something else. |
-| `SegmentedControl` | Inset track, raised thumb that slides; for 2–4 values that should all be visible (Theme). |
-| `Checkbox` / `Switch` | Hairline box / track on the inset ground; on = `primary` fill. Focus ring outside. |
+| `SegmentedControl` | `fill` track with a hairline, a `fill-strong` thumb with a hairline (no shadow) that slides; for 2–4 values that should all be visible (Theme). |
+| `Checkbox` / `Switch` | `border-strong` box / track on `fill`; on = `primary` fill. Focus ring outside. |
 | `EmptyState` | Tertiary icon, title, hint, ≤1 action; no frame. |
 | `Menu` / `DropdownMenu` / `Select` / `Combobox` / `Popover` | `surface-raised`, `rounded-lg`, `shadow-popover`, 32px `text-md` items with icons + kbd. The lists (menu, select, combobox) stop at `--menu-max-h`, then scroll; a `Popover` holds prose and stops only at the screen's edge. |
 | `Dialog` | `surface-raised`, `rounded-lg`, `shadow-dialog`; title `text-lg`, footer right-aligned with one primary, a hairline over it only when the body above scrolls. |

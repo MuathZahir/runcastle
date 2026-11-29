@@ -190,14 +190,14 @@ export function ScenarioDrive({
     <>
       {/* New scenario and Fix it refused, say while the Fix-drive worker works (drive-chats-become-workers decision 13). */}
       {openChat.error && (
-        <div className="shrink-0 border-b border-border-subtle px-4 py-2">
+        <div className="shrink-0 border-b border-border px-4 py-2">
           <DriveButtonRefusal reason={openChat.error.message} />
         </div>
       )}
       {check && <ScenarioCheck check={check} />}
       {!api && strip}
       {nudge && (
-        <p className="m-0 flex shrink-0 items-center gap-2 border-b border-border-subtle py-1 pr-1.5 pl-4 text-xs text-text-tertiary">
+        <p className="m-0 flex shrink-0 items-center gap-2 border-b border-border py-1 pr-1.5 pl-4 text-xs text-text-tertiary">
           <span className="min-w-0 flex-1">
             Setting this up by hand every time?{' '}
             {/* The word stays outside the link: a hint cannot sit inside a button (ready-to-publish decision 17). */}
@@ -241,7 +241,7 @@ export function ScenarioDrive({
 /** What to check in the scenario the drive is on: the lead's one line from ready. */
 export function ScenarioCheck({ check }: { check: string }) {
   return (
-    <p className="m-0 shrink-0 border-b border-border-subtle px-4 py-2 text-xs text-text-secondary">
+    <p className="m-0 shrink-0 border-b border-border px-4 py-2 text-xs text-text-secondary">
       <span className="font-medium text-text">Check:</span> {check}
     </p>
   )
@@ -250,7 +250,7 @@ export function ScenarioCheck({ check }: { check: string }) {
 /** The live output of a scenario on its way to landing (decision 7). */
 function ScenarioRunning({ scenario }: { scenario: DriveScenario }) {
   return (
-    <div className="flex shrink-0 flex-col gap-1 border-b border-border-subtle px-4 py-2.5" role="status">
+    <div className="flex shrink-0 flex-col gap-1 border-b border-border px-4 py-2.5" role="status">
       <StatusLabel spinning size="sm">
         Running {scenario.name}…
       </StatusLabel>
@@ -278,10 +278,10 @@ export function ScenarioFailed({
   onFix: () => void
 }) {
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-b border-border-subtle bg-danger-subtle px-4 py-3 text-sm" role="alert">
+    <div className="flex shrink-0 flex-col gap-2 border-b border-border bg-danger-subtle px-4 py-3 text-sm" role="alert">
       <span className="font-medium text-danger-text">{scenarioFailureLine(scenario)}</span>
       {scenario.failure?.outputTail && (
-        <pre className="m-0 max-h-40 overflow-auto rounded-md bg-surface-inset px-2.5 py-2 font-mono text-xs whitespace-pre-wrap text-text-secondary">
+        <pre className="m-0 max-h-40 overflow-auto rounded-md bg-fill px-2.5 py-2 font-mono text-xs whitespace-pre-wrap text-text-secondary">
           {scenario.failure.outputTail}
         </pre>
       )}

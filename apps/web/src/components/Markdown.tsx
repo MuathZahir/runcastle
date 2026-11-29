@@ -66,17 +66,17 @@ export const MARKDOWN_CLASSES = {
   em: 'italic',
   /** The app's one link look (`LINK`): accent text, underlined on hover. */
   a: LINK,
-  code: 'rounded-sm border border-border-subtle bg-surface-inset px-1 py-px font-mono text-[0.88em] text-text',
+  code: 'rounded-sm border border-border bg-fill px-1 py-px font-mono text-[0.88em] text-text',
   /** A fenced block resets the inline code chrome on the `<code>` inside it. */
   pre:
-    'mt-0 mb-3 overflow-x-auto rounded-md bg-surface-inset px-3 py-2.5 font-mono text-xs leading-[18px] ' +
+    'mt-0 mb-3 overflow-x-auto rounded-md bg-fill px-3 py-2.5 font-mono text-xs leading-[18px] ' +
     '[&>code]:bg-transparent [&>code]:p-0 [&>code]:text-[1em] [&>code]:text-text-secondary [&>code]:border-0',
   blockquote: 'mx-0 mt-0 mb-2.5 border-l-2 border-border-strong pl-3 text-text-tertiary',
   tableScroll: 'mt-0 mb-3 overflow-x-auto',
   table: 'w-full border-collapse text-[0.93em]',
   th: 'border-b border-border px-2 py-1.5 text-left font-medium wrap-normal text-text-tertiary first:pl-0',
-  td: 'border-b border-border-subtle px-2 py-1.5 text-left align-top wrap-normal first:pl-0',
-  hr: 'my-5 border-0 border-t border-border-subtle',
+  td: 'border-b border-border px-2 py-1.5 text-left align-top wrap-normal first:pl-0',
+  hr: 'my-5 border-0 border-t border-border',
 } as const
 
 /** The root's type size: `sm` (13/20) for dense surfaces, `base` (14/22) for reading. */

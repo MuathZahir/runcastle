@@ -365,7 +365,7 @@ export function WalkthroughPlayer({
         />
 
         {phase === 'loading' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface-inset/70 animate-fade-in">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-surface/70 animate-fade-in">
             <Spinner />
             <span className="text-sm text-text-secondary">{hint}</span>
           </div>
@@ -373,7 +373,7 @@ export function WalkthroughPlayer({
 
         {phase === 'error' && (
           <div
-            className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-surface-inset px-6 text-center animate-fade-in"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 bg-fill px-6 text-center animate-fade-in"
             role="alert"
           >
             <span className="text-base font-medium text-text">This recording can’t be played</span>

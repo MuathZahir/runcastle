@@ -228,7 +228,7 @@ export function Composer({
           <ul
             role="listbox"
             aria-label={suggest.kind === 'command' ? 'Commands' : 'Files'}
-            className="m-0 flex max-h-64 list-none flex-col overflow-y-auto border-b border-border-subtle p-1 [scrollbar-width:thin] [scrollbar-color:var(--color-border-strong)_transparent] animate-fade-in"
+            className="m-0 flex max-h-64 list-none flex-col overflow-y-auto border-b border-border p-1 [scrollbar-width:thin] [scrollbar-color:var(--color-border-strong)_transparent] animate-fade-in"
           >
             {suggest.items.map((item, i) => {
               const name = typeof item === 'string' ? item : `/${item.name}`
@@ -243,7 +243,7 @@ export function Composer({
                       BARE_BUTTON,
                       'flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-2 text-left text-sm',
                       phone ? 'h-11' : 'h-8',
-                      i === active ? 'bg-surface-hover' : '',
+                      i === active ? 'bg-fill' : '',
                     )}
                   >
                     {typeof item === 'string' ? (

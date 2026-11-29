@@ -56,14 +56,14 @@ function Choice({
         'group/choice flex w-full min-w-0 cursor-pointer items-start gap-3 rounded-md px-2.5 text-left',
         phone ? 'min-h-11 py-3' : 'py-1.5',
         'transition-colors duration-(--dur-1) ease-app',
-        on ? 'bg-surface-selected' : 'hover:bg-surface-hover',
+        on ? 'bg-fill-strong' : 'hover:bg-fill',
       )}
     >
       <span
         aria-hidden
         className={cx(
           'mt-px grid size-5 shrink-0 place-items-center rounded-sm font-mono text-xs tabular-nums transition-colors duration-(--dur-1) ease-app',
-          on ? 'bg-accent text-on-primary' : 'bg-surface-inset text-text-tertiary ring-1 ring-inset ring-border-subtle group-hover/choice:text-text-secondary',
+          on ? 'bg-accent text-on-primary' : 'bg-fill text-text-tertiary ring-1 ring-inset ring-border group-hover/choice:text-text-secondary',
         )}
       >
         {on && multi ? <IconCheck size={11} /> : n}
@@ -103,14 +103,14 @@ function OtherChoice({
       className={cx(
         'flex min-w-0 cursor-text items-center gap-3 rounded-md px-2.5 transition-colors duration-(--dur-1) ease-app',
         phone ? 'min-h-11 py-2' : 'py-1.5',
-        on ? 'bg-surface-selected' : 'hover:bg-surface-hover',
+        on ? 'bg-fill-strong' : 'hover:bg-fill',
       )}
     >
       <span
         aria-hidden
         className={cx(
           'grid size-5 shrink-0 place-items-center rounded-sm font-mono text-xs tabular-nums',
-          on ? 'bg-accent text-on-primary' : 'bg-surface-inset text-text-tertiary ring-1 ring-inset ring-border-subtle',
+          on ? 'bg-accent text-on-primary' : 'bg-fill text-text-tertiary ring-1 ring-inset ring-border',
         )}
       >
         {n}
@@ -142,7 +142,7 @@ function OtherChoice({
 function DockFooter({ left, keys, children }: { left?: ReactNode; keys: ReactNode; children: ReactNode }) {
   const phone = useIsPhone()
   return (
-    <div className="flex shrink-0 items-center gap-2 border-t border-border-subtle px-3 py-2">
+    <div className="flex shrink-0 items-center gap-2 border-t border-border px-3 py-2">
       <span className="min-w-0 flex-1 truncate text-xs text-text-tertiary">
         {left}
         {left && !phone && ' · '}
@@ -237,7 +237,7 @@ export function QuestionDock({
               className={cx(
                 BARE_BUTTON,
                 'group/sum flex min-w-0 cursor-pointer items-baseline gap-3 rounded-md px-2 py-1.5 text-left',
-                'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+                'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
               )}
             >
               <span className="w-28 shrink-0 truncate text-sm text-text-tertiary">{qq.header}</span>
@@ -512,7 +512,7 @@ export function LinkDock({
           rel="noreferrer"
           className={cx(
             LINK,
-            'flex min-w-0 items-center gap-2 rounded-md bg-surface-inset px-3 py-2 font-mono text-xs ring-1 ring-inset ring-border-subtle',
+            'flex min-w-0 items-center gap-2 rounded-md bg-fill px-3 py-2 font-mono text-xs ring-1 ring-inset ring-border',
           )}
         >
           <IconExternalLink size={13} className="shrink-0" />

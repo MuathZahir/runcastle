@@ -75,7 +75,7 @@ export function ApiView({
   return (
     // In the drive window, in the page's place (test-drive-looks-the-part
     // decision 2): the window's toolbar is this view's toolbar too.
-    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-surface-inset p-4 md:flex-row md:overflow-hidden">
+    <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto bg-fill p-4 md:flex-row md:overflow-hidden">
         <nav aria-label="Calls" className="flex shrink-0 flex-col gap-3 md:w-60 md:overflow-auto">
           <CallSection title="This feature" entries={calls.own} current={current} onPick={pick} />
           <CallSection title={calls.othersLabel} entries={calls.others} current={current} onPick={pick} />

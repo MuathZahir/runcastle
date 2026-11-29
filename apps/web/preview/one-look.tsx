@@ -5,7 +5,6 @@ import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 import '../src/theme.css'
 import '../src/styles.css'
-import './one-look.css'
 import { trpc, trpcLinks } from '../src/trpc'
 import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
@@ -28,11 +27,11 @@ import { busyFeatures } from './sidebar-data'
 
 /**
  * One consistent look across the app (docs/features/one-consistent-look-across-the-app):
- * the same real screens twice, side by side — today's look on the left, the
- * proposed one family of grounds on the right. Each side is this page again in
- * an iframe (`?frame=<screen>&set=today|one`); the proposed set is
- * `one-look.css`, scoped to the frame's `<html data-set="one">`. Links go
- * nowhere; writes are refused.
+ * the approved one family of grounds on the real screens. The human approved it
+ * side by side with the look before it (commit "design: One consistent look");
+ * the look is the app's own now, so the page shows the screens alone. Each
+ * screen is this page again in an iframe (`?frame=<screen>`), so a phone frame
+ * gets the phone's own layout. Links go nowhere; writes are refused.
  */
 
 applyStoredTheme()
@@ -53,8 +52,6 @@ const STATES: { key: Screen; label: string }[] = [
 // ─── A frame: one screen in one set ─────────────────────────────────────────
 
 if (FRAME) {
-  const root = document.documentElement
-  root.dataset.set = params.get('set') ?? 'today'
   // The theme follows the page around the frames.
   window.addEventListener('storage', (e) => e.key === THEME_STORAGE_KEY && applyStoredTheme())
 }
@@ -209,21 +206,11 @@ function Page() {
         states={STATES}
         state={state}
         onPick={pick}
-        hint="Left: today. Right: one family of grounds. Both are the real components."
+        hint="One family of grounds, on the real components."
       />
-      <div className="flex min-h-0 flex-1 gap-4 p-4">
-        <Side label="Today" src={`${base}&set=today`} phone={phone} />
-        <Side label="One family" src={`${base}&set=one`} phone={phone} />
+      <div className="flex min-h-0 flex-1 p-4">
+        <Scaled key={base} src={base} width={phone ? 390 : 1280} height={phone ? 820 : 800} />
       </div>
-    </div>
-  )
-}
-
-function Side({ label, src, phone }: { label: string; src: string; phone: boolean }) {
-  return (
-    <div className="flex min-w-0 flex-1 flex-col gap-2">
-      <span className="font-mono text-xs text-text-secondary">{label}</span>
-      <Scaled key={src} src={src} width={phone ? 390 : 1280} height={phone ? 820 : 800} />
     </div>
   )
 }
@@ -246,7 +233,7 @@ function Scaled({ src, width, height }: { src: string; width: number; height: nu
         <iframe
           title="Frame"
           src={src}
-          className="absolute top-0 left-1/2 rounded-lg border border-border-subtle"
+          className="absolute top-0 left-1/2 rounded-lg border border-border"
           style={{ width, height, transform: `translateX(-50%) scale(${scale})`, transformOrigin: 'top center' }}
         />
       )}

@@ -25,7 +25,7 @@ import { useBackStep } from './lib/use-history-sync'
  * or empty state in a surface.
  *
  * Every primitive is styled with Tailwind utilities on the design-system tokens
- * (`bg-surface`, `text-text-secondary`, `border-border-subtle` …); a
+ * (`bg-surface`, `text-text-secondary`, `border-border` …); a
  * primitive's whole look lives in its own file. No `@apply`, no
  * `clsx`/`cva`/`tailwind-merge` — {@link cx} is the whole variant machinery.
  *
@@ -138,7 +138,7 @@ const DISCLOSURE_BODY = {
  * default (`defaultOpen` to start open).
  *
  * `size`:
- * - `md` (default) — a 40px medium row for a page section; a `border-subtle`
+ * - `md` (default) — a 40px medium row for a page section; a `border`
  *   rule above it separates stacked disclosures (`bare` drops it).
  * - `sm` — a compact 12px text-level line (and a 12px body) under something else: a tool call
  *   in a transcript, "What the engine reported", a defect's detail. No rule;
@@ -189,7 +189,7 @@ export function Disclosure({
       style={staggered ? ({ '--i': index } as CSSProperties) : undefined}
       className={cx(
         'group/disclosure min-w-0',
-        size === 'md' && !bare && 'border-t border-border-subtle',
+        size === 'md' && !bare && 'border-t border-border',
         (staggered || animate) && 'animate-rise-in',
         staggered && '[animation-delay:calc(var(--i)*20ms)]',
         className,
@@ -579,7 +579,7 @@ export function Card({
   return (
     <div className={cx('rounded-lg border border-border bg-surface p-4', className)}>
       {header && (
-        <div className="mb-3 flex items-center justify-between gap-2 border-b border-border-subtle pb-3">
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-border pb-3">
           {header}
         </div>
       )}
@@ -682,7 +682,7 @@ export function BranchMenu({
           BRANCH_TRIGGER,
           missing
             ? 'border-transparent text-warning-text'
-            : 'border-transparent text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text',
+            : 'border-transparent text-text-secondary enabled:hover:bg-fill enabled:hover:text-text',
           className,
         )}
       >
@@ -741,7 +741,7 @@ export function NoteThumbnail({
     <button
       type="button"
       className={cx(
-        'shrink-0 cursor-pointer overflow-hidden border border-border bg-surface-inset p-0',
+        'shrink-0 cursor-pointer overflow-hidden border border-border bg-fill p-0',
         'transition-colors duration-(--dur-1) ease-app hover:border-border-strong',
         NOTE_THUMBNAIL_SIZE[size],
       )}

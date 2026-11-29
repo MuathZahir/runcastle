@@ -205,7 +205,7 @@ function Page() {
   const sample = SAMPLES.find((s) => s.key === key) ?? SAMPLES[0]!
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border-subtle px-3 text-xs text-text-tertiary">
+      <div className="flex h-9 shrink-0 items-center gap-3 border-b border-border px-3 text-xs text-text-tertiary">
         <span>Sample</span>
         {SAMPLES.map((s) => (
           <button
@@ -215,12 +215,12 @@ function Page() {
               setKey(s.key)
               setRun((n) => n + 1)
             }}
-            className={cx('h-6 cursor-pointer rounded-md px-2', s.key === key ? 'card text-text' : 'hover:bg-surface-hover hover:text-text-secondary')}
+            className={cx('h-6 cursor-pointer rounded-md px-2', s.key === key ? 'card text-text' : 'hover:bg-fill hover:text-text-secondary')}
           >
             {s.label}
           </button>
         ))}
-        <button type="button" onClick={theme.toggle} className="ml-auto h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover hover:text-text-secondary">
+        <button type="button" onClick={theme.toggle} className="ml-auto h-6 cursor-pointer rounded-md px-2 hover:bg-fill hover:text-text-secondary">
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
       </div>

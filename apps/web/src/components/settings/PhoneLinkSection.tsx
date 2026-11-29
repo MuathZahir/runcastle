@@ -217,7 +217,7 @@ function OnLine({
         <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
           <div className="flex shrink-0 flex-col items-start gap-3">
             <QrCode text={url} />
-            <span className="inline-flex w-[180px] min-w-0 items-center gap-1 rounded-md bg-surface-inset py-0.5 pr-0.5 pl-2">
+            <span className="inline-flex w-[180px] min-w-0 items-center gap-1 rounded-md bg-fill py-0.5 pr-0.5 pl-2">
               <code className="min-w-0 flex-1 truncate font-mono text-xs text-text-secondary" title={url}>
                 {url}
               </code>
@@ -272,7 +272,7 @@ function PhoneSteps({ active }: { active: boolean }) {
               aria-hidden
               className={cx(
                 'flex size-5 shrink-0 items-center justify-center rounded-full font-mono text-xs',
-                active ? 'bg-surface-selected text-text' : 'bg-surface-inset text-text-tertiary',
+                active ? 'bg-fill-strong text-text' : 'bg-fill text-text-tertiary',
               )}
             >
               {i + 1}
@@ -305,7 +305,7 @@ function FailedLine({ error, commands }: { error: string; commands: string[] }) 
       control={
         <div className="flex flex-col gap-1.5">
           <span className="text-xs text-text-tertiary">Run these on this computer instead:</span>
-          <div className="flex items-start gap-1 rounded-md bg-surface-inset py-1.5 pr-1 pl-3">
+          <div className="flex items-start gap-1 rounded-md bg-fill py-1.5 pr-1 pl-3">
             <pre className="m-0 min-w-0 flex-1 overflow-x-auto font-mono text-xs text-text-secondary">
               {script}
             </pre>

@@ -194,7 +194,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
           {...(width !== undefined ? { width } : {})}
         />
         {showOutput && paneId && (
-          <div className="relative h-60 min-h-40 shrink-0 overflow-hidden border-t border-border-subtle bg-surface-inset animate-rise-in">
+          <div className="relative h-60 min-h-40 shrink-0 overflow-hidden border-t border-border bg-fill animate-rise-in">
             <ErrorBoundary label="design server output">
               <TerminalView sessionId={paneId} />
             </ErrorBoundary>
@@ -246,7 +246,7 @@ export function DesignServerDown({ server, onRestart }: { server: DesignServer; 
           hint="It exited on its own. What it printed last:"
           action={hasRecordedCommand ? <Button onClick={onRestart}>Restart server</Button> : undefined}
         />
-        <pre className="m-0 max-h-60 w-full max-w-160 overflow-auto rounded-md bg-surface-inset px-3 py-2.5 font-mono text-xs whitespace-pre-wrap text-text-secondary">
+        <pre className="m-0 max-h-60 w-full max-w-160 overflow-auto rounded-md bg-fill px-3 py-2.5 font-mono text-xs whitespace-pre-wrap text-text-secondary">
           {lastError}
         </pre>
       </div>

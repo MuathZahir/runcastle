@@ -90,7 +90,7 @@ function Page() {
   return (
     <div className="flex h-dvh justify-center bg-canvas p-2">
       <section className="flex max-w-[960px] min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border-subtle px-4">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-4">
           <EpicGlyph color={EPIC.color} icon={EPIC.icon} />
           <span className="text-md font-medium text-text">{EPIC.title}</span>
         </header>

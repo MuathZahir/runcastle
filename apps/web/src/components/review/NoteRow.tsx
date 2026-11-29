@@ -131,7 +131,7 @@ export function NoteRow({
       className={cx(
         'group/row flex gap-3 rounded-md px-3 py-3 animate-rise-in',
         'transition-colors duration-(--dur-2) ease-app',
-        highlighted ? 'bg-accent-subtle' : 'hover:bg-surface-hover',
+        highlighted ? 'bg-accent-subtle' : 'hover:bg-fill',
       )}
     >
       <NoteThumbnail url={note?.screenshotUrl} onOpen={onOpenImage} />

@@ -255,7 +255,7 @@ export function FeaturePanel({
 }) {
   return (
     <section aria-label={label(view)} className="@container/panel flex min-h-0 min-w-0 flex-1 flex-col animate-fade-in">
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-3">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-3">
         {/* The views as tabs (decision 3). A narrow panel keeps the open tab's
             word and only the icons of the others, each named by its tooltip. */}
         <Tabs

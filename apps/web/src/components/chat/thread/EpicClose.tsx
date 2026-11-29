@@ -150,7 +150,7 @@ export function EpicCompleteOffer({
         </div>
 
         {recent.length > 0 && (
-          <div className="mx-5 mt-4 flex min-w-0 flex-col border-t border-border-subtle pt-3">
+          <div className="mx-5 mt-4 flex min-w-0 flex-col border-t border-border pt-3">
             <p className="m-0 pb-1 text-xs font-medium text-text-tertiary">Last merged</p>
             <ul className="m-0 flex list-none flex-col p-0">
               {recent.map((f) => (
@@ -180,7 +180,7 @@ export function EpicCompleteOffer({
           </p>
         )}
 
-        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border-subtle bg-fill-card px-5 py-3">
+        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-fill px-5 py-3">
           <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain)}</p>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" disabled={busy} onClick={onLater}>
@@ -226,7 +226,7 @@ export function EpicClosedLine({
       role="status"
       className="card flex min-h-11 min-w-0 animate-rise-in items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-2"
     >
-      <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-well text-icon ring-1 ring-border-subtle ring-inset">
+      <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill text-icon ring-1 ring-border ring-inset">
         {archived ? <IconArchive size={14} /> : <IconCheck size={14} />}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">

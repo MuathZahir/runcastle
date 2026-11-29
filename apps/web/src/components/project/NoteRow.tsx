@@ -38,7 +38,7 @@ export function NoteRow({
       meta={when}
       actions={actions}
       actionsOverlay
-      className={cx('focus-within:bg-surface-hover hover:bg-surface-hover', className)}
+      className={cx('focus-within:bg-fill hover:bg-fill', className)}
     />
   )
 }

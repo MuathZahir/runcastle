@@ -154,8 +154,8 @@ function DesignPanel({ value, onPick }: { value: Key; onPick: (k: Key) => void }
   const [open, setOpen] = useState(params.get('panel') !== 'folded')
   const pill = (on: boolean) =>
     on
-      ? 'h-6 cursor-pointer rounded-md bg-surface-selected px-2 text-text'
-      : 'h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover hover:text-text-secondary'
+      ? 'h-6 cursor-pointer rounded-md bg-fill-strong px-2 text-text'
+      : 'h-6 cursor-pointer rounded-md px-2 hover:bg-fill hover:text-text-secondary'
   return (
     <div
       style={{ position: 'fixed', right: 12, top: 64, width: open ? 248 : undefined, zIndex: 1000 }}
@@ -194,7 +194,7 @@ function Page() {
   return (
     <div className={cx('flex h-dvh flex-col bg-canvas', !phone && 'p-3')}>
       <section
-        className={cx('flex min-h-0 flex-1 flex-col overflow-clip bg-surface', !phone && 'rounded-lg border border-border-subtle')}
+        className={cx('flex min-h-0 flex-1 flex-col overflow-clip bg-surface', !phone && 'rounded-lg border border-border')}
         aria-label={TITLE}
       >
         <PageTopbar

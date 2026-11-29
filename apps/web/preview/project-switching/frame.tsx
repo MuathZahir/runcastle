@@ -64,7 +64,7 @@ export function Lanes({ features }: { features: FeatureListItem[] }) {
         </section>
       )}
       <WorkingShelf features={pick('agentWorking')} renderRow={row} />
-      <div className="flex flex-col divide-y divide-border-subtle">
+      <div className="flex flex-col divide-y divide-border">
         <Shelf icon={<IconList />} label="Backlog" features={pick('drafts')} renderRow={(f) => row(f)} />
         <Shelf icon={<IconGitMerge />} label="Shipped" features={pick('shipped')} renderRow={(f) => row(f)} cap={5} />
         <Shelf icon={<IconArchive />} label="Archived" features={archived} renderRow={(f) => row(f)} />

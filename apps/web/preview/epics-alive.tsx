@@ -113,7 +113,7 @@ function Shelves({ s }: { s: Sample }) {
     <SidebarFeatureRow key={f.id} f={f} active={false} onSelect={noop} actions={featureActions()} words={featureStateWords(f)} />
   )
   return (
-    <div className="flex flex-col divide-y divide-border-subtle">
+    <div className="flex flex-col divide-y divide-border">
       <Shelf icon={<IconList />} label="Backlog" features={s.backlog} renderRow={row} />
       <Shelf icon={<IconGitMerge />} label="Shipped" features={s.shipped} renderRow={row} cap={5} />
       <Shelf icon={<IconArchive />} label="Archived" features={s.archived} renderRow={row} />
@@ -238,7 +238,7 @@ function Panel({ s, newOpen }: { s: Sample; newOpen: boolean }) {
   const epic = newOpen ? null : s.epics.find((e) => e.chat.id === s.openChat)
   return (
     <section className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-sm text-text-secondary">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-secondary">
         {epic ? (
           <>
             <EpicGlyph small color={epic.color} icon={epic.icon} />
@@ -269,7 +269,7 @@ function Panel({ s, newOpen }: { s: Sample; newOpen: boolean }) {
       </div>
       {!epic && (
         <div className="p-3">
-          <div className="flex h-11 items-center rounded-lg bg-fill-card px-3 text-sm text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)]">
+          <div className="flex h-11 items-center rounded-lg bg-fill px-3 text-sm text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)]">
             What do you want to work on?
           </div>
         </div>
@@ -287,7 +287,7 @@ function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey)
   const phone = useIsPhone()
   const [open, setOpen] = useState(params.get('panel') !== 'folded' && !phone)
   const pill = (on: boolean) =>
-    cx('h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary')
+    cx('h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary')
   if (!open) {
     return (
       <button

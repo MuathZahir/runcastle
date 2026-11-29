@@ -83,7 +83,7 @@ export function OfferedRows({
 const NOTE_INPUT = cx(
   '-ml-2 h-8 min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 text-sm text-text',
   'transition-colors duration-(--dur-1) ease-app placeholder:text-text-tertiary',
-  'hover:border-border focus:border-accent focus:bg-surface-inset',
+  'hover:border-border focus:border-accent focus:bg-fill',
 )
 
 function OfferedRow({
@@ -122,7 +122,7 @@ function OfferedRow({
     <div
       className={cx(
         ROW,
-        'group min-h-12 border-b border-border-subtle px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+        'group min-h-12 border-b border-border px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill',
       )}
     >
       <span className={cx('flex min-w-0 items-center gap-2 text-md', entry.hidden ? 'text-text-tertiary' : 'text-text')}>
@@ -178,7 +178,7 @@ function AddRow({ models, onAdd, first }: { models: TableModel[]; onAdd: (entry:
     setId('')
   }
   return (
-    <div className={cx(ROW, 'group min-h-12 border-b border-border-subtle px-2 py-1.5')}>
+    <div className={cx(ROW, 'group min-h-12 border-b border-border px-2 py-1.5')}>
       <span className="-ml-2 min-w-0">
         <ModelPicker label="Model to offer" value={id} models={models} placeholder={first ? 'Choose a model' : 'Offer another model'} onPick={setId} />
       </span>
@@ -292,7 +292,7 @@ export function ModelSources({
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <span>Added by you:</span>
           {added.map((m) => (
-            <span key={m.id} className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-inset pr-0.5 pl-2 font-mono text-text-secondary">
+            <span key={m.id} className="inline-flex h-6 items-center gap-1 rounded-md bg-fill pr-0.5 pl-2 font-mono text-text-secondary">
               {m.id}
               <IconButton label={`Remove ${m.label}`} size="sm" icon={<IconX />} onClick={() => onRemove(m.id)} />
             </span>

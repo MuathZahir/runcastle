@@ -85,7 +85,7 @@ const nav = { currentProject: { ...project, name: HERE.name } } as unknown as Pr
 function Panel() {
   return (
     <section className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-sm text-text-secondary">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-secondary">
         <span className="truncate">The page in front</span>
         <span className="ml-auto flex items-center gap-1">
           <IconButton size="md" label="More" icon={<IconMore />} />

@@ -268,7 +268,7 @@ function Disclosure({
       aria-label={label}
       title={open ? "Hide workers" : "Show workers"}
       onClick={onToggle}
-      className="relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-icon transition-colors duration-(--dur-1) ease-app hover:bg-fill-well hover:text-text-secondary"
+      className="relative z-10 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-sm text-icon transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary"
     >
       <IconChevronRight
         size={12}
@@ -354,7 +354,7 @@ function EpicFeatureRow({
         lone ? "pl-1" : "pl-8.5",
         active
           ? SIDEBAR_CARD + " rounded-md"
-          : "hover:bg-surface-hover",
+          : "hover:bg-fill",
       )}
       onContextMenu={menu ? openRowMenu : undefined}
     >
@@ -467,7 +467,7 @@ function EpicWorkerRow({
     <div
       className={cx(
         "group/nav relative flex h-7 shrink-0 items-center gap-2 rounded-md pr-2 pl-2 transition-colors duration-(--dur-1) ease-app",
-        active ? SIDEBAR_CARD + " rounded-md" : "hover:bg-surface-hover",
+        active ? SIDEBAR_CARD + " rounded-md" : "hover:bg-fill",
       )}
       onContextMenu={menu ? openRowMenu : undefined}
     >
@@ -568,7 +568,7 @@ export function EpicFeature({
         <span
           aria-hidden
           className={cx(
-            "pointer-events-none absolute top-0.5 bottom-1.5 w-px bg-border-subtle",
+            "pointer-events-none absolute top-0.5 bottom-1.5 w-px bg-border",
             lone ? "left-[9.5px]" : "left-[37.5px]",
           )}
         />
@@ -651,7 +651,7 @@ function FoldLine({
       aria-expanded={open}
       aria-label={`${label}: ${items.length} more feature${items.length === 1 ? "" : "s"}`}
       onClick={onToggle}
-      className="flex h-7 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text-secondary"
+      className="flex h-7 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary"
     >
       <span className="inline-flex size-4 shrink-0 items-center justify-center">
         {failed && !open ? (
@@ -749,7 +749,7 @@ export function EpicFeatureList({
       )}
       {pinned.map(row)}
       {upfront.length + pinned.length > 0 && foldLine && (
-        <span aria-hidden className="mx-2.5 my-1 h-px bg-border-subtle" />
+        <span aria-hidden className="mx-2.5 my-1 h-px bg-border" />
       )}
       {folds
         ? foldLine && (
@@ -942,8 +942,8 @@ export function TrayToken({
       className={cx(
         "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
         open
-          ? "bg-fill-well text-text"
-          : "text-text-tertiary hover:bg-surface-hover hover:text-text-secondary",
+          ? "bg-fill text-text"
+          : "text-text-tertiary hover:bg-fill hover:text-text-secondary",
         end && "ml-auto",
       )}
     >
@@ -991,7 +991,7 @@ export function EpicParkedRows({
         <button
           type="button"
           onClick={onMore}
-          className="flex h-7 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text-secondary"
+          className="flex h-7 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md pr-1 pl-2 text-left text-xs text-text-tertiary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary"
         >
           <span
             aria-hidden
@@ -1104,7 +1104,7 @@ export function EpicCardBody({
             />
           ))}
           {top && drawer && (
-            <span aria-hidden className="mx-2.5 my-1 h-px bg-border-subtle" />
+            <span aria-hidden className="mx-2.5 my-1 h-px bg-border" />
           )}
           {drawer === "motion" && (
             <div className="flex animate-rise-in flex-col gap-px">

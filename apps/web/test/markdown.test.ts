@@ -44,7 +44,7 @@ describe('MARKDOWN_CLASSES', () => {
   })
 
   it('resets the inline code chrome inside a fenced block', () => {
-    expect(MARKDOWN_CLASSES.code).toContain('bg-surface-inset')
+    expect(MARKDOWN_CLASSES.code).toContain('bg-fill')
     expect(MARKDOWN_CLASSES.pre).toContain('[&>code]:bg-transparent')
     expect(MARKDOWN_CLASSES.pre).toContain('[&>code]:border-0')
   })

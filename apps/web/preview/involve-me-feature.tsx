@@ -126,7 +126,7 @@ function FeatureChat({ state, onChange }: { state: StateKey; onChange: (level: I
   }, [state])
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={FEATURE}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={FEATURE}>
       <PageTopbar
         crumbs={[
           epicCrumb({ chatId: EPIC_CHAT.id }, [EPIC_CHAT], () => {})!,

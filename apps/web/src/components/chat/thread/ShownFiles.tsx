@@ -35,7 +35,7 @@ function ShownImage({ file, onOpen }: { file: ShownFile; onOpen: () => void }) {
         <img
           src={file.src}
           alt={file.caption ?? file.name}
-          className="block max-h-[420px] max-w-full rounded-lg bg-surface-inset object-contain ring-1 ring-border-subtle"
+          className="block max-h-[420px] max-w-full rounded-lg bg-fill object-contain ring-1 ring-border"
         />
       </button>
       {file.caption && <figcaption className="text-sm text-text-secondary">{file.caption}</figcaption>}

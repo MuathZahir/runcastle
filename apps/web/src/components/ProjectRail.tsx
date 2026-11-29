@@ -161,12 +161,12 @@ const TILE_EASE = 'transition-[background-color,color,box-shadow,border-color] d
  * colour per project on the rail.
  */
 const TILE_REST =
-  'bg-fill-card text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border-subtle)] group-hover/btn:bg-fill-well group-hover/btn:text-text-secondary'
+  'bg-fill text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)] group-hover/btn:bg-fill group-hover/btn:text-text-secondary'
 /** Carried in a drag: lifted, as if hovered. */
-const TILE_LIT = 'bg-fill-well text-text-secondary shadow-[inset_0_0_0_1px_var(--color-border-subtle)]'
+const TILE_LIT = 'bg-fill text-text-secondary shadow-[inset_0_0_0_1px_var(--color-border)]'
 /** The project in front: the strong fill, a firmer edge with the raised top light, full-strength letters. */
 const TILE_CURRENT =
-  'bg-fill-well text-text shadow-[inset_0_0_0_1px_var(--color-border-strong),inset_0_1px_0_color-mix(in_oklab,var(--color-text)_10%,transparent)]'
+  'bg-fill text-text shadow-[inset_0_0_0_1px_var(--color-border-strong),inset_0_1px_0_color-mix(in_oklab,var(--color-text)_10%,transparent)]'
 
 /**
  * A project's tile: its letters on the neutral tile. The amber dot sits on the
@@ -206,7 +206,7 @@ function RailOpenFace({ size }: { size: keyof typeof SIZE }) {
     <span
       className={cx(
         'inline-flex shrink-0 items-center justify-center border border-dashed border-border-strong text-text-tertiary',
-        'group-hover/btn:border-[color-mix(in_oklab,var(--color-text-tertiary)_60%,transparent)] group-hover/btn:bg-surface-hover group-hover/btn:text-text-secondary',
+        'group-hover/btn:border-[color-mix(in_oklab,var(--color-text-tertiary)_60%,transparent)] group-hover/btn:bg-fill group-hover/btn:text-text-secondary',
         TILE_EASE,
         SIZE[size],
         FOCUS_ON_TILE,

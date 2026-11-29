@@ -5,7 +5,7 @@ import { cx } from './floating'
 import { Kbd } from './kbd'
 
 /**
- * Text entry (DESIGN.md: `TextField` — `surface-inset`, hairline, focus →
+ * Text entry (DESIGN.md: `TextField` — `fill`, hairline, focus →
  * accent border + ring). The focus ring itself is the global `:focus-visible`
  * outline, which `styles.css` draws *on* a field's border (offset -1px); a
  * field wrapped with an icon or kbd draws it on the wrapper instead.
@@ -18,13 +18,13 @@ import { Kbd } from './kbd'
  * input to take the slack appends it.
  */
 export const TEXT_INPUT =
-  'h-(--control-h) w-full min-w-0 rounded-md border border-border bg-surface-inset px-2.5 ' +
+  'h-(--control-h) w-full min-w-0 rounded-md border border-border bg-fill px-2.5 ' +
   'text-sm text-text transition-colors duration-(--dur-1) ease-app ' +
   'placeholder:text-text-tertiary hover:border-border-strong focus:border-accent ' +
   'disabled:cursor-not-allowed disabled:text-text-disabled aria-invalid:border-danger'
 
 const FIELD_WRAP =
-  'flex min-w-0 items-center gap-2 rounded-md border border-border bg-surface-inset pr-1.5 pl-2.5 ' +
+  'flex min-w-0 items-center gap-2 rounded-md border border-border bg-fill pr-1.5 pl-2.5 ' +
   'cursor-text transition-colors duration-(--dur-1) ease-app hover:border-border-strong ' +
   'focus-within:border-accent focus-within:outline-2 focus-within:-outline-offset-1 focus-within:outline-focus-ring ' +
   'has-[input:disabled]:cursor-not-allowed has-[input[aria-invalid=true]]:border-danger'
@@ -50,7 +50,7 @@ export type TextFieldProps = Omit<ComponentPropsWithRef<'input'>, 'size'> & {
 
 /**
  * A single-line text field: optional leading `icon`, the input, optional
- * `trailing` element and `kbd` hint, on `surface-inset` with a hairline.
+ * `trailing` element and `kbd` hint, on `fill` with a hairline.
  * Every `<input>` attribute (and `ref`, `id`, `aria-describedby` from
  * {@link Field}) lands on the input; `className` styles the wrapper (width).
  */
@@ -119,7 +119,7 @@ export function TextArea({
       rows={rows}
       aria-invalid={invalid || undefined}
       className={cx(
-        'block w-full min-w-0 resize-y rounded-md border border-border bg-surface-inset px-2.5 py-1.5',
+        'block w-full min-w-0 resize-y rounded-md border border-border bg-fill px-2.5 py-1.5',
         'text-text transition-colors duration-(--dur-1) ease-app',
         'placeholder:text-text-tertiary hover:border-border-strong focus:border-accent',
         'disabled:cursor-not-allowed disabled:text-text-disabled aria-invalid:border-danger',

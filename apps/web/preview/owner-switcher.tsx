@@ -50,7 +50,7 @@ export function Switcher<K extends string>({
         </button>
       </div>
       {tweaks && (
-        <div className="border-t border-border-subtle pt-1">
+        <div className="border-t border-border pt-1">
           <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={pill(false)}>
             Tweaks {open ? '–' : '+'}
           </button>
@@ -64,7 +64,7 @@ export function Switcher<K extends string>({
 export function pill(on: boolean): string {
   return cx(
     'h-6 cursor-pointer rounded-md px-2',
-    on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary',
+    on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary',
   )
 }
 

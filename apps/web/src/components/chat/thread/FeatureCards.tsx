@@ -199,7 +199,7 @@ export function FeatureRow({
       type="button"
       aria-label={`Open ${title}`}
       onClick={onOpen}
-      className={cx(row, 'cursor-pointer transition-colors duration-(--dur-1) hover:bg-surface-hover')}
+      className={cx(row, 'cursor-pointer transition-colors duration-(--dur-1) hover:bg-fill')}
     >
       {body}
     </button>
@@ -275,7 +275,7 @@ export function FeaturesCard({
           <span className="min-w-0 flex-1 truncate text-md font-medium text-text">{heading.text}</span>
         </div>
       )}
-      <div className={cx('flex min-w-0 flex-col', heading && 'border-t border-border-subtle pt-1')}>
+      <div className={cx('flex min-w-0 flex-col', heading && 'border-t border-border pt-1')}>
         {rows.map((row) => (
           <FeatureRow
             key={row.featureId}
@@ -440,7 +440,7 @@ export function NewsBlock({
         <span className="flex-1" />
         <AgentReadToggle open={open} onToggle={() => setOpen((o) => !o)} />
       </p>
-      <div className={cx('@container/card flex min-w-0 flex-col', framed ? cx(WELL, 'p-1') : 'ml-4 border-l border-border-subtle pl-1')}>
+      <div className={cx('@container/card flex min-w-0 flex-col', framed ? cx(WELL, 'p-1') : 'ml-4 border-l border-border pl-1')}>
         {rows.map((row) => (
           <FeatureRow
             key={row.featureId}

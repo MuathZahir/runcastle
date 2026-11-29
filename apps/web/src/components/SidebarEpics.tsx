@@ -147,7 +147,7 @@ export function SidebarEpicRow({
       data-epic={chat.id}
       className={cx(
         "group/nav relative shrink-0 rounded-lg transition-colors duration-(--dur-1) ease-app",
-        active ? SIDEBAR_CARD : "hover:bg-surface-hover",
+        active ? SIDEBAR_CARD : "hover:bg-fill",
       )}
       onContextMenu={actions.length > 0 ? openRowMenu : undefined}
     >
@@ -357,7 +357,7 @@ export function SidebarEpicCard({
         )}
       </div>
       {children && (
-        <div className="border-t border-border-subtle">{children}</div>
+        <div className="border-t border-border">{children}</div>
       )}
     </div>
   );

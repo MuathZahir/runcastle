@@ -124,7 +124,7 @@ export function ComboboxInput({
   ...props
 }: ComponentPropsWithoutRef<typeof CommandInput>) {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-icon">
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border px-3 text-icon">
       <IconSearch size={14} className="shrink-0" />
       <CommandInput
         className={cx(

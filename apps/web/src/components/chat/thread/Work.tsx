@@ -165,7 +165,7 @@ function Fold({
         className={cx(
           BARE_BUTTON,
           'group/fold -mx-2 flex h-7 min-w-0 cursor-pointer items-center gap-1.5 self-start rounded-md px-2 text-sm',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
           'text-text-tertiary hover:text-text-secondary',
         )}
       >
@@ -228,7 +228,7 @@ export function WorkBlock({
         )
       }
     >
-      <div className="border-l border-border-subtle pl-4">
+      <div className="border-l border-border pl-4">
         <Steps steps={steps} />
       </div>
     </Fold>
@@ -289,7 +289,7 @@ function Thought({ seconds, text }: { seconds: number; text: string }) {
         </>
       }
     >
-      <p className="m-0 border-l border-border-subtle pl-4 text-sm leading-[22px] text-text-tertiary italic">{text}</p>
+      <p className="m-0 border-l border-border pl-4 text-sm leading-[22px] text-text-tertiary italic">{text}</p>
     </Fold>
   )
 }
@@ -314,7 +314,7 @@ function Subagent({ title, status, calls }: { title: string; status: ToolCall['s
         className={cx(
           BARE_BUTTON,
           'group/fold flex h-10 min-w-0 cursor-pointer items-center gap-2 px-3 text-left text-sm',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
         )}
       >
         {/* One spinner per moment: the call in flight under the head has it, so the head keeps its glyph. */}
@@ -330,12 +330,12 @@ function Subagent({ title, status, calls }: { title: string; status: ToolCall['s
         />
       </button>
       {open ? (
-        <div className="border-t border-border-subtle px-3 py-1.5 animate-fade-in">
+        <div className="border-t border-border px-3 py-1.5 animate-fade-in">
           <Calls calls={calls} />
         </div>
       ) : (
         inFlight && (
-          <ol className="m-0 list-none border-t border-border-subtle px-3 py-0.5">
+          <ol className="m-0 list-none border-t border-border px-3 py-0.5">
             <CallRow call={inFlight} />
           </ol>
         )
@@ -481,7 +481,7 @@ function CallGroup({ family, calls }: { family: Family; calls: ToolCall[] }) {
         className={cx(
           BARE_BUTTON,
           'group/call -mx-2 flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
         )}
       >
         {inFlight ? <Spinner size="sm" /> : <Icon size={14} className="shrink-0 text-icon" />}
@@ -499,7 +499,7 @@ function CallGroup({ family, calls }: { family: Family; calls: ToolCall[] }) {
         />
       </button>
       {open && (
-        <ol className="m-0 mt-0.5 mb-1 flex list-none flex-col border-l border-border-subtle p-0 pl-4 animate-fade-in">
+        <ol className="m-0 mt-0.5 mb-1 flex list-none flex-col border-l border-border p-0 pl-4 animate-fade-in">
           {calls.map((c) => (
             <CallRow key={c.id} call={c} />
           ))}
@@ -574,7 +574,7 @@ function CallRow({ call }: { call: ToolCall }) {
           className={cx(
             BARE_BUTTON,
             'group/call -mx-2 flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left',
-            'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+            'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
           )}
         >
           {row}
@@ -663,7 +663,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
         className={cx(
           BARE_BUTTON,
           'flex h-10 cursor-pointer items-center gap-2 px-3 text-left text-sm text-text-secondary',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
         )}
       >
         <IconChevronRight size={14} className={cx('shrink-0 text-icon transition-transform duration-(--dur-2) ease-app', open && 'rotate-90')} />
@@ -673,7 +673,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
         <Delta added={added} removed={removed} />
       </button>
       {open && (
-        <ul className="m-0 flex list-none flex-col border-t border-border-subtle p-1 animate-fade-in">
+        <ul className="m-0 flex list-none flex-col border-t border-border p-1 animate-fade-in">
           {files.map((f) => (
             <li key={f.path} className="flex min-w-0 flex-col">
               <button
@@ -683,7 +683,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
                 className={cx(
                   BARE_BUTTON,
                   'flex h-8 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 text-left',
-                  'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+                  'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
                 )}
               >
                 <IconDoc size={14} className="shrink-0 text-icon" />

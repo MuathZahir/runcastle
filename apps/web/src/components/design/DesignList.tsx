@@ -22,13 +22,13 @@ function DesignRow({ design, now, index, onOpen }: { design: DesignEntry; now: n
   return (
     <div
       style={(index < 8 ? { '--i': index } : undefined) as CSSProperties | undefined}
-      className="group/row relative flex min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors duration-(--dur-1) hover:bg-surface-hover animate-rise-in [animation-delay:calc(var(--i,0)*20ms)]"
+      className="group/row relative flex min-w-0 items-center gap-3 rounded-md px-2 py-2 transition-colors duration-(--dur-1) hover:bg-fill animate-rise-in [animation-delay:calc(var(--i,0)*20ms)]"
     >
       {/* The whole row opens the design. Approve lives only on the open design (decision 8): nothing is approved unseen. */}
       <button type="button" aria-label={`Open the design ${design.title}`} onClick={onOpen} className="absolute inset-0 cursor-pointer rounded-md" />
       <span
         className={cx(
-          'pointer-events-none w-28 shrink-0 overflow-hidden rounded-md ring-1 ring-border-subtle transition-shadow duration-(--dur-1) group-hover/row:ring-border-strong',
+          'pointer-events-none w-28 shrink-0 overflow-hidden rounded-md ring-1 ring-border transition-shadow duration-(--dur-1) group-hover/row:ring-border-strong',
           design.state === 'dropped' && 'opacity-50',
         )}
       >
@@ -162,11 +162,11 @@ export function DesignBar({
   onApprove: () => void
 }) {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-2">
+    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-2">
       <Button variant="ghost" size="sm" icon={<IconArrowLeft />} onClick={onBack}>
         All designs
       </Button>
-      <span className="h-4 w-px shrink-0 bg-border-subtle" />
+      <span className="h-4 w-px shrink-0 bg-border" />
       <span key={design.id} className="flex min-w-0 items-baseline gap-2 animate-fade-in">
         <span className="min-w-0 truncate text-sm font-medium text-text">{design.title}</span>
         <span className="hidden shrink-0 text-xs text-text-tertiary @min-[560px]/panel:inline">{designWidthLabel(design.width)}</span>

@@ -130,7 +130,7 @@ function EpicChat({ state }: { state: StateKey }) {
     toast.push(`All ${ROWS.length} features: Involve me in ${INVOLVEMENT_LABEL[level]}`, 'success')
   }
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={EPIC.title}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={EPIC.title}>
       <PageTopbar
         crumbs={[{ label: EPIC.title, icon: <EpicGlyph small color={EPIC.color} icon={EPIC.icon} /> }]}
         trail
