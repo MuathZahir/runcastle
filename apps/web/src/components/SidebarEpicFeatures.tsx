@@ -979,7 +979,7 @@ export function TrayToken({
         onClick();
       }}
       className={cx(
-        "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-2 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
+        "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
         open
           ? "bg-fill-well text-text"
           : "text-text-tertiary hover:bg-surface-hover hover:text-text-secondary",
