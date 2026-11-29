@@ -46,3 +46,15 @@ Settled with the human on the design page "The calmer sidebar" (`apps/web/previe
 - Read `apps/web/STYLE.md` before styling.
 
 Involve me in: Everything
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 7 commits · 48 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **No scenario reaches "held by the usage limit"** (observation, low) — open
+- **Epic foot's bare count sits beside the highest mark only, so "⚠ 2" reads as two broken** (observation, low) — open
