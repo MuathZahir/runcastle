@@ -45,7 +45,7 @@ It runs entirely on your machine: a Bun server plus a browser UI at
 `http://localhost:4512`. There is no runcastle account and no hosted backend.
 
 <p align="center">
-  <img src="site/assets/screens/tickets.png" alt="A feature in Planning: the agent has cut the plan into ten tickets in dependency order, each with its own model, and waits for a yes in the chat to start round 1" width="100%" />
+  <img src="site/assets/screens/tickets.png" alt="A feature starting: asked for entry tags, the agent says what it will build and who builds each part, names one thing it decided without you, and starts working" width="100%" />
 </p>
 
 > New here? [runcastle.dev](https://runcastle.dev) has the sixty-second film,
@@ -163,7 +163,7 @@ that fails says why, with retry, retry on another model, and waive one click
 away.
 
 <p align="center">
-  <img src="site/assets/screens/build.png" alt="A round in progress: two tickets done, three being built in parallel on gpt-6-sol, claude-sonnet-5-5 and gpt-6-sol, the rest queued, with a cancel action" width="100%" />
+  <img src="site/assets/screens/build.png" alt="A feature building: the agent has started two workers, Tag chips on 6 Sol and Tag filter on Sonnet 5.5, both working, and the sidebar shows them under the feature, with a Stop action" width="100%" />
 </p>
 
 ### Review: the agent test drives it first
@@ -175,7 +175,7 @@ with the verdict, the checks, the findings and the walkthrough, and when nothing
 is left the one next step is **Merge & ship**.
 
 <p align="center">
-  <img src="site/assets/screens/review.png" alt="A feature ready to merge: round 1 landed 3 of 3 tickets with checks passed, and the review package in the chat says it was verified on a test drive, with its walkthrough and screenshots, and Merge and ship as the next step" width="100%" />
+  <img src="site/assets/screens/review.png" alt="A feature ready to test: both workers landed, and the review package in the chat says it was verified on a test drive, with its walkthrough and screenshots, and Start test drive and Merge as the next step" width="100%" />
 </p>
 
 ---
@@ -227,7 +227,7 @@ each one: a new feature, a batch of quick changes, another round on an existing
 feature, or nothing.
 
 <p align="center">
-  <img src="site/assets/screens/project.png" alt="The orchestrator: the project's chats, and the Notes panel with three open notes and a Triage 3 button" width="100%" />
+  <img src="site/assets/screens/project.png" alt="The orchestrator: the project's conversations, and the Notes panel with three open notes and a Triage 3 button" width="100%" />
 </p>
 
 ---

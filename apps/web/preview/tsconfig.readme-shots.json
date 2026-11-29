@@ -1,0 +1,20 @@
+{
+  // Typechecks the README's screenshot page (readme-shots.tsx) and the banner: apps/web's own tsconfig
+  // covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.readme-shots.json
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@runcastle/server": ["../../../packages/server/src/trpc/router.ts"],
+      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"],
+      // The shared design-report helper lives outside apps/web: point its imports here.
+      "react": ["../node_modules/@types/react"],
+      "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime"],
+      "@runcastle/core": ["../node_modules/@runcastle/core"]
+    }
+  },
+  "include": ["./readme-shots.tsx", "./readme-shots-data.ts", "./readme-banner.tsx"]
+}
+

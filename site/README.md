@@ -122,20 +122,24 @@ virtual-time screenshot: load the page at 1200x630 with a device scale factor of
 ## `assets/screens/` and the root README
 
 Markdown cannot run CSS, so the root README needs real images. The PNGs here are
-captures of **the app itself**, not of the page's mockups: the `runcastle-demo`
-project (the `shiplog` journal app) booted from a checkout against a throwaway
-`RUNCASTLE_DATA_DIR`, in the dark theme, at 1440x900 CSS px and 2x. Some states
-were staged in that scratch database (the live burn, the finished review), but
-every screen is the real UI, and the project-session conversation is a real
-session. Nothing on the landing page uses them.
+captures of **the app itself**, not of the page's mockups: the whole app, mounted
+by `apps/web/preview/readme-shots.html` on sample data (the `runcastle-demo`
+project and its `shiplog` journal app, in `readme-shots-data.ts`), in the dark
+theme, at 1440x900 CSS px and 2x. Every screen is the real UI; only the data is
+made up. Nothing on the landing page uses them. `assets/posts/` holds the same
+captures as 1840px WebP, for the compare posts.
 
 `assets/readme-banner.png`, the README's header, is the exception: it is the hero of
-this page (brand, headline, the six phase blocks) rendered over `build.png` as
+this page (brand, headline, the stage blocks) rendered over `build.png` as
 the castle wall, at 1280px and 2x.
 
-To refresh them, repeat that: boot a dev server on a scratch data dir holding a
-demo project, then capture with headless Chrome. Recapture whenever the app's
-look moves; stale screenshots are what this folder exists to avoid.
+Recapture them whenever the app's look moves; stale screenshots are what this
+folder exists to avoid. With the app's dev server running:
+
+```sh
+node apps/web/preview/readme-shots-capture.mjs          # every screen, the banner and the posts
+node apps/web/preview/readme-shots-capture.mjs review   # just one
+```
 
 ## The docs pictures are the app's own components
 
@@ -153,7 +157,7 @@ bun run --filter @runcastle/web build    # compiles the app's CSS into apps/web/
 bun apps/web/preview/docs-pages.tsx      # re-renders every picture and app.css
 ```
 
-To add a picture, add an entry to `PICTURES` in the script and a marker pair
+To add a picture, add an entry to `PICTURES` in `docs-pictures.tsx` and a marker pair
 where it goes in a page. The sample data is one running example: tags on
 shiplog, the README's demo app.
 

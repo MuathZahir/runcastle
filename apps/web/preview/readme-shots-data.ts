@@ -5,7 +5,7 @@ import { listItem } from '../test/fixtures'
 
 /**
  * Sample data for the README's pictures (readme-shots.tsx): shiplog, a tiny
- * ship-journal app, in a project called runcastle-demo. Every feature, ticket,
+ * ship-journal app, in a project called runcastle-demo. Every feature, worker,
  * chat, note and picture here is made up.
  */
 
@@ -18,147 +18,47 @@ export const PROJECT_NAME = 'runcastle-demo'
 export const REPO_PATH = '/home/you/code/shiplog'
 
 type Full = RouterOutputs['feature']['get']
-type Ticket = Full['tickets'][number]
 type Need = NonNullable<FeatureListItem['need']>
+export type ListedWorker = RouterOutputs['worker']['list'][number]
 
-const need = (kind: Need['kind'], words: string, ago: number): Need => ({ kind, words, held: false, since: now - ago }) as Need
+const need = (why: string, threadId: string, ago: number): Need => ({ why, since: now - ago, threadId, by: 'agent' })
 
-const counts = (total: number, done: number, burning = 0) => ({
-  total,
-  pending: total - done - burning,
-  burning,
-  done,
-  failed: 0,
-  cancelled: 0,
-})
+/** The moment Entry tags is at: the agent says what it builds, its workers build, the review is in. */
+export type TagsStage = 'plan' | 'workers' | 'review'
 
 // ---------------------------------------------------------------------------
-// Realtime team collaboration — the feature in Planning, then building.
-
-export const RT = { id: 'feat_rt', slug: 'realtime-team-collaboration', title: 'Realtime team collaboration' }
-
-/** Ten tickets in dependency order, each with a model picked for it. */
-const RT_TICKETS: { title: string; after: number[]; model: string }[] = [
-  { title: 'Move entries into SQLite behind an injectable driver port', after: [], model: 'claude-opus-5-5' },
-  { title: 'EventBus with a durable allowlist, and entry lifecycle events', after: [1], model: 'claude-sonnet-5-5' },
-  { title: 'Feed history read: keyset pagination with actor and type filters', after: [2], model: 'gpt-6-sol' },
-  { title: 'Retention pruning for the event log and the notification inbox', after: [2], model: 'claude-sonnet-5-5' },
-  { title: 'WebSocket transport, identity minting, and the pure message router', after: [2], model: 'gpt-6-sol' },
-  { title: 'Presence: heartbeat, idle, liveness, and the avatar stack', after: [5], model: 'claude-sonnet-5-5' },
-  { title: 'Mentions: canonical tokens, recipient fan-out, and the composer typeahead', after: [2, 5], model: 'gpt-6-sol' },
-  { title: 'Notification inbox: bell, unread count, live toast, and read state', after: [5, 7], model: 'claude-sonnet-5-5' },
-  { title: 'Activity tab: live feed push, infinite scroll, filters, and gap-fill', after: [3, 5], model: 'gpt-6-sol' },
-  { title: 'Backpressure and reconnect: drop-and-resync, no outbox', after: [5], model: 'claude-haiku-5-5' },
-]
-
-function ticket(featureId: string, seq: number, title: string, status: Ticket['status'], over: Partial<Ticket> = {}): Ticket {
-  return {
-    id: `${featureId}_t${seq}`,
-    featureId,
-    seq,
-    title,
-    goal: '',
-    context: '',
-    acceptanceCriteria: [],
-    seams: [],
-    blockedBy: [],
-    kind: 'implementation',
-    status,
-    commits: status === 'done' ? [`${seq}e4f1a9c0b2d7`] : [],
-    ...over,
-  } as unknown as Ticket
-}
-
-export type RtStage = 'planning' | 'building'
-
-export function rtTickets(stage: RtStage): Ticket[] {
-  return RT_TICKETS.map((t, i) => {
-    const seq = i + 1
-    const status: Ticket['status'] = stage === 'planning' ? 'pending' : seq <= 2 ? 'done' : seq <= 5 ? 'burning' : 'pending'
-    return ticket(RT.id, seq, t.title, status, { blockedBy: t.after, model: t.model })
-  })
-}
-
-const RT_DOCS = [
-  { relPath: 'brief.md', title: 'Brief', updatedAt: now - 2 * HOUR },
-  { relPath: 'decisions.md', title: 'Decisions', updatedAt: now - 40 * MIN },
-  { relPath: 'spec.md', title: 'Spec', updatedAt: now - 30 * MIN },
-]
-
-export function rtFull(stage: RtStage): Full {
-  const building = stage === 'building'
-  return {
-    feature: {
-      ...listItem({ id: RT.id, slug: RT.slug, status: 'active', lastActivityAt: now - 3 * MIN }),
-      title: RT.title,
-      oneLiner: 'Everyone on the team posts to one shared feed, live.',
-      branch: `feature/${RT.slug}`,
-      createdAt: now - 3 * DAY,
-      ...(building ? {} : { waitingReason: 'start round 1?' }),
-    },
-    tickets: rtTickets(stage),
-    sessions: [],
-    runs: building ? [{ id: 'run_rt1', featureId: RT.id, workflow: 'ticket-burner', status: 'running', startedAt: now - 23 * MIN }] : [],
-    docs: RT_DOCS,
-    preview: null,
-    gate: { next: null, satisfied: false },
-    dependsOn: [],
-    blocks: [],
-    upNextProblem: null,
-    need: building ? null : need('answer', 'Needs your answer · one board, or one per team?', 4 * MIN),
-    leadAwaitsHuman: !building,
-    leadInBackground: false,
-  } as unknown as Full
-}
-
-export function rtRounds(stage: RtStage) {
-  if (stage !== 'building') return []
-  return [
-    { round: 1, runId: 'run_rt1', status: 'running', ticketSeqs: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], landed: [1, 2], failed: [], gates: null, startedAt: now - 23 * MIN, finishedAt: null },
-  ]
-}
-
-// ---------------------------------------------------------------------------
-// Entry tags — the feature in Review.
+// Entry tags — the feature every feature shot opens.
 
 export const TAGS = { id: 'feat_tags', slug: 'entry-tags', title: 'Entry tags' }
+const TAGS_LEAD = 'tags_main'
+const READY = need('Ready to test · Tag an entry and filter the feed by it', TAGS_LEAD, 8 * MIN)
 
-export function tagsFull(): Full {
+export function tagsFull(stage: TagsStage): Full {
   return {
     feature: {
-      ...listItem({ id: TAGS.id, slug: TAGS.slug, status: 'active', lastActivityAt: now - 6 * MIN }),
+      ...listItem({ id: TAGS.id, slug: TAGS.slug, status: 'active', lastActivityAt: now - 2 * MIN, involvement: 'designsAndResult' }),
       title: TAGS.title,
       oneLiner: 'Tag an entry, and filter the feed by tag.',
       branch: `feature/${TAGS.slug}`,
-      createdAt: now - 2 * DAY,
+      createdAt: now - 2 * HOUR,
     },
-    tickets: [
-      ticket(TAGS.id, 1, 'Tags table and the entry-to-tag link', 'done', { model: 'claude-sonnet-5-5' }),
-      ticket(TAGS.id, 2, 'Tag chips on an entry, with add, suggest and remove', 'done', { blockedBy: [1], model: 'gpt-6-sol' }),
-      ticket(TAGS.id, 3, 'Filter the feed by one or more tags', 'done', { blockedBy: [1], model: 'claude-sonnet-5-5' }),
-      ticket(TAGS.id, 4, 'Review: test drive tagging and filtering end to end', 'done', { blockedBy: [2, 3], kind: 'review', commits: [] }),
-    ],
+    tickets: [],
     sessions: [],
-    runs: [{ id: 'run_tags1', featureId: TAGS.id, workflow: 'ticket-burner', status: 'succeeded', startedAt: now - 58 * MIN, finishedAt: now - 9 * MIN }],
-    docs: [
-      { relPath: 'brief.md', title: 'Brief', updatedAt: now - DAY },
-      { relPath: 'decisions.md', title: 'Decisions', updatedAt: now - DAY },
-      { relPath: 'spec.md', title: 'Spec', updatedAt: now - DAY },
-    ],
+    runs: [],
+    docs: [{ relPath: 'brief.md', title: 'Brief', updatedAt: now - 70 * MIN }],
     preview: null,
-    gate: { next: null, satisfied: false },
     dependsOn: [],
     blocks: [],
     upNextProblem: null,
-    need: need('merge', 'Ready to merge', 8 * MIN),
-    leadAwaitsHuman: false,
-    leadInBackground: false,
+    working: stage !== 'review',
+    need: stage === 'review' ? READY : null,
+    limitUntil: null,
   } as unknown as Full
 }
 
-export const tagsRounds = [
-  { round: 1, runId: 'run_tags1', status: 'succeeded', ticketSeqs: [1, 2, 3, 4], landed: [1, 2, 3, 4], failed: [], gates: { ok: true, failed: [] }, startedAt: now - 58 * MIN, finishedAt: now - 9 * MIN },
-]
+/** The agent's declare_ready, once the review is in: what puts Start test drive in the header. */
+export const tagsDeclarations = (stage: TagsStage) =>
+  stage === 'review' ? [{ id: 'rd1', featureId: TAGS.id, runId: null, scenario: 'Tag an entry and filter the feed by it', scenarios: null, createdAt: now - 8 * MIN }] : []
 
 /** A made-up screenshot of shiplog, at a desktop's proportions. */
 function picture(heading: string, rows: { mood: 'win' | 'grind' | 'block'; tags?: string[] }[], extra = ''): string {
@@ -196,12 +96,12 @@ const SUGGEST =
   '<rect x="640" y="354" width="260" height="150" rx="10" fill="#232731" stroke="#363b47"/><text x="664" y="392" fill="#e8e9ec" font-size="18">#release</text><text x="664" y="432" fill="#9aa0ab" font-size="18">#refactor</text><text x="664" y="472" fill="#9aa0ab" font-size="18">#research</text>'
 
 export const TAGS_PACKAGE: ReviewPackage = {
-  ticketId: `${TAGS.id}_t4`,
+  ticketId: 'worker_review',
   featureId: TAGS.id,
-  seq: 4,
-  round: 1,
+  seq: null,
+  round: null,
   passKind: 'review',
-  verdict: 'Verified on a test drive: tags add, suggest and filter as the spec asks. Checks 2 of 2 passed. No defects found.',
+  verdict: 'Verified on a test drive: tags add, suggest and filter as the brief asks. Checks 2 of 2 passed. No defects found.',
   account:
     'Tagging an entry works from the entry itself, and typing a tag suggests the ones already in use. The feed filters by one tag or several, and the filter survives a reload. Both checks (unit tests, typecheck) passed on this build.',
   commitsSince: 0,
@@ -238,30 +138,30 @@ export const TAGS_PACKAGE: ReviewPackage = {
 }
 
 // ---------------------------------------------------------------------------
-// The sidebar's features.
+// The sidebar's features, and the workers nested under them.
+
+export const RT = { id: 'feat_rt', slug: 'realtime-team-collaboration', title: 'Realtime team collaboration' }
 
 function f(id: string, title: string, over: Partial<FeatureListItem>, ago: number): FeatureListItem {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-$/, '')
   return { ...listItem({ id, slug, lastActivityAt: now - ago, ...over }), title, branch: `feature/${slug}`, ...over } as FeatureListItem
 }
 
-export type Stage = 'planning' | 'building' | 'review'
-
-/** Every feature of the project, with Realtime team collaboration at `stage`. */
-export function features(stage: RtStage): FeatureListItem[] {
-  const building = stage === 'building'
+/** Every feature of the project, with Entry tags at `stage` (none open: the orchestrator's shots). */
+export function features(stage: TagsStage | null): FeatureListItem[] {
+  const tags: Partial<FeatureListItem> =
+    stage === 'review'
+      ? { need: READY }
+      : stage === 'workers'
+        ? { working: true, workersWorking: 2 }
+        : stage === 'plan'
+          ? { working: true }
+          : { need: READY }
   return [
-    f(
-      RT.id,
-      RT.title,
-      building
-        ? { workersWorking: 1, ticketCounts: counts(10, 2, 3) }
-        : { ticketCounts: counts(10, 0), need: need('answer', 'Needs your answer · one board, or one per team?', 4 * MIN), leadAwaitsHuman: true },
-      3 * MIN,
-    ),
-    f('feat_empty', 'Clarify the empty entry error', { need: need('answer', 'Needs your answer · block an empty entry, or warn?', 12 * MIN), ticketCounts: counts(1, 1) }, 12 * MIN),
-    f(TAGS.id, TAGS.title, { need: need('merge', 'Ready to merge', 8 * MIN), ticketCounts: counts(3, 3) }, 8 * MIN),
-    f('feat_digest', 'Weekly digest email', { liveSession: { status: 'live', awaitingInput: false } as FeatureListItem['liveSession'] }, 26 * MIN),
+    f(RT.id, RT.title, { working: true, workersWorking: 2, workerProgress: { counted: 5, landed: 2 } }, 3 * MIN),
+    f('feat_empty', 'Clarify the empty entry error', { need: need('Block an empty entry, or warn?', 'empty_main', 12 * MIN) }, 12 * MIN),
+    f(TAGS.id, TAGS.title, { ...tags, involvement: 'designsAndResult' }, 2 * MIN),
+    f('feat_digest', 'Weekly digest email', { working: true }, 26 * MIN),
     f('feat_search', 'Search entries by text', { status: 'draft' }, 2 * DAY),
     f('feat_csv', 'Export entries as CSV', { status: 'draft' }, 3 * DAY),
     ...['Streak counter', 'Keyboard shortcuts', 'Markdown export', 'Entry feed', 'Mood filter'].map((t, i) =>
@@ -270,15 +170,59 @@ export function features(stage: RtStage): FeatureListItem[] {
   ]
 }
 
+function worker(featureId: string, id: string, label: string, purpose: string, status: string, model: string, born: number): ListedWorker {
+  const slug = featureId === TAGS.id ? TAGS.slug : RT.slug
+  return {
+    id,
+    featureId,
+    projectId: 'proj_1',
+    label,
+    purpose,
+    kind: 'on-its-own',
+    goal: purpose,
+    doneWhen: '',
+    status,
+    startedBy: 'lead',
+    model,
+    runtime: model.startsWith('gpt') ? 'codex' : 'claude-code',
+    branch: `feature/${slug}--${label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    featureBranch: `feature/${slug}`,
+    failure: null,
+    createdAt: now - born,
+    updatedAt: now - 2 * MIN,
+    need: null,
+    turnRunning: status === 'working',
+    heldBy: null,
+    previewPath: null,
+  } as unknown as ListedWorker
+}
+
+/** The two parts the plan hands to workers; the agent builds the tags table itself. */
+const CHIPS = { id: 'worker_chips', label: 'Tag chips', purpose: 'Tag chips on an entry: add, suggest, remove (on 6 Sol)', model: 'gpt-6-sol' }
+const FILTER = { id: 'worker_filter', label: 'Tag filter', purpose: 'Filter the feed by one or more tags (on Sonnet 5.5)', model: 'claude-sonnet-5-5' }
+
+/** Every worker of the project, Entry tags' at `stage`. */
+export function workers(stage: TagsStage | null): ListedWorker[] {
+  const tags =
+    stage === 'plan'
+      ? []
+      : [CHIPS, FILTER].map((w, i) => worker(TAGS.id, w.id, w.label, w.purpose, stage === 'workers' ? 'working' : 'landed', w.model, (16 - i) * MIN))
+  return [
+    ...tags,
+    worker(RT.id, 'worker_presence', 'Presence', 'Heartbeat, idle and the avatar stack', 'working', 'claude-sonnet-5-5', 40 * MIN),
+    worker(RT.id, 'worker_mentions', 'Mentions', 'Mention tokens and the composer typeahead', 'working', 'gpt-6-sol', 34 * MIN),
+  ]
+}
+
 // ---------------------------------------------------------------------------
 // Chats.
 
-function chat(id: string, title: string, ago: number, state: ThreadEntry['state'] = 'idle', role: ThreadEntry['role'] = 'project'): ThreadEntry {
-  return { id, title, role, state, createdAt: now - ago - 20 * MIN, updatedAt: now - ago, runtime: 'claude-code' }
+function chat(id: string, title: string, ago: number, state: ThreadEntry['state'] = 'idle', role: ThreadEntry['role'] = 'project', waits: Need | null = null): ThreadEntry {
+  return { id, title, role, state, createdAt: now - ago - 20 * MIN, updatedAt: now - ago, runtime: 'claude-code', need: waits }
 }
 
 export const ORCH_CHATS: ThreadEntry[] = [
-  chat('c1', 'Shared team feed with a Friday recap', 2 * MIN, 'waiting'),
+  chat('c1', 'Shared team feed with a Friday recap', 2 * MIN, 'idle', 'project', need('Is one install one team?', 'c1', 2 * MIN)),
   chat('c2', 'Triage the notes from Tuesday’s drive', 3 * HOUR),
   chat('c3', 'Why does the feed jump on reload?', 26 * HOUR),
   chat('c4', 'Plan the tags rollout', 2 * DAY),
@@ -303,8 +247,8 @@ export const ORCH_LOG: Ev[] = [
   tool(now - 4 * MIN, 't1', 'other', 'list_features'),
   tool(now - 4 * MIN, 't2', 'other', 'get_feature_context realtime-team-collaboration'),
   tool(now - 4 * MIN, 't3', 'other', 'get_feature_context weekly-digest-email'),
-  tool(now - 3 * MIN, 't4', 'read', 'docs/features/realtime-team-collaboration/spec.md'),
-  tool(now - 3 * MIN, 't5', 'read', 'docs/features/weekly-digest-email/decisions.md'),
+  tool(now - 3 * MIN, 't4', 'read', 'docs/features/realtime-team-collaboration/brief.md'),
+  tool(now - 3 * MIN, 't5', 'read', 'docs/features/weekly-digest-email/brief.md'),
   ev(now - 2 * MIN, {
     type: 'agent_text',
     messageId: 'm1',
@@ -313,8 +257,8 @@ export const ORCH_LOG: Ev[] = [
       '',
       '**What already covers it**',
       '',
-      '- **The shared feed and "who did what"** is mostly *Realtime team collaboration* (in Build, round 1 running). It gives one workspace, a name and colour per person, and an Activity tab you can filter by person.',
-      '- **The Friday email** sits next to *Weekly digest email* (in Planning, spec written). That one is a personal digest: one recipient, Tuesday 9 AM. Several recipients and a real email provider are both out of its scope.',
+      '- **The shared feed and "who did what"** is mostly *Realtime team collaboration*, which its workers are building now. It gives one workspace, a name and colour per person, and an Activity tab you can filter by person.',
+      '- **The Friday email** sits next to *Weekly digest email*, which its agent is working on. That one is a personal digest: one recipient, Tuesday 9 AM. Several recipients and a real email provider are both out of its scope.',
       '',
       '**What neither covers**',
       '',
@@ -333,81 +277,69 @@ export const ORCH_LOG: Ev[] = [
   ev(now - 2 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
 ]
 
-/** Realtime team collaboration's own chat, at each stage. */
-export function rtLog(stage: RtStage): Ev[] {
-  const base: Ev[] = [
-    ev(now - 50 * MIN, { type: 'prompt', id: 'rp1', source: 'human', text: 'The plan reads right. Cut it into tickets.' }),
-    ev(now - 50 * MIN, { type: 'turn_started' }),
-    tool(now - 48 * MIN, 'rt1', 'read', 'docs/features/realtime-team-collaboration/spec.md'),
-    tool(now - 46 * MIN, 'rt2', 'other', 'emit_tickets'),
-    ev(now - 45 * MIN, {
-      type: 'agent_text',
-      messageId: 'rm1',
-      text: (stage === 'building'
-        ? [
-            'Ten tickets, in the order they can land. Each one waits only on the tickets it needs, so after #2 lands, #3, #4 and #5 build side by side. I picked a model for each.',
-            '',
-            'Say yes and I start round 1.',
-          ]
-        : [
-        'Ten tickets, in the order they can land. Each one waits only on the tickets it needs, so after #2 lands, #3, #4 and #5 build side by side.',
-        '',
-        '- **#1** moves entries into SQLite first, since everything else writes through it.',
-        '- **#5** is the WebSocket transport; presence, mentions and the inbox all sit on it.',
-        '- **#9** and **#10** come last: the Activity tab, and what happens when a connection drops.',
-        '',
-        'I picked a model for each: the two foundation tickets on Opus and Sonnet, the mechanical ones on gpt-6-sol, and the small reconnect ticket on Haiku. Change any of them in the Tickets panel.',
-        '',
-        'Say yes and I start round 1.',
-      ]).join('\n'),
-    }),
-    ev(now - 45 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
+const PLAN_TEXT = [
+  'Here is what I will build:',
+  '',
+  '1. **A tags table** and the entry-to-tag link, which I do myself',
+  '2. **Tag chips** on an entry: add, suggest, remove, by a worker',
+  '3. **Filter the feed** by one or more tags, by a second worker',
+  '',
+  'Decided without you: **suggestions come from tags you already used**, not from the entry’s text. Tell me if you want that changed.',
+  '',
+  'Starting now. A review test drives it before you try it.',
+].join('\n')
+
+/** Entry tags' lead chat, up to `stage`. */
+export function tagsLog(stage: TagsStage): Ev[] {
+  // At the plan moment the turn is a few minutes old, not half an hour.
+  const now = stage === 'plan' ? Date.now() + 28 * MIN - 2 * MIN : Date.now()
+  const plan: Ev[] = [
+    ev(now - 34 * MIN, { type: 'prompt', id: 'tp1', source: 'human', text: 'Let me tag entries and filter the feed by one or more tags.' }),
+    ev(now - 34 * MIN, { type: 'turn_started' }),
+    tool(now - 33 * MIN, 'tt1', 'read', 'docs/features/entry-tags/brief.md'),
+    tool(now - 33 * MIN, 'tt2', 'read', 'src/components/EntryCard.tsx'),
+    tool(now - 32 * MIN, 'tt3', 'read', 'src/db/schema.ts'),
+    tool(now - 31 * MIN, 'tt4', 'search', 'entries feed filter'),
+    ev(now - 30 * MIN, { type: 'agent_text', messageId: 'tm1', text: PLAN_TEXT }),
+    tool(now - 29 * MIN, 'tt5', 'edit', 'src/db/schema.ts'),
+    tool(now - 28 * MIN, 'tt6', 'edit', 'src/db/tags.ts'),
   ]
-  if (stage === 'planning') return [...base, ev(now - 44 * MIN, { type: 'suggestion', text: 'Yes, start round 1' })]
+  if (stage === 'plan') return plan
+  const workersAt: Ev[] = [
+    ...plan,
+    tool(now - 22 * MIN, 'tt7', 'edit', 'src/db/tags.test.ts'),
+    tool(now - 18 * MIN, 'tt8', 'execute', 'bun test src/db'),
+    ev(now - 17 * MIN, { type: 'worker_started', workerId: CHIPS.id, label: CHIPS.label, purpose: CHIPS.purpose, kind: 'on-its-own' }),
+    ev(now - 16 * MIN, { type: 'worker_started', workerId: FILTER.id, label: FILTER.label, purpose: FILTER.purpose, kind: 'on-its-own' }),
+    ev(now - 16 * MIN, {
+      type: 'agent_text',
+      messageId: 'tm2',
+      text: 'The tags table is in and its tests pass. Both workers are building on top of it; each lands its part on the feature’s branch when its tests pass.',
+    }),
+    ev(now - 16 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
+  ]
+  if (stage === 'workers') return workersAt
   return [
-    ...base,
-    ev(now - 24 * MIN, { type: 'prompt', id: 'rp2', source: 'human', text: 'Yes, start round 1.' }),
-    ev(now - 24 * MIN, { type: 'turn_started' }),
-    tool(now - 23 * MIN, 'rt3', 'other', 'dispatch_round'),
-    ev(now - 23 * MIN, {
+    ...workersAt,
+    ev(now - 9 * MIN, { type: 'prompt', id: 'tp2', source: 'runcastle', text: 'The review finished: verified on a test drive, no defects.' }),
+    ev(now - 9 * MIN, { type: 'turn_started' }),
+    tool(now - 9 * MIN, 'tt9', 'other', 'show_review_package'),
+    ev(now - 8 * MIN, { type: 'review_package', ticketId: TAGS_PACKAGE.ticketId, featureId: TAGS.id }),
+    ev(now - 8 * MIN, {
       type: 'agent_text',
-      messageId: 'rm2',
-      text: 'Round 1 is running. #1 and #2 go first, one after the other; the rest start as soon as what they need has landed. I’ll check each ticket as it lands and tell you if one fails. You can close the tab.',
+      messageId: 'tm3',
+      text: 'Both parts landed, and the review test drove the result: tagging, suggestions and the feed filter all work, and both checks passed. The walkthrough is in the package below.\n\nIt’s ready for you to try. Start the test drive, or merge it.',
     }),
-    ev(now - 23 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
-    ev(now - 4 * MIN, { type: 'prompt', id: 'rp3', source: 'runcastle', text: 'Ticket #2 landed.' }),
-    ev(now - 4 * MIN, { type: 'turn_started' }),
-    ev(now - 3 * MIN, {
-      type: 'agent_text',
-      messageId: 'rm3',
-      text: '#1 and #2 have landed and their tests pass. #3, #4 and #5 are building now, in parallel. Nothing needs you yet.',
-    }),
-    ev(now - 3 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
+    ev(now - 8 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
   ]
 }
 
-/** Entry tags' chat: the review round's package, and the lead's word on it. */
-export const TAGS_LOG: Ev[] = [
-  ev(now - 70 * MIN, { type: 'prompt', id: 'tp1', source: 'human', text: 'Yes, start round 1.' }),
-  ev(now - 70 * MIN, { type: 'turn_started' }),
-  tool(now - 69 * MIN, 'tt1', 'other', 'dispatch_round'),
-  ev(now - 69 * MIN, { type: 'agent_text', messageId: 'tm1', text: 'Round 1 is running: three tickets, then a review round that test drives the result.' }),
-  ev(now - 69 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
-  ev(now - 9 * MIN, { type: 'prompt', id: 'tp2', source: 'runcastle', text: 'Round 1 finished.' }),
-  ev(now - 9 * MIN, { type: 'turn_started' }),
-  tool(now - 9 * MIN, 'tt2', 'other', 'show_review_package'),
-  ev(now - 8 * MIN, { type: 'review_package', ticketId: TAGS_PACKAGE.ticketId }),
-  ev(now - 8 * MIN, {
-    type: 'agent_text',
-    messageId: 'tm2',
-    text: 'All three tickets landed and the review round verified them on a test drive: tagging, suggestions and the feed filter all work, and both checks passed. The walkthrough is in the package above. It’s ready to merge, or test drive it yourself first.',
-  }),
-  ev(now - 8 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
-]
-
-export const FEATURE_CHATS: Record<string, ThreadEntry[]> = {
-  [RT.id]: [chat('rt_main', 'Shape the live team feed', 3 * MIN, 'idle', 'main')],
-  [TAGS.id]: [chat('tags_main', 'Tags on entries', 8 * MIN, 'waiting', 'main')],
+export function featureChats(stage: TagsStage): Record<string, ThreadEntry[]> {
+  return {
+    [TAGS.id]: [
+      chat(TAGS_LEAD, 'Tags on entries', stage === 'review' ? 8 * MIN : 2 * MIN, stage === 'plan' ? 'working' : 'idle', 'main', stage === 'review' ? READY : null),
+    ],
+  }
 }
 
 // ---------------------------------------------------------------------------

@@ -18,31 +18,29 @@ import { PROJECT_ID, project, withShell } from '../../../.runcastle/preview/shel
 import {
   DRIVE_NOTE,
   DRIVE_STARTED_AT,
-  FEATURE_CHATS,
   OPEN_NOTES,
   ORCH_CHATS,
   ORCH_LOG,
   PROJECT_NAME,
   REPO_PATH,
-  RT,
   TAGS,
-  TAGS_LOG,
   TAGS_PACKAGE,
+  featureChats,
   features,
-  rtFull,
-  rtLog,
-  rtRounds,
+  tagsDeclarations,
   tagsFull,
-  tagsRounds,
-  type RtStage,
+  tagsLog,
+  workers,
+  type TagsStage,
 } from './readme-shots-data'
 
 /**
  * The README's pictures (site/assets/screens/*.png): the whole app on the
- * shiplog sample data, one state per `?shot=` — tickets, build, review,
- * project-chat, drive, note, project. States behind a click (the drive, the
- * Notes panel, the Ctrl+J note) are reached by clicking in the capture
- * script, as a person would. The drive's app is readme-shiplog.html, served
+ * shiplog sample data, one state per `?shot=` — tickets (the agent saying
+ * what it will build), build (its workers at work), review, project-chat,
+ * drive, note, project. States behind a click (the drive, the Notes panel,
+ * the Ctrl+J note) are reached by clicking in the capture script
+ * (readme-shots-capture.mjs), as a person would. The drive's app is readme-shiplog.html, served
  * on its own port (http://localhost:4600). A dead end on purpose: links do
  * nothing, and every write is refused.
  */
@@ -95,28 +93,28 @@ interface Shot {
   fakes: TrpcFakes
 }
 
-function featureFakes(stage: RtStage, open: 'rt' | 'tags'): TrpcFakes {
-  const full = open === 'rt' ? rtFull(stage) : tagsFull()
-  const rounds = open === 'rt' ? rtRounds(stage) : tagsRounds
-  const logs: Record<string, unknown[]> = { rt_main: rtLog(stage), tags_main: TAGS_LOG, c1: ORCH_LOG }
+function featureFakes(stage: TagsStage): TrpcFakes {
+  const full = tagsFull(stage)
+  const chats = featureChats(stage)
+  const all = workers(stage)
+  const logs: Record<string, unknown[]> = { tags_main: tagsLog(stage), c1: ORCH_LOG }
   return withShell({
     project: { list: () => [demo] },
     feature: {
       list: () => features(stage),
       get: () => full,
-      rounds: () => rounds as never,
-      readyDeclarations: () => [] as never,
+      readyDeclarations: () => tagsDeclarations(stage) as never,
       driveInfo: () => null,
       driveScenarios: () => ({ scenarios: [], runnerConfigured: false }) as never,
       sessions: () => [] as never,
-      mergeDelta: () => ({ commits: open === 'rt' ? 6 : 11, files: open === 'rt' ? 19 : 14 }) as never,
-      commitCount: () => ({ count: open === 'rt' ? 6 : 11 }) as never,
+      mergeDelta: () => ({ commits: 9, files: 14 }) as never,
+      commitCount: () => ({ count: 9 }) as never,
+    },
+    worker: {
+      listLive: () => all.filter((w) => w.status === 'working') as never,
+      list: (input) => all.filter((w) => w.featureId === (input as { featureId: string }).featureId) as never,
     },
     docs: { read: () => ({ content: '' }) },
-    run: {
-      get: () => full.runs[0] as never,
-      listByFeature: () => full.runs as never,
-    },
     findings: {
       listByFeature: () =>
         ({ findings: [], openDefects: [], carriedFindings: [], summary: { found: 0, fixed: 0, open: 0, observations: 0 } }) as never,
@@ -127,7 +125,7 @@ function featureFakes(stage: RtStage, open: 'rt' | 'tags'): TrpcFakes {
     thread: {
       list: (input) => {
         const i = input as { featureId?: string; projectId?: string }
-        return (i.featureId ? (FEATURE_CHATS[i.featureId] ?? []) : ORCH_CHATS) as never
+        return (i.featureId ? (chats[i.featureId] ?? []) : ORCH_CHATS) as never
       },
       view: () => IDLE as never,
       events: (input) => ({ events: logs[(input as { threadId: string }).threadId] ?? [] }) as never,
@@ -143,9 +141,13 @@ function orchestratorFakes(withDrive: boolean): TrpcFakes {
   return withShell({
     project: { list: () => [demo] },
     feature: {
-      list: () => features('building'),
+      list: () => features(null),
       driveInfo: () => (withDrive ? projectDrive : null) as never,
       driveScenarios: () => ({ scenarios: [], runnerConfigured: false }) as never,
+    },
+    worker: {
+      listLive: () => workers(null).filter((w) => w.status === 'working') as never,
+      list: (input) => workers(null).filter((w) => w.featureId === (input as { featureId: string }).featureId) as never,
     },
     thread: {
       list: () => ORCH_CHATS as never,
@@ -162,12 +164,13 @@ function orchestratorFakes(withDrive: boolean): TrpcFakes {
 }
 
 const SHOTS: Record<string, () => Shot> = {
-  tickets: () => ({ path: `/p/${PROJECT_ID}/f/${RT.slug}`, view: { featureId: RT.id, view: 'work' }, fakes: featureFakes('planning', 'rt') }),
-  build: () => ({ path: `/p/${PROJECT_ID}/f/${RT.slug}`, view: { featureId: RT.id, view: 'work' }, fakes: featureFakes('building', 'rt') }),
-  review: () => ({ path: `/p/${PROJECT_ID}/f/${TAGS.slug}`, view: { featureId: TAGS.id, view: 'work' }, fakes: featureFakes('building', 'tags') }),
-  note: () => ({ path: `/p/${PROJECT_ID}/f/${RT.slug}`, view: { featureId: RT.id, view: 'work' }, fakes: featureFakes('building', 'rt') }),
+  // The file names stay the README's: tickets.png is the plan moment now, build.png the workers'.
+  tickets: () => ({ path: `/p/${PROJECT_ID}/f/${TAGS.slug}`, fakes: featureFakes('plan') }),
+  build: () => ({ path: `/p/${PROJECT_ID}/f/${TAGS.slug}`, fakes: featureFakes('workers') }),
+  review: () => ({ path: `/p/${PROJECT_ID}/f/${TAGS.slug}`, fakes: featureFakes('review') }),
+  note: () => ({ path: `/p/${PROJECT_ID}/f/${TAGS.slug}`, fakes: featureFakes('workers') }),
   'project-chat': () => ({ path: `/p/${PROJECT_ID}/chat?thread=c1`, fakes: orchestratorFakes(false) }),
-  project: () => ({ path: `/p/${PROJECT_ID}/chat?thread=c1`, fakes: orchestratorFakes(false) }),
+  project: () => ({ path: `/p/${PROJECT_ID}/conversations`, fakes: orchestratorFakes(false) }),
   drive: () => ({ path: `/p/${PROJECT_ID}/chat?thread=c1`, fakes: orchestratorFakes(true) }),
 }
 
@@ -188,6 +191,8 @@ const clearStorage = localStorage.clear.bind(localStorage)
 localStorage.clear = () => {
   clearStorage()
   localStorage.setItem('runcastle.sidebar.w', '272')
+  // Entry tags' workers open under its row, as a person would have them while they build.
+  localStorage.setItem(`runcastle.sidebar.workersOpen:${TAGS.id}`, '1')
   if (current.view) localStorage.setItem(`runcastle.feature.tab:${current.view.featureId}`, current.view.view)
 }
 
