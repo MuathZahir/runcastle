@@ -16,6 +16,8 @@ import type { FeatureListItem } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import type { FeatureAction } from '../src/components/FeatureActionsMenu'
 import { triageOf } from '../src/lib/feature-ui/sidebar'
+import type { FeatureWorkers } from '../src/components/SidebarParts'
+import { workerEntry } from '../src/lib/workers'
 import { epicsFrom } from '../src/lib/feature-ui/epics'
 import { shortcut } from '../src/lib/platform'
 import { applyStoredTheme, useTheme } from '../src/lib/theme'
@@ -33,7 +35,7 @@ import { withLone } from './lone-features-data'
  * headings are the doors to All epics and All features; no icon sits on a
  * tile; a feature row has a dot, never an icon; an epic's foot is marks and counts.
  *
- * States: ?state=busy | few | routing | unsent | phone.
+ * States: ?state=busy | few | held | routing | unsent | phone.
  */
 
 applyStoredTheme()
@@ -43,11 +45,16 @@ makeDeadEnd()
 const noop = () => {}
 const SIDEBAR_W = 300
 
-type StateKey = 'busy' | 'few' | 'routing' | 'unsent' | 'phone'
+type StateKey = 'busy' | 'few' | 'held' | 'routing' | 'unsent' | 'phone'
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'busy', label: 'Busy', hint: 'Like your screenshot: two epics, six quick features (one needs you, two working, two idle, one up next).' },
   { key: 'few', label: 'Quiet day', hint: 'Two epics, one quick feature working, one idle.' },
+  {
+    key: 'held',
+    label: 'Held by the limit',
+    hint: 'The usage limit holds a quick feature, and under Sidebar Cut a feature and its worker: a still pause, not “idle”. Hover a row for when it resumes.',
+  },
   { key: 'routing', label: 'Waiting to route', hint: 'A New chat waits for you to say where its work goes: it takes the box’s face.' },
   { key: 'unsent', label: 'Not sent', hint: 'Words left unsent on the New screen wait in the box.' },
   { key: 'phone', label: 'Phone', hint: 'The phone list at 390px, busy.' },
@@ -78,12 +85,72 @@ function useRail(): ProjectRailApi {
   )
 }
 
+/** When the held things resume: an hour and a half from now, on the minute. */
+const RESUMES = Math.ceil((now + 90 * 60_000) / 60_000) * 60_000
+/** The quick feature, and Sidebar Cut's feature, the usage limit holds in "Held by the limit". */
+const HELD_LONE = 'lone_copy'
+const HELD_TITLE = 'Close and delete epics'
+/** Sidebar Cut's feature the lead is at, quiet in this state so the epic's foot shows the pause. */
+const QUIETED_TITLE = 'Epics hold their own work'
+
+/** The sidebar's remembered folds this page sets: Sidebar Cut's features drawer and the held feature's workers. */
+const drawerKey = (epicId: string) => `runcastle.sidebar.epicDrawer:${epicId}`
+const workersKey = (featureId: string) => `runcastle.sidebar.workersOpen:${featureId}`
+
+/** The usage limit holds the quick feature, and Sidebar Cut's feature with its worker; their folds open. */
+function holdForLimit(p: ReturnType<typeof withLone>): ReturnType<typeof withLone> {
+  const features = p.features.map((f) =>
+    f.id === HELD_LONE || f.title === HELD_TITLE
+      ? { ...f, working: false, liveSession: null, limitUntil: RESUMES }
+      : f.title === QUIETED_TITLE
+        ? { ...f, working: false, liveSession: null }
+        : f,
+  )
+  return { ...p, features }
+}
+
+/** The held worker under Sidebar Cut's held feature. */
+function heldWorkers(features: readonly FeatureListItem[]): (f: FeatureListItem) => FeatureWorkers | undefined {
+  const held = features.find((f) => f.title === HELD_TITLE)
+  const entry = workerEntry({
+    id: 'w_close_menu',
+    label: 'Close menu',
+    purpose: 'The epic’s “…” gets Close and Delete',
+    kind: 'on-its-own',
+    goal: null,
+    doneWhen: null,
+    model: 'claude-opus-5-5',
+    startedBy: 'lead',
+    status: 'working',
+    failure: null,
+    createdAt: now - 3 * 3_600_000,
+    updatedAt: now - 20 * 60_000,
+    turnRunning: false,
+    limitUntil: RESUMES,
+  })
+  return (f) => (f.id === held?.id ? { entries: [entry], current: null, onOpen: noop, actionsFor: () => [] } : undefined)
+}
+
 /** The project a state shows: two listed epics, like the human's screenshot, and its quick features. */
 function sample(state: StateKey) {
-  const p = withLone(state === 'few' ? 'mixed' : 'many')
+  const base = withLone(state === 'few' ? 'mixed' : 'many')
+  const p = state === 'held' ? holdForLimit(base) : base
   // Two epics listed: one asking, one working, as on the human's screen.
   const listed = new Set(p.chats.slice(0, 3).filter((_, i) => i !== 1).map((t) => t.id))
   const { epics, other } = epicsFrom(p.chats, p.features, (t) => listed.has(t.id))
+  // "Held by the limit" opens Sidebar Cut's features and the held feature's workers; every other state leaves them shut.
+  const cut = p.chats[2]!.id
+  const heldFeature = p.features.find((f) => f.title === HELD_TITLE)?.id
+  try {
+    localStorage.removeItem(drawerKey(cut))
+    if (heldFeature) localStorage.removeItem(workersKey(heldFeature))
+    if (state === 'held') {
+      localStorage.setItem(drawerKey(cut), 'motion')
+      if (heldFeature) localStorage.setItem(workersKey(heldFeature), '1')
+    }
+  } catch {
+    // No localStorage (private mode): the folds stay shut.
+  }
   const lone = state === 'few' ? other.filter((f) => f.id !== 'lone_timeout') : other
   const routing: ThreadEntry[] =
     state === 'routing'
@@ -97,14 +164,14 @@ function sample(state: StateKey) {
           },
         ]
       : []
-  return { epics, lone, routing }
+  return { epics, lone, routing, workersFor: state === 'held' ? heldWorkers(p.features) : undefined }
 }
 
 type Went = { kind: 'epic'; id: string } | { kind: 'feature'; id: string } | { kind: 'page'; words: string } | { kind: 'new' }
 
 function DesignSidebar({ state, phone, went, onGo }: { state: StateKey; phone: boolean; went: Went | null; onGo: (w: Went) => void }) {
   const theme = useTheme()
-  const { epics, lone, routing } = useMemo(() => sample(state), [state])
+  const { epics, lone, routing, workersFor } = useMemo(() => sample(state), [state])
   return (
     <nav aria-label="Project" className="relative isolate flex h-full min-h-0 flex-col p-2">
       <SidebarBackdrop />
@@ -123,6 +190,7 @@ function DesignSidebar({ state, phone, went, onGo }: { state: StateKey; phone: b
           epics={epics}
           lone={lone}
           routing={routing}
+          {...(workersFor ? { workersFor } : {})}
           total={TOTAL}
           currentChat={went?.kind === 'epic' ? went.id : null}
           currentFeature={went?.kind === 'feature' ? went.id : null}
