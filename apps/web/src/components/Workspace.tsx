@@ -915,6 +915,7 @@ export function Workspace({
           (!!startPurpose &&
             (start.isPending || launchStarted.isPending || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
         declared,
+        limitUntil: full.limitUntil,
       })
   const actionsBusy = busy || stopAgent.isPending
   // Stop waits for the start: a second mutate would drop the first's callbacks.

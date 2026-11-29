@@ -9,10 +9,10 @@ import type {
   SessionPurpose,
   SessionRow,
 } from '@runcastle/core'
-import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
+import { DEFAULT_RUNTIME, IN_PLAY_WORKER_STATUSES, newId, usageLimitWords } from '@runcastle/core'
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
-import { sessions } from '../db/schema'
+import { sessions, workers } from '../db/schema'
 import { publishLive } from '../services/bus'
 import { stopDocsWatch } from '../services/docs-watch'
 import { emitForSession, emitProject } from '../services/events'
@@ -534,8 +534,14 @@ export function mostRecentLiveSession(ctx: AppCtx): SessionRow | null {
 
 // ---- usage holds (a-usage-limit-never-strands-work decision 5) ----
 // A chat the usage limit holds keeps its wake on its row, so a restart arms it
-// again. No event: nothing on screen reads the hold; the chat's own notice is
-// what the human sees, and it is pushed with the thread log.
+// again. Setting, moving or clearing a hold emits an event: the thread list,
+// the feature list and the worker list carry the hold (`limitUntil`), and the
+// screen says "Waiting for the usage limit" from it. Nothing changed, nothing emitted.
+
+/** The event a hold being set or moved leaves on the timeline. */
+export const SESSION_LIMIT_HELD = 'session.limit_held'
+/** The event a hold being cleared leaves on the timeline. */
+export const SESSION_LIMIT_CLEARED = 'session.limit_cleared'
 
 /** When a chat the usage limit holds wakes, and whether it was told the limit still stands; undefined when nothing holds it. */
 export function getLimitHold(ctx: AppCtx, id: string): { at: number; told: boolean } | undefined {
@@ -543,18 +549,57 @@ export function getLimitHold(ctx: AppCtx, id: string): { at: number; told: boole
   return row && row.at !== null ? { at: row.at, told: row.told } : undefined
 }
 
-/** Hold a chat for the usage limit until `wakeAt`. */
+/** Hold a chat for the usage limit until `wakeAt`; emits {@link SESSION_LIMIT_HELD} unless it was already held until then. */
 export function setLimitHold(ctx: AppCtx, id: string, wakeAt: number, told: boolean): void {
-  ctx.db.update(sessions).set({ limitWakeAt: wakeAt, limitWakeTold: told }).where(eq(sessions.id, id)).run()
+  const had = getLimitHold(ctx, id)
+  const row = ctx.db.update(sessions).set({ limitWakeAt: wakeAt, limitWakeTold: told }).where(eq(sessions.id, id)).returning().get()
+  if (!row || had?.at === wakeAt) return
+  emitForSession(ctx, rowToSession(row), {
+    type: SESSION_LIMIT_HELD,
+    message: usageLimitWords(wakeAt).toLowerCase(),
+    data: { sessionId: id, until: wakeAt },
+  })
 }
 
-/** The chat is no longer held for the usage limit. */
+/** The chat is no longer held for the usage limit; emits {@link SESSION_LIMIT_CLEARED} when a hold stood. */
 export function clearLimitHold(ctx: AppCtx, id: string): void {
-  ctx.db
+  const row = ctx.db
     .update(sessions)
     .set({ limitWakeAt: null, limitWakeTold: false })
     .where(and(eq(sessions.id, id), isNotNull(sessions.limitWakeAt)))
-    .run()
+    .returning()
+    .get()
+  if (!row) return
+  emitForSession(ctx, rowToSession(row), {
+    type: SESSION_LIMIT_CLEARED,
+    message: 'no longer waiting for the usage limit',
+    data: { sessionId: id },
+  })
+}
+
+/**
+ * When each feature's hold for the usage limit lifts: the earliest wake among
+ * its lead chats and its workers still in play, by feature id; a feature
+ * nothing holds is absent. The sidebar, the header and the quiet watcher read
+ * this one answer.
+ */
+export function limitHoldsByFeature(ctx: AppCtx, featureIds: readonly string[]): Map<string, number> {
+  const out = new Map<string, number>()
+  if (!featureIds.length) return out
+  const rows = ctx.db
+    .select({ featureId: sessions.featureId, kind: sessions.kind, at: sessions.limitWakeAt, worker: workers.status })
+    .from(sessions)
+    .leftJoin(workers, eq(workers.id, sessions.id))
+    .where(and(isNotNull(sessions.limitWakeAt), inArray(sessions.featureId, [...featureIds])))
+    .all()
+  for (const { featureId, kind, at, worker } of rows) {
+    if (!featureId || at === null) continue
+    const counts = kind === 'chat' || (kind === 'worker' && worker !== null && IN_PLAY_WORKER_STATUSES.includes(worker))
+    if (!counts) continue
+    const was = out.get(featureId)
+    if (was === undefined || at < was) out.set(featureId, at)
+  }
+  return out
 }
 
 /** Every chat the usage limit holds, with when it wakes. */

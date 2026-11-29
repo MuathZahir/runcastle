@@ -27,6 +27,8 @@ export function handbackStateLine(wait: Pick<Need, 'why'> | null, shown: readonl
   parts.push(working ? `${working} ${working === 1 ? 'worker' : 'workers'} at work` : 'no workers at work')
   const stalled = shown.filter((s) => s === 'stalled').length
   if (stalled) parts.push(`${stalled} stalled`)
+  const limited = shown.filter((s) => s === 'usage-limit').length
+  if (limited) parts.push(`${limited} waiting for the usage limit`)
   return parts.join(' · ')
 }
 

@@ -1,4 +1,4 @@
-import { stuckReason, unstartedState, type Need, type UnstartedState } from '@runcastle/core'
+import { stuckReason, unstartedState, USAGE_LIMIT_WORDS, usageLimitWords, type Need, type UnstartedState } from '@runcastle/core'
 import type { FeatureFull, FeatureListItem } from '../api'
 import { relTime } from '../format'
 import { blockerList, blockers, upNextHint } from './dependencies'
@@ -14,6 +14,17 @@ const draftState = (f: FeatureListItem): UnstartedState | null => unstartedState
  */
 export function needsMe(f: Pick<FeatureListItem, 'status' | 'need'>): Need | null {
   return f.status === 'active' ? (f.need ?? null) : null
+}
+
+/**
+ * When the usage limit lets the feature carry on, while that is what it waits
+ * for: a started feature that needs nothing from the human and has no turn
+ * running (a need and a running turn outrank the limit). Null otherwise, and
+ * the row reads as it would have.
+ */
+export function limitHeldUntil(f: Pick<FeatureListItem, 'status' | 'need' | 'working' | 'limitUntil'>): number | null {
+  if (f.status !== 'active' || needsMe(f) || f.working) return null
+  return f.limitUntil ?? null
 }
 
 /**
@@ -42,7 +53,7 @@ export function progressState(f: FeatureListItem): 'draft' | 'active' | 'shipped
   return 'active'
 }
 
-export type RowChipKind = 'needsMe' | 'working' | 'shipped' | 'draft' | 'age'
+export type RowChipKind = 'needsMe' | 'working' | 'limit' | 'shipped' | 'draft' | 'age'
 
 /** What fills a sidebar row's single status-chip slot. */
 export interface RowChip {
@@ -55,13 +66,16 @@ export interface RowChip {
 
 /**
  * The one thing a feature row's chip says (decisions §1). The slot holds exactly
- * one thing, so the four candidates are ranked: something wants me > an agent is
- * working > it shipped > nothing is happening, and here is how long for.
+ * one thing, so the candidates are ranked: something wants me > an agent is
+ * working > the usage limit holds it > it shipped > nothing is happening, and
+ * here is how long for.
  */
 export function rowChip(f: FeatureListItem, now: number = Date.now()): RowChip {
   const nm = needsMe(f)
   if (nm) return { kind: 'needsMe', text: 'Needs you', title: nm.why }
   if (f.status === 'active' && f.working) return { kind: 'working', text: 'Working', title: 'an agent is working' }
+  const held = limitHeldUntil(f)
+  if (held !== null) return { kind: 'limit', text: USAGE_LIMIT_WORDS, title: usageLimitWords(held, 'long', now) }
   if (f.status === 'shipped') return { kind: 'shipped', text: '', title: 'shipped' }
   // A parked idea's age is noise, not news (decision 9) — say what it IS instead:
   // Up next says what it starts after; a backlog row whether it could start

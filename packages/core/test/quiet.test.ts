@@ -5,6 +5,9 @@ import {
   quietAlertDue,
   quietAlertLine,
   quietReasonWords,
+  resumeTime,
+  shownWorkerStatus,
+  usageLimitWords,
   type QuietFeature,
   type QuietSnapshot,
   type ThreadEvent,
@@ -55,19 +58,55 @@ describe('the quiet rule', () => {
       at,
     )
     expect(line).toBe(
-      'Nothing is running: 2 features stopped. Search: held for the usage limit until 14:05. Header: a worker stopped mid-assignment.',
+      'Nothing is running: 2 features stopped. Search: waiting for the usage limit, resumes 14:05. Header: a worker stopped mid-assignment.',
     )
     expect(quietAlertLine(snap([f()]), at)).toBe('Nothing is running: 1 feature stopped. Search: stopped after its last turn.')
   })
 
   it.each<[Parameters<typeof quietReasonWords>[0], string]>([
-    [{ kind: 'limit', until: 0 }, 'held for the usage limit until 14:05'],
+    [{ kind: 'limit', until: 0 }, 'waiting for the usage limit, resumes 14:05'],
     [{ kind: 'worker' }, 'a worker stopped mid-assignment'],
     [{ kind: 'worker', stalled: true }, 'a worker stalled'],
     [{ kind: 'merge' }, 'ready and waiting on a merge'],
     [{ kind: 'unknown' }, 'stopped after its last turn'],
   ])('words %o as "%s"', (reason, words) => {
     expect(quietReasonWords(reason, at)).toBe(words)
+  })
+})
+
+describe('the usage-limit status words', () => {
+  const now = new Date(2026, 10, 29, 9, 30).getTime()
+  const on = (day: number, h: number, m: number) => new Date(2026, 10, day, h, m).getTime()
+
+  it('says the short form, or the long form with today’s clock time', () => {
+    expect(usageLimitWords(on(29, 14, 5), 'short', now)).toBe('Waiting for the usage limit')
+    expect(usageLimitWords(on(29, 14, 5), 'long', now)).toBe('Waiting for the usage limit · resumes 14:05')
+  })
+
+  it('names the day when the wake is on another one', () => {
+    expect(usageLimitWords(on(30, 8, 0), 'long', now)).toBe('Waiting for the usage limit · resumes tomorrow 08:00')
+    expect(resumeTime(on(29 + 3, 8, 0), now)).toBe('Wed 08:00')
+    expect(resumeTime(on(29 + 10, 8, 0), now)).toBe('9 Dec 08:00')
+  })
+
+  it('says only the short form once the wake has passed, or with no wake known', () => {
+    expect(usageLimitWords(on(29, 9, 0), 'long', now)).toBe('Waiting for the usage limit')
+    expect(usageLimitWords(now, 'long', now)).toBe('Waiting for the usage limit')
+    expect(usageLimitWords(null, 'long', now)).toBe('Waiting for the usage limit')
+  })
+})
+
+describe('a worker the usage limit holds', () => {
+  const until = 1
+  it.each<[Parameters<typeof shownWorkerStatus>[0], string]>([
+    [{ status: 'working', limitUntil: until }, 'usage-limit'],
+    [{ status: 'working', limitUntil: until, turnRunning: true }, 'working'],
+    [{ status: 'working', limitUntil: until, need: { why: 'ask' } }, 'needs-you'],
+    [{ status: 'failed', limitUntil: until }, 'failed'],
+    [{ status: 'stalled', limitUntil: until }, 'stalled'],
+    [{ status: 'working', limitUntil: null }, 'idle'],
+  ])('%o shows %s', (w, shown) => {
+    expect(shownWorkerStatus(w)).toBe(shown)
   })
 })
 

@@ -1,4 +1,4 @@
-import { shownWorkerStatus } from '@runcastle/core'
+import { shownWorkerStatus, USAGE_LIMIT_WORDS, usageLimitResumes } from '@runcastle/core'
 import type {
   Need,
   ShownWorkerStatus,
@@ -20,9 +20,10 @@ import type { StatusTone } from '../ui'
 /**
  * Where a worker is, as the human reads it (decisions 3, 14, 16; needs-you-is-
  * the-agent-s-call decision 6): needing you, at a turn, idle between turns,
- * waiting (held by a usage limit, or for the drive), handed back to the lead, landed on the feature
- * branch, failed, or dropped. `idle` is the web's own word for a worker in
- * play with no turn running.
+ * waiting (queued for a slot, or for the drive), waiting for the usage limit
+ * (its chat carries on by itself when the limit resets), handed back to the
+ * lead, landed on the feature branch, failed, or dropped. `idle` is the web's
+ * own word for a worker in play with no turn running.
  */
 export type WorkerStatus = ShownWorkerStatus
 
@@ -38,7 +39,9 @@ export { shownWorkerStatus }
 export const WORKER_STALLED_WHY = 'stopped twice without handing back'
 
 /** How many workers are at work, counted as their cards read them: a turn running, not a stored status (needs-you decision 6). */
-export function workersAtWork(rows: readonly { status: CoreWorkerStatus; need?: Need | null; turnRunning?: boolean }[]): number {
+export function workersAtWork(
+  rows: readonly { status: CoreWorkerStatus; need?: Need | null; turnRunning?: boolean; limitUntil?: number | null }[],
+): number {
   return rows.filter((w) => shownWorkerStatus(w) === 'working').length
 }
 
@@ -73,6 +76,8 @@ export interface WorkerEntry {
   heldBy?: string
   /** What it needs from the human, in its agent's own line (needs-you decision 6). */
   need?: Need
+  /** When the usage limit lets it carry on (ms), while `status` is `usage-limit`. */
+  limitUntil?: number
 }
 
 /**
@@ -118,6 +123,7 @@ const GROUP: Record<WorkerStatus, keyof WorkerGroups> = {
   failed: 'needsYou',
   working: 'working',
   idle: 'working',
+  'usage-limit': 'working',
   queued: 'working',
   // The lead's to act on, not the human's (decision 5): with the live workers, its amber word says it.
   stalled: 'working',
@@ -160,6 +166,7 @@ export function workersNeedYou(workers: readonly WorkerEntry[]): boolean {
 export const WORKER_STATUS_WORDS: Record<WorkerStatus, string> = {
   working: 'Working',
   idle: 'Idle',
+  'usage-limit': USAGE_LIMIT_WORDS,
   queued: 'Waiting',
   'needs-you': 'Needs you',
   'handed-back': 'Handed back',
@@ -173,6 +180,7 @@ export const WORKER_STATUS_WORDS: Record<WorkerStatus, string> = {
 export const WORKER_STATUS_TONE: Record<WorkerStatus, StatusTone> = {
   working: 'live',
   idle: 'neutral',
+  'usage-limit': 'neutral',
   queued: 'neutral',
   'needs-you': 'warning',
   'handed-back': 'accent',
@@ -185,19 +193,25 @@ export const WORKER_STATUS_TONE: Record<WorkerStatus, StatusTone> = {
 /**
  * The few words after a worker's status, in its row and its chat's status
  * line: the agent's line while it needs you, what failed, why a waiting
- * worker is held (decision 21) — "Waiting · held: <reason>". Undefined when
- * its status says it all.
+ * worker is held (decision 21) — "Waiting · held: <reason>" — and when one
+ * the usage limit holds resumes — "Waiting for the usage limit · resumes
+ * 14:05". Undefined when its status says it all.
  */
-export function workerStatusWhy(w: {
-  status: WorkerStatus
-  need?: Need | null
-  failure?: string | null
-  heldBy?: string | null
-}): string | undefined {
+export function workerStatusWhy(
+  w: {
+    status: WorkerStatus
+    need?: Need | null
+    failure?: string | null
+    heldBy?: string | null
+    limitUntil?: number | null
+  },
+  now: number = Date.now(),
+): string | undefined {
   if (w.need) return w.need.why
   if (w.status === 'failed' && w.failure) return w.failure
   if (w.status === 'stalled') return WORKER_STALLED_WHY
   if (w.status === 'queued' && w.heldBy) return `held: ${w.heldBy}`
+  if (w.status === 'usage-limit') return usageLimitResumes(w.limitUntil, now)
   return undefined
 }
 
@@ -234,17 +248,19 @@ export function workerIsOpen(w: Pick<WorkerEntry, 'status' | 'old'>): boolean {
 type WireWorker = Pick<
   CoreWorkerRow,
   'id' | 'label' | 'purpose' | 'kind' | 'goal' | 'doneWhen' | 'model' | 'startedBy' | 'status' | 'failure' | 'createdAt' | 'updatedAt'
-> & { heldBy?: string | null; need?: Need | null; turnRunning?: boolean }
+> & { heldBy?: string | null; need?: Need | null; turnRunning?: boolean; limitUntil?: number | null }
 
 const STARTED_BY: Record<CoreWorkerRow['startedBy'], WorkerEntry['startedBy']> = { lead: 'lead', human: 'you' }
 
 /** A worker's row, nested under its feature's sidebar row. */
 export function workerEntry(w: WireWorker): WorkerEntry {
+  const status = shownWorkerStatus(w)
   return {
     id: w.id,
     label: w.label,
     purpose: w.purpose,
-    status: shownWorkerStatus(w),
+    status,
+    ...(status === 'usage-limit' && typeof w.limitUntil === 'number' ? { limitUntil: w.limitUntil } : {}),
     ...(w.need ? { need: w.need } : {}),
     ...(w.kind !== 'unassigned' ? { kind: w.kind } : {}),
     startedBy: STARTED_BY[w.startedBy],
@@ -282,7 +298,14 @@ export function workerAssignment(w: WireWorker): WorkerAssignment {
  * shows-working-with-nothing-running), not once it has, landed, dropped or failed.
  */
 export function workerCanHandBack(status: WorkerStatus): boolean {
-  return status === 'needs-you' || status === 'working' || status === 'idle' || status === 'queued' || status === 'stalled'
+  return (
+    status === 'needs-you' ||
+    status === 'working' ||
+    status === 'idle' ||
+    status === 'usage-limit' ||
+    status === 'queued' ||
+    status === 'stalled'
+  )
 }
 
 /**

@@ -674,7 +674,7 @@ describe('the Conversations page', () => {
     expect(onCloseConversations).not.toHaveBeenCalled()
   })
 
-  it('opens from the sidebar’s last row, past its five', () => {
+  it('opens from the sidebar’s "Epics" heading', () => {
     threads = Array.from({ length: 7 }, (_, i) => ({ ...entry(`sess_${i}`, `Chat ${i}`, i + 1), lastHumanAt: i === 6 ? Date.now() : undefined }))
     const onOpenConversations = vi.fn()
     render(
@@ -685,7 +685,7 @@ describe('the Conversations page', () => {
         <ProjectWorkspace projectId="proj_1" talk={talk()} onOpenConversations={onOpenConversations} />
       </SidebarThreadsProvider>,
     )
-    fireEvent.click(within(sidebar()).getByRole('button', { name: 'All 7 epics' }))
+    fireEvent.click(within(sidebar()).getByRole('button', { name: 'Epics' }))
     expect(onOpenConversations).toHaveBeenCalledTimes(1)
   })
 })
@@ -911,7 +911,7 @@ describe('a live project chat', () => {
     threads = [entry('sess_1', 'Audit the journal', 2_000), { ...entry('sess_old', 'An older idea'), lastHumanAt: undefined }]
     mountWithSidebar(talk(), { onOpenConversations: () => {} })
     expect(orchestratorChats()).toEqual(['Audit the journal'])
-    expect(within(sidebar()).getByText('All 2 epics')).toBeTruthy()
+    expect(within(sidebar()).getByRole('button', { name: 'Epics' }).title).toBe('All 2 epics')
   })
 
   it('keeps the chat in front in the address, and a reload reopens it', async () => {
@@ -1154,6 +1154,7 @@ describe('the project drive’s Scenarios worker (drive-chats-become-workers dec
         placement: null,
         need: null,
         turnRunning: false,
+        limitUntil: null,
       },
     ]
   })

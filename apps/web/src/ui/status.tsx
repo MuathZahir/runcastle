@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { USAGE_LIMIT_WORDS } from '@runcastle/core'
 import type {
   FindingSeverity,
   RunStatus,
@@ -11,6 +12,7 @@ import type { CheckRow, CheckTone } from '../lib/feature-ui'
 import {
   IconAlert,
   IconCheck,
+  IconPause,
   IconShield,
   IconSparkle,
   PhaseIcon,
@@ -296,6 +298,16 @@ export function SessionStatusDot({ status }: { status: SessionStatus }) {
       )}
     />
   )
+}
+
+/**
+ * What the usage limit holds — a chat, a worker, a feature — as one still mark:
+ * a small pause in the tertiary grey. Quiet, not an alarm, and unlike the
+ * working spinner, the parked hollow dot and a queued worker's clock. No tile
+ * behind it. `role="img"`, named "Waiting for the usage limit".
+ */
+export function UsageLimitMark({ size = 10 }: { size?: number }) {
+  return <IconPause size={size} role="img" aria-hidden={false} aria-label={USAGE_LIMIT_WORDS} className="shrink-0 text-text-tertiary" />
 }
 
 /** Review-figure tones: absence is neutral, never green. */

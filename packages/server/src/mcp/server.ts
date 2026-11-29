@@ -28,6 +28,7 @@ import type {
   DependencyRef,
   DesignState,
   DriveCallResult,
+  Feature,
   FeatureStatus as FeatureStatusT,
   FindingSource as FindingSourceT,
   Involvement,
@@ -65,6 +66,7 @@ import {
   READY_CHECK_MAX,
   READY_SCENARIOS_MAX,
   maskedCall,
+  usageLimitWords,
   workerFeatureId,
 } from '@runcastle/core'
 import {
@@ -88,7 +90,7 @@ import { appendSaw, readSaw } from '../services/review-saw'
 import { captureReviewShot } from '../services/review-capture'
 import type { LaunchSessionOptions } from '../launcher/launcher'
 import { getRuntimeCtx } from '../launcher/runtime'
-import { getSessionRow, mostRecentLiveSession } from '../launcher/sessions'
+import { getSessionRow, limitHoldsByFeature, mostRecentLiveSession } from '../launcher/sessions'
 import {
   createFeature,
   declareReady,
@@ -99,7 +101,7 @@ import {
   type ReadyAutoMerge,
   requireNotStopped,
 } from '../services/features'
-import { needOf } from '../services/feature-need'
+import { featureWorking, needOf } from '../services/feature-need'
 import { clearWait, setWait, waitOf } from '../services/waits'
 import { humanTypedAt } from '../services/lead-status'
 import { launchLeadByLevel } from '../services/lead-start'
@@ -668,6 +670,8 @@ export interface FeatureStatusView {
   humanTypedAt: number | null
   /** How many of the feature's workers show each status (Working only while a turn runs); a status with none is absent. */
   workerCounts: Partial<Record<ShownWorkerStatus, number>>
+  /** While the usage limit holds its lead or a worker and nothing of it runs: "Waiting for the usage limit · resumes 14:05". */
+  usageLimit?: string
   latestReady: ReadyDeclaration | null
   /** Defects the feature's reviews reported that nothing has resolved yet. */
   openFindings: number
@@ -676,6 +680,13 @@ export interface FeatureStatusView {
   dependsOn: DependencyMark[]
   /** Every doc in the feature's docs dir, by size; read one with read_feature_doc. */
   docs: { relPath: string; bytes: number }[]
+}
+
+/** The feature's usage-limit line, while the limit holds it and nothing of it runs or needs the human. */
+function usageLimitOf(ctx: AppCtx, feature: Feature): Pick<FeatureStatusView, 'usageLimit'> {
+  if (feature.status !== 'active' || featureWorking(ctx, feature.id) || needOf(ctx, feature)) return {}
+  const until = limitHoldsByFeature(ctx, [feature.id]).get(feature.id)
+  return until === undefined ? {} : { usageLimit: usageLimitWords(until) }
 }
 
 export function featureStatusView(ctx: AppCtx, reader: FeatureReader): FeatureStatusView {
@@ -693,6 +704,7 @@ export function featureStatusView(ctx: AppCtx, reader: FeatureReader): FeatureSt
     involvement: feature.involvement,
     humanTypedAt: humanTypedAt(ctx, feature.id),
     workerCounts,
+    ...usageLimitOf(ctx, feature),
     latestReady: listReadyDeclarations(ctx, feature.id).at(-1) ?? null,
     openFindings: openDefectsOf(ctx, feature.id).length,
     designs: leadDesigns(ctx, feature.id).map(({ title, state }) => ({ title, state })),
@@ -2331,22 +2343,26 @@ function featureIndexLine(feature: FeatureListItem, workerState = ''): string {
   return `${feature.slug} — ${feature.title} [${workerState ? `in flight: ${workerState}` : 'in flight'}]${edges}`
 }
 
-/** An in-flight feature's workers for its index line, as shown: `2 working, 1 needs you, 1 idle`; empty when it has none in play. */
+/** An in-flight feature's state for its index line: whether the usage limit holds it, then its workers as shown, `2 working, 1 needs you, 1 idle`; empty when it has none in play. */
 function workerStateOf(ctx: AppCtx, feature: FeatureListItem): string {
   if (feature.status !== 'active') return ''
   // As shown: a worker with no turn running is not "working" (a-worker-never-shows-working-with-nothing-running decision 1).
   const shown = listWorkers(ctx, feature.id).map((w) => shownStatusOf(ctx, w))
   const count = (status: ShownWorkerStatus) => shown.filter((s) => s === status).length
-  return [
+  // Held for the usage limit with nothing running and nothing asked of the human: it carries on by itself.
+  const held =
+    feature.limitUntil !== null && !feature.working && !feature.need ? [usageLimitWords(feature.limitUntil).toLowerCase()] : []
+  const workers = [
     [count('working'), 'working'],
     [count('queued'), 'queued'],
     [count('needs-you'), 'needs you'],
     [count('stalled'), 'stalled'],
+    [count('usage-limit'), 'waiting for the usage limit'],
     [count('idle'), 'idle'],
   ]
     .filter(([n]) => n !== 0)
     .map(([n, label]) => `${n} ${label}`)
-    .join(', ')
+  return [...held, ...workers].join(', ')
 }
 
 /**

@@ -1,4 +1,4 @@
-import type { Need } from '@runcastle/core'
+import { USAGE_LIMIT_WORDS, type Need } from '@runcastle/core'
 import { PANEL_VIEW_LABEL, type PanelView } from '../../lib/feature-ui/panel'
 import type { FeatureStatus } from '../../lib/feature-ui/status-line'
 import { ticketCount, ticketCountText } from '../../lib/feature-ui/tickets'
@@ -45,19 +45,22 @@ export function phoneViewChoices(
  * A feature's status in the chat bar's terms (a-simpler-feature-top-bar
  * decision 12): the same short words the desktop bar shows, never the reason,
  * which the chat it opens says. "Needs you" and "Ready to test" wear the amber
- * dot; with `onOpen`, a tap goes where the desktop click goes.
+ * dot; with `onOpen`, a tap goes where the desktop click goes. A feature the
+ * usage limit holds says the short form: the phone's bar has no room for when it resumes.
  */
 export function featurePhoneStatus(status: FeatureStatus | undefined, onOpen?: () => void): PhoneChatStatus | undefined {
   if (!status) return undefined
   const tone = status.kind === 'needsYou' ? 'waiting' : status.kind === 'working' ? 'working' : 'quiet'
-  return { words: status.label, tone, ...(onOpen ? { onOpen } : {}) }
+  const words = status.kind === 'limit' ? USAGE_LIMIT_WORDS : status.label
+  return { words, tone, ...(onOpen ? { onOpen } : {}) }
 }
 
 /** A thread's need or state in the chat bar's terms, in the words every thread list uses. */
 export function threadPhoneStatus(
-  thread: { state: ThreadState; need: Need | null } | undefined,
+  thread: { state: ThreadState; need: Need | null; limitUntil?: number | undefined } | undefined,
 ): PhoneChatStatus | undefined {
   if (thread?.need) return { words: `Needs you · ${thread.need.why}`, tone: 'waiting' }
   if (thread?.state === 'working') return { words: 'Working', tone: 'working' }
+  if (thread?.limitUntil !== undefined) return { words: USAGE_LIMIT_WORDS, tone: 'quiet' }
   return undefined
 }

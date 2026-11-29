@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { INVOLVEMENT_HINT, INVOLVEMENT_LABEL, INVOLVEMENT_LEVELS, INVOLVEMENT_NAME, type Involvement } from '@runcastle/core'
+import { INVOLVEMENT_HINT, INVOLVEMENT_LABEL, INVOLVEMENT_LEVELS, INVOLVEMENT_NAME, usageLimitWords, type Involvement } from '@runcastle/core'
 import { IconArrowLeft, IconChevronDown, IconMore, IconPlus } from '../../icons'
 import type { PanelView } from '../../lib/feature-ui/panel'
 import { sidebarThreadOrder, useSidebarThreads } from '../../lib/sidebar-threads'
@@ -122,8 +122,9 @@ export function PhoneChatBar({
           {threads.map((t) => (
             <SheetRow
               key={t.id}
-              icon={<ThreadGlyph state={t.state} />}
+              icon={<ThreadGlyph state={t.state} limitUntil={t.state === 'idle' ? t.limitUntil : undefined} />}
               label={t.title}
+              {...(t.state === 'idle' && t.limitUntil !== undefined ? { hint: usageLimitWords(t.limitUntil) } : {})}
               current={t.id === published.current}
               onClick={after(() => published.pick(t.id))}
             />

@@ -1,3 +1,4 @@
+import { USAGE_LIMIT_WORDS } from '@runcastle/core'
 import { WORKER_STATUS_TONE } from '../../lib/workers'
 import type { WorkerKind, WorkerStatus } from '../../lib/workers'
 import { IconPlay } from '../../icons'
@@ -32,6 +33,7 @@ export const WORKER_STATUS_PLAIN: Record<WorkerStatus, string> = {
   queued: 'Waiting to start',
   working: 'Working',
   idle: 'Idle',
+  'usage-limit': USAGE_LIMIT_WORDS,
   'needs-you': 'Needs you',
   'handed-back': 'Handed back',
   landed: 'Landed',

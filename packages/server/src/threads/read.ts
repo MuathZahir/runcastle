@@ -18,7 +18,7 @@ import { eq, inArray } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { features, projects, sessions, workers } from '../db/schema'
 import { GateError } from '../errors'
-import { featureSessions, getSessionRow, projectSessions, setSessionTitle } from '../launcher/sessions'
+import { featureSessions, getLimitHold, getSessionRow, projectSessions, setSessionTitle } from '../launcher/sessions'
 import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
@@ -209,8 +209,15 @@ function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEn
     updatedAt: events.at(-1)?.at ?? row.createdAt ?? 0,
     lastHumanAt: lastHumanAt(events),
     runtime: row.runtime ?? DEFAULT_RUNTIME,
+    ...limitOf(ctx, row.id),
     ...epicLookOf(row),
   }
+}
+
+/** When the usage limit holds the thread, when it wakes; nothing when nothing holds it. */
+function limitOf(ctx: AppCtx, threadId: string): Pick<ThreadEntry, 'limitUntil'> {
+  const hold = getLimitHold(ctx, threadId)
+  return hold ? { limitUntil: hold.at } : {}
 }
 
 /** What a feature's lead is doing, as {@link leadState} reads it: its turn, never a need. */
@@ -367,6 +374,7 @@ function freshEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEnt
     createdAt: row.createdAt ?? 0,
     updatedAt: row.createdAt ?? 0,
     runtime: row.runtime ?? DEFAULT_RUNTIME,
+    ...limitOf(ctx, row.id),
     ...epicLookOf(row),
   }
 }
@@ -390,6 +398,7 @@ function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): Thre
     updatedAt: row.endedAt ?? row.createdAt ?? 0,
     runtime: row.runtime ?? DEFAULT_RUNTIME,
     readOnlyTranscript: true,
+    ...limitOf(ctx, row.id),
     ...epicLookOf(row),
   }
 }

@@ -64,7 +64,7 @@ import {
   requireProjectById,
   rowToFeature,
 } from './repo'
-import { activeSessionsForFeature, featureSessions, newestThread } from '../launcher/sessions'
+import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread } from '../launcher/sessions'
 import { endSession } from '../pty/end-session'
 import { leadState, NO_LEAD, seedFromTranscript } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
@@ -139,6 +139,12 @@ export interface FeatureListItem extends Omit<Feature, 'brief'> {
   upNextProblem: string | null
   /** What it needs from the human, or null (`services/feature-need.ts`). */
   need: Need | null
+  /**
+   * When the usage limit lets it carry on (ms): the earliest wake among its
+   * lead chats and its workers in play the limit holds; null when nothing of
+   * it is held. A need, a failure and a running turn outrank it on screen.
+   */
+  limitUntil: number | null
 }
 
 export interface FeatureFull {
@@ -157,6 +163,8 @@ export interface FeatureFull {
   working: boolean
   /** See {@link FeatureListItem.need}: the header, the sidebar and the pings read one answer. */
   need: Need | null
+  /** See {@link FeatureListItem.limitUntil}. */
+  limitUntil: number | null
 }
 
 export interface CreateFeatureInput {
@@ -489,6 +497,7 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
       : null,
     working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
     need: needOf(ctx, feature),
+    limitUntil: feature.status === 'active' ? (limitHoldsByFeature(ctx, [id]).get(id) ?? null) : null,
   }
 }
 
@@ -507,10 +516,9 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
   const ticketStatuses = ticketStatusCounts(ctx, projectId)
   const working = workersWorkingByFeature(ctx, projectId)
   const workerShares = workerProgressByFeature(ctx, projectId)
-  const waits = waitsByFeature(
-    ctx,
-    projectFeatures.filter((f) => f.status === 'active').map((f) => f.id),
-  )
+  const active = projectFeatures.filter((f) => f.status === 'active').map((f) => f.id)
+  const waits = waitsByFeature(ctx, active)
+  const holds = limitHoldsByFeature(ctx, active)
 
   return projectFeatures.map(({ brief: _brief, ...feature }) => {
     const byStatus = ticketStatuses.get(feature.id)
@@ -538,6 +546,7 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
       blocks: deps.blocks.get(feature.id) ?? [],
       upNextProblem: feature.upNext && feature.status === 'draft' ? (problems.get(feature.id) ?? null) : null,
       need: needOf(ctx, feature, waits.get(feature.id) ?? []),
+      limitUntil: holds.get(feature.id) ?? null,
     }
   })
 }

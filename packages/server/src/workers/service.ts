@@ -18,6 +18,7 @@ import {
   type WorkerStatus,
   type ShownWorkerStatus,
   shownWorkerStatus,
+  usageLimitWords,
   IN_PLAY_WORKER_STATUSES,
   isDriveWorkerKind,
   isUsageLimitText,
@@ -1734,9 +1735,18 @@ export function turnRunning(ctx: AppCtx, id: string): boolean {
   return agentHost(ctx).isRunning(id) && getSessionRow(ctx, id)?.awaitingInput === false
 }
 
-/** The status a worker shows, the web's and the agents' alike: a `working` one with no turn running reads idle. */
+/**
+ * The status a worker shows, the web's and the agents' alike: a `working` one
+ * with no turn running reads idle, or waiting for the usage limit while the
+ * limit holds its chat.
+ */
 export function shownStatusOf(ctx: AppCtx, w: WorkerRow): ShownWorkerStatus {
-  return shownWorkerStatus({ status: w.status, need: threadNeed(ctx, w), turnRunning: turnRunning(ctx, w.id) })
+  return shownWorkerStatus({
+    status: w.status,
+    need: threadNeed(ctx, w),
+    turnRunning: turnRunning(ctx, w.id),
+    limitUntil: getLimitHold(ctx, w.id)?.at ?? null,
+  })
 }
 
 /** A worker as the lead reads it in `get_feature_context` (spec, "Lead tools"). */
@@ -1747,6 +1757,8 @@ export interface LeadWorker {
   kind: WorkerKind
   /** As shown: Working only while a turn runs (decision 1). */
   status: ShownWorkerStatus
+  /** While `status` is `usage-limit`: "Waiting for the usage limit · resumes 14:05". */
+  usageLimit?: string
   startedBy: WorkerStartedBy
   model: string
   branch: string | null
@@ -1758,12 +1770,16 @@ export interface LeadWorker {
 }
 
 export function leadWorkers(ctx: AppCtx, featureId: string): LeadWorker[] {
-  return listWorkers(ctx, featureId).map((w) => ({
+  return listWorkers(ctx, featureId).map((w) => {
+    const status = shownStatusOf(ctx, w)
+    const hold = status === 'usage-limit' ? getLimitHold(ctx, w.id) : undefined
+    return {
     id: w.id,
     label: w.label,
     purpose: w.purpose,
     kind: w.kind,
-    status: shownStatusOf(ctx, w),
+    status,
+    ...(hold ? { usageLimit: usageLimitWords(hold.at) } : {}),
     startedBy: w.startedBy,
     model: w.model,
     branch: w.branch,
@@ -1773,5 +1789,6 @@ export function leadWorkers(ctx: AppCtx, featureId: string): LeadWorker[] {
       ? { handback: { summary: w.handbackSummary, commits: w.handbackCommits ?? [], files: w.handbackFiles ?? [] } }
       : {}),
     ...(w.outcome ? { outcome: { did: w.outcome, ...(w.outcomeNote ? { note: w.outcomeNote } : {}) } } : {}),
-  }))
+    }
+  })
 }

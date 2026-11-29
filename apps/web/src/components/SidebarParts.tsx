@@ -1,7 +1,8 @@
 import { HelpMenu } from './HelpMenu'
 import { createContext, Fragment, useContext, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react'
-import { Button, cx, Dialog, DialogFooter, DialogHeader, IconButton, Spinner, StatusDot, Tooltip } from '../ui'
+import { usageLimitWords } from '@runcastle/core'
+import { Button, cx, Dialog, DialogFooter, DialogHeader, IconButton, Spinner, StatusDot, Tooltip, UsageLimitMark } from '../ui'
 import type { DriveState } from '../lib/workspace'
 import type { StatusTone } from '../ui'
 import type { FeatureListItem } from '../lib/api'
@@ -12,6 +13,7 @@ import { ThreadStateMark } from './chat/thread/ThreadState'
 import {
   agentDriveLine,
   agentDriver,
+  limitHeldUntil,
   needsMe,
   stopAgentDriveConfirm,
   progressState,
@@ -94,17 +96,20 @@ export function FeatureProgressIcon({ f, size, label }: { f: FeatureListItem; si
 
 /**
  * A row's second line, in the status line's own words (needs-you-is-the-agent-
- * s-call decision 15): "Needs you · <the agent's line>", "Working", "Idle",
+ * s-call decision 15): "Needs you · <the agent's line>", "Working", "Waiting
+ * for the usage limit · resumes 14:05", "Idle",
  * "Merged", or its shelf. An up-next draft says what it starts after, or the
  * problem that keeps it from starting (decision 16).
  */
-export function featureStateWords(f: FeatureListItem): string {
+export function featureStateWords(f: FeatureListItem, now: number = Date.now()): string {
   const need = needsMe(f)
   if (need) return `Needs you · ${need.why}`
   if (f.status === 'draft') return rowChip(f).text
   if (f.status === 'shipped') return 'Merged'
   if (f.status === 'archived') return 'Archived'
-  return triageOf(f) === 'working' ? 'Working' : 'Idle'
+  if (triageOf(f) === 'working') return 'Working'
+  const held = limitHeldUntil(f)
+  return held !== null ? usageLimitWords(held, 'long', now) : 'Idle'
 }
 
 /** The one trailing dot: amber when it needs you; none otherwise. */
@@ -539,32 +544,6 @@ function ShelfHead({
 }
 
 /**
- * "All features" (epics-hold-their-own-work decisions 2, 8): the one row where
- * the Backlog, Shipped and Archived shelves stood, with the shelves' look and an
- * arrow, and no count. It opens the All features page; `current` while that
- * page is in front.
- */
-export function AllFeaturesRow({ icon, current = false, onOpen }: { icon: ReactNode; current?: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-current={current ? 'page' : undefined}
-      onClick={onOpen}
-      className={cx(
-        'group/head flex h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left transition-colors duration-(--dur-1) ease-app',
-        current ? SIDEBAR_CARD : HOVER,
-      )}
-    >
-      <span className={cx('inline-flex shrink-0 [&>svg]:size-4', current ? 'text-text' : 'text-icon')}>{icon}</span>
-      <span className={cx('flex-1 text-md', current ? 'font-medium text-text' : 'text-text-secondary group-hover/head:text-text')}>
-        All features
-      </span>
-      <IconArrowRight size={14} className="text-icon" />
-    </button>
-  )
-}
-
-/**
  * A folded shelf: Backlog, Shipped, Archived. Opened, its rows are the same
  * two-line rows as every lane; `cap` shows that many, then "Show N more".
  * Absent when empty. Folded unless `defaultOpen`; `open`/`onOpenChange` to control it.
@@ -678,13 +657,13 @@ export function visibleThreads(
 
 /**
  * A thread's leading mark, in a fixed column so the titles after it line up:
- * a spinner while it works, the amber dot while it waits on you, the chat glyph
- * at rest.
+ * a spinner while it works, the amber dot while it waits on you, a still
+ * pause while the usage limit holds it, the chat glyph at rest.
  */
-export function ThreadGlyph({ state }: { state: ThreadState }) {
+export function ThreadGlyph({ state, limitUntil }: { state: ThreadState; limitUntil?: number | undefined }) {
   return (
     <span className="inline-flex size-4 shrink-0 items-center justify-center text-icon">
-      {state === 'idle' ? <IconMessage size={14} /> : <ThreadStateMark state={state} />}
+      {state === 'idle' && limitUntil === undefined ? <IconMessage size={14} /> : <ThreadStateMark state={state} limitUntil={limitUntil} />}
     </span>
   )
 }
@@ -746,11 +725,13 @@ export function SidebarThreadRow({
   const bare = mark === null
   // A chat that needs you says why under its title, in its agent's own line
   // (needs-you-is-the-agent-s-call decisions 3, 6); its amber mark is the one dot.
-  const about = thread.need ? `Needs you · ${thread.need.why}` : null
   const state = thread.need ? 'waiting' : thread.state
+  // A chat the usage limit holds says so the same way, quietly, with when it resumes.
+  const held = state === 'idle' ? thread.limitUntil : undefined
+  const about = thread.need ? `Needs you · ${thread.need.why}` : held !== undefined ? usageLimitWords(held) : null
   const line = (
     <>
-      <ThreadGlyph state={state} />
+      <ThreadGlyph state={state} limitUntil={held} />
       <span
         className={cx(
           'min-w-0 flex-1 truncate text-md',
@@ -907,7 +888,7 @@ export function SidebarThreadList({
 /**
  * A worker's 12px mark on its row's second line, where a feature row shows its
  * progress glyph: a chat bubble waiting on you or idle, a spinner working, a
- * clock queued, a red alert failed, an amber one stalled, an arrow handed back, the merge glyph
+ * still pause waiting for the usage limit, a clock queued, a red alert failed, an amber one stalled, an arrow handed back, the merge glyph
  * landed, a cross dropped, a lock for an old chat's read-only transcript.
  */
 export function WorkerMark({ worker }: { worker: Pick<WorkerEntry, 'status' | 'old'> }) {
@@ -916,6 +897,8 @@ export function WorkerMark({ worker }: { worker: Pick<WorkerEntry, 'status' | 'o
     case 'needs-you':
     case 'idle':
       return <IconMessage size={12} className="shrink-0 text-icon" />
+    case 'usage-limit':
+      return <UsageLimitMark size={12} />
     case 'working':
       return <Spinner size="sm" />
     case 'queued':

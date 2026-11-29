@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { isReadyToTestWhy } from "@runcastle/core";
-import { cx } from "../ui";
+import { isReadyToTestWhy, USAGE_LIMIT_WORDS, usageLimitResumes, usageLimitWords } from "@runcastle/core";
+import { cx, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
-import { needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
+import { limitHeldUntil, needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
 import {
   workerGroups,
@@ -97,11 +97,8 @@ export const NEED_VARS =
 /** A lone feature has no epic colour: what needs you there wears the app's accent. */
 export const LONE_NEED_VARS =
   "[--need:var(--color-accent)] [--need-text:var(--color-accent-text)]";
-const NEED_FILL = "bg-[color-mix(in_oklab,var(--need)_10%,transparent)]";
-/** A needs-you row's hover: its own tint, deeper, never the grey of a plain row. */
-const NEED_HOVER = "hover:bg-[color-mix(in_oklab,var(--need)_18%,transparent)]";
-const NEED_TILE =
-  "size-[18px] -m-px rounded-[5px] bg-[color-mix(in_oklab,var(--need)_20%,transparent)] ring-1 ring-inset ring-[color-mix(in_oklab,var(--need)_40%,transparent)] text-(--need-text)";
+/** A needs-you row's mark: the icon alone in the epic's colour, no tile behind it (a-calmer-sidebar-again). */
+const NEED_TILE = "text-(--need-text)";
 
 /** A mark outside the tray (an epic's own question), in the epic's colour, soft enough to sit beside grey. */
 const SOFT_EPIC =
@@ -193,17 +190,47 @@ function hasFailedWorker(workers: FeatureWorkers | undefined): boolean {
   return !!workers?.entries.some((w) => !w.old && w.status === "failed");
 }
 
-/** A feature's leading mark: ready to test, a question, a failed worker, a stuck up-next, the spinner while it works, or none. */
-function featureMark(f: FeatureListItem, failed: boolean): ReactNode {
+/**
+ * A feature's mark: a small dot, never an icon, so a row never reads as a second
+ * epic head. The epic's colour when it needs you, red when something broke, a
+ * small spinner while it works, a still pause while the usage limit holds it,
+ * a hollow dot when parked, nothing at rest.
+ */
+function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
   const need = needsMe(f);
   if (need)
     return (
-      <NeedMark lit kind={isReadyToTestWhy(need.why) ? "ready" : "question"} />
+      <span
+        role="img"
+        aria-label={NEED_LABEL[isReadyToTestWhy(need.why) ? "ready" : "question"]}
+        className="size-1.5 rounded-full bg-(--need)"
+      />
     );
-  if (failed) return <NeedMark kind="failed" />;
-  if (upNextProblem(f)) return <NeedMark kind="stuck" />;
-  if (triageOf(f) === "working") return <WorkingMark />;
-  if (triageOf(f) === "drafts") return <ParkedMark />;
+  if (failed || upNextProblem(f))
+    return (
+      <span
+        role="img"
+        aria-label={NEED_LABEL[failed ? "failed" : "stuck"]}
+        className="size-1.5 rounded-full bg-danger"
+      />
+    );
+  if (triageOf(f) === "working")
+    return (
+      <span
+        role="img"
+        aria-label="Working"
+        className="size-2.5 rounded-full border-[1.5px] border-[color-mix(in_oklab,var(--color-text-tertiary)_30%,transparent)] border-t-text-tertiary [animation:spin_1.1s_linear_infinite]"
+      />
+    );
+  if (limitHeldUntil(f) !== null) return <UsageLimitMark />;
+  if (triageOf(f) === "drafts")
+    return (
+      <span
+        role="img"
+        aria-label="Parked"
+        className="size-1.5 rounded-full border border-icon"
+      />
+    );
   return null;
 }
 
@@ -215,6 +242,8 @@ function featureTooltip(f: FeatureListItem, failed: boolean): string {
   if (failed) return `${f.title} — a worker failed · ${ago}`;
   const problem = upNextProblem(f);
   if (problem) return `${f.title} — ${problem}`;
+  const held = limitHeldUntil(f);
+  if (held !== null) return `${f.title} — ${usageLimitWords(held)} · ${ago}`;
   return `${f.title} · ${ago}`;
 }
 
@@ -293,8 +322,8 @@ function EpicFeatureRow({
 }: {
   f: FeatureListItem;
   /**
-   * A lone feature's own row (new-work-finds-its-own-home decision 2): its mark
-   * stands in the epics' icon column, and a quiet branch holds it when it has none.
+   * A quick feature's own row, outside any card: its title starts at the
+   * section's edge, under the "Quick features" heading.
    */
   lone?: boolean;
   active: boolean;
@@ -320,13 +349,12 @@ function EpicFeatureRow({
       data-feature-row={f.id}
       data-needs-you={asking ? "" : undefined}
       className={cx(
-        "group/nav relative flex h-8 shrink-0 items-center gap-2 rounded-md pr-1 pl-2 transition-colors duration-(--dur-1) ease-app",
+        // Under its epic, not beside it: the title starts under the epic's name, smaller and quieter, its mark at the end (a-calmer-sidebar-again).
+        "group/nav relative flex h-7 shrink-0 items-center gap-2 rounded-md pr-1 transition-colors duration-(--dur-1) ease-app",
+        lone ? "pl-1" : "pl-8.5",
         active
           ? SIDEBAR_CARD + " rounded-md"
-          : asking
-            ? NEED_HOVER
-            : "hover:bg-surface-hover",
-        asking && NEED_FILL,
+          : "hover:bg-surface-hover",
       )}
       onContextMenu={menu ? openRowMenu : undefined}
     >
@@ -338,18 +366,13 @@ function EpicFeatureRow({
         onClick={() => onSelect(f.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
-      {lone ? (
-        <span className="pointer-events-none inline-flex w-8 shrink-0 items-center justify-center text-icon">
-          {featureMark(f, failed) ?? <IconBranch size={15} />}
-        </span>
-      ) : (
-        <span className="pointer-events-none inline-flex size-4 shrink-0 items-center justify-center">
-          {featureMark(f, failed)}
-        </span>
-      )}
+      {/* Its dot starts where the epic's name does; the title sits past it. Kept empty at rest so titles line up. */}
+      <span className="pointer-events-none inline-flex w-2.5 shrink-0 items-center justify-center">
+        {rowDot(f, failed)}
+      </span>
       <span
         className={cx(
-          "pointer-events-none min-w-0 flex-1 truncate text-md",
+          "pointer-events-none min-w-0 flex-1 truncate text-sm",
           active || asking
             ? "text-text"
             : quiet
@@ -363,16 +386,6 @@ function EpicFeatureRow({
       >
         {f.title}
       </span>
-      {asking && (
-        // The unread dot; it steps aside for "+" and "…" on hover.
-        <span
-          aria-hidden
-          className={cx(
-            "pointer-events-none mr-1.5 size-2 shrink-0 rounded-full bg-(--need)",
-            (menu || onNewWorker) && CONCEAL,
-          )}
-        />
-      )}
       {arrow ? (
         <Disclosure
           open={workersOpen}
@@ -400,14 +413,18 @@ function EpicFeatureRow({
 }
 
 /**
- * A waiting worker's few quiet words at its row's end: "held" while its
- * account's usage limit holds it — the reason is too long for one line, so it
- * is the row's tooltip — or "waiting" while a drive review waits for the
- * project's one drive. Lower case, as the fold line's counts are.
+ * A waiting worker's few quiet words at its row's end: "held" while a queued
+ * worker's account hold keeps it from starting — the reason is too long for
+ * one line, so it is the row's tooltip — or "waiting" while a drive review
+ * waits for the project's one drive; "resumes 14:05" while the usage limit
+ * holds its chat (its tooltip says the whole line). Lower case, as the fold
+ * line's counts are.
  */
 export function waitingWords(
-  w: Pick<WorkerEntry, "status" | "heldBy">,
+  w: Pick<WorkerEntry, "status" | "heldBy" | "limitUntil">,
+  now: number = Date.now(),
 ): string | undefined {
+  if (w.status === "usage-limit") return usageLimitResumes(w.limitUntil, now);
   if (w.status !== "queued") return undefined;
   return w.heldBy ? "held" : "waiting";
 }
@@ -441,6 +458,8 @@ function EpicWorkerRow({
     <IconAlert size={14} className="text-warning" aria-label="Stalled" />
   ) : w.status === "working" ? (
     <WorkingMark />
+  ) : w.status === "usage-limit" ? (
+    <UsageLimitMark size={12} />
   ) : w.status === "queued" ? (
     <IconClock size={14} className="text-icon" aria-label="Waiting" />
   ) : null;
@@ -470,7 +489,7 @@ function EpicWorkerRow({
             ? "text-text"
             : stalled
               ? "text-warning-text"
-              : w.status === "queued"
+              : w.status === "queued" || w.status === "usage-limit"
                 ? "text-text-tertiary"
                 : "text-text-secondary",
           active && "font-medium",
@@ -548,9 +567,12 @@ export function EpicFeature({
       >
         <span
           aria-hidden
-          className="pointer-events-none absolute top-0.5 bottom-1.5 left-[15.5px] w-px bg-border-subtle"
+          className={cx(
+            "pointer-events-none absolute top-0.5 bottom-1.5 w-px bg-border-subtle",
+            lone ? "left-[9.5px]" : "left-[37.5px]",
+          )}
         />
-        <div className="ml-5 flex flex-col gap-px">
+        <div className={cx("flex flex-col gap-px", lone ? "ml-3" : "ml-10")}>
           {live.map((w) => (
             <EpicWorkerRow
               key={w.id}
@@ -570,22 +592,37 @@ export function EpicFeature({
 // The fold
 // ---------------------------------------------------------------------------
 
-/** How the folded features read: "3 working · 1 idle · 1 up next", the empty counts left out. */
+/** How the folded features read: "3 working · 1 waiting for the usage limit · 1 idle · 1 up next", the empty counts left out. */
 function foldWords(items: readonly EpicFeatureItem[]): {
   working: number;
+  limit: number;
   idle: number;
   upNext: number;
 } {
   let working = 0;
+  let limit = 0;
   let idle = 0;
   let upNext = 0;
   for (const { feature: f } of items) {
     const lane = triageOf(f);
     if (lane === "upNext") upNext++;
     else if (lane === "working") working++;
+    else if (limitHeldUntil(f) !== null) limit++;
     else idle++;
   }
-  return { working, idle, upNext };
+  return { working, limit, idle, upNext };
+}
+
+/** The fold's counts in words, the empty ones left out. */
+function countWords({ working, limit, idle, upNext }: ReturnType<typeof foldWords>): string {
+  return [
+    working > 0 && `${working} working`,
+    limit > 0 && `${limit} ${USAGE_LIMIT_WORDS.toLowerCase()}`,
+    idle > 0 && `${idle} idle`,
+    upNext > 0 && `${upNext} up next`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The fold as a row like the others: the spinner in front while any work and it is closed, the counts, and its arrow at the end. */
@@ -602,17 +639,12 @@ function FoldLine({
   label: string;
   workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined;
 }) {
-  const { working, idle, upNext } = foldWords(items);
+  const counts = foldWords(items);
+  const { working, limit } = counts;
   // Something broke behind the fold (a failed worker, a stuck up-next): the red "!" in front while it is closed.
   const failed = items.some((x) => hasFailedWorker(workersFor?.(x.feature)));
   const stuck = items.some((x) => upNextProblem(x.feature));
-  const words = [
-    working > 0 && `${working} working`,
-    idle > 0 && `${idle} idle`,
-    upNext > 0 && `${upNext} up next`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const words = countWords(counts);
   return (
     <button
       type="button"
@@ -628,6 +660,8 @@ function FoldLine({
           <NeedMark kind="stuck" />
         ) : working > 0 && !open ? (
           <WorkingMark />
+        ) : limit > 0 && !open ? (
+          <UsageLimitMark />
         ) : null}
       </span>
       <span className="min-w-0 flex-1 truncate tabular-nums">{words}</span>
@@ -853,6 +887,12 @@ function MotionMark({
     return <NeedMark kind="stuck" />;
   if (items.some((x) => triageOf(x.feature) === "working"))
     return <WorkingMark />;
+  if (items.some((x) => limitHeldUntil(x.feature) !== null))
+    return (
+      <span className="inline-flex size-4 shrink-0 items-center justify-center">
+        <UsageLimitMark />
+      </span>
+    );
   return (
     <span
       aria-hidden
@@ -863,52 +903,27 @@ function MotionMark({
   );
 }
 
-/** "2 working +1": the first kind there is, and how many more behind it; the hover has them all. */
-function motionWords(items: readonly EpicFeatureItem[]): {
-  lead: string;
-  more: number;
-  tip: string;
-} {
-  const { working, idle, upNext } = foldWords(items);
-  const tip = [
-    working > 0 && `${working} working`,
-    idle > 0 && `${idle} idle`,
-    upNext > 0 && `${upNext} up next`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const [n, word] =
-    working > 0
-      ? [working, "working"]
-      : idle > 0
-        ? [idle, "idle"]
-        : [upNext, "up next"];
-  return { lead: `${n} ${word}`, more: items.length - n, tip };
+/** What the work-in-motion token's hover says: "2 working · 1 waiting for the usage limit · 1 idle · 1 up next", the empty counts left out. */
+function motionWords(items: readonly EpicFeatureItem[]): string {
+  return countWords(foldWords(items));
 }
 
 /**
- * One token: a mark, a count and, where there is room, its word. `open` while
- * its drawer is; `compact` drops the word for good (the slim row).
+ * One token: a mark and a bare count (a-calmer-sidebar-again); the hover has
+ * the words. `open` while its drawer is.
  */
 export function TrayToken({
   mark,
   count,
-  word,
-  more,
   open,
-  compact = false,
   onClick,
   label,
   end = false,
 }: {
   mark: ReactNode;
   count: number;
-  word: string;
-  /** "+1": more of other kinds behind it. */
-  more?: number;
   /** A drawer's token: pressed while open. Left out for a token that goes somewhere. */
   open?: boolean;
-  compact?: boolean;
   onClick: () => void;
   label: string;
   /** Pushed to the tray's far end (shipped, which leaves the sidebar). */
@@ -927,24 +942,13 @@ export function TrayToken({
       className={cx(
         "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
         open
-          ? "bg-fill-well text-text ring-1 ring-border-subtle ring-inset"
+          ? "bg-fill-well text-text"
           : "text-text-tertiary hover:bg-surface-hover hover:text-text-secondary",
         end && "ml-auto",
       )}
     >
       {mark}
-      {compact ? (
-        <span>{count + (more ?? 0)}</span>
-      ) : (
-        <>
-          {/* Narrow, the count alone: every kind together, the hover has the split. */}
-          <span className="hidden @max-[250px]/epic:inline">{count + (more ?? 0)}</span>
-          <span className="@max-[250px]/epic:hidden">
-            {count} {word}
-            {!!more && <span className="text-text-tertiary"> +{more}</span>}
-          </span>
-        </>
-      )}
+      <span>{count}</span>
     </button>
   );
 }
@@ -1071,7 +1075,7 @@ export function EpicCardBody({
   const tray =
     rest.length > 0 || parked.length > 0 || shipped > 0 || offMain > 0;
   if (!top && !drawer && !tray) return null;
-  const m = motionWords(rest);
+  const motionTip = motionWords(rest);
   return (
     <div
       role="group"
@@ -1123,27 +1127,22 @@ export function EpicCardBody({
         <div
           role="toolbar"
           aria-label={`${label} · work`}
-          className={cx(
-            "flex items-center gap-0.5 p-1",
-            (top || drawer) && "border-t border-border-subtle",
-          )}
+          // No line over it: the small grey marks already read as the card's foot (a-calmer-sidebar-again).
+          className={cx("flex items-center gap-0.5 px-1 pb-1", !(top || drawer) && "pt-1")}
         >
           {rest.length > 0 && (
             <TrayToken
               mark={<MotionMark items={rest} workersFor={workersFor} />}
-              count={rest.length - m.more}
-              word={m.lead.replace(/^\d+ /, "")}
-              more={m.more}
+              count={rest.length}
               open={drawer === "motion"}
               onClick={() => pick("motion")}
-              label={`${label}: ${m.tip}`}
+              label={`${label}: ${motionTip}`}
             />
           )}
           {parked.length > 0 && (
             <TrayToken
               mark={<ParkedMark />}
               count={parked.length}
-              word="parked"
               open={drawer === "parked"}
               onClick={() => pick("parked")}
               label={`${label}: ${parked.length} parked`}
@@ -1154,7 +1153,6 @@ export function EpicCardBody({
             <TrayToken
               mark={<OffMainMark />}
               count={offMain}
-              word="not on main"
               onClick={() => onOffMain?.()}
               label={`${label}: ${offMain} not on main, open the epic to merge`}
               end
@@ -1164,7 +1162,6 @@ export function EpicCardBody({
             <TrayToken
               mark={<ShippedMark />}
               count={shipped}
-              word="shipped"
               onClick={() => onShipped?.()}
               label={`${label}: ${shipped} shipped, open the list`}
               end={offMain === 0}

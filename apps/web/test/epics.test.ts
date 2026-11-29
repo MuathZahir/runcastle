@@ -185,10 +185,11 @@ describe('the list (SidebarEpics, static markup)', () => {
   const pay = chat('pay', 'Payment System', { need: need('Which provider first?', { threadId: 'pay' }) })
   const ship = chat('ship', 'Shipping')
 
-  it('has no heading of its own, and ends in "All N epics"', () => {
+  it('heads the list with "Epics", the door to every epic, and has no "All N epics" row (a-calmer-sidebar-again)', () => {
     const html = render(epicsFrom([pay, ship], [], everyone).epics, [], 7)
-    expect(html).not.toContain('>Epics<')
-    expect(html).toContain('All 7 epics')
+    expect(html).toContain('title="All 7 epics"')
+    expect(html).toMatch(/<h2[^>]*><button[^>]*>Epics</)
+    expect(html).not.toContain('>All 7 epics<')
     expect(html).not.toContain('Orchestrator')
   })
 
@@ -212,8 +213,8 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(closed).toContain('aria-label="New: What are we building?"')
     expect(closed).not.toContain('New epic')
     expect(closed.indexOf('What are we building?')).toBeLessThan(closed.indexOf('Payment System'))
-    expect(closed).toContain('It finds its own home')
-    expect(box(true)).toContain('data-ask-new="open"')
+    expect(closed).not.toContain('It finds its own home')
+    expect(box(true)).not.toContain('data-ask-new')
     expect(box(true)).not.toContain('<button type="button" aria-label="New:')
     const held = box(false, 'Make the export faster\nand smaller')
     expect(held).toContain('Make the export faster')
@@ -256,17 +257,17 @@ describe('the list (SidebarEpics, static markup)', () => {
     const { epics, other } = epicsFrom([pay, ship], features, everyone)
     const html = render(epics, other)
     expect(html).toContain('role="group" aria-label="Payment System"')
-    // The tray's work token: the first kind and how many more, the hover with them all (epics-hold-their-own-work decision 3).
+    // The tray's work token: a mark and a bare count, the hover with the words (a-calmer-sidebar-again).
     expect(html).toContain('aria-label="Payment System: 1 working · 1 idle"')
-    expect(html).toContain('>1 working<span class="text-text-tertiary"> +1</span>')
+    expect(html).not.toContain('>1 working<')
     expect(html).not.toContain('>Retry policy<')
     expect(html).not.toContain('Yours ·')
     expect(html).not.toContain('With Shipping')
     expect(html).not.toContain('Other features')
-    expect(html).toContain('>Epics</h2>')
+    expect(html).toMatch(/>Epics<svg[^>]*>.*?<\/svg><\/button><\/h2>/)
     expect(html).toContain('>Quick features</h2>')
     expect(html).toContain('>Loose<')
-    expect(html.indexOf('>Epics</h2>')).toBeLessThan(html.indexOf('Payment System'))
+    expect(html.indexOf('>Epics<')).toBeLessThan(html.indexOf('Payment System'))
     expect(html.indexOf('Payment System')).toBeLessThan(html.indexOf('Quick features'))
   })
 })

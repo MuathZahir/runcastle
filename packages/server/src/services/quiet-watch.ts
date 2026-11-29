@@ -16,7 +16,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, like, or } from 'drizzle-orm'
 import { features, readyDeclarations, sessions, workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
-import { featureSessions, getSessionRow, newestThread, projectSessions } from '../launcher/sessions'
+import { featureSessions, getSessionRow, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
 import { leadAnsweredHuman, threadBusy, threadNeed } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { subscribeLive } from './bus'
@@ -77,9 +77,9 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
         .where(and(inArray(workers.featureId, ids), inArray(workers.status, [...IN_PLAY_WORKER_STATUSES])))
         .all()
     : []
-  // Every chat of the project the usage limit holds, with when it tries again.
+  // Every chat of the project the usage limit holds.
   const holds = ctx.db
-    .select({ id: sessions.id, featureId: sessions.featureId, at: sessions.limitWakeAt })
+    .select({ id: sessions.id })
     .from(sessions)
     .where(
       and(
@@ -89,6 +89,8 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
     )
     .all()
   const held = new Set(holds.map((h) => h.id))
+  // When each feature's hold lifts, as the sidebar and the header read it.
+  const featureHolds = limitHoldsByFeature(ctx, ids)
   /** Some of it runs, and every turn that does belongs to a chat held for the limit. */
   const onlyHeld = (rows: readonly SessionRow[]) => {
     const busy = rows.filter((row) => threadBusy(ctx, row.id))
@@ -106,8 +108,7 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
     const midAssignment = own.filter(
       (w) => ASSIGNED_KINDS.includes(w.kind) && STILL_ASSIGNED.includes(w.status) && !host.isRunning(w.id),
     )
-    const hold = Math.min(...holds.flatMap((h) => (h.featureId === feature.id && h.at !== null ? [h.at] : [])))
-    const limitUntil = Number.isFinite(hold) ? hold : undefined
+    const limitUntil = featureHolds.get(feature.id)
     const stoppedByHuman = feature.stoppedAt !== null && !((feature.lastHumanMessageAt ?? 0) > feature.stoppedAt)
     const yourMove =
       stoppedByHuman || (limitUntil === undefined && !midAssignment.length && leadAnsweredHuman(ctx, feature.id))

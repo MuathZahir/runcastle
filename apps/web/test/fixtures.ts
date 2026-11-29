@@ -39,6 +39,7 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
     leadInBackground: over.leadInBackground ?? false,
     working: over.working ?? false,
     need: over.need ?? null,
+    limitUntil: over.limitUntil ?? null,
     lastActivityAt: over.lastActivityAt ?? 0,
     dependsOn: over.dependsOn ?? [],
     blocks: over.blocks ?? [],
@@ -63,6 +64,7 @@ export function full(over: Partial<FeatureFull['feature']> = {}): FeatureFull {
     blocks: [],
     working: false,
     need: null,
+    limitUntil: null,
   } as unknown as FeatureFull
 }
 
