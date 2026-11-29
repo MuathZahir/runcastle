@@ -539,32 +539,6 @@ function ShelfHead({
 }
 
 /**
- * "All features" (epics-hold-their-own-work decisions 2, 8): the one row where
- * the Backlog, Shipped and Archived shelves stood, with the shelves' look and an
- * arrow, and no count. It opens the All features page; `current` while that
- * page is in front.
- */
-export function AllFeaturesRow({ icon, current = false, onOpen }: { icon: ReactNode; current?: boolean; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-current={current ? 'page' : undefined}
-      onClick={onOpen}
-      className={cx(
-        'group/head flex h-10 w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left transition-colors duration-(--dur-1) ease-app',
-        current ? SIDEBAR_CARD : HOVER,
-      )}
-    >
-      <span className={cx('inline-flex shrink-0 [&>svg]:size-4', current ? 'text-text' : 'text-icon')}>{icon}</span>
-      <span className={cx('flex-1 text-md', current ? 'font-medium text-text' : 'text-text-secondary group-hover/head:text-text')}>
-        All features
-      </span>
-      <IconArrowRight size={14} className="text-icon" />
-    </button>
-  )
-}
-
-/**
  * A folded shelf: Backlog, Shipped, Archived. Opened, its rows are the same
  * two-line rows as every lane; `cap` shows that many, then "Show N more".
  * Absent when empty. Folded unless `defaultOpen`; `open`/`onOpenChange` to control it.

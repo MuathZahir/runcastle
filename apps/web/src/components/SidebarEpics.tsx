@@ -17,7 +17,6 @@ import { SidebarAskNew } from "./SidebarAskNew";
 import {
   openRowMenu,
   SIDEBAR_CARD,
-  ThreadListMore,
   type FeatureWorkers,
 } from "./SidebarParts";
 import {
@@ -64,17 +63,15 @@ export function EpicGlyph({
       style={quiet ? undefined : epicStyle(color)}
       className={cx(
         "inline-flex shrink-0 items-center justify-center",
-        // `small`: the 16px tile a header crumb wears, beside 14px glyphs.
-        small ? "size-4 rounded-sm" : "size-5 rounded-md",
-        quiet
-          ? "bg-fill-well text-icon"
-          : "bg-[color-mix(in_oklab,var(--epic)_16%,transparent)] text-(--epic-text) ring-1 ring-[color-mix(in_oklab,var(--epic)_30%,transparent)] ring-inset",
+        // The icon alone, in the epic's colour: no tile behind it (a-calmer-sidebar-again).
+        small ? "size-4" : "size-5",
+        quiet ? "text-icon" : "text-(--epic-text)",
       )}
     >
       {quiet ? (
-        <IconList size={small ? 10 : 12} />
+        <IconList size={small ? 13 : 15} />
       ) : (
-        <EpicIcon icon={icon} size={small ? 11 : 13} />
+        <EpicIcon icon={icon} size={small ? 14 : 16} />
       )}
     </span>
   );
@@ -197,7 +194,10 @@ export function SidebarEpicRow({
   );
 }
 
-/** The wash an epic's head sits on, in its colour (`--epic`): brighter at the tile, fading right. */
+/**
+ * The wash an epic's head sits on, in its colour (`--epic`): a faint tint at the
+ * icon, gone by the card's far edge.
+ */
 const EPIC_WASH =
   "bg-[linear-gradient(100deg,color-mix(in_oklab,var(--epic)_14%,var(--color-canvas)),color-mix(in_oklab,var(--epic)_4%,var(--color-canvas))_75%)]";
 
@@ -209,13 +209,11 @@ const EPIC_WASH_OPEN =
 const EPIC_GRID =
   "pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px)] [background-size:10px_10px] [mask-image:linear-gradient(to_left,black,transparent)]";
 
-/** An epic's tile in its card's head: its icon, a size up from the list glyph, in its colour. */
+/** An epic's icon in its card's head: alone, in its colour, brighter while its chat is in front. */
 function EpicTile({
-  quiet = false,
   open = false,
   icon,
 }: {
-  quiet?: boolean;
   open?: boolean;
   icon?: EpicIconId | null | undefined;
 }) {
@@ -223,18 +221,11 @@ function EpicTile({
     <span
       aria-hidden
       className={cx(
-        "inline-flex size-7 shrink-0 items-center justify-center rounded-md ring-1 ring-inset",
-        quiet
-          ? "bg-fill-well text-icon ring-border-subtle"
-          : cx(
-              "text-(--epic-text) shadow-[inset_0_1px_0_color-mix(in_oklab,var(--color-text)_12%,transparent)] transition-colors duration-(--dur-2) ease-app",
-              open
-                ? "bg-[color-mix(in_oklab,var(--epic)_28%,transparent)] ring-[color-mix(in_oklab,var(--epic)_60%,transparent)]"
-                : "bg-[color-mix(in_oklab,var(--epic)_18%,transparent)] ring-[color-mix(in_oklab,var(--epic)_35%,transparent)]",
-            ),
+        "inline-flex size-5 shrink-0 items-center justify-center text-(--epic-text) transition-opacity duration-(--dur-2) ease-app",
+        !open && "opacity-85",
       )}
     >
-      {quiet ? <IconList size={14} /> : <EpicIcon icon={icon} size={15} />}
+      <EpicIcon icon={icon} size={16} />
     </span>
   );
 }
@@ -301,7 +292,7 @@ export function SidebarEpicCard({
           title={doing ? `${chat.title} — ${doing}` : chat.title}
           aria-current={active ? "page" : undefined}
           onClick={() => onOpen(chat.id)}
-          className="flex w-full cursor-pointer items-center gap-2.5 py-1.5 pr-2.5 pl-1.5 text-left"
+          className="flex h-9 w-full cursor-pointer items-center gap-2 pr-2.5 pl-2.5 text-left"
         >
           <EpicTile open={active} icon={icon} />
           <span className="flex min-w-0 flex-1 items-center gap-2">
@@ -356,11 +347,44 @@ const NO_GLOW: ReadonlySet<string> = new Set();
 const GLOW =
   "outline-[1.5px] outline-offset-1 outline-solid [outline-color:transparent] animate-glow-twice";
 
-/** A section's quiet name over its list: "Epics", "Quick features". */
-function SectionLabel({ children }: { children: ReactNode }) {
+/**
+ * A section's quiet name over its list: "Epics", "Quick features". With
+ * `onOpen` it is the door to the page that lists them all, an arrow after the
+ * name saying so (a-calmer-sidebar-again): no "All N epics" or "All features" row.
+ */
+function SectionLabel({
+  children,
+  onOpen,
+  current = false,
+  title,
+}: {
+  children: ReactNode;
+  onOpen?: (() => void) | undefined;
+  current?: boolean;
+  title?: string;
+}) {
+  const words = "m-0 flex h-6 items-center px-2.5 text-xs font-medium";
+  if (!onOpen)
+    return <h2 className={cx(words, "text-text-tertiary")}>{children}</h2>;
   return (
-    <h2 className="m-0 flex h-6 items-center px-2.5 text-xs font-medium text-text-tertiary">
-      {children}
+    <h2 className="m-0 flex">
+      <button
+        type="button"
+        title={title}
+        aria-current={current ? "page" : undefined}
+        onClick={onOpen}
+        className={cx(
+          words,
+          "group/section cursor-pointer gap-1 rounded-md transition-colors duration-(--dur-1) ease-app hover:text-text",
+          current ? "text-text" : "text-text-tertiary",
+        )}
+      >
+        {children}
+        <IconArrowRight
+          size={12}
+          className="transition-transform duration-(--dur-1) ease-app group-hover/section:translate-x-0.5"
+        />
+      </button>
     </h2>
   );
 }
@@ -382,6 +406,10 @@ export interface SidebarEpicsProps {
   onSelectFeature: (featureId: string) => void;
   /** Where every epic lives (today's Conversations page). */
   onAllEpics: () => void;
+  /** The All features page: the "Quick features" heading is its door, and shows even with no quick feature. */
+  onAllFeatures?: () => void;
+  /** The All features page is in front. */
+  allFeaturesCurrent?: boolean;
   epicActions?: (chat: ThreadEntry) => FeatureAction[];
   featureActions?: (f: FeatureListItem) => FeatureAction[];
   /** A feature's way down to its workers, when it has some. */
@@ -431,6 +459,8 @@ export function SidebarEpics({
   onOpenEpic,
   onSelectFeature,
   onAllEpics,
+  onAllFeatures,
+  allFeaturesCurrent = false,
   epicActions,
   featureActions,
   workersFor,
@@ -485,7 +515,14 @@ export function SidebarEpics({
         ))}
       <div className="flex flex-col gap-5">
         <section aria-label={many} className="flex flex-col gap-1.5">
-          {loneRows.length > 0 && <SectionLabel>{many}</SectionLabel>}
+          {(total > 0 || loneRows.length > 0) && (
+            <SectionLabel
+              onOpen={total > 0 ? onAllEpics : undefined}
+              title={`All ${total} ${many.toLowerCase()}`}
+            >
+              {many}
+            </SectionLabel>
+          )}
           <div className="flex flex-col gap-2.5">
             <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
               {groups.map((g, i) => (
@@ -515,21 +552,20 @@ export function SidebarEpics({
                 </li>
               ))}
             </ul>
-            {total > 0 && (
-              <ThreadListMore
-                label={`All ${total} ${many.toLowerCase()}`}
-                icon={<IconArrowRight size={12} />}
-                onClick={onAllEpics}
-              />
-            )}
           </div>
         </section>
-        {loneRows.length > 0 && (
+        {(loneRows.length > 0 || onAllFeatures) && (
           <section
             aria-label="Quick features"
             className={cx("flex flex-col gap-1.5", LONE_NEED_VARS)}
           >
-            <SectionLabel>Quick features</SectionLabel>
+            <SectionLabel
+              onOpen={onAllFeatures}
+              current={allFeaturesCurrent}
+              title="All features"
+            >
+              Quick features
+            </SectionLabel>
             <div className="flex flex-col gap-px px-1">
               {loneRows.map((f) => (
                 <div
@@ -540,6 +576,7 @@ export function SidebarEpics({
                   )}
                 >
                   <EpicFeature
+                    lone
                     item={{ feature: f }}
                     active={f.id === currentFeature}
                     onSelect={onSelectFeature}

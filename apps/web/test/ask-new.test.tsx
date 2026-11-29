@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
-import { ASK_REST_MS, ASK_TYPE_MS, SidebarAskNew, askExamples } from '../src/components/SidebarAskNew'
+import { SidebarAskNew } from '../src/components/SidebarAskNew'
 import { epicsFrom } from '../src/lib/feature-ui/epics'
 import { readDraft, writeDraft } from '../src/lib/drafts'
 import { attachmentsAt, updateAttachments } from '../src/lib/pending-attachments'
@@ -91,7 +91,7 @@ describe('the Ask box', () => {
     const onOpen = vi.fn()
     render(<SidebarAskNew epics={epics} open={false} onOpen={onOpen} />)
     expect(box().textContent).toContain('What are we building?')
-    expect(box().textContent).toContain('It finds its own home')
+    expect(box().textContent).toBe('What are we building?')
     fireEvent.click(box())
     expect(onOpen).toHaveBeenCalledWith('', [])
   })
@@ -117,32 +117,13 @@ describe('the Ask box', () => {
     expect(onOpen).toHaveBeenCalledWith('A long spec\nwith lines', [shot])
   })
 
-  it('types an example request while hovered, then shows where it would go, and moves on to the next', () => {
+  it('stays plain on hover: no example typed, nothing moving (a-calmer-sidebar-again)', () => {
     vi.useFakeTimers()
     render(<SidebarAskNew epics={epics} open={false} onOpen={() => {}} />)
-    const [first, second] = askExamples(epics)
-    // Each letter is its own timer, set once the last one has drawn.
-    const keys = (n: number) => {
-      for (let i = 0; i < n; i++) act(() => vi.advanceTimersByTime(ASK_TYPE_MS))
-    }
     fireEvent.mouseEnter(box())
-    keys(4)
-    expect(box().textContent).toContain(first!.words.slice(0, 4))
-    expect(box().textContent).not.toContain('Quick feature')
-    keys(first!.words.length - 4)
-    expect(box().textContent).toContain(first!.words)
-    expect(box().textContent).toContain('Quick feature')
-    act(() => vi.advanceTimersByTime(ASK_REST_MS))
-    keys(second!.words.length)
-    expect(box().textContent).toContain(second!.words)
-    expect(box().textContent).toContain('Sidebar Cut')
-    fireEvent.mouseLeave(box())
-    expect(box().textContent).toContain('What are we building?')
-  })
-
-  it('offers an epic you have, a quick feature and a new epic as its examples', () => {
-    expect(askExamples(epics).map((e) => e.to.kind)).toEqual(['quick', 'epic', 'new'])
-    expect(askExamples([]).map((e) => e.to.kind)).toEqual(['quick', 'new'])
+    act(() => vi.advanceTimersByTime(10_000))
+    expect(box().textContent).toBe('What are we building?')
+    expect(box().querySelector('[class*="animate"]')).toBeNull()
   })
 
   it('holds the words left unsent on New, and steps out of the list while New is open', () => {

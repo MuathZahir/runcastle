@@ -19,6 +19,18 @@ A screenshot of the problem is at .runcastle-attachments/pnote_-73CyGsRMbuW.png 
 - The human was unsure earlier whether one-off feature rows belong in the sidebar at all; they have now seen them. Ask.
 - Also in this feature: an agent held by a usage limit shows as "idle". The human asked "Why do the new features show as idle to me even though you started them. Is this a bug?" The session row has the hold and its wake time (`limitWakeAt`); the status should say it waits for the usage limit and when it resumes, wherever a feature's or worker's status is shown.
 
+## Decisions
+
+Settled with the human on the design page "The calmer sidebar" (`apps/web/preview/calmer-sidebar.html`), approved 2026-11-29 after five tries.
+
+1. The "What are we building?" box is plain: no moving caret, no typing on hover, no "It finds its own home" line. It steps out of the sidebar while the New screen is open.
+2. The group headings are the doors. "Epics" opens All epics and "Quick features" opens All features, each with a small arrow that always shows. The "All N epics" row and the "All features" row are gone. "Quick features" shows as a heading even with no quick feature, so All features is always reachable.
+3. No icon sits on a squarish tile. The human: "I despise the icons with a squarish background. This is a big indicator of \"AI slop\". I don't want it throughout the app". In the sidebar the epic's icon is bare, in the epic's colour. The rest of the app is parked as its own feature.
+4. The epic's head stays as it was (wash, grid, bold name). The human: "I think the epic head itself might be fine."
+5. A feature row must not look like an epic head. It has no icon: a small dot before the title says its state (needs you, failed, working spinner, parked hollow, nothing when idle). Its text is smaller and it has no tint. The dot does not tell a question from a ready-to-test; the hover does.
+6. An epic's foot is marks and bare counts, with no words and no line above it.
+7. Quick features lists every feature in motion, as today; nothing is hidden.
+
 ## Must not swallow
 
 - The message box and the subagent strip ("A better message box").

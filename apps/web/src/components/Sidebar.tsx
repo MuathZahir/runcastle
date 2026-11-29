@@ -29,7 +29,6 @@ import { UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import {
   IconBranch,
   IconDoc,
-  IconList,
   IconPencil,
   IconPlus,
   IconSearch,
@@ -50,7 +49,6 @@ import { CollapseSidebarButton } from './Frame'
 import { ComputerUnreachable, PhoneListHead } from './phone/PhoneListHead'
 import { PhoneNotificationsRow } from './phone/PhoneNotificationsRow'
 import {
-  AllFeaturesRow,
   DriveCard,
   FeatureDriveSlot,
   SidebarBackdrop,
@@ -395,6 +393,8 @@ export function Sidebar(props: SidebarProps) {
               onOpenEpic={openEpic}
               onSelectFeature={selectFeature}
               onAllEpics={allConversations ?? onSelectProject}
+              {...(onOpenAllFeatures ? { onAllFeatures: () => onOpenAllFeatures() } : {})}
+              allFeaturesCurrent={view === 'features'}
               featureActions={featureActions}
               workersFor={workersFor}
               newWorkerFor={newWorkerFor}
@@ -415,12 +415,6 @@ export function Sidebar(props: SidebarProps) {
           {list.data && list.data.length === 0 && epics.length === 0 && (
             <div className="px-2.5 py-2 text-xs text-pretty text-text-tertiary">
               No features yet. Start an epic to cut the first one.
-            </div>
-          )}
-          {/* Where the Backlog, Shipped and Archived shelves were (epics-hold-their-own-work decision 8). */}
-          {onOpenAllFeatures && (
-            <div className="flex flex-col">
-              <AllFeaturesRow icon={<IconList />} current={view === 'features'} onOpen={() => onOpenAllFeatures()} />
             </div>
           )}
         </div>

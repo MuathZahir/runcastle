@@ -208,7 +208,7 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(within(asking).getByRole('img', { name: 'Asks you' })).toBeTruthy()
     expect(within(nested).queryByText(/May I run git push/)).toBeNull()
     expect(within(nested).queryByText('Billing emails')).toBeNull()
-    expect(within(nested).getByText('1 working')).toBeTruthy()
+    expect(within(nested).getByRole('button', { name: 'Payment System: 1 working' }).textContent).toBe('1')
     // The epic's head counts what needs you.
     expect(screen.getByLabelText('1 needs you')).toBeTruthy()
   })
@@ -227,13 +227,13 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(within(screen.getByRole('region', { name: 'Quick features' })).getByText('Loose')).toBeTruthy()
   })
 
-  it('leaves a quiet chat out, for "All N epics"', () => {
+  it('leaves a quiet chat out, for the page the "Epics" heading opens', () => {
     const onOpenConversations = vi.fn()
     data.threads = [epic('pay', 'Payment System', { state: 'waiting' }), epic('old', 'Old idea')]
     rail({ onOpenConversations })
     expect(epicRow('Payment System')).toBeTruthy()
     expect(epicRow('Old idea')).toBeNull()
-    fireEvent.click(within(epics()).getByText('All 2 epics'))
+    fireEvent.click(within(epics()).getByRole('button', { name: 'Epics' }))
     expect(onOpenConversations).toHaveBeenCalledOnce()
   })
 
@@ -331,16 +331,18 @@ describe('each epic’s tray and the All features row (epics-hold-their-own-work
     for (const gone of ['Loose idea', 'Done', 'Old']) expect(screen.queryByText(gone)).toBeNull()
   })
 
-  it('has an All features row under the epics that opens the page, current on it', () => {
+  it('opens All features from the "Quick features" heading, current on it, even with no quick feature (a-calmer-sidebar-again)', () => {
     const onOpenAllFeatures = vi.fn()
     rail({ onOpenAllFeatures })
-    const row = screen.getByRole('button', { name: /All features/ })
+    expect(screen.queryByRole('button', { name: /All features/ })).toBeNull()
+    const row = screen.getByRole('button', { name: 'Quick features' })
+    expect(row.title).toBe('All features')
     expect(row.getAttribute('aria-current')).toBeNull()
     fireEvent.click(row)
     expect(onOpenAllFeatures).toHaveBeenCalledWith()
     cleanup()
     rail({ onOpenAllFeatures, view: 'features' })
-    expect(screen.getByRole('button', { name: /All features/ }).getAttribute('aria-current')).toBe('page')
+    expect(screen.getByRole('button', { name: 'Quick features' }).getAttribute('aria-current')).toBe('page')
   })
 })
 
