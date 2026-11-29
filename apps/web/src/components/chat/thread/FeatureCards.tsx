@@ -482,7 +482,7 @@ export function RuncastleNote({ summary, agentText }: { summary: string; agentTe
 
 // ---- the orchestrator in a feature's chat ----
 
-/** Under a message that went into the agent's running turn: the human's own, or an epic's (epic-messages-reach-a-busy-agent-at-once decision 4). */
+/** Under a message that went into the agent's running turn: the human's own, an epic's (epic-messages-reach-a-busy-agent-at-once decision 4), or the human's drive notes. */
 export function SteeredNote() {
   return (
     <span className="flex items-center gap-1.5 text-xs text-text-tertiary">
