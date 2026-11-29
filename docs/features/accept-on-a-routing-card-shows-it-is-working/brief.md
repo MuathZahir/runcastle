@@ -25,3 +25,14 @@ Involve me in: Nothing
 The routing card's dock keeps the card it accepted while the accept is in flight, so the server's "routing done" update can no longer pull the card away. It lets go once landing has finished (or on an error, when a fresh card may replace it). The landing step's wait (refreshing the lists, then opening where the work went) counts as part of the accept. A ref guard in the dock ignores repeat accepts that arrive before the busy state draws. The server also refuses a second route of a card whose accept is still running.
 
 Tested at the dock level with the existing component-test tier, and on the server with a test for the in-flight refusal. Proved by driving the "New work finds its own home" scenario. Routing speed and every other part of the card are left out, as the brief says.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 4 commits · 6 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The ~3 s wait didn't happen on this drive, so I proved the long wait with a reply slowed in the browser** (observation, low) — open
