@@ -27,6 +27,8 @@ Involve me in: Nothing
 
 ## Decisions
 
+Check first: 4, 5
+
 ### 1. Reuse the two scenarios that already exist
 **Decision:** "Subagents running" (Chat) and "Feature held by the usage limit" (Workers) were added after their reviews. They are driven and listed as they are, not rewritten. "Subagents running" also covers the line outlasting the turn, since its turn has already ended.
 **Why:** They already seed exactly those states; a second copy would only drift. Chosen over writing fresh ones for this feature.
@@ -35,4 +37,24 @@ Involve me in: Nothing
 ### 2. The new scenarios stay in the repo
 **Decision:** Every scenario this feature adds is kept after merge, like the existing ones, rather than leaving with the feature.
 **Why:** These states are hard to reach by hand and every later change to those screens will want them again. Chosen over deleting them after your click-through.
+**Decided without you.**
+
+### 3. One scenario for everything from "New work finds its own home"
+**Decision:** The `new:` link, the parked draft in its epic, "+1 more", and both routing pop-ups all live in one project, seeded by one scenario ("New work finds its own home", Epics group). It opens on the Notes Sync epic's chat.
+**Why:** All four states share the same epics and sidebar. One project is one entry to walk instead of four near-copies. Chosen over one scenario per state.
+**Decided without you.**
+
+### 4. The pop-up with the sidebar glow costs two short agent turns
+**Decision:** The scenario seeds two New chats waiting on routing cards. One card sets two notes aside: Accept shows "2 notes routed" and starts nothing. The other sends one piece to each epic: Accept shows "2 pieces routed" and makes both epics glow, but it is a real routing, so each epic's agent runs one turn.
+**Why:** Every routing that reaches two places starts an agent: that is what sending work to an epic means. Seeding the card makes it one click instead of typing a message and waiting for the New chat's agent. Chosen over leaving the glow out of the click-through.
+**Decided without you.** Alternative: only the notes card, which shows a pop-up but no glow.
+
+### 5. The project home is seen on a computer
+**Decision:** "Project home" opens the home at its own address on a computer. On a phone, the app opens a chat at that address instead of the home or the feature list. This feature records that as a finding and does not change it.
+**Why:** The brief rules out changing what those screens do, and the phone's landing is the app's own rule (a-home-screen-worth-opening, decision 6). On a phone, the Ask box still opens the home.
+**Decided without you.**
+
+### 6. The home's "Waiting on you" shows each kind of row once
+**Decision:** The home holds three waits (an epic's question and two leads' questions) and one feature ready to test. That is four rows, the most the panel shows, so "View all" does not appear. Four open notes are seeded, of which the panel lists three.
+**Why:** Five waits would show "View all" but push the ready-to-test row out of view. Chosen over showing "View all".
 **Decided without you.**
