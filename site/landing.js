@@ -41,7 +41,7 @@ class Component extends DCLogic {
     }, 100);
     // Each section is OFF until its row is first seen; then its own clock starts at t=0.
     // A #t=<sec> hash (used by the capture scripts) lights everything at clock 0.
-    const ids = ['orc', 'dsg', 'rev', 'drv', 'nts', 'phn', 'end'];
+    const ids = ['orc', 'lvl', 'dsg', 'rev', 'drv', 'nts', 'phn', 'end'];
     const lightAll = (at) => this.setState((s) => { const litAt = { ...s.litAt }; ids.forEach((k) => { if (litAt[k] === undefined) litAt[k] = at === undefined ? s.clock : at; }); return { litAt }; });
     let captured = false;
     try { captured = /[#&]t=/.test(window.location.hash); } catch (e) {}
@@ -167,7 +167,46 @@ class Component extends DCLogic {
     return v;
   }
 
-  // loop: 170 still: 14.2
+  // section lvl: three features at once, each at its own "Involve me in" level. A call
+  // (arr = the moment its block stops) lands in the one tray, is answered there, and the
+  // block moves on. Calls never overlap, so the tray holds one card at a time.
+  lvl(u) {
+    const START = 116, MAIN = 430, STOP = [156, 224, 292];
+    const F = {
+      a: { legs: [{ to: STOP[0], a: 1.0, d: 0.9 }, { to: STOP[1], a: 3.8, d: 1.0 }, { to: STOP[2], a: 6.7, d: 1.5 }, { to: MAIN, a: 10.1, d: 1.1 }], merge: 11.2 },
+      b: { legs: [{ to: STOP[2], a: 1.0, d: 5.5 }, { to: MAIN, a: 8.4, d: 1.1 }], merge: 9.5 },
+      c: { legs: [{ to: MAIN, a: 1.0, d: 5.0 }], merge: 6.0 },
+    };
+    const CALLS = [{ f: 'a', arr: 1.9 }, { f: 'a', arr: 4.8 }, { f: 'b', arr: 6.5 }, { f: 'a', arr: 8.2 }];
+    const END = 13;
+    const span = (a, b) => u >= a && u < b;
+    const v = {};
+    for (const k of ['a', 'b', 'c']) {
+      const f = F[k];
+      let left = START, d = 0, moving = false;
+      for (const L of f.legs) if (u >= L.a) { left = L.to; d = L.d; if (u < L.a + L.d) moving = true; }
+      let cls = 'cube lvl-fb l' + k + (span(0.5, f.merge + 1.0) ? ' up' : '');
+      if (moving) cls += ' mv';
+      if (CALLS.some((c) => c.f === k && span(c.arr + 0.1, c.arr + 1.9))) cls += ' wt';
+      if (u >= f.merge - 0.1) cls += ' lit';
+      if (u >= f.merge + 0.4) cls += ' mg';
+      v['f' + k] = cls; v['l' + k] = left; v['d' + k] = d;
+    }
+    let busy = false;
+    CALLS.forEach((c, i) => {
+      const shown = span(c.arr + 0.5, c.arr + 2.0);
+      if (span(c.arr + 0.3, c.arr + 2.2)) busy = true;
+      v['m' + i] = 'lvl-mk l' + c.f + ' stop' + (span(c.arr + 0.1, c.arr + 1.5) ? ' wait' : span(c.arr + 1.5, END - 0.5) ? ' ok' : '');
+      v['k' + i] = 'cube lvl-card' + (shown ? ' up' : '') + (u >= c.arr + 1.5 ? ' done' : '');
+      v['p' + i] = 'lvl-ping' + (span(c.arr + 0.1, c.arr + 0.8) ? ' go' : span(c.arr + 1.5, c.arr + 2.2) ? ' back' : '');
+    });
+    v.idle = 'lvl-idle' + (busy ? '' : ' on');
+    const merges = [F.c.merge, F.b.merge, F.a.merge];
+    v.main = 'cube lvl-main up' + (merges.some((m) => span(m + 0.15, m + 1.5)) ? ' lit' : '');
+    v.mt = 'cube lvl-tag lvl-mt up' + (span(F.c.merge + 0.45, F.c.merge + 2.6) ? ' self' : span(F.b.merge + 0.45, F.b.merge + 1.5) || span(F.a.merge + 0.45, END - 0.4) ? ' you' : '');
+    return v;
+  }
+
   dsg(t) {
     const span = (a, b) => t >= a && t < b;
     // a version of the card: pre (below, hidden), in, out (above, hidden)
@@ -403,7 +442,7 @@ class Component extends DCLogic {
     // seen -> 'lit' (the light comes up); RISE ticks later -> 'lit on' (power on, clock starts at 0)
     const RISE = 16;
     const onAt = (k) => (s.litAt[k] === undefined ? Infinity : s.litAt[k] + RISE);
-    ['orc', 'dsg', 'rev', 'drv', 'nts', 'phn'].forEach((k) => { lit[k] = !motion ? 'lit on' : s.litAt[k] === undefined ? '' : c >= onAt(k) ? 'lit on' : 'lit'; });
+    ['orc', 'lvl', 'dsg', 'rev', 'drv', 'nts', 'phn'].forEach((k) => { lit[k] = !motion ? 'lit on' : s.litAt[k] === undefined ? '' : c >= onAt(k) ? 'lit on' : 'lit'; });
     // a section's own time: frozen at 0 (its OFF frame) until on, then counting from that moment
     const sec = (k, loop, still) => (!motion ? still : c < onAt(k) ? 0 : ((c - onAt(k)) % loop) / 10);
     return {
@@ -413,6 +452,7 @@ class Component extends DCLogic {
       lit,
       endCls: 'close sec' + (!motion || s.litAt.end !== undefined ? ' lit' : ''),
       orc: this.orc(sec('orc', 300, 17.5)),
+      lvl: this.lvl(sec('lvl', 130, 5.6)),
       dsg: this.dsg(sec('dsg', 170, 14.2)),
       rev: this.rev(sec('rev', 178, 8.85)),
       drv: this.drv(sec('drv', 120, 11.2)),

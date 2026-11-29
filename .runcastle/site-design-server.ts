@@ -9,6 +9,17 @@ import { join, normalize, resolve } from 'node:path'
 const root = resolve(import.meta.dirname, '..', 'site')
 const port = Number(process.env.RUNCASTLE_DESIGN_PORT ?? 4600)
 
+// Design review only, never shipped: tell runcastle's Design tab the page is
+// ready, and with `?section=<name>` open the page scrolled to that section.
+const designScript = `<script>
+addEventListener('load', () => {
+  const k = new URLSearchParams(location.search).get('section')
+  const el = k && document.querySelector('[data-sec="' + k + '"]')
+  if (el) el.scrollIntoView({ block: 'center' })
+  parent.postMessage({ type: 'runcastle-design-report', state: null, tweaks: {} }, '*')
+})
+</script>`
+
 const server = Bun.serve({
   port,
   hostname: '127.0.0.1',
@@ -31,7 +42,9 @@ const server = Bun.serve({
           return `${attr}="${asset}?v=${v}"`
         },
       )
-      return new Response(html, { headers: { ...headers, 'Content-Type': 'text/html;charset=utf-8' } })
+      return new Response(html.replace('</body>', `${designScript}</body>`), {
+        headers: { ...headers, 'Content-Type': 'text/html;charset=utf-8' },
+      })
     }
     return new Response(Bun.file(file), { headers })
   },

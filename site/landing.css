@@ -538,6 +538,110 @@ body{margin:0;background:#0a0c11}
 .x-orc:not(.on) .cube.tower .f-t{box-shadow:inset 0 0 0 1px var(--c-edge);color:#4c5264}
 .x-orc:not(.on) .orc-seg,.x-orc:not(.on) .orc-bar,.x-orc:not(.on) .orc-scan{opacity:0}
 
+/* ===== section lvl ===== */
+/* section lvl: "Involve me in". Three features are built at once, each on its own lane
+   toward main, each at its own level. A feature that needs you stops (amber) and its call
+   flies to the one tray in front, "Needs you"; answered there, the feature moves on. The
+   far lane, set to Nothing, never calls and merges by itself. Everything reads from the south. */
+.x-lvl .stage .iso{scale:1.16;top:calc(50% + 64px);left:calc(50% - 70px)}
+@media (max-width:1240px){.x-lvl.row .stage .iso{scale:1.06;top:calc(50% + 48px);left:calc(50% - 70px)}}
+@media (max-width:1100px){.x-lvl.row .stage .iso{scale:.92;top:calc(50% + 44px);left:calc(50% - 50px)}}
+@media (max-width:980px){.x-lvl.row .stage .iso{scale:1;top:calc(50% + 44px);left:calc(50% - 60px)}}
+@media (max-width:640px){.x-lvl.row .stage .iso{scale:.74;top:calc(50% + 32px);left:calc(50% - 44px)}}
+@media (max-width:460px){.x-lvl.row .stage .iso{scale:.58;top:calc(50% + 26px);left:calc(50% - 30px)}}
+
+/* lanes, their name and level, the three places a feature can stop, and main */
+.x-lvl .lc{--ly:8px}.x-lvl .lb{--ly:72px}.x-lvl .la{--ly:136px}
+.x-lvl .cube.lvl-lane{left:0;top:var(--ly);width:404px;height:46px;--h:3px}
+.x-lvl .cube.lvl-lane .f-t{background:#151a25;box-shadow:inset 0 0 0 1px rgba(200,215,255,.13)}
+.x-lvl .cube.lvl-lane .f-s{background:#0e1118}
+.x-lvl .lvl-who{display:flex;flex-direction:column;justify-content:center;padding-left:12px;white-space:nowrap}
+.x-lvl .lvl-who b{font-size:12.5px;line-height:16px;font-weight:500;letter-spacing:-0.005em;color:var(--text)}
+.x-lvl .lvl-who em{font-style:normal;font-size:11.5px;line-height:15px;color:var(--accent-text)}
+.x-lvl .lc .lvl-who em{color:var(--text-3)}
+.x-lvl .lvl-mk{position:absolute;top:var(--ly);width:2px;height:46px;background:rgba(200,215,255,.07);transform:translateZ(4px);transition:background .35s,box-shadow .35s}
+.x-lvl .lvl-mk.stop{background:rgba(122,170,250,.5)}
+.x-lvl .lvl-mk.stop.wait{background:#e2a53b;box-shadow:0 0 12px rgba(226,165,59,.7)}
+.x-lvl .lvl-mk.stop.ok{background:var(--accent);box-shadow:0 0 10px rgba(79,142,247,.5)}
+.x-lvl .cube.lvl-main{left:396px;top:0;width:104px;height:190px;--h:3px}
+.x-lvl .cube.lvl-main .f-t{background:linear-gradient(135deg,#1d2433,#151a25);box-shadow:inset 0 0 0 1px rgba(122,170,250,.32)}
+.x-lvl .cube.lvl-main i{transition:background 1.1s,box-shadow 1.1s}
+.x-lvl .cube.lvl-main.lit .f-t{background:linear-gradient(135deg,#3a5fa8,#22386a);box-shadow:inset 0 0 0 1px rgba(160,195,255,.8),0 0 40px rgba(79,142,247,.4);transition:background .25s,box-shadow .25s}
+.x-lvl .cube.lvl-tag{left:396px;top:200px;width:104px;height:30px;--h:3px}
+.x-lvl .cube.lvl-tag .f-t{background:#171b25;box-shadow:inset 0 0 0 1px rgba(200,215,255,.08)}
+.x-lvl .cube.lvl-tag i{transition:opacity .45s,background .4s,box-shadow .4s}
+.x-lvl .lvl-tt{display:flex;align-items:center;padding-left:10px;white-space:nowrap;font-size:12px;line-height:16px;color:var(--text-2)}
+.x-lvl .lvl-ms{display:grid;justify-items:start;align-content:center}
+.x-lvl .lvl-ms b{grid-area:1/1;font-weight:500;opacity:0;transition:opacity .35s}
+.x-lvl .lvl-ms b.mono{letter-spacing:.02em;color:var(--text-3)}
+.x-lvl .lvl-mt:not(.you):not(.self) .lvl-ms b:nth-child(1),.x-lvl .lvl-mt.you .lvl-ms b:nth-child(2),.x-lvl .lvl-mt.self .lvl-ms b:nth-child(3){opacity:1;transition:opacity .45s .15s}
+.x-lvl .lvl-mt.you .lvl-ms,.x-lvl .lvl-mt.self .lvl-ms{color:var(--text)}
+.x-lvl .cube.lvl-mt.self .f-t,.x-lvl .cube.lvl-mt.you .f-t{box-shadow:inset 0 0 0 1px rgba(122,170,250,.55)}
+
+/* a feature block: rides its lane leg by leg, its progress line sweeping while it works */
+.x-lvl .cube.lvl-fb{top:calc(var(--ly) + 5px);width:36px;height:36px;transform:translateZ(3px);transition:left var(--d) cubic-bezier(.45,0,.55,1),--h .6s cubic-bezier(.2,.8,.2,1)}
+.x-lvl .cube.lvl-fb.up{--h:12px}
+.x-lvl .cube.lvl-fb .f-t{background:linear-gradient(135deg,#323c55,#232b3d);box-shadow:inset 0 0 0 1px rgba(200,215,255,.16);overflow:hidden}
+.x-lvl .cube.lvl-fb .f-s{box-shadow:inset 0 0 0 1px rgba(200,215,255,.09)}
+.x-lvl .cube.lvl-fb .f-e{box-shadow:inset 0 0 0 1px rgba(200,215,255,.07)}
+.x-lvl .cube.lvl-fb.wt .f-t{box-shadow:inset 0 0 0 1.5px rgba(240,190,100,.9)}
+.x-lvl .cube.lvl-fb.lit .f-t{background:linear-gradient(135deg,#5b8ff0,#2d5bb3);box-shadow:inset 0 0 0 1px rgba(190,212,255,.85),0 0 30px rgba(79,142,247,.4)}
+.x-lvl .cube.lvl-fb.lit .f-s{background:linear-gradient(180deg,#2a54a3,#1a3366)}
+.x-lvl .cube.lvl-fb.lit .f-e{background:linear-gradient(90deg,#22468a,#152b57)}
+.x-lvl .cube.lvl-fb.mg{--h:0px;transition:--h .7s cubic-bezier(.65,0,.35,1)}
+.x-lvl .cube.lvl-fb.mg i{opacity:0;transition:opacity .45s .3s}
+.x-lvl .cube.lvl-fb:not(.up){transition:left 0s,--h .6s}
+.x-lvl .lvl-bar{position:absolute;left:7px;right:7px;bottom:7px;height:3px;border-radius:1.5px;overflow:hidden;background:rgba(122,170,250,.24)}
+.x-lvl .lvl-bar::after{content:"";position:absolute;inset:0 auto 0 0;width:45%;border-radius:1px;background:linear-gradient(90deg,rgba(79,142,247,0),#6aa2ff 60%,#c4dbff);transform:translateX(-100%);opacity:0}
+.x-lvl .cube.lvl-fb.lit .lvl-bar{opacity:0;transition:opacity .3s}
+
+/* the tray: the one place calls land. Empty, it says so. */
+.x-lvl .cube.lvl-tray{left:56px;top:226px;width:304px;height:150px;--h:6px}
+.x-lvl .cube.lvl-tray .f-t{background:#141821;box-shadow:inset 0 0 0 1px rgba(200,215,255,.09)}
+.x-lvl .lvl-hd{position:absolute;left:16px;top:11px;font-size:12.5px;line-height:18px;color:var(--text-3);white-space:nowrap}
+.x-lvl .lvl-idle{position:absolute;left:16px;top:76px;font-size:13px;line-height:18px;color:var(--text-dis);white-space:nowrap;opacity:0;transition:opacity .3s}
+.x-lvl .lvl-idle.on{opacity:1;transition:opacity .5s .25s}
+
+/* a call's card: who is asking, what kind, and the one thing to press */
+.x-lvl .cube.lvl-card{left:68px;top:262px;width:280px;height:102px;transform:translateZ(6px);--h:0px;transition:--h .45s cubic-bezier(.2,.8,.2,1)}
+.x-lvl .cube.lvl-card.up{--h:7px}
+.x-lvl .cube.lvl-card i{transition:opacity .3s}
+.x-lvl .cube.lvl-card .f-t{background:#1f2431;box-shadow:inset 0 0 0 1px rgba(240,190,100,.55);transition:opacity .3s,box-shadow .35s}
+.x-lvl .cube.lvl-card.done .f-t{box-shadow:inset 0 0 0 1px rgba(122,170,250,.65)}
+.x-lvl .cube.lvl-card .f-s{background:#161a24}
+.x-lvl .cube.lvl-card .f-e{background:#11141c}
+.x-lvl .lvl-ch{position:absolute;left:14px;right:14px;top:11px;display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:12px;line-height:16px}
+.x-lvl .lvl-ch s{flex:none;width:7px;height:7px;border-radius:50%;background:#e2a53b;transition:background-color .3s}
+.x-lvl .cube.lvl-card.done .lvl-ch s{background:var(--accent)}
+.x-lvl .lvl-ch b{font-weight:500;color:var(--text-2)}
+.x-lvl .lvl-ch u{margin-left:auto;text-decoration:none;color:var(--text-3)}
+.x-lvl .lvl-q{position:absolute;left:14px;top:35px;font-size:13.5px;line-height:18px;font-weight:500;letter-spacing:-0.005em;color:var(--text);white-space:nowrap}
+.x-lvl .lvl-ops{position:absolute;left:14px;top:65px;display:flex;gap:7px}
+.x-lvl .lvl-q.thq,.x-lvl .lvl-ops.thq{left:92px}
+.x-lvl .lvl-pill{height:24px;padding:0 11px;border-radius:12px;font-size:12px;line-height:24px;white-space:nowrap;color:var(--text-2);box-shadow:inset 0 0 0 1px rgba(200,215,255,.16);transition:background-color .25s,color .25s,box-shadow .25s}
+.x-lvl .cube.lvl-card.done .lvl-pill.pick{background-color:var(--accent);color:#fff;box-shadow:inset 0 0 0 1px rgba(190,212,255,.5)}
+.x-lvl .lvl-th{position:absolute;left:14px;top:36px;width:66px;height:52px;border-radius:4px;background:#12151d;box-shadow:inset 0 0 0 1px rgba(200,215,255,.14);display:flex;flex-direction:column;gap:5px;padding:8px 7px}
+.x-lvl .lvl-th span{height:5px;border-radius:2.5px;background:rgba(200,215,255,.2)}
+.x-lvl .lvl-th span:nth-child(1){width:60%}
+.x-lvl .lvl-th span:nth-child(3){width:44%;height:11px;border-radius:3px;background:rgba(79,142,247,.75);margin-top:3px}
+
+/* the call itself: an amber spark from the stopped block to the tray, a blue one back */
+.x-lvl .lvl-ping{position:absolute;left:var(--x0);top:var(--y0);width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:#f0be64;box-shadow:0 0 12px 2px rgba(226,165,59,.8);transform:translateZ(26px);opacity:0}
+.x-lvl .lvl-ping.back{background:#9cc0ff;box-shadow:0 0 12px 2px rgba(79,142,247,.8)}
+@keyframes lvl-work{0%{transform:translateX(-100%)}100%{transform:translateX(240%)}}
+@keyframes lvl-ping{0%{left:var(--x0);top:var(--y0);opacity:0}15%,80%{opacity:1}100%{left:86px;top:278px;opacity:0}}
+@keyframes lvl-back{0%{left:86px;top:278px;opacity:0}15%,80%{opacity:1}100%{left:var(--x0);top:var(--y0);opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  .x-lvl .cube.lvl-fb.mv .lvl-bar::after{opacity:1;animation:lvl-work 1.1s cubic-bezier(.65,0,.35,1) infinite}
+  .x-lvl .lvl-ping.go{animation:lvl-ping .6s cubic-bezier(.5,0,.3,1) forwards}
+  .x-lvl .lvl-ping.back{animation:lvl-back .6s cubic-bezier(.5,0,.3,1) forwards}
+}
+
+/* switched off (before the row is seen): no glow, nothing moving */
+.x-lvl:not(.on) .lvl-mk.stop{background:rgba(200,215,255,.12)}
+.x-lvl:not(.on) .lvl-who em{color:var(--text-dis)}
+.x-lvl:not(.on) .cube.lvl-main .f-t{box-shadow:inset 0 0 0 1px var(--c-edge)}
+
 /* ===== section dsg ===== */
 /* section dsg: your app's invoice page is ONE thin slab lying on the grid, its UI drawn flat on top.
    The chat is a column of thin floor tiles just north of it. Everything reads from the south (down-right).
