@@ -175,41 +175,55 @@
     </div>
   </section>
   <section class="row flip sec x-lvl " data-b-class="row flip sec x-lvl [[lit.lvl]]" data-sec="lvl">
-    <div class="wrap">
-      <div class="t">
-        <h2 class="h">Choose how often it stops for you.</h2>
-        <p class="lede">Every feature has an "Involve me in" level. Turn it down and the stops drop away, until it merges by itself.</p>
-      </div>
-      <div class="stage">
-<div class="scene" role="img" aria-label="A feature block runs along a lane toward main, past three gates: Questions, Designs, and Try and merge. An Involve me in slider lies in front. At Everything the block waits at every gate until you answer it; each step down the slider lowers the next gate, so the block stops less. At Nothing all three gates are down, the block runs straight through, and main reads Merged by itself.">
-          <div class="iso">
-            <div class="plane"></div>
-
-            <div class="cube lvl-lane up"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-            <span class="lvl-slot" style="left:131px"></span><span class="lvl-slot" style="left:221px"></span><span class="lvl-slot" style="left:311px"></span>
-            <span class="lvl-trail" data-b-class="[[lvl.trail]]" style="width:0px;--d:0s" data-b-style="width:[[lvl.tw]]px;--d:[[lvl.d]]s"></span>
-
-            <div class="cube lvl-main up" data-b-class="[[lvl.main]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-            <i class="lvl-land" data-b-class="[[lvl.land]]"></i>
-            <div class="cube lvl-fb" data-b-class="[[lvl.fb]]" style="left:8px;--d:0s" data-b-style="left:[[lvl.fl]]px;--d:[[lvl.d]]s"><i class="f-t"><span class="lvl-bar"></span></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-gate g0 up" data-b-class="[[lvl.g0]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-gate g1 up" data-b-class="[[lvl.g1]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-gate g2 up" data-b-class="[[lvl.g2]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-
-            <div class="cube lvl-tag t0 up" data-b-class="[[lvl.t0]]"><i class="f-t"><span class="ink-top lvl-tt"><em></em>Questions</span></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-tag t1 up" data-b-class="[[lvl.t1]]"><i class="f-t"><span class="ink-top lvl-tt"><em></em>Designs</span></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-tag t2 up" data-b-class="[[lvl.t2]]"><i class="f-t"><span class="ink-top lvl-tt"><em></em>Try &amp; merge</span></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-tag lvl-mt up" data-b-class="[[lvl.mt]]"><i class="f-t"><span class="ink-top lvl-tt lvl-ms"><b class="mono">main</b><b>Merged by you</b><b>Merged by itself</b></span></i><i class="f-s"></i><i class="f-e"></i></div>
-
-            <div class="cube lvl-panel up"><i class="f-t"><span class="ink-top">
-              <span class="lvl-hd"><span class="lvl-lb">Involve me in</span><span class="lvl-nm n0" data-b-class="[[lvl.nm]]"><b>Everything</b><b>Designs and result</b><b>Result only</b><b>Nothing</b></span></span>
-              <span class="lvl-trk"><span class="lvl-dt" style="left:31px"></span><span class="lvl-dt" style="left:121px"></span><span class="lvl-dt" style="left:211px"></span><span class="lvl-dt" style="left:301px"></span></span>
-            </span></i><i class="f-s"></i><i class="f-e"></i></div>
-            <div class="cube lvl-knob d0 up" data-b-class="[[lvl.knob]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
-          </div>
+    <div class="wrap"><div class="t">
+      <h2 class="h">Get called only when you want to be.</h2>
+      <p class="lede">Each feature has its own "Involve me in" level. One asks you everything, one only shows you the result, one merges by itself.</p>
+    </div><div class="stage">
+      <div class="scene" role="img" aria-label="Three features are built at the same time, each on its own lane toward main, each with its own Involve me in level. Billing page, set to Everything, stops three times: a question, a design and a result land one by one in a tray named Needs you, and each is answered there. Refund flow, set to Result only, stops once. Audit log, set to Nothing, never stops and merges by itself.">
+        <div class="iso"><div class="plane"></div>
+          <div class="cube lvl-lane lc up"><i class="f-t"><span class="ink-top lvl-who"><b>Audit log</b><em>Nothing</em></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-lane lb up"><i class="f-t"><span class="ink-top lvl-who"><b>Refund flow</b><em>Result only</em></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-lane la up"><i class="f-t"><span class="ink-top lvl-who"><b>Billing page</b><em>Everything</em></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <span class="lvl-mk lc" style="left:200px"></span><span class="lvl-mk lc" style="left:268px"></span><span class="lvl-mk lc" style="left:336px"></span>
+          <span class="lvl-mk lb" style="left:200px"></span><span class="lvl-mk lb" style="left:268px"></span><span class="lvl-mk lb stop" data-b-class="[[lvl.m2]]" style="left:336px"></span>
+          <span class="lvl-mk la stop" data-b-class="[[lvl.m0]]" style="left:200px"></span><span class="lvl-mk la stop" data-b-class="[[lvl.m1]]" style="left:268px"></span><span class="lvl-mk la stop" data-b-class="[[lvl.m3]]" style="left:336px"></span>
+          <div class="cube lvl-main up" data-b-class="[[lvl.main]]"><i class="f-t"></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-tag lvl-mt up" data-b-class="[[lvl.mt]]"><i class="f-t"><span class="ink-top lvl-tt lvl-ms"><b class="mono">main</b><b>Merged by you</b><b>Merged by itself</b></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-fb lc" data-b-class="[[lvl.fc]]" style="left:116px;--d:0s" data-b-style="left:[[lvl.lc]]px;--d:[[lvl.dc]]s"><i class="f-t"><span class="lvl-bar"></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-fb lb" data-b-class="[[lvl.fb]]" style="left:116px;--d:0s" data-b-style="left:[[lvl.lb]]px;--d:[[lvl.db]]s"><i class="f-t"><span class="lvl-bar"></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-fb la" data-b-class="[[lvl.fa]]" style="left:116px;--d:0s" data-b-style="left:[[lvl.la]]px;--d:[[lvl.da]]s"><i class="f-t"><span class="lvl-bar"></span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-tray up"><i class="f-t"><span class="ink-top">
+            <span class="lvl-hd">Needs you</span>
+            <span class="lvl-idle" data-b-class="[[lvl.idle]]">Nothing needs you</span>
+          </span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-card" data-b-class="[[lvl.k0]]"><i class="f-t"><span class="ink-top">
+            <span class="lvl-ch"><s></s><b>Billing page</b><u>Question</u></span>
+            <span class="lvl-q">Monthly or yearly first?</span>
+            <span class="lvl-ops"><span class="lvl-pill">Monthly</span><span class="lvl-pill pick">Yearly</span></span>
+          </span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-card" data-b-class="[[lvl.k1]]"><i class="f-t"><span class="ink-top">
+            <span class="lvl-ch"><s></s><b>Billing page</b><u>Design</u></span>
+            <span class="lvl-th"><span></span><span></span><span></span></span>
+            <span class="lvl-q thq">A new screen to look at</span>
+            <span class="lvl-ops thq"><span class="lvl-pill pick">Approve</span></span>
+          </span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-card" data-b-class="[[lvl.k2]]"><i class="f-t"><span class="ink-top">
+            <span class="lvl-ch"><s></s><b>Refund flow</b><u>Result</u></span>
+            <span class="lvl-q">Built and reviewed. Try it.</span>
+            <span class="lvl-ops"><span class="lvl-pill pick">Merge</span></span>
+          </span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <div class="cube lvl-card" data-b-class="[[lvl.k3]]"><i class="f-t"><span class="ink-top">
+            <span class="lvl-ch"><s></s><b>Billing page</b><u>Result</u></span>
+            <span class="lvl-q">Built and reviewed. Try it.</span>
+            <span class="lvl-ops"><span class="lvl-pill pick">Merge</span></span>
+          </span></i><i class="f-s"></i><i class="f-e"></i></div>
+          <span class="lvl-ping" data-b-class="[[lvl.p0]]" style="--x0:174px;--y0:159px"></span>
+          <span class="lvl-ping" data-b-class="[[lvl.p1]]" style="--x0:242px;--y0:159px"></span>
+          <span class="lvl-ping" data-b-class="[[lvl.p2]]" style="--x0:310px;--y0:95px"></span>
+          <span class="lvl-ping" data-b-class="[[lvl.p3]]" style="--x0:310px;--y0:159px"></span>
         </div>
       </div>
-    </div>
+    </div></div>
   </section>
   <section class="row  sec x-dsg " data-b-class="row  sec x-dsg [[lit.dsg]]" data-sec="dsg">
     <div class="wrap">

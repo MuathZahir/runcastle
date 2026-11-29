@@ -167,95 +167,46 @@ class Component extends DCLogic {
     return v;
   }
 
-  // "Involve me in". A feature block runs a lane to main past three gates: Questions,
-  // Designs, Try & merge. The slider steps down one level per run (Everything, Designs and
-  // result, Result only, Nothing); as the knob passes under a gate, that gate sinks into
-  // the lane. At a raised gate the block waits (amber) until you answer, the gate opens,
-  // and it rises again behind it. At Nothing the block runs straight through and merges itself.
-  lvlPlan() {
-    if (this.lvlP) return this.lvlP;
-    const STOP = [58, 148, 238], START = 8, MAIN = 420;
-    const dur = (d) => Math.round((0.45 + d / 380) * 100) / 100;
-    const slots = [];
-    let at = 0;
-    for (let k = 0; k < 4; k++) {
-      let t = 1.7, pos = START;
-      const legs = [], waits = [];
-      for (let i = k; i < 3; i++) {
-        const d = dur(STOP[i] - pos);
-        legs.push({ to: STOP[i], a: t, d });
-        const arr = t + d;
-        waits.push({ i, arr, ok: arr + 0.85, leave: arr + 1.15 });
-        t = arr + 1.15;
-        pos = STOP[i];
-      }
-      const d = dur(MAIN - pos);
-      legs.push({ to: MAIN, a: t, d });
-      const merge = t + d;
-      const len = Math.round((merge + 2.3) * 10) / 10;
-      slots.push({ k, legs, waits, merge, start: at, len });
-      at = Math.round((at + len) * 10) / 10;
-    }
-    this.lvlP = { START, slots, loop: Math.round(at * 10), still: slots[1].start + slots[1].waits[0].arr + 0.5 };
-    return this.lvlP;
-  }
-
-  lvl(t) {
-    const P = this.lvlPlan();
-    let s = P.slots[3];
-    for (const x of P.slots) if (t >= x.start && t < x.start + x.len) { s = x; break; }
-    const u = t - s.start, k = s.k, prev = (k + 3) % 4;
+  // section lvl: three features at once, each at its own "Involve me in" level. A call
+  // (arr = the moment its block stops) lands in the one tray, is answered there, and the
+  // block moves on. Calls never overlap, so the tray holds one card at a time.
+  lvl(u) {
+    const START = 116, MAIN = 430, STOP = [156, 224, 292];
+    const F = {
+      a: { legs: [{ to: STOP[0], a: 1.0, d: 0.9 }, { to: STOP[1], a: 3.8, d: 1.0 }, { to: STOP[2], a: 6.7, d: 1.5 }, { to: MAIN, a: 10.1, d: 1.1 }], merge: 11.2 },
+      b: { legs: [{ to: STOP[2], a: 1.0, d: 5.5 }, { to: MAIN, a: 8.4, d: 1.1 }], merge: 9.5 },
+      c: { legs: [{ to: MAIN, a: 1.0, d: 5.0 }], merge: 6.0 },
+    };
+    const CALLS = [{ f: 'a', arr: 1.9 }, { f: 'a', arr: 4.8 }, { f: 'b', arr: 6.5 }, { f: 'a', arr: 8.2 }];
+    const END = 13;
     const span = (a, b) => u >= a && u < b;
-    // the knob slides at SL; a gate changes as the knob passes under it
-    const SL = 0.2;
-    const cross = (i) => SL + (k === 0 ? [0.72, 0.52, 0.32][i] : 0.36);
-    const held = [0, 1, 2].map((i) => {
-      const now = i >= k, before = i >= prev;
-      return now === before || u >= cross(i) ? now : before;
-    });
     const v = {};
-    v.knob = 'cube lvl-knob up d' + (u >= SL ? k : prev);
-    v.nm = 'lvl-nm n' + (u >= SL + 0.4 ? k : prev);
-
-    // the block: born at the lane's start, then leg by leg; each leg sets its own duration
-    const BORN = 1.1;
-    let left = P.START, d = 0, moving = false;
-    for (const L of s.legs) if (u >= L.a) { left = L.to; d = L.d; if (u < L.a + L.d) moving = true; }
-    const shown = u >= BORN && u < s.merge + 1.0;
-    let fb = 'cube lvl-fb' + (shown ? ' up' : '');
-    if (moving) fb += ' mv';
-    if (u >= s.merge - 0.1) fb += ' lit';
-    if (u >= s.merge + 0.4) fb += ' mg';
-    v.fb = fb;
-    v.fl = left;
-    v.d = d;
-    v.tw = shown ? left - P.START : 0;
-    v.trail = 'lvl-trail' + (shown && u < s.merge + 0.3 ? ' on' : '');
-
-    // gates and their tags: held (up), waiting on you (amber), answered (open, then up again)
-    let waiting = false;
-    for (let i = 0; i < 3; i++) {
-      const w = s.waits.find((x) => x.i === i);
-      let wait = false, open = false, ok = false;
-      if (w) {
-        wait = span(w.arr + 0.1, w.ok);
-        open = span(w.ok + 0.05, w.leave + 0.75);
-        ok = u >= w.ok && u < s.len - 0.4;
-        if (wait) waiting = true;
-      }
-      v['g' + i] = 'cube lvl-gate g' + i + (held[i] && !open ? ' up' : '') + (wait ? ' wait' : '');
-      v['t' + i] = 'cube lvl-tag t' + i + ' up' + (held[i] ? '' : ' off') + (wait ? ' wait' : '') + (ok ? ' ok' : '');
+    for (const k of ['a', 'b', 'c']) {
+      const f = F[k];
+      let left = START, d = 0, moving = false;
+      for (const L of f.legs) if (u >= L.a) { left = L.to; d = L.d; if (u < L.a + L.d) moving = true; }
+      let cls = 'cube lvl-fb l' + k + (span(0.5, f.merge + 1.0) ? ' up' : '');
+      if (moving) cls += ' mv';
+      if (CALLS.some((c) => c.f === k && span(c.arr + 0.1, c.arr + 1.9))) cls += ' wt';
+      if (u >= f.merge - 0.1) cls += ' lit';
+      if (u >= f.merge + 0.4) cls += ' mg';
+      v['f' + k] = cls; v['l' + k] = left; v['d' + k] = d;
     }
-    if (waiting) v.fb += ' wt';
-
-    v.main = 'cube lvl-main up' + (span(s.merge + 0.15, s.merge + 1.7) ? ' lit' : '');
-    v.land = 'lvl-land' + (span(s.merge + 0.15, s.merge + 1.3) ? ' go' : '');
-    const done = span(s.merge + 0.45, s.len - 0.35);
-    v.mt = 'cube lvl-tag lvl-mt up' + (done ? (k === 3 ? ' self' : ' you') : '');
+    let busy = false;
+    CALLS.forEach((c, i) => {
+      const shown = span(c.arr + 0.5, c.arr + 2.0);
+      if (span(c.arr + 0.3, c.arr + 2.2)) busy = true;
+      v['m' + i] = 'lvl-mk l' + c.f + ' stop' + (span(c.arr + 0.1, c.arr + 1.5) ? ' wait' : span(c.arr + 1.5, END - 0.5) ? ' ok' : '');
+      v['k' + i] = 'cube lvl-card' + (shown ? ' up' : '') + (u >= c.arr + 1.5 ? ' done' : '');
+      v['p' + i] = 'lvl-ping' + (span(c.arr + 0.1, c.arr + 0.8) ? ' go' : span(c.arr + 1.5, c.arr + 2.2) ? ' back' : '');
+    });
+    v.idle = 'lvl-idle' + (busy ? '' : ' on');
+    const merges = [F.c.merge, F.b.merge, F.a.merge];
+    v.main = 'cube lvl-main up' + (merges.some((m) => span(m + 0.15, m + 1.5)) ? ' lit' : '');
+    v.mt = 'cube lvl-tag lvl-mt up' + (span(F.c.merge + 0.45, F.c.merge + 2.6) ? ' self' : span(F.b.merge + 0.45, F.b.merge + 1.5) || span(F.a.merge + 0.45, END - 0.4) ? ' you' : '');
     return v;
   }
 
-  // loop: 170 still: 14.2
   dsg(t) {
     const span = (a, b) => t >= a && t < b;
     // a version of the card: pre (below, hidden), in, out (above, hidden)
@@ -501,7 +452,7 @@ class Component extends DCLogic {
       lit,
       endCls: 'close sec' + (!motion || s.litAt.end !== undefined ? ' lit' : ''),
       orc: this.orc(sec('orc', 300, 17.5)),
-      lvl: this.lvl(sec('lvl', this.lvlPlan().loop, this.lvlPlan().still)),
+      lvl: this.lvl(sec('lvl', 130, 5.6)),
       dsg: this.dsg(sec('dsg', 170, 14.2)),
       rev: this.rev(sec('rev', 178, 8.85)),
       drv: this.drv(sec('drv', 120, 11.2)),
