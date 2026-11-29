@@ -31,3 +31,19 @@ The fix is in two places. The hook that reads the chat from the address (`useAdd
 Tests: the app-level landing test loads a chat's link five times with a New chat waiting on a routing card, and fails on the old code (it lands on the waiting chat). The phone shell test lands the home's address on the list; the old phone test that expected that address to list the epics now covers only a link to a chat that no longer exists.
 
 Proof in the real app: the "New work finds its own home" scenario on a drive of this branch. A browser subagent loaded Notes Sync's chat link 20 times on a computer, and all 20 opened Notes Sync. On a phone, the home's address landed on the list and the link opened Notes Sync. A few phone loads sat on "Loading projects…" for over 13 seconds on the drive's dev server. That happens before this feature's code runs, so it is left out.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 7 commits · 6 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The diff changes which screen a user lands on, so it needed a drive review, not a gates review** (defect, medium) — accepted, not fixed: The lead drove it before the review: the "New work finds its own home" scenario on a drive of this branch, and a browser subagent loaded Notes Sync's chat link 20 of 20 times on a computer, all landing on Notes Sync. On a phone (iPhone 14 preset) it loaded the home's address 25 times and the chat link 3 times. No load opened the wrong chat, and every home load that finished landed on the list. A drive review would repeat that.
+- **origin/main is 279 commits behind local main, so the given three-dot base shows other features' work** (observation, low) — open
+- **The new "address not read yet" flag is named `unread`, which reads as unread messages in a chat app** (observation, low) — open
+- **A phone test still uses `it.each` with only one row left** (observation, low) — open
+- **A chat the human clicks while the project is still loading now gets replaced by the link's chat** (observation, low) — open
+- **The many-loads proof was done on a computer; the phone was checked without a stated count** (observation, low) — open
