@@ -83,6 +83,6 @@ One server function makes an open epic of the same project the feature's epic: i
 
 The web adds a `submenu` kind of item to the shared "⋯" menu component, and one hook that lists the open epics the same way the routing card does, so the feature page and the row menus share it.
 
-Tests: server tests on the service and the MCP tool (refusals, draft then start from the epic branch, started feature keeps its base), a web test on the menu item, and the skill's size test. SKILL.md is at its 7,000-byte budget, so rule 1 is rewritten tighter rather than grown.
+Tests: server tests on the service and the MCP tool (refusals, draft then start from the epic branch, started feature keeps its base), a web test on the menu item, and the skill's size test. SKILL.md is at its 7,000-byte budget: rule 1 gained one sentence on `take_feature`, and rules 3, 13 and 14 were worded tighter, with the same meaning, to pay for it.
 
 Left out: taking a feature out of an epic, moving one between epics, routing of new work (the brief's "must not swallow"). CONTEXT.md decision 18's text is the orchestrator's to amend after merge.
