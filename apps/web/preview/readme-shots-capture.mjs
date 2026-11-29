@@ -39,6 +39,11 @@ const SHOTS = {
   drive: async (page) => {
     await page.getByRole('button', { name: /Back to the drive/ }).first().click()
     await page.getByRole('button', { name: 'Hide this hint' }).click()
+    // The note box sized itself while the drive was hidden; a keystroke makes it measure again.
+    const note = page.getByRole('textbox', { name: 'Note' })
+    await note.pressSequentially('x')
+    await note.press('Backspace')
+    await note.blur()
   },
   note: async (page) => {
     await page.keyboard.press('Control+j')

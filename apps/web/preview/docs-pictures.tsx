@@ -317,7 +317,7 @@ export const PICTURES: Record<string, Picture> = {
           <ReviewPackageCard pack={TAGS_PACKAGE} onOpen={noop} />
           <div className="flex items-center gap-3">
             <FeatureStatusLine status={{ kind: 'needsYou', label: 'Ready to test' }} />
-            <HeaderAction action={{ label: 'Merge & ship', kind: 'merge' }} busy={false} onAction={noop} />
+            <HeaderAction action={{ label: 'Merge', kind: 'merge' }} busy={false} onAction={noop} />
           </div>
         </div>
       </Panel>
