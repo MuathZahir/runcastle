@@ -165,7 +165,7 @@ export function ProjectWorkspace({
     front,
     pick: setFront,
     pending,
-    unread,
+    addressUnread,
   } = useAddressedThread<undefined>(
     undefined,
     listQ.data && !(peekUnlisted && peekQ.isPending)
@@ -204,7 +204,7 @@ export function ProjectWorkspace({
   // there while others post, and so does the list while a chat turns active.
   // Never before the address is read: a chat it names comes first.
   const landingOnLatest =
-    !unread &&
+    !addressUnread &&
     !homeRequest &&
     !drafting &&
     !opening &&
