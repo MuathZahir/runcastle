@@ -781,7 +781,7 @@ export function undeliveredPrompts(id: string): PromptEvent[] {
 }
 
 /**
- * At boot (decision 9): a worker at work whose message a restart caught
+ * At boot (decision 9): a worker at work, or waiting on the human, whose message a restart caught
  * before its turn began, waiting for its slot or for its process, is sent
  * that message again, so it takes its place in line rather than staying
  * "queued" with nothing behind it. Skipped: a worker the carry-on wake already
@@ -795,7 +795,8 @@ export async function resumeCaughtWorkers(ctx: AppCtx, skip: ReadonlySet<string>
   const caught = ctx.db
     .select()
     .from(workers)
-    .where(inArray(workers.status, ['working', 'queued']))
+    // A worker that needs the human is in line too: a lead's message wakes it (a-lead-s-message-wakes-a-waiting-worker decision 4).
+    .where(inArray(workers.status, ['working', 'queued', 'needs-you']))
     .all()
     .filter((w) => !skip.has(w.id) && isHostWorker(w) && !isDriveWorkerKind(w.kind) && !host.isRunning(w.id) && !getLimitHold(ctx, w.id))
     .filter((w) => !(isHostReview(w) && w.status === 'queued'))
