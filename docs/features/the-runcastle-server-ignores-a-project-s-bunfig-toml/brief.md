@@ -37,4 +37,6 @@ A new boot step runs second in the bin, right after the step that drops what Bun
 
 Tests: real Bun from a temp folder whose bunfig preload records the pid of every process it runs in. A probe entry that loads the boot step prints its own pid; that pid must not be in the record. Also: arguments and exit code pass through, a `.env` in the same folder still stays out, no restart without a bunfig, and the real bin's `--version` works from such a folder. A hand-run of `runcastle serve` from such a folder checks the listening server's pid is not in the record.
 
+Under `bun --hot` a reload re-runs the bin in the first process; it waits on the child it already started instead of starting a second, and the first process always exits once the child has (the hot watcher would otherwise keep it alive). A SIGINT sent to the first process alone (`kill -INT <pid>`) is swallowed, by design: use SIGTERM to stop it from a script.
+
 Left out: the server's `.env` handling and anything about how the project's own app runs (both named by the brief).
