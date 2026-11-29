@@ -41,3 +41,18 @@ Tests: real-Bun tests beside the `.env` ones, from a folder whose `bunfig.toml` 
 Windows: Bun's current source resolves `--config` like Node's `path.resolve`, so `C:\…` paths work; this was not run on Windows here.
 
 Built by the lead alone; one `gates` review (the change is launch plumbing, nothing a user sees on a screen).
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 5 commits · 10 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Comments and one test title still say the launch carries only --no-env-file** (observation, low) — open
+- **emptyBunfigPath() writes a file despite its lookup-style name; configFlag's path parameter is never passed** (observation, low) — open
+- **The runcastle server itself still reads a project's bunfig.toml when started inside one (deferred on purpose)** (observation, low) — open
+- **Hook lines name the empty config by absolute path; if the file is deleted mid-session, every hook fails until the next launch** (observation, low) — open
+- **origin/main is 262 commits behind the branch's fork point, so the review used local main** (observation, low) — open
