@@ -11,8 +11,8 @@
    Token names and values are the app's own (apps/web/src/theme.css): keep them in step. ---- */
 :root{
   color-scheme:dark;
-  --color-canvas:#04060b;--color-surface:#080c13;--color-surface-raised:#0e131e;--color-surface-hover:color-mix(in oklab, var(--color-text) 3%, transparent);--color-surface-selected:color-mix(in oklab, var(--color-text) 6%, transparent);--color-fill-card:var(--color-surface-hover);--color-fill-well:var(--color-surface-selected);--color-surface-inset:var(--color-canvas);
-  --color-border:#181f2d;--color-border-subtle:rgb(200 215 255 / 0.06);--color-border-strong:#293243;
+  --color-canvas:#04060b;--color-surface:#080c13;--color-surface-raised:#0e131e;--color-fill:color-mix(in oklab, var(--color-text) 4%, transparent);--color-fill-strong:color-mix(in oklab, var(--color-text) 7.5%, transparent);
+  --color-border:rgb(200 215 255 / 0.06);--color-border-strong:color-mix(in oklab, var(--color-text) 15%, transparent);
   --color-text:#eceef4;--color-text-secondary:#a9b1c1;--color-text-tertiary:#798294;--color-text-disabled:#424a5b;--color-icon:var(--color-text-tertiary);
   --color-primary:#eceef4;--color-on-primary:var(--color-canvas);
   --color-accent:#4f8ef7;--color-accent-text:#7aaafa;--color-accent-subtle:#16213a;
@@ -24,9 +24,9 @@
 }
 :root[data-theme="light"]{
   color-scheme:light;
-  --color-canvas:#f4f6f9;--color-surface:#ffffff;--color-surface-raised:#ffffff;--color-surface-hover:color-mix(in oklab, var(--color-text) 3.5%, transparent);--color-surface-selected:color-mix(in oklab, var(--color-text) 7%, transparent);
-  --color-border:#dfe3ec;--color-border-subtle:rgb(22 30 50 / 0.07);--color-border-strong:#cdd2de;
-  --color-text:#161a24;--color-text-secondary:#454f62;--color-text-tertiary:#677083;--color-text-disabled:#a4aab9;
+  --color-canvas:#f4f6f9;--color-surface:#ffffff;--color-surface-raised:#ffffff;
+  --color-border:rgb(22 30 50 / 0.07);
+  --color-text:#161a24;--color-text-secondary:#3d4659;--color-text-tertiary:#616a7c;--color-text-disabled:#a4aab9;
   --color-primary:#161a24;--color-on-primary:#ffffff;
   --color-accent:#3a7ef0;--color-accent-text:#2361d4;--color-accent-subtle:#ecf2fe;
   --color-success:#23955a;--color-warning:#c06e00;--color-danger:#df5050;--color-danger-subtle:#fdeeee;
@@ -35,9 +35,9 @@
 @media (prefers-color-scheme:light){
   :root:not([data-theme]){
     color-scheme:light;
-    --color-canvas:#f4f6f9;--color-surface:#ffffff;--color-surface-raised:#ffffff;--color-surface-hover:color-mix(in oklab, var(--color-text) 3.5%, transparent);--color-surface-selected:color-mix(in oklab, var(--color-text) 7%, transparent);
-    --color-border:#dfe3ec;--color-border-subtle:rgb(22 30 50 / 0.07);--color-border-strong:#cdd2de;
-    --color-text:#161a24;--color-text-secondary:#454f62;--color-text-tertiary:#677083;--color-text-disabled:#a4aab9;
+    --color-canvas:#f4f6f9;--color-surface:#ffffff;--color-surface-raised:#ffffff;
+    --color-border:rgb(22 30 50 / 0.07);
+    --color-text:#161a24;--color-text-secondary:#3d4659;--color-text-tertiary:#616a7c;--color-text-disabled:#a4aab9;
     --color-primary:#161a24;--color-on-primary:#ffffff;
     --color-accent:#3a7ef0;--color-accent-text:#2361d4;--color-accent-subtle:#ecf2fe;
     --color-success:#23955a;--color-warning:#c06e00;--color-danger:#df5050;--color-danger-subtle:#fdeeee;
@@ -64,9 +64,9 @@ section{margin-top:44px}
 svg.i{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--color-accent);outline-offset:2px;border-radius:var(--radius-sm)}
-.jump{display:flex;flex-wrap:wrap;gap:2px;margin-top:20px;padding-bottom:12px;border-bottom:1px solid var(--color-border-subtle)}
+.jump{display:flex;flex-wrap:wrap;gap:2px;margin-top:20px;padding-bottom:12px;border-bottom:1px solid var(--color-border)}
 .jump a{padding:4px 10px;border-radius:var(--radius-md);color:var(--color-text-secondary);text-decoration:none;transition:background .12s var(--ease-app)}
-.jump a:hover{background:var(--color-surface-hover);color:var(--color-text)}
+.jump a:hover{background:var(--color-fill);color:var(--color-text)}
 .jump a b{font-weight:400;color:var(--color-text-tertiary);font-variant-numeric:tabular-nums}
 
 /* a decision's number, wherever that decision is visible: <a class="pin" data-d="3">3</a> */
@@ -75,10 +75,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .pin:hover{background:var(--color-accent);color:#fff}
 
 /* a segmented toggle, for switching a figure between states */
-.seg{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-md);background:var(--color-surface-inset)}
+.seg{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-md);background:var(--color-fill)}
 .seg button{height:24px;padding:0 10px;border-radius:var(--radius-sm);color:var(--color-text-secondary);transition:background .12s var(--ease-app)}
 .seg button:hover{color:var(--color-text)}
-.seg button[aria-pressed="true"]{background:var(--color-surface-selected);color:var(--color-text)}
+.seg button[aria-pressed="true"]{background:var(--color-fill-strong);color:var(--color-text)}
 .dot{display:inline-block;width:6px;height:6px;border-radius:999px;background:var(--color-text-disabled);flex:none}
 .dot.ok{background:var(--color-success)}.dot.no{background:var(--color-danger)}.dot.live{background:var(--color-accent)}
 
@@ -86,24 +86,24 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .screen{border:1px solid var(--color-border);border-radius:var(--radius-lg);overflow:hidden;background:var(--color-surface);position:relative}
 
 /* a screen designed in design mode: a title, one line, the states its switcher holds, and the component file and design page it names (no button) */
-.designed{display:grid;gap:6px;justify-items:start;padding:12px 14px;border:1px solid var(--color-border);border-left:2px solid var(--color-accent);border-radius:var(--radius-md);background:var(--color-surface-raised)}
+.designed{display:grid;gap:6px;justify-items:start;padding:12px 14px;border:1px solid var(--color-border);border-left:2px solid var(--color-accent);border-radius:var(--radius-md);background:var(--color-fill)}
 .designed p{color:var(--color-text-secondary)}
 
 /* decided / left out / under the hood */
-.dlist{border-top:1px solid var(--color-border-subtle);margin-top:12px}
-.dlist details{border-bottom:1px solid var(--color-border-subtle)}
+.dlist{border-top:1px solid var(--color-border);margin-top:12px}
+.dlist details{border-bottom:1px solid var(--color-border)}
 .dlist summary{display:flex;align-items:center;gap:12px;min-height:40px;padding:6px 8px;cursor:pointer;list-style:none;border-radius:var(--radius-md)}
 .dlist summary::-webkit-details-marker{display:none}
-.dlist summary:hover{background:var(--color-surface-hover)}
+.dlist summary:hover{background:var(--color-fill)}
 .dlist summary svg{margin-left:auto;color:var(--color-icon);transition:transform .18s var(--ease-app)}
 .dlist details[open] summary svg{transform:rotate(90deg)}
 .dlist details p{padding:0 8px 12px 42px;color:var(--color-text-secondary);max-width:700px}
 .dlist details.flash summary{background:var(--color-accent-subtle)}
-.tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:var(--radius-sm);background:var(--color-surface-inset);color:var(--color-text-tertiary);font-size:11px;flex:none}
+.tag{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:var(--radius-sm);background:var(--color-fill);color:var(--color-text-tertiary);font-size:11px;flex:none}
 .dlist summary .tag{margin-left:auto}.dlist summary .tag + svg{margin-left:0}
 /* check first: built from the C list, absent when it is empty */
 .cf{margin-top:12px}
-.cf-item{border:1px solid var(--color-border);border-left:2px solid var(--color-warning);border-radius:var(--radius-md);padding:8px 10px;margin-top:8px;background:var(--color-surface-raised)}
+.cf-item{border:1px solid var(--color-border);border-left:2px solid var(--color-warning);border-radius:var(--radius-md);padding:8px 10px;margin-top:8px;background:var(--color-fill)}
 .cf-item .t{display:flex;align-items:center;gap:8px;font-weight:500}
 .cf-item dl{display:grid;grid-template-columns:86px 1fr;gap:2px 10px;margin:6px 0 0;color:var(--color-text-secondary)}
 .cf-item dt{color:var(--color-text-tertiary);font-size:12px}
