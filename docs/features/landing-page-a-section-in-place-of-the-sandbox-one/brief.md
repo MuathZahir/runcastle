@@ -15,3 +15,9 @@ Parked from "Sandboxes are removed" (its decision 8). That feature removes the l
 Other landing-page changes beyond that list, or deploying the site.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. The new section shows the "Involve me in" level
+**Decision:** The gap left by "Every ticket runs in its own sandbox", second on the page after "Talk to one orchestrator. It cuts the work.", gets a section about the "Involve me in" level: how many times a feature stops for you, from Everything down to Nothing, where it merges itself. The human asked that it "looks beautiful with matching animations that abstract the idea in a way that makes sense".
+**Why:** It is the newest real change (it replaced autopilot and plans waiting for a yes), it answers how much a visitor has to babysit runcastle, and it sits right before the design, review and test-drive sections, the stops it controls. Chosen over the lead and its workers (close to the hero, and inside detail) and the epic's own branch (grouping, not capability).
