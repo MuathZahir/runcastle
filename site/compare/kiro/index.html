@@ -107,7 +107,7 @@
           tasks in parallel waves. Nowhere in that flow does anything open your app and look at
           the result. That part is still yours.
         </p>
-        <div class="strip" role="img" aria-label="The software process step by step. Kiro covers idea, plan, an architecture design doc and build; review, test drive and merge are not in its documented flow. runcastle runs every step and asks you twice: yes to the plan, and merge.">
+        <div class="strip" role="img" aria-label="The software process step by step. Kiro covers idea, plan, an architecture design doc and build; review, test drive and merge are not in its documented flow. runcastle runs every step and asks you only as much as you choose, then you merge.">
           <div class="strip-row"><span class="strip-who">Kiro</span><span class="strip-step is-on">Idea<small>spec</small></span><span class="strip-step is-on">Plan<small>tasks</small></span><span class="strip-step is-on">Design<small>a doc</small></span><span class="strip-step is-on">Build<small>agents</small></span><span class="strip-step is-you">Review<small>you</small></span><span class="strip-step is-you">Test drive<small>you</small></span><span class="strip-step is-you">Merge<small>you</small></span></div>
           <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you decide</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>workers</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
           <p class="strip-key">Dashed: not in Kiro's documented spec flow, so it's on you. Lit: runcastle does it.</p>
@@ -116,7 +116,7 @@
         <h2>runcastle looks at the running app. Twice.</h2>
         <p>
           Before anything is built, the feature's agent designs new screens in your real app, and
-          you judge what you see, not a diagram. Once it is built, a review agent boots the
+          you judge what you see, not a diagram. Once a change you can see is built, a review agent boots the
           branch, clicks through the feature and records a walkthrough. The agent fixes what it
           found before you ever <a href="/docs/features/">test drive it</a>.
         </p>
