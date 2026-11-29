@@ -49,3 +49,14 @@ How each leftover ended, for the review package:
 - The epic's count: fixed here. Each state in motion has its own mark and bare count, and the hover words name failed and can't-start too. In a rare, very full epic (three states in motion, parked, not on main and 10+ shipped, at the narrowest sidebar), the foot may run out of room. That was estimated, never seen, and left alone, because wrapping or shrinking the foot would be a layout change.
 - The old empty New chat: fixed here. The home's question shows on the New screen and with the home around it, never in another empty chat. A first chat that "Start the project" makes now shows the plain empty chat for the moment before its orchestrator speaks.
 - One rule for open epics: already fixed by "Close and delete epics". The picker and the server both use core's one rule, so nothing changed here.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 8 commits · 6 files
+
+### The lead's own review
+
+- **The home-landing test's first case can time out under a loaded full suite** (observation, low) — open
+- **Two project-chat tests still expected the home's question with no home around it** (defect, high) — fixed: ceee8c72: the heading also shows on the unstarted New screen (startsAs); the empty-started-chat test now expects the plain empty chat. project-live, home-landing and sidebar-inbox pass.
+- **The epic foot may clip its far-end token in a rare, very full case** (defect, low) — accepted, not fixed: An estimate for a rare, very full epic (three states in motion plus parked, not on main and 10+ shipped at the narrowest width). ceee8c72 narrowed the gap between marks to keep it tighter. Wrapping or shrinking the foot would be a layout change this cleanup should not make; noted in the build notes.
