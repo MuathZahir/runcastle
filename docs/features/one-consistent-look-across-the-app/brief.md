@@ -57,3 +57,14 @@ Involve me in: Everything
 ### 4. The message box stays quiet glass with the app's corners
 **Decision:** Glass = quiet, Corners = as the rest of the app — what "A better message box" shipped. This settles the question carried over from that feature.
 **Why:** The human's pick on the approved design, over clearer glass and slightly rounder corners.
+
+### 5. Card decorations stay, except on the "epic done" card
+**Decision:** The colour washes, grids, sheens and coloured edges on the sidebar's epic cards and the "Start the project" card stay as they are. The "epic done" card in an epic's chat goes plain: no glow, grid or coloured top edge, and its icon tile is the fill with the one hairline, the icon in the epic's colour. The human: "Keep everything as today except the "Epic done in the chat", keep that plain."
+**Why:** Their pick on the design page "Card decorations", which showed each card as today, with a flat colour wash, or plain.
+
+## Build notes
+
+- The rule lives in `apps/web/src/theme.css`: three solid grounds (`canvas`, `surface`, `surface-raised`), two tints (`fill`, `fill-strong`), one edge (`border`); `border-strong` only for a control's own outline. Retired names were renamed across `apps/web` in one pass; `site/` and old `docs/features/*/preview.html` files were left alone.
+- Light-theme greys stepped one notch darker so the muted grey clears 4.5:1 on the fill over the light frame (`theme-contrast.test.ts` checks it).
+- A read-only audit found ~100 spots; the clear breaks were fixed (settings rail and page, review bodies, open triggers, project-rail tiles, separators, side panels that float when narrow). The card decorations went to the human (decision 5). Left as they are on purpose: status colours on alerts (they mean something), the working light, the timeline connector (a test pins it stronger), media veils on screenshots.
+- The old orchestrator card (`OrchestratorCard` in `SidebarParts.tsx`) is no longer mounted anywhere; offered as a backlog cleanup, not removed here.
