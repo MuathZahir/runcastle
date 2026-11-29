@@ -81,3 +81,16 @@ The full-app pictures come from the README shots page, which runs the whole app 
 Proof for the review package: a before-and-after page with each old picture beside its new one (old images from main, old docs pictures from main's HTML).
 
 I build this myself, with screenshot checks done by a subagent; no workers. The review is a drive review of the site pages and the README. `.runcastle/design.json` stays as on main: the design page runs on the app's own dev server.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 9 commits · 73 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Docs "review" picture shows a "Merge & ship" button; today's app labels it "Merge"** (defect, medium) — fixed: 21df32ca: the docs review picture's header action now says "Merge", as the app does; the docs pages are re-rendered.
+- **New drive picture's notes box is empty: the "What did you just notice?" prompt that main's picture showed is gone** (observation, low) — open
+- **Docs pictures' headers are hand-built: "Orchestrator · Shared team feed" and a feature header with no Merge** (observation, low) — open
