@@ -109,14 +109,14 @@
         </p>
         <div class="strip" role="img" aria-label="The software process step by step. Kiro covers idea, plan, an architecture design doc and build; review, test drive and merge are not in its documented flow. runcastle runs every step and asks you twice: yes to the plan, and merge.">
           <div class="strip-row"><span class="strip-who">Kiro</span><span class="strip-step is-on">Idea<small>spec</small></span><span class="strip-step is-on">Plan<small>tasks</small></span><span class="strip-step is-on">Design<small>a doc</small></span><span class="strip-step is-on">Build<small>agents</small></span><span class="strip-step is-you">Review<small>you</small></span><span class="strip-step is-you">Test drive<small>you</small></span><span class="strip-step is-you">Merge<small>you</small></span></div>
-          <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you say yes</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>rounds</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
+          <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you decide</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>workers</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
           <p class="strip-key">Dashed: not in Kiro's documented spec flow, so it's on you. Lit: runcastle does it.</p>
         </div>
 
         <h2>runcastle looks at the running app. Twice.</h2>
         <p>
           Before anything is built, the feature's agent designs new screens in your real app, and
-          you approve what you see, not a diagram. After the round lands, a review agent boots the
+          you judge what you see, not a diagram. Once it is built, a review agent boots the
           branch, clicks through the feature and records a walkthrough. The agent fixes what it
           found before you ever <a href="/docs/features/">test drive it</a>.
         </p>
@@ -135,16 +135,16 @@
 
         <div class="facts">
           <div class="table-scroll"><table><thead><tr><th></th><th>Kiro</th><th>runcastle</th></tr></thead><tbody>
-            <tr><td>Plans</td><td>Requirements, a design doc, tasks</td><td>A plan, decisions and tickets in your repo</td></tr>
-            <tr><td>Parallel work</td><td>Tasks in waves, locally or in the cloud</td><td>Rounds of workers on your machine</td></tr>
-            <tr><td>Runs your app to check it</td><td>Not in its docs</td><td>Every review round</td></tr>
+            <tr><td>Plans</td><td>Requirements, a design doc, tasks</td><td>A brief with the decisions, in your repo</td></tr>
+            <tr><td>Parallel work</td><td>Tasks in waves, locally or in the cloud</td><td>Workers on your machine, as many as the work needs</td></tr>
+            <tr><td>Runs your app to check it</td><td>Not in its docs</td><td>Every review of a change you can see</td></tr>
             <tr><td>Price</td><td>Free (50 credits) to $200 a month</td><td>Free, on your Claude or ChatGPT plan</td></tr>
           </tbody></table></div>
           <p class="facts-src">Checked Nov 6, 2026 against <a href="https://kiro.dev/">kiro.dev</a>, <a href="https://kiro.dev/docs/specs/">its spec docs</a> and <a href="https://kiro.dev/pricing/">its pricing</a>.</p>
         </div>
 
         <div class="post-cta">
-          <p>Bring your next feature. Say yes once.</p>
+          <p>Bring your next feature. Choose how much it asks you.</p>
           <pre><code><span class="pre-prompt">$ </span>curl -fsSL https://runcastle.dev/install.sh | bash   <span class="pre-comment"># macOS, Linux</span>
 <span class="pre-prompt">&gt; </span>irm https://runcastle.dev/install.ps1 | iex          <span class="pre-comment"># Windows</span></code></pre>
           <a class="lp-btn lp-btn-primary" href="/docs/">Read the docs</a>
