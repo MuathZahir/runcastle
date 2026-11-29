@@ -200,6 +200,8 @@ export function attachScreenshot(ctx: AppCtx, noteId: string, png: Uint8Array): 
  * feature's lead as ONE human message, so it acts on a considered batch rather
  * than a note at a time. Sending with no notes is a message too: the drive went
  * fine. Usable any time, and again later: only the unsent ones travel.
+ * It goes into the lead's running turn, as the human's typing does
+ * (test-drive-notes-reach-a-busy-agent-right-away decision 1).
  * `waiting` says the message is queued for an agent that has not taken it yet.
  */
 export async function sendNotes(ctx: AppCtx, featureId: string): Promise<{ sent: number; waiting: boolean }> {
@@ -217,7 +219,7 @@ export async function sendNotes(ctx: AppCtx, featureId: string): Promise<{ sent:
               `${i + 1}. ${note.text}${note.screenshotUrl ? ` (screenshot: ${annotationPath(note.id)})` : ''}`,
           ),
         ].join('\n')
-  await deliverToLead(ctx, feature, { text, source: 'human' })
+  await deliverToLead(ctx, feature, { text, source: 'human', steer: true })
 
   const now = Date.now()
   if (unsent.length > 0) {

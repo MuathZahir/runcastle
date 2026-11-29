@@ -46,8 +46,9 @@ export interface LeadMessage {
   reason?: WakeReason
   /**
    * Steer it into the lead's running turn instead of queueing it to the turn's
-   * end: an epic's message (epic-messages-reach-a-busy-agent-at-once decision 1).
-   * Runcastle's own notices never set it (decision 3).
+   * end: an epic's message (epic-messages-reach-a-busy-agent-at-once decision 1)
+   * and the human's drive notes (test-drive-notes-reach-a-busy-agent-right-away
+   * decision 1). Runcastle's own notices never set it (decision 3).
    */
   steer?: boolean
   /**

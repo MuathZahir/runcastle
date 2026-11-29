@@ -19,6 +19,7 @@ import { maskCommand } from '../util/mask-secrets'
 import type { BranchDelta } from '../services/git'
 import { ASSET_ENV, resolveAsset } from './asset-paths'
 import { PRE_TOOL_MATCHER } from './install-guard'
+import { SEND_GUARD_EVENT } from './hook-client'
 import { resolvePluginDir } from './skills-root'
 import { autoCompactWindow } from './runtimes/types'
 import {
@@ -710,6 +711,11 @@ export interface SessionSettings {
    * as `--settings`, which outranks user settings, and only for this session.
    */
   autoCompactEnabled?: true
+  /**
+   * Claude Code's own session-to-session inbox, switched off for every
+   * runcastle session ({@link CROSS_SESSION_INBOUND}).
+   */
+  crossSessionInbound: typeof CROSS_SESSION_INBOUND
   permissions: { allow: string[]; deny: string[] }
   hooks: {
     SessionStart: { matcher: string; hooks: CommandHook[] }[]
@@ -721,6 +727,26 @@ export interface SessionSettings {
     PreToolUse?: { matcher: string; hooks: CommandHook[] }[]
   }
 }
+
+/**
+ * Claude Code's session-to-session messaging (code.claude.com/docs/en/cross-session-messaging)
+ * lists every Claude session on the machine, whatever project it works in. A
+ * runcastle agent once picked "the orchestrator" from that list and sent another
+ * project's CONTEXT.md terms to runcastle's own orchestrator
+ * (a-runcastle-agent-never-messages-another-project-s-session). Everything a
+ * runcastle agent may say to another agent goes through runcastle's own tools,
+ * so every session is launched without that reach:
+ *
+ * - `ListAgents` is denied (bare tool name, the documented form).
+ * - `SendMessage` is NOT denied: the same tool continues the session's own
+ *   subagents. The hook client's send guard (`evaluateSendGuard`, matcher
+ *   {@link SEND_MESSAGE_MATCHER}) lets it reach only those.
+ * - Inbound messages are refused, so no other session's message lands in a
+ *   runcastle chat. From the `--settings` file this outranks user settings.
+ */
+export const CROSS_SESSION_DENY_RULES: readonly string[] = ['ListAgents']
+export const CROSS_SESSION_INBOUND = 'refuse' as const
+export const SEND_MESSAGE_MATCHER = 'SendMessage'
 
 /** Kept as an alias so existing importers of the old name keep compiling. */
 export type HooksSettings = SessionSettings
@@ -918,7 +944,8 @@ export const SESSION_START_SOURCES = ['startup', 'resume', 'clear', 'compact', '
  *   kinds ({@link entrySkillDenyRules}) — the enforcement behind flipping their
  *   `disable-model-invocation` frontmatter to false.
  * - `command` = `bun --no-env-file "--config=<empty bunfig>" run "<abs hook-client.ts>" <route-event>` (`bunHookCommand`) where the route
- *   event is the kebab-case `/api/hooks/:event` segment the client POSTs to.
+ *   event is the kebab-case `/api/hooks/:event` segment the client POSTs to —
+ *   except `send-guard`, which the client answers itself and never posts.
  * - `SessionStart` is registered for EVERY source (see
  *   {@link SESSION_START_SOURCES}) — a resumed session is a started session.
  * - `UserPromptSubmit`/`Stop`/`SessionEnd` take NO `matcher` (unsupported →
@@ -932,9 +959,15 @@ export const SESSION_START_SOURCES = ['startup', 'resume', 'clear', 'compact', '
  *   (`evaluateRemoteGuard`) — registered for every kind. The edit and install
  *   guards pass `project`, the one kind allowed to write anywhere; the remote
  *   guard holds for it too (agents-never-stop-for-approval decision 8).
+ * - A second `PreToolUse` entry matches `SendMessage` and runs the hook
+ *   client's send guard locally ({@link CROSS_SESSION_DENY_RULES} says why);
+ *   with `ListAgents` denied and `crossSessionInbound: 'refuse'`, no runcastle
+ *   session reaches or hears another Claude session.
  * - Timeouts (seconds): SessionStart 20 (room for the hook client's retries — it
  *   records the conversation id a resume needs), UserPromptSubmit 5 (well inside its 30s
- *   hard budget), SessionEnd 10, Stop 5, PreToolUse 5 (it blocks every edit).
+ *   hard budget), SessionEnd 10, Stop 5, PreToolUse 5 (it blocks every edit), the send
+ *   guard 20: Claude Code lets a tool through when its hook times out, so the
+ *   guard gets room on a loaded machine, and it runs only on a `SendMessage`.
  * - What runcastle says to a session later (the orchestrator's lines, the
  *   lead's wakes) is a prompt into its thread (ADR-0015), so no hook waits
  *   for messages.
@@ -949,9 +982,10 @@ export function renderSettings(
   const cmd = (event: string): CommandHook => ({
     type: 'command',
     command: bunHookCommand(hookClient, event),
-    timeout: event === 'session-start' ? 20 : event === 'session-end' ? 10 : 5,
+    timeout: event === 'session-start' || event === SEND_GUARD_EVENT ? 20 : event === 'session-end' ? 10 : 5,
   })
   return {
+    crossSessionInbound: CROSS_SESSION_INBOUND,
     permissions: {
       allow: [
         ...RUNCASTLE_MCP_ALLOW_RULES,
@@ -961,7 +995,7 @@ export function renderSettings(
         // chat reads the path typed into it without a prompt.
         ...(cropsDir ? [skillPackReadRule(cropsDir)] : []),
       ],
-      deny: entrySkillDenyRules(kind),
+      deny: [...entrySkillDenyRules(kind), ...CROSS_SESSION_DENY_RULES],
     },
     hooks: {
       SessionStart: SESSION_START_SOURCES.map((source) => ({
@@ -971,7 +1005,10 @@ export function renderSettings(
       UserPromptSubmit: [{ hooks: [cmd('user-prompt')] }],
       Stop: [{ hooks: [cmd('stop')] }],
       SessionEnd: [{ hooks: [cmd('session-end')] }],
-      PreToolUse: [{ matcher: PRE_TOOL_MATCHER, hooks: [cmd('pre-tool')] }],
+      PreToolUse: [
+        { matcher: PRE_TOOL_MATCHER, hooks: [cmd('pre-tool')] },
+        { matcher: SEND_MESSAGE_MATCHER, hooks: [cmd(SEND_GUARD_EVENT)] },
+      ],
     },
   }
 }
@@ -1038,8 +1075,21 @@ export function talkingToTheHumanSection(): string {
  * its home dir. Same prose, two destinations.
  */
 export function renderSessionPrompt(input: WriteArtifactsInput): string {
-  const brief = renderBrief(input)
+  const brief = `${renderBrief(input).trimEnd()}\n\n${crossSessionLine()}\n`
   return input.hostWorker ? `${brief.trimEnd()}\n\n${talkingToTheHumanSection()}` : brief
+}
+
+/**
+ * The prompt half of {@link CROSS_SESSION_DENY_RULES}, for every kind: one line
+ * so a refused `SendMessage` is expected rather than a surprise. A Codex
+ * session has no such tools, and the line costs it nothing.
+ */
+function crossSessionLine(): string {
+  return (
+    "Claude Code's session-to-session messaging is off in runcastle sessions: `ListAgents` is denied and " +
+    '`SendMessage` reaches only your own subagents, since the sessions it would list may be another ' +
+    "project's. Reach another agent only through runcastle's own tools (a lead its epic with `hand_back`)."
+  )
 }
 
 /** The kind-specific brief {@link renderSessionPrompt} carries, before a host worker's closing section. */
