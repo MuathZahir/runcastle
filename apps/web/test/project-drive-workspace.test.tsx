@@ -1154,6 +1154,7 @@ describe('the project drive’s Scenarios worker (drive-chats-become-workers dec
         placement: null,
         need: null,
         turnRunning: false,
+        limitUntil: null,
       },
     ]
   })

@@ -1,13 +1,14 @@
-import { isReadyToTestWhy, type Feature, type Need, type ThreadEntry } from '@runcastle/core'
+import { isReadyToTestWhy, usageLimitWords, type Feature, type Need, type ThreadEntry } from '@runcastle/core'
 import { CHAT_ACTION } from './next-step/chat'
 import type { ActionKind, NextAction, NextStep } from './next-step/types'
 
 /**
  * The feature's one status (a-simpler-feature-top-bar decision 2): a dot and
- * "Needs you", "Ready to test", "Working", "Idle" or "Merged"; an archived
- * feature reads its shelf. The agent's line is the hover tip. No phase words.
+ * "Needs you", "Ready to test", "Working", "Waiting for the usage limit ·
+ * resumes 14:05", "Idle" or "Merged"; an archived feature reads its shelf. The
+ * agent's line is the hover tip. No phase words.
  */
-export type FeatureStatusKind = 'needsYou' | 'working' | 'idle' | 'merged' | 'shelf'
+export type FeatureStatusKind = 'needsYou' | 'working' | 'limit' | 'idle' | 'merged' | 'shelf'
 
 /**
  * The one primary button the status line's row carries: Stop drive while
@@ -18,7 +19,7 @@ export type StatusPrimary = 'testDriveStart' | 'testDriveStop' | 'stop' | 'stopS
 
 export interface FeatureStatus {
   kind: FeatureStatusKind
-  /** "Needs you", "Ready to test", "Working", "Idle", "Merged", "Archived". */
+  /** "Needs you", "Ready to test", "Working", "Waiting for the usage limit · resumes 14:05", "Idle", "Merged", "Archived". */
   label: string
   /** Needs you only: the agent's line, the status's hover tip (a-simpler-feature-top-bar decision 2). */
   why?: string
@@ -52,6 +53,10 @@ export interface FeatureStatusInput {
   selfPlanning: boolean
   /** The agent declared the feature ready to test (`declare_ready`): Start test drive leads. */
   declared: boolean
+  /** When the usage limit lets the feature carry on (`feature.get`'s `limitUntil`); null or absent when nothing holds it. */
+  limitUntil?: number | null
+  /** The clock the resume time is read against; now by default. */
+  now?: number
 }
 
 /**
@@ -65,7 +70,11 @@ export function mainChatWorking(
   return mainState !== undefined ? mainState === 'working' : !!session && !session.awaitingInput
 }
 
-/** Needs you beats Working (decision 18); Merged and a shelf are final. */
+/**
+ * Needs you beats Working (decision 18), and Working beats the usage limit: a
+ * feature the limit holds with nothing running waits for it rather than
+ * reading Idle. Merged and a shelf are final.
+ */
 function statusOf(input: FeatureStatusInput): FeatureStatus {
   const { feature, need } = input
   if (feature.status === 'shipped') return { kind: 'merged', label: 'Merged' }
@@ -83,7 +92,11 @@ function statusOf(input: FeatureStatusInput): FeatureStatus {
   }
   if (need) return { kind: 'needsYou', label: 'Needs you', why: need.why, threadId: need.threadId, lands: 'message' }
   const working = input.working || input.agentWorking || input.workersWorking > 0 || input.selfPlanning
-  return working ? { kind: 'working', label: 'Working' } : { kind: 'idle', label: 'Idle' }
+  if (working) return { kind: 'working', label: 'Working' }
+  if (input.limitUntil !== null && input.limitUntil !== undefined) {
+    return { kind: 'limit', label: usageLimitWords(input.limitUntil, 'long', input.now) }
+  }
+  return { kind: 'idle', label: 'Idle' }
 }
 
 /** Derive the line, and the one primary its row carries. */

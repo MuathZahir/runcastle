@@ -98,8 +98,13 @@ export const USAGE_LIMIT_WORDS = 'Waiting for the usage limit'
  * retry is due, and no time is left to give.
  */
 export function usageLimitWords(until: number | null | undefined, form: 'short' | 'long' = 'long', now: number = Date.now()): string {
-  if (form === 'short' || until === null || until === undefined || until <= now) return USAGE_LIMIT_WORDS
-  return `${USAGE_LIMIT_WORDS} · resumes ${resumeTime(until, now)}`
+  const resumes = form === 'long' ? usageLimitResumes(until, now) : undefined
+  return resumes ? `${USAGE_LIMIT_WORDS} · ${resumes}` : USAGE_LIMIT_WORDS
+}
+
+/** The long form's tail, "resumes 14:05", for a line that puts its own status words first; undefined once the wake has passed. */
+export function usageLimitResumes(until: number | null | undefined, now: number = Date.now()): string | undefined {
+  return until === null || until === undefined || until <= now ? undefined : `resumes ${resumeTime(until, now)}`
 }
 
 /** A reason in the alert's words (decision 8). */

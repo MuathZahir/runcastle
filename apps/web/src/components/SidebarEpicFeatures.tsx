@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import { isReadyToTestWhy } from "@runcastle/core";
-import { cx } from "../ui";
+import { isReadyToTestWhy, USAGE_LIMIT_WORDS, usageLimitResumes, usageLimitWords } from "@runcastle/core";
+import { cx, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
-import { needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
+import { limitHeldUntil, needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
 import {
   workerGroups,
@@ -193,7 +193,8 @@ function hasFailedWorker(workers: FeatureWorkers | undefined): boolean {
 /**
  * A feature's mark: a small dot, never an icon, so a row never reads as a second
  * epic head. The epic's colour when it needs you, red when something broke, a
- * small spinner while it works, a hollow dot when parked, nothing at rest.
+ * small spinner while it works, a still pause while the usage limit holds it,
+ * a hollow dot when parked, nothing at rest.
  */
 function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
   const need = needsMe(f);
@@ -221,6 +222,7 @@ function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
         className="size-2.5 rounded-full border-[1.5px] border-[color-mix(in_oklab,var(--color-text-tertiary)_30%,transparent)] border-t-text-tertiary [animation:spin_1.1s_linear_infinite]"
       />
     );
+  if (limitHeldUntil(f) !== null) return <UsageLimitMark />;
   if (triageOf(f) === "drafts")
     return (
       <span
@@ -240,6 +242,8 @@ function featureTooltip(f: FeatureListItem, failed: boolean): string {
   if (failed) return `${f.title} — a worker failed · ${ago}`;
   const problem = upNextProblem(f);
   if (problem) return `${f.title} — ${problem}`;
+  const held = limitHeldUntil(f);
+  if (held !== null) return `${f.title} — ${usageLimitWords(held)} · ${ago}`;
   return `${f.title} · ${ago}`;
 }
 
@@ -409,14 +413,18 @@ function EpicFeatureRow({
 }
 
 /**
- * A waiting worker's few quiet words at its row's end: "held" while its
- * account's usage limit holds it — the reason is too long for one line, so it
- * is the row's tooltip — or "waiting" while a drive review waits for the
- * project's one drive. Lower case, as the fold line's counts are.
+ * A waiting worker's few quiet words at its row's end: "held" while a queued
+ * worker's account hold keeps it from starting — the reason is too long for
+ * one line, so it is the row's tooltip — or "waiting" while a drive review
+ * waits for the project's one drive; "resumes 14:05" while the usage limit
+ * holds its chat (its tooltip says the whole line). Lower case, as the fold
+ * line's counts are.
  */
 export function waitingWords(
-  w: Pick<WorkerEntry, "status" | "heldBy">,
+  w: Pick<WorkerEntry, "status" | "heldBy" | "limitUntil">,
+  now: number = Date.now(),
 ): string | undefined {
+  if (w.status === "usage-limit") return usageLimitResumes(w.limitUntil, now);
   if (w.status !== "queued") return undefined;
   return w.heldBy ? "held" : "waiting";
 }
@@ -450,6 +458,8 @@ function EpicWorkerRow({
     <IconAlert size={14} className="text-warning" aria-label="Stalled" />
   ) : w.status === "working" ? (
     <WorkingMark />
+  ) : w.status === "usage-limit" ? (
+    <UsageLimitMark size={12} />
   ) : w.status === "queued" ? (
     <IconClock size={14} className="text-icon" aria-label="Waiting" />
   ) : null;
@@ -479,7 +489,7 @@ function EpicWorkerRow({
             ? "text-text"
             : stalled
               ? "text-warning-text"
-              : w.status === "queued"
+              : w.status === "queued" || w.status === "usage-limit"
                 ? "text-text-tertiary"
                 : "text-text-secondary",
           active && "font-medium",
@@ -582,22 +592,37 @@ export function EpicFeature({
 // The fold
 // ---------------------------------------------------------------------------
 
-/** How the folded features read: "3 working · 1 idle · 1 up next", the empty counts left out. */
+/** How the folded features read: "3 working · 1 waiting for the usage limit · 1 idle · 1 up next", the empty counts left out. */
 function foldWords(items: readonly EpicFeatureItem[]): {
   working: number;
+  limit: number;
   idle: number;
   upNext: number;
 } {
   let working = 0;
+  let limit = 0;
   let idle = 0;
   let upNext = 0;
   for (const { feature: f } of items) {
     const lane = triageOf(f);
     if (lane === "upNext") upNext++;
     else if (lane === "working") working++;
+    else if (limitHeldUntil(f) !== null) limit++;
     else idle++;
   }
-  return { working, idle, upNext };
+  return { working, limit, idle, upNext };
+}
+
+/** The fold's counts in words, the empty ones left out. */
+function countWords({ working, limit, idle, upNext }: ReturnType<typeof foldWords>): string {
+  return [
+    working > 0 && `${working} working`,
+    limit > 0 && `${limit} ${USAGE_LIMIT_WORDS.toLowerCase()}`,
+    idle > 0 && `${idle} idle`,
+    upNext > 0 && `${upNext} up next`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** The fold as a row like the others: the spinner in front while any work and it is closed, the counts, and its arrow at the end. */
@@ -614,17 +639,12 @@ function FoldLine({
   label: string;
   workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined;
 }) {
-  const { working, idle, upNext } = foldWords(items);
+  const counts = foldWords(items);
+  const { working, limit } = counts;
   // Something broke behind the fold (a failed worker, a stuck up-next): the red "!" in front while it is closed.
   const failed = items.some((x) => hasFailedWorker(workersFor?.(x.feature)));
   const stuck = items.some((x) => upNextProblem(x.feature));
-  const words = [
-    working > 0 && `${working} working`,
-    idle > 0 && `${idle} idle`,
-    upNext > 0 && `${upNext} up next`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const words = countWords(counts);
   return (
     <button
       type="button"
@@ -640,6 +660,8 @@ function FoldLine({
           <NeedMark kind="stuck" />
         ) : working > 0 && !open ? (
           <WorkingMark />
+        ) : limit > 0 && !open ? (
+          <UsageLimitMark />
         ) : null}
       </span>
       <span className="min-w-0 flex-1 truncate tabular-nums">{words}</span>
@@ -865,6 +887,12 @@ function MotionMark({
     return <NeedMark kind="stuck" />;
   if (items.some((x) => triageOf(x.feature) === "working"))
     return <WorkingMark />;
+  if (items.some((x) => limitHeldUntil(x.feature) !== null))
+    return (
+      <span className="inline-flex size-4 shrink-0 items-center justify-center">
+        <UsageLimitMark />
+      </span>
+    );
   return (
     <span
       aria-hidden
@@ -875,16 +903,9 @@ function MotionMark({
   );
 }
 
-/** What the work-in-motion token's hover says: "2 working · 1 idle · 1 up next", the empty counts left out. */
+/** What the work-in-motion token's hover says: "2 working · 1 waiting for the usage limit · 1 idle · 1 up next", the empty counts left out. */
 function motionWords(items: readonly EpicFeatureItem[]): string {
-  const { working, idle, upNext } = foldWords(items);
-  return [
-    working > 0 && `${working} working`,
-    idle > 0 && `${idle} idle`,
-    upNext > 0 && `${upNext} up next`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return countWords(foldWords(items));
 }
 
 /**

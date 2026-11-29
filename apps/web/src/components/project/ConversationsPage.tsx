@@ -163,7 +163,7 @@ function ConversationRow({
       >
         {closed
           ? `${shelf === 'archived' ? 'Archived' : 'Completed'} ${relTimeAgo(shelvedAt(thread)!, now)}`
-          : threadStateWords(state, thread.updatedAt, now)}
+          : threadStateWords(state, thread.updatedAt, now, thread.limitUntil)}
       </span>
       {menu && (
         <span data-row-actions="" className={cx('absolute top-1/2 right-1.5 flex -translate-y-1/2 items-center transition-opacity duration-(--dur-1)', REVEAL)}>

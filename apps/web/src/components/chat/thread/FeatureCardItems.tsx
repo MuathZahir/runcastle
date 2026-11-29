@@ -49,7 +49,7 @@ function useLiveFeature(): { find: (featureId: string) => FeatureListItem | null
  * draw, with no outcome line and a link that does nothing.
  */
 export interface WorkerLinks {
-  workers: readonly (WorkerRow & { need?: Need | null; turnRunning?: boolean })[]
+  workers: readonly (WorkerRow & { need?: Need | null; turnRunning?: boolean; limitUntil?: number | null })[]
   openWorker: (workerId: string) => void
 }
 

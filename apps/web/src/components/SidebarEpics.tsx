@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { cx, StatusDot } from "../ui";
+import { cx, StatusDot, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
 import type { ThreadEntry } from "../lib/chat-thread";
 import { IconArrowRight, IconList } from "../icons";
+import { usageLimitWords } from "@runcastle/core";
 import {
   EpicIcon,
   epicStyle,
@@ -106,11 +107,20 @@ export function epicCrumb(
   };
 }
 
-/** What an epic's row says under its name: Needs you · <the agent's line>, Working, or nothing. */
+/**
+ * What an epic's row says under its name: Needs you · <the agent's line>,
+ * Working, Waiting for the usage limit · resumes 14:05, or nothing.
+ */
 function epicWords(chat: ThreadEntry): string | null {
   if (chat.need) return `Needs you · ${chat.need.why}`;
   if (chat.state === "working") return "Working";
+  if (epicHeld(chat)) return usageLimitWords(chat.limitUntil);
   return null;
+}
+
+/** The usage limit holds the epic's chat, and nothing outranks it: it neither asks nor works. */
+function epicHeld(chat: ThreadEntry): boolean {
+  return chat.limitUntil !== undefined && !chat.need && chat.state !== "working";
 }
 
 /**
@@ -171,7 +181,9 @@ export function SidebarEpicRow({
                 "truncate text-xs",
                 asking
                   ? "text-text-secondary"
-                  : "text-shimmer text-text-tertiary",
+                  : chat.state === "working"
+                    ? "text-shimmer text-text-tertiary"
+                    : "text-text-tertiary",
               )}
             >
               {words}
@@ -307,6 +319,16 @@ export function SidebarEpicCard({
                 )}
               >
                 <NeedMark kind="question" soft />
+              </span>
+            )}
+            {epicHeld(chat) && (
+              <span
+                className={cx(
+                  "inline-flex transition-opacity duration-(--dur-1)",
+                  actions.length > 0 && CONCEAL,
+                )}
+              >
+                <UsageLimitMark />
               </span>
             )}
             {showCount && (

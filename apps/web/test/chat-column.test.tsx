@@ -104,6 +104,7 @@ const worker = (id: string, label: string, over: Partial<WorkerListRow> = {}): W
   // A worker needing you asked with its own line; a working one has a turn running.
   need: (over.status ?? 'needs-you') === 'needs-you' ? { why: `${label} asks`, since: at, threadId: id, by: 'agent' } : null,
   turnRunning: over.status === 'working',
+  limitUntil: null,
   ...over,
 })
 

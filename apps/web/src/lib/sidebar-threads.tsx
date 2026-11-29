@@ -101,6 +101,8 @@ export function threadIsActive(
   return (
     thread.state !== 'idle' ||
     !!thread.need ||
+    // Held for the usage limit, it carries on by itself at the reset: still in motion.
+    thread.limitUntil !== undefined ||
     thread.id === current ||
     originFeatures(thread.id, features).length > 0 ||
     // Words typed and not yet sent: leaving a new chat must not lose the place they wait in.

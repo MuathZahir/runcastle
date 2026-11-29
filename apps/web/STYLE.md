@@ -194,6 +194,7 @@ Every prop list below is the contract; the JSDoc on each export says the same.
 | `Tag` · `OrchestratedTag` | `Tag`: children, `className` (placement). `OrchestratedTag`: `orchestrated`. | The one boxed mark: `accent-subtle` ground, `accent-text` 12px medium word. For what a thing *is* (experimental, Orchestrated), never a state. `OrchestratedTag` renders nothing when `orchestrated` is false. |
 | `TicketStatusChip` · `RunStatusChip` · `FindingSeverityChip` · `TicketKindChip` · `NoteAuthorChip` | unchanged. | Rendered as `StatusLabel`s in sentence case. `TicketKindChip` / `NoteAuthorChip` render nothing for the default kind/author. |
 | `SessionStatusDot` | `status`. | A dot with a `title` (not an accessible name). |
+| `UsageLimitMark` | `size` (default 10). | What the usage limit holds (a chat, a worker, a feature): a still pause in `text-tertiary`, named "Waiting for the usage limit". Quiet, never a tile; unlike the working spinner, the parked hollow dot and a queued worker's clock. The words are core's `usageLimitWords`. |
 | `CheckLine` | `row: CheckRow`. | One review figure as a property row. |
 
 **Rows and facts**

@@ -8,6 +8,7 @@ import type { FeatureStatus, FeatureStatusKind } from '../../lib/feature-ui/stat
 const STATUS_TONE: Record<FeatureStatusKind, StatusTone> = {
   needsYou: 'warning',
   working: 'live',
+  limit: 'neutral',
   idle: 'neutral',
   merged: 'success',
   shelf: 'neutral',
@@ -16,7 +17,8 @@ const STATUS_TONE: Record<FeatureStatusKind, StatusTone> = {
 /**
  * The feature's status, quiet, beside the title in the page's one header row
  * (a-simpler-feature-top-bar decision 2): a dot and two or three words —
- * "Needs you", "Ready to test", "Working", "Idle", "Merged". The agent's
+ * "Needs you", "Ready to test", "Working", "Waiting for the usage limit ·
+ * resumes 14:05", "Idle", "Merged". The agent's
  * longer line is the hover tip, never on the bar. When the status points at
  * something (the question, the review package), clicking it goes there
  * (decision 10); the others are plain text.

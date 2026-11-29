@@ -101,12 +101,13 @@ export function orderLone(features: readonly FeatureListItem[]): FeatureListItem
 }
 
 /**
- * An epic at rest (epics-that-look-alive decision 4): its chat neither works
- * nor asks, and nothing it cut is in motion or up next. It sorts below busy ones.
+ * An epic at rest (epics-that-look-alive decision 4): its chat neither works,
+ * asks nor waits for the usage limit, and nothing it cut is in motion or up next. It sorts below busy ones.
  * Pass the epic as `orderEpicList` returns it (its features already filtered).
  */
 export function epicIsIdle(epic: Pick<Epic, 'chat' | 'features'>): boolean {
-  return epic.chat.state !== 'working' && !epic.chat.need && epic.features.length === 0
+  // A chat the usage limit holds is not at rest: it carries on by itself when the limit resets.
+  return epic.chat.state !== 'working' && !epic.chat.need && epic.chat.limitUntil === undefined && epic.features.length === 0
 }
 
 /**
