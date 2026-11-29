@@ -1,5 +1,5 @@
 import { autoCompactWindow } from '../src/launcher/runtimes/types'
-import { emptyBunfigPath, sdkExecutableArgs } from '../src/util/bun-launch'
+import { ensureEmptyBunfig, sdkExecutableArgs } from '../src/util/bun-launch'
 import { resolveBun } from './helpers/bun'
 import { keySeenByLaunchSpec } from './helpers/dotenv-sentinel'
 import { execFileSync } from 'node:child_process'
@@ -53,7 +53,7 @@ const bunForDotenv = resolveBun()
 
 /** The hook line a session runs: `.env` and the project's bunfig.toml off (bunHookCommand). */
 function hookLine(client: string, event: string): string {
-  return `bun --no-env-file "--config=${emptyBunfigPath()}" run "${client}" ${event}`
+  return `bun --no-env-file "--config=${ensureEmptyBunfig()}" run "${client}" ${event}`
 }
 const config: RuncastleConfig = ConfigSchema.parse({})
 
@@ -994,7 +994,7 @@ describe('claudeRuntime.acpLaunch', () => {
   it('runs the claude-agent-acp entry against the installed claude, with runcastle env and the nesting scrub', async () => {
     const spec = await acpSpec()
     expect(spec.command).toBe(process.execPath)
-    expect(spec.args.slice(0, 2)).toEqual(['--no-env-file', `--config=${emptyBunfigPath()}`])
+    expect(spec.args.slice(0, 2)).toEqual(['--no-env-file', `--config=${ensureEmptyBunfig()}`])
     expect(spec.args).toHaveLength(3)
     expect(spec.args[2].replace(/\\/g, '/')).toMatch(/@agentclientprotocol\/claude-agent-acp\/dist\/index\.js$/)
     expect(existsSync(spec.args[2])).toBe(true)
@@ -1075,7 +1075,7 @@ describe('claudeRuntime.acpLaunch', () => {
     const spec = await acpSpec()
     const executable = spec.env.CLAUDE_CODE_EXECUTABLE as string
     const options = (spec.sessionMeta.claudeCode as { options: { executableArgs?: string[] } }).options
-    expect(options.executableArgs).toEqual(/\.(c|m)?js$/i.test(executable) ? ['--no-env-file', `--config=${emptyBunfigPath()}`] : undefined)
+    expect(options.executableArgs).toEqual(/\.(c|m)?js$/i.test(executable) ? ['--no-env-file', `--config=${ensureEmptyBunfig()}`] : undefined)
   })
 
   it('takes the launch posture and the strict MCP setting', async () => {

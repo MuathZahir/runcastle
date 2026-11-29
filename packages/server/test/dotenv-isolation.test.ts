@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { bunHookCommand, bunSpawn, emptyBunfigPath, NO_ENV_FILE, sdkExecutableArgs } from '../src/util/bun-launch'
+import { bunHookCommand, bunSpawn, ensureEmptyBunfig, NO_ENV_FILE, sdkExecutableArgs } from '../src/util/bun-launch'
 import { candidateDotenvFiles, dotenvFiles, dropDotenvVars, expandDotenv, parseDotenv, parseEnviron, type DropDotenvDeps } from '../src/util/drop-dotenv'
 import { resolveBun } from './helpers/bun'
 import { envWithoutAnthropicKey, makeDotenvFolder, runOut, SENTINEL_KEY, type DotenvFolder } from './helpers/dotenv-sentinel'
@@ -174,11 +174,11 @@ describe('dropDotenvVars', () => {
 
 describe('the shared Bun launch helper', () => {
   it('puts --no-env-file and the empty Bun config first on every direct spawn', () => {
-    expect(bunSpawn(['x.js', 'y'])).toEqual({ command: process.execPath, args: [NO_ENV_FILE, `--config=${emptyBunfigPath()}`, 'x.js', 'y'] })
+    expect(bunSpawn(['x.js', 'y'])).toEqual({ command: process.execPath, args: [NO_ENV_FILE, `--config=${ensureEmptyBunfig()}`, 'x.js', 'y'] })
   })
 
-  it('gives the SDK --no-env-file only for a JavaScript CLI under Bun', () => {
-    const flags = [NO_ENV_FILE, `--config=${emptyBunfigPath()}`]
+  it('gives the SDK the launch flags only for a JavaScript CLI under Bun', () => {
+    const flags = [NO_ENV_FILE, `--config=${ensureEmptyBunfig()}`]
     expect(sdkExecutableArgs('/x/cli.js', true)).toEqual({ executableArgs: flags })
     expect(sdkExecutableArgs('/x/cli.mjs', true)).toEqual({ executableArgs: flags })
     expect(sdkExecutableArgs('/usr/bin/claude', true)).toEqual({})

@@ -5,7 +5,7 @@ import { sessionDir } from '@runcastle/core/paths'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RuncastleConfig as ConfigSchema, type Feature, type Project, type SessionRow } from '@runcastle/core'
 import { codexHomeDir, codexRuntime } from '../src/launcher/runtimes/codex'
-import { emptyBunfigPath } from '../src/util/bun-launch'
+import { ensureEmptyBunfig } from '../src/util/bun-launch'
 import { resolveBun } from './helpers/bun'
 import { keySeenByLaunchSpec } from './helpers/dotenv-sentinel'
 
@@ -79,7 +79,7 @@ describe('codexRuntime.acpLaunch', () => {
     expect(spec.command).toBe(process.execPath)
     // The launch flags first: the adapter starts in the project folder and must
     // read neither its .env nor its bunfig.toml.
-    expect(spec.args.slice(0, 2)).toEqual(['--no-env-file', `--config=${emptyBunfigPath()}`])
+    expect(spec.args.slice(0, 2)).toEqual(['--no-env-file', `--config=${ensureEmptyBunfig()}`])
     expect(spec.args).toHaveLength(3)
     expect(spec.args[2]).toMatch(/codex-acp[\\/]dist[\\/]index\.js$/)
     expect(existsSync(spec.args[2])).toBe(true)

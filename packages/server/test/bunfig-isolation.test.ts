@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { bunHookCommand, bunSpawn, emptyBunfigPath, sdkExecutableArgs } from '../src/util/bun-launch'
+import { bunHookCommand, bunSpawn, ensureEmptyBunfig, sdkExecutableArgs } from '../src/util/bun-launch'
 import { resolveBun } from './helpers/bun'
 
 /**
@@ -53,9 +53,9 @@ function run(args: readonly string[], cwd: string): string {
 
 describe('runcastle\'s empty Bun config', () => {
   it('is written when missing, and holds no setting', () => {
-    const path = emptyBunfigPath()
+    const path = ensureEmptyBunfig()
     rmSync(path, { force: true })
-    expect(emptyBunfigPath()).toBe(path)
+    expect(ensureEmptyBunfig()).toBe(path)
     expect(existsSync(path)).toBe(true)
     expect(readFileSync(path, 'utf8').split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'))).toEqual([])
   })
@@ -96,7 +96,7 @@ describe.skipIf(!bun)('real Bun from a folder whose bunfig.toml preloads a scrip
   })
 
   it('recreates the empty config if it went missing, since Bun refuses a config that does not exist', () => {
-    rmSync(emptyBunfigPath(), { force: true })
+    rmSync(ensureEmptyBunfig(), { force: true })
     expect(run(bunSpawn([folder.entry]).args, folder.dir)).toBe('ran')
     expect(folder.preloaded()).toBe(false)
   })

@@ -34,7 +34,7 @@ const EMPTY_BUNFIG = '# runcastle: an empty Bun config, so a project folder\'s b
  * Runcastle's empty Bun config, `<data dir>/bunfig.empty.toml`, written when
  * missing: Bun exits with an error when the config it is pointed at does not exist.
  */
-export function emptyBunfigPath(): string {
+export function ensureEmptyBunfig(): string {
   const path = join(dataDir(), 'bunfig.empty.toml')
   if (!existsSync(path)) {
     mkdirSync(dirname(path), { recursive: true })
@@ -47,12 +47,12 @@ export function emptyBunfigPath(): string {
  * Bun's flag naming the config to read instead of the start folder's. Bun takes
  * the value only after `=`: `--config <path>` is silently ignored.
  */
-export function configFlag(path: string = emptyBunfigPath()): string {
-  return `--config=${path}`
+function configFlag(): string {
+  return `--config=${ensureEmptyBunfig()}`
 }
 
 /** The flags every runcastle Bun launch carries, before the script. */
-export function bunLaunchFlags(): string[] {
+function bunLaunchFlags(): string[] {
   return [NO_ENV_FILE, configFlag()]
 }
 
