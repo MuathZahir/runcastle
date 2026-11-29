@@ -58,3 +58,12 @@ Check first: 4, 5
 **Decision:** The home holds three waits (an epic's question and two leads' questions) and one feature ready to test. That is four rows, the most the panel shows, so "View all" does not appear. Four open notes are seeded, of which the panel lists three.
 **Why:** Five waits would show "View all" but push the ready-to-test row out of view. Chosen over showing "View all".
 **Decided without you.**
+
+## Build notes
+
+- Three new scenarios: `home/project-home.ts` ("Project home"), `chat/fast-mode-in-the-chip.ts` ("Fast mode in the chip"), `epics/new-work-finds-its-own-home.ts` ("New work finds its own home"). Two existing ones cover the rest: "Subagents running" and "Feature held by the usage limit".
+- The shared rungs (drive data dir check, db open and WAL checkpoint, demo project from the tiny-notes fixture, timed logs, `seedEpic`) live in `.runcastle/scenarios/_fixtures/drive-seed.ts`. Older scenarios keep their own copies; they were not touched.
+- Real tools seed where they exist: the parked draft goes through `toolCreateFeature` with `draft: true`, notes through `addNote`, waits through `setWait`, the notes card's chat is shaped like a real triage chat.
+- Fast mode needs the drive's model catalog to call Opus 5.5 fast-capable; the scenario writes only the drive's catalog, keeping other entries.
+- Every state was driven by a browser subagent. Nothing in the app was changed: what it found is recorded as observations and parked as two backlog drafts, "A chat's address always opens that chat" and "Small things the scenario drives found".
+- Cannot be seeded: the sidebar glow. It needs a real Accept, which starts one turn in each epic. The seeded card makes it one click.
