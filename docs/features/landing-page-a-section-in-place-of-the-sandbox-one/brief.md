@@ -25,3 +25,12 @@ Involve me in: Everything
 ### 2. The picture is three features at once, each at its own level
 **Decision:** The first picture (one feature on one lane, with a level slider) was dropped. The section now shows three features being built side by side, each with its own level: "Billing page" on Everything, "Refund flow" on Result only, "Audit log" on Nothing. A feature that needs the human stops and sends a call to one "Needs you" tray in front, where it shows as a card: a question, a design to approve, a result to merge. The Nothing feature never calls and merges by itself, and the tray reads "Nothing needs you" when it is empty. Headline: "Get called only when you want to be."
 **Why:** The human's words on the first picture: "I don't think this illustrates it nicely. I feel like what would describe the real value of this feature would be showing multiple features at the same time each with different levels. This way the user would see that he's only called when needed. Maybe it would show the designs, questions, etc.. too in the illustration somehow."
+
+### 3. The three-feature design is approved
+**Decision:** The human approved the design "Landing page: "Involve me in" section" in the Design tab on 2026-11-29, as shown, with no tweaks.
+
+## Build notes
+
+- The section is hand-edited into the generated files `site/index.html`, `site/landing.css` and `site/landing.js` (section `lvl`). The Claude Design canvas "Runcastle Landing Refresh" does not have it, so the canvas now drifts from the site; standalone Claude Design closes on 2026-12-14.
+- The scene runs on the page's shared 100 ms clock: the method `lvl(u)` in `landing.js` maps the seconds of a 13 s loop to class names, and the CSS does the motion. The still frame for reduced motion is at 5.6 s.
+- `.runcastle/site-design-server.ts` serves `site/` for the Design tab; `?section=lvl` scrolls to the section.
