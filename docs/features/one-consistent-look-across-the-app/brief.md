@@ -45,3 +45,15 @@ Involve me in: Everything
 ### 1. One family of grounds, shaded by depth (to try in a design first)
 **Decision:** Three solid grounds stay: the frame, the page, and what floats (menus, popups, dialogs). Anything placed inside one of them (an input, a segmented track, code, your message, a tool call) wears the same see-through tint of the text colour, in two strengths only: resting, and hover/selected. One edge everywhere, the faint see-through hairline; shadows only on what floats. The human: "Let's try your pick, create a design so we see it."
 **Why:** It removes the near-black "holes" (inputs, tracks and code painted the frame's colour wherever they sit) and most clashes in one rule, and gives the next component one obvious ground. Chosen over making popups the page colour too (menus blur into the page) and over fixing clashes one by one (the mix grows back). Judged on the design page before the sweep.
+
+### 2. The one-family design is approved
+**Decision:** The human approved the design "One consistent look: today vs one family" (`apps/web/preview/one-look.html`): the right side is the look to build across the app.
+**Why:** Their Approve, in the Design tab.
+
+### 3. Greys keep their slight blue tint
+**Decision:** Greys = "Slightly blue (today)"; the neutral greys were not taken.
+**Why:** The human's pick on the approved design.
+
+### 4. The message box stays quiet glass with the app's corners
+**Decision:** Glass = quiet, Corners = as the rest of the app — what "A better message box" shipped. This settles the question carried over from that feature.
+**Why:** The human's pick on the approved design, over clearer glass and slightly rounder corners.

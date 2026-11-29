@@ -1,0 +1,37 @@
+/*
+ * One consistent look (docs/features/one-consistent-look-across-the-app): the
+ * proposed set, scoped to a frame whose <html> says `data-set="one"`. Nothing
+ * here is the app's yet; once the human approves it moves into theme.css and
+ * the few primitives that state their own ground.
+ *
+ * The rule: three solid grounds (frame, page, floating); everything placed
+ * inside one of them wears one see-through tint of the text colour, in two
+ * strengths (resting, hover/selected); one edge, the faint hairline; shadows
+ * only on what floats.
+ */
+
+:root[data-set='one'] {
+  --one-tint: color-mix(in oklab, var(--color-text) 4%, transparent);
+  --one-tint-strong: color-mix(in oklab, var(--color-text) 7.5%, transparent);
+
+  /* Inside things: inputs, tracks, code, terminal, screenshots, your message, a subagent block. */
+  --color-surface-inset: var(--one-tint);
+  --color-fill-well: var(--one-tint);
+  --color-fill-card: var(--one-tint);
+  --color-surface-hover: var(--one-tint);
+  --color-surface-selected: var(--one-tint-strong);
+
+  /* One edge: the see-through hairline, on every ground. A control's own
+     outline (a checkbox, a hovered field) is the same line, a little stronger. */
+  --color-border: var(--color-border-subtle);
+  --color-border-strong: color-mix(in oklab, var(--color-text) 15%, transparent);
+}
+
+/* No shadow on what sits inside a ground: the segmented control's chosen segment. */
+:root[data-set='one'] [data-segment-thumb] {
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+}
+/* The well's top highlight belongs to floating things only: a well keeps the hairline. */
+:root[data-set='one'] [class*='inset_0_1px_0'] {
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+}
