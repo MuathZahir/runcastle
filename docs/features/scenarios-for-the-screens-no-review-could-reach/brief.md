@@ -67,3 +67,27 @@ Check first: 4, 5
 - Fast mode needs the drive's model catalog to call Opus 5.5 fast-capable; the scenario writes only the drive's catalog, keeping other entries.
 - Every state was driven by a browser subagent. Nothing in the app was changed: what it found is recorded as observations and parked as two backlog drafts, "A chat's address always opens that chat" and "Small things the scenario drives found".
 - Cannot be seeded: the sidebar glow. It needs a real Accept, which starts one turn in each epic. The seeded card makes it one click.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 7 commits · 6 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **GitHub's main is 265 commits behind the local main this branch forked from** (observation, low) — open
+- **The "Project home" scenario's header gets the phone landing wrong** (defect, low) — fixed: 794a0a95: the header now says a phone opens a chat at that address, recorded as a finding (decision 5).
+- **Small defects found while driving were parked in the backlog, not fixed as the brief asks** (defect, medium) — fixed: Each small item was weighed. Fixed in 794a0a95: the cut-off Ask box line now shows its full text on hover; nothing changes at rest. Kept parked, with reasons. The ~3s silence after Accept needs a busy state on the button, which changes how the card looks, and the brief rules that out. The model list's "selected" is not a bug: aria-selected marks the combobox's keyboard highlight, which starts on the first row, while the current model carries aria-current with the tick (apps/web/src/ui/combobox.tsx:239). The address jump and the phone landing are a landing race, not small; they go to the "A chat's address always opens that chat" draft.
+- **The per-state walk list is not in the branch yet and has to come with the lead's review package** (observation, low) — open
+- **Epic features are joined to their epic by a raw database write, so they branch from main and not the epic's branch** (defect, low) — fixed: 794a0a95: both scenarios now pass createFeature's epicId instead of writing chat_id directly. Driven: Offline edits, Sync engine and Conflict handling now have base_branch epic/notes-sync, and the parked draft still sits in Notes Sync's drawer.
+
+### The lead's own review
+
+- **Opening an epic's chat by its address often jumps to a waiting routing chat** (observation, medium) — open
+- **On a phone, the project home's address opens an epic chat, not the feature list** (observation, low) — open
+- **Ask box's "Waiting for you · where it goes" is cut to "wher…" with no tooltip** (observation, low) — open
+- **Routing pop-up shows about 3 seconds after Accept, with nothing in between** (observation, low) — open
+- **Model list marks Fable 5.2 as selected to screen readers while the tick is on Opus 5.5** (observation, low) — open
+- **An epic with no features appears in the sidebar only once work is routed to it** (observation, low) — open
