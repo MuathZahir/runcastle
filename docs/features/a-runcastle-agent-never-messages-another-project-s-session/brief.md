@@ -55,3 +55,18 @@ Checked on the real Claude Code (2.1.332) with these settings: `ListAgents` drop
 Tests: the settings test pins the new deny entry, the inbound setting and the second hook entry for every kind; the hook client's guard gets unit tests over a temp folder (own subagent allowed, a peer name, a `uds:` address, path tricks and a missing transcript all denied).
 
 Left out, as the brief asks: a road for a lead to ask its epic to write CONTEXT.md. Today `hand_back` is scoped to "trouble that crosses features", and no skill names a road for a charter change. It is parked as a backlog draft and named in the review package.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 6 commits · 5 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The send guard fails closed on a crash, but a hook timeout or a bun that will not start likely lets the send through** (observation, low) — open
+- **renderSettings' doc comment still says every hook's route event is a segment the client POSTs to; send-guard never POSTs** (defect, low) — fixed: 94701f0b: the comment now says send-guard is answered by the client and never posted.
+- **Small tidy-ups: Codex prompts get a line about tools Codex lacks, and the guard's matcher, value and advice text are spread out** (observation, low) — open
+- **The missing way to ask for a CONTEXT.md change must be named in the review package; nothing in the branch shows that yet** (observation, low) — open
+- **origin/main is a week behind local main, so the review read the diff against local main** (observation, low) — open
