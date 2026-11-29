@@ -269,7 +269,7 @@ describe('renderSettings', () => {
     ])
     // …and the rendered settings carry the list
     const s = renderSettings('C:\\hooks\\hook-client.ts', 'project')
-    expect(s.permissions.deny).toEqual(entrySkillDenyRules('project'))
+    expect(s.permissions.deny).toEqual([...entrySkillDenyRules('project'), 'ListAgents'])
     expect(s.permissions.deny).not.toContain('Skill(runcastle:project)')
   })
 
@@ -348,7 +348,7 @@ describe('renderSettings', () => {
   it('registers the PreToolUse guards for every kind, the orchestrator included', () => {
     for (const kind of ['chat', 'drive-fix', 'project'] as const) {
       const guard = renderSettings('C:\\hooks\\hook-client.ts', kind).hooks.PreToolUse
-      expect(guard).toHaveLength(1)
+      expect(guard).toHaveLength(2)
       expect(guard?.[0].matcher).toBe('Edit|Write|NotebookEdit|apply_patch|Bash|PowerShell')
       expect(guard?.[0].hooks[0]).toMatchObject({
         type: 'command',
@@ -359,6 +359,31 @@ describe('renderSettings', () => {
     // The orchestrator keeps whole-repo write access (the edit and install
     // guards pass it); it gains the hook for the remote guard
     // (agents-never-stop-for-approval decision 8).
+  })
+
+  /**
+   * a-runcastle-agent-never-messages-another-project-s-session: a feature lead
+   * of another project picked runcastle's orchestrator from Claude Code's
+   * `ListAgents` and sent it that project's CONTEXT.md terms. Every kind is
+   * launched unable to list sessions, with `SendMessage` behind the hook
+   * client's send guard and other sessions' messages refused.
+   */
+  it('gives every kind no reach into other Claude sessions', () => {
+    for (const kind of [undefined, ...SessionKind.options]) {
+      for (const purpose of [undefined, ...SessionPurpose.options]) {
+        const s = renderSettings('C:\\hooks\\hook-client.ts', kind, 'C:\\pack', purpose)
+        expect(s.permissions.deny).toContain('ListAgents')
+        expect(s.permissions.deny).not.toContain('SendMessage')
+        expect(s.permissions.allow.join(' ')).not.toMatch(/SendMessage|ListAgents/)
+        expect(s.crossSessionInbound).toBe('refuse')
+        expect(s.hooks.PreToolUse).toContainEqual({
+          matcher: 'SendMessage',
+          hooks: [{ type: 'command', command: hookLine('C:\\hooks\\hook-client.ts', 'send-guard'), timeout: 20 }],
+        })
+        // The edit tools' guard never matches SendMessage, so the send guard is its only hook.
+        expect(s.hooks.PreToolUse?.[0]?.matcher.split('|')).not.toContain('SendMessage')
+      }
+    }
   })
 
   /**
@@ -839,6 +864,23 @@ describe('renderSessionPrompt', () => {
     expect(prompt.startsWith('# a review worker\n\nReview the diff.')).toBe(true)
     expect(prompt.split('## How to talk to the human')).toHaveLength(2)
     expect(prompt.endsWith(talkingToTheHumanSection())).toBe(true)
+  })
+
+  it('tells every session its session-to-session messaging is off, once', () => {
+    const prompts = [
+      renderSessionPrompt({ session: session({ kind: 'chat' }), project, config, feature: feature() }),
+      renderSessionPrompt({
+        session: session({ kind: 'worker' }),
+        project,
+        config,
+        feature: feature(),
+        hostWorker: { briefing: '# a review worker\n\nReview the diff.\n', env: {} },
+      }),
+    ]
+    for (const prompt of prompts) {
+      expect(prompt.split('`ListAgents` is denied')).toHaveLength(2)
+      expect(prompt).toContain('`hand_back`')
+    }
   })
 })
 
