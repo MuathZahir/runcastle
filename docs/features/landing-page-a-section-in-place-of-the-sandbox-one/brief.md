@@ -1,0 +1,17 @@
+## Purpose
+
+Taken into the epic "Pre-Launch Polish" on 2026-11-29 at the human's word, from the draft `landing-page-replace-the-sandbox-section`, which belongs to no epic. Its brief, unchanged:
+
+Parked from "Sandboxes are removed" (its decision 8). That feature removes the landing page's "Every ticket runs in its own sandbox" section and its animation, because runcastle no longer runs workers in containers, and leaves nothing in its place. Whether the gap gets a new section (for example, workers building straight in the feature's folder) and what it shows is landing-page taste work the human steers, so it waits for them.
+
+## What the epic knows about the human's taste here
+
+- The landing page is minimal and visual: one short sentence and a visual per section. Paragraphs have been rejected as text-heavy.
+- Runcastle changed a lot since that section was cut. Things the page may not show yet, as candidates and nothing more: the "Involve me in" level, test drives with prepared scenarios, an epic with its own branch that the human merges to main. Read the page as it is, then ask the human what the gap should say before designing; show designs, not descriptions.
+- Check the rest of the page for claims that are no longer true (tickets, sandboxes, Docker, autopilot, plans waiting for a yes) and list them for the human. Fix only what they agree to.
+
+## Must not swallow
+
+Other landing-page changes beyond that list, or deploying the site.
+
+Involve me in: Everything
