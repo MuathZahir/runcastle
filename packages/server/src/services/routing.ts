@@ -151,6 +151,8 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   if (!card || card.routingId !== input.routingId) {
     throw new GateError('that routing card is no longer open: a newer one replaced it, or it was accepted.')
   }
+  // A second accept while the first is still routing would pass the check above too.
+  if (accepting.has(card.routingId)) throw new GateError('that routing card is already being accepted.')
   const project = requireProjectById(ctx, chat.projectId)
   const unknown = Object.keys(input.homes).filter((id) => !card.pieces.some((p) => p.id === id))
   if (unknown.length) throw new InvalidInputError(`the card has no piece ${unknown.join(', ')}.`)
@@ -164,6 +166,7 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   const kept = pieces.filter((p) => p.home.kind !== 'dismiss')
   const becomes = kept.length === 1 && kept[0]?.home.kind === 'new' ? kept[0] : null
 
+  accepting.add(card.routingId)
   return runAsActor('orchestrator', async () => {
     const routed: RoutedPiece[] = []
     for (const [n, { piece, home }] of pieces.entries()) {
@@ -193,8 +196,11 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
       await agentHost(ctx).stop(chat.id, 'archived')
     }
     return { landing: routeLanding(routed, becomes ? chat.id : null), routed, notes: card.notes }
-  })
+  }).finally(() => accepting.delete(card.routingId))
 }
+
+/** The routing cards whose accept is running, by routing id: one accept per card. */
+const accepting = new Set<string>()
 
 /** Send one piece to its home: where it went, and the outcome its notes keep. */
 async function routePiece(

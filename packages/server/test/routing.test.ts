@@ -181,6 +181,18 @@ describe('thread.route', () => {
     await expect(routeCard(ctx, { threadId: chat.id, routingId: old, homes: {} }, { spawn: false })).rejects.toThrow(/no longer open/)
   })
 
+  it('refuses a second accept of a card while the first is still routing, so nothing goes twice', async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+    const input = { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }
+
+    const first = routeCard(ctx, input, { spawn: false })
+    await expect(routeCard(ctx, input, { spawn: false })).rejects.toThrow(/already being accepted/)
+    await first
+    expect(promptsOf(epic.id).filter((p) => p.text === "the human's words for p1")).toHaveLength(1)
+  })
+
   it("epic: sends the human's words to that epic as their message, lands there, and throws the New chat away", async () => {
     const epic = epicChat('Payments')
     const chat = projectChat()

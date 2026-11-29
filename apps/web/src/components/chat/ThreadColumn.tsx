@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { RouteHome, RouteResult, ThreadView } from '@runcastle/core'
 import type { ThreadEntry } from '../../lib/chat-thread'
@@ -19,9 +19,14 @@ import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
 export interface RoutingDockProps {
   /** Every open epic, for the rows' pickers. */
   epics: readonly RouteEpic[]
-  /** The card was accepted: where the human lands, and where each piece went. */
-  onRouted: (result: RouteResult) => void
+  /**
+   * The card was accepted: where the human lands, and where each piece went.
+   * Accept stays busy until the promise settles, so landing counts as the wait.
+   */
+  onRouted: (result: RouteResult) => void | Promise<void>
 }
+
+type RoutingCardView = NonNullable<ThreadView['routing']>
 
 /**
  * The column while the thread a link names waits on the page's thread list to
@@ -177,7 +182,11 @@ export function ThreadColumn({
   const ask = view.ask
   const line = phone ? null : startMeta && !t.loading && view.items.length === 0 ? startMeta : meta
   const decline = () => ask && t.answer(ask, { kind: 'decline' })
-  const card = routing && threadId ? view.routing : undefined
+  // The card being accepted stays docked, its Accept busy, until the landing is
+  // done: the server's "routing done" drops it from the view while the server
+  // is still finishing, which left a blank wait before the pop-up.
+  const [held, setHeld] = useState<{ threadId: string; card: RoutingCardView } | null>(null)
+  const card = routing && threadId ? (view.routing ?? (held?.threadId === threadId ? held.card : undefined)) : undefined
   const docked = !!ask || !!card
   const footer = closed && !docked ? (
     closed
@@ -188,6 +197,7 @@ export function ThreadColumn({
       card={card}
       epics={routing!.epics}
       onRouted={routing!.onRouted}
+      onHold={(c) => setHeld(c ? { threadId: threadId!, card: c } : null)}
       onSay={(words) => {
         writeDraft(t.draftAt, words, true)
         void t.send()
@@ -325,24 +335,37 @@ export function ThreadColumn({
   )
 }
 
-/** The routing card, docked: accepting it calls `thread.route` with the homes the human changed. */
+/**
+ * The routing card, docked: accepting it calls `thread.route` with the homes the
+ * human changed. One accept at a time: a second click or Ctrl+Enter before the
+ * busy state draws is ignored, and the column holds the card until it settles.
+ */
 function RoutingDock({
   threadId,
   card,
   epics,
   onRouted,
+  onHold,
   onSay,
 }: {
   threadId: string
-  card: NonNullable<ThreadView['routing']>
+  card: RoutingCardView
   epics: readonly RouteEpic[]
-  onRouted: (result: RouteResult) => void
+  onRouted: (result: RouteResult) => void | Promise<void>
+  /** Keep this card docked while its accept is in flight (`null`: let go). */
+  onHold: (card: RoutingCardView | null) => void
   onSay: (words: string) => void
 }) {
   const toast = useToast()
+  const inFlight = useRef(false)
   const route = trpc.thread.route.useMutation({
+    // Returned, so the mutation stays pending through the landing.
     onSuccess: (result) => onRouted(result),
     onError: (e) => toast.push(e.message),
+    onSettled: () => {
+      inFlight.current = false
+      onHold(null)
+    },
   })
   return (
     <RoutingCard
@@ -350,7 +373,12 @@ function RoutingDock({
       notes={card.notes}
       epics={epics}
       routing={route.isPending}
-      onRoute={(homes: Record<string, RouteHome>) => route.mutate({ threadId, routingId: card.routingId, homes })}
+      onRoute={(homes: Record<string, RouteHome>) => {
+        if (inFlight.current) return
+        inFlight.current = true
+        onHold(card)
+        route.mutate({ threadId, routingId: card.routingId, homes })
+      }}
       onSay={onSay}
     />
   )
