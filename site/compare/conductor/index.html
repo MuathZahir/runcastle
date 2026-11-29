@@ -115,7 +115,7 @@
           don't make you faster at shipping.
         </p>
 
-        <div class="strip" role="img" aria-label="The software process, step by step. Conductor covers planning, the build, code review and the pull request; the idea, design in your app and the test drive are left to you. runcastle runs every step and asks you twice: yes to the plan, and merge.">
+        <div class="strip" role="img" aria-label="The software process, step by step. Conductor covers planning, the build, code review and the pull request; the idea, design in your app and the test drive are left to you. runcastle runs every step and asks you only as much as you choose, then you merge.">
           <div class="strip-row">
             <span class="strip-who">Conductor</span>
             <span class="strip-step is-you">Idea<small>you</small></span>
@@ -129,9 +129,9 @@
           <div class="strip-row">
             <span class="strip-who">runcastle</span>
             <span class="strip-step is-rc">Idea<small>orchestrator</small></span>
-            <span class="strip-step is-rc">Plan<small>you say yes</small></span>
+            <span class="strip-step is-rc">Plan<small>you decide</small></span>
             <span class="strip-step is-rc">Design<small>in your app</small></span>
-            <span class="strip-step is-rc">Build<small>rounds</small></span>
+            <span class="strip-step is-rc">Build<small>workers</small></span>
             <span class="strip-step is-rc">Review<small>walkthrough</small></span>
             <span class="strip-step is-rc">Test drive<small>one click</small></span>
             <span class="strip-step is-rc">Merge<small>you click</small></span>
@@ -142,20 +142,19 @@
         <h2>runcastle runs the project, not just the agents</h2>
         <p>
           In runcastle you bring an idea, not a prompt. A feature's agent talks it through with
-          you, cuts the plan into tickets and waits for one word: yes. Then
-          <a href="/docs/features/">rounds of workers</a> build the tickets in parallel
-          on the feature's branch while you're somewhere else.
+          you, asking only as much as you chose. Then it builds, handing bigger parts to
+          <a href="/docs/features/">workers</a> on the feature's branch, while you're somewhere else.
         </p>
 
         <figure class="post-figure">
           <img src="/assets/posts/build.webp" width="1840" height="1150" loading="lazy"
             alt="A round in progress: two tickets landed, three building in parallel on different models, the rest waiting on the tickets they need." />
-          <figcaption>You said yes once. Ten tickets build themselves, each on the model picked for it.</figcaption>
+          <figcaption>Workers build on the feature's branch, each on the model picked for it.</figcaption>
         </figure>
 
         <h2>It checks the work before you do</h2>
         <p>
-          When the round lands, a review agent boots the branch, clicks through the feature,
+          When a change you can see is built, a review agent boots the branch, clicks through the feature,
           records a walkthrough and reports what is wrong. The feature's agent fixes it. By the
           time you look, you're test driving a working app, not reading a 2,000-line diff.
         </p>
@@ -169,7 +168,7 @@
         <h2>And it isn't Mac-only</h2>
         <p>
           runcastle runs on macOS, Windows and Linux, and <a href="/docs/vps/">on your phone</a>. It
-          drives Claude Code or Codex on the subscription you already pay for. Every plan and
+          drives Claude Code or Codex on the subscription you already pay for. Every brief and
           decision lands in your repo as plain markdown, so nothing is stranded if a tool goes away.
         </p>
 
@@ -183,7 +182,7 @@
                 <tr><td>Runs on</td><td>macOS, plus an iOS app</td><td>macOS, Windows, Linux, and your phone</td></tr>
                 <tr><td>Agents</td><td>Claude Code, Codex, Cursor, OpenCode</td><td>Claude Code, Codex</td></tr>
                 <tr><td>Isolation</td><td>A git worktree per workspace</td><td>Workers on your machine, in the feature's folder</td></tr>
-                <tr><td>Plans and reviews</td><td>Plan mode and code review, per workspace</td><td>A plan per feature; a review that drives the app</td></tr>
+                <tr><td>Plans and reviews</td><td>Plan mode and code review, per workspace</td><td>A brief per feature; a review that drives the app</td></tr>
                 <tr><td>Status</td><td>Joining Meta (Nov 4, 2026)</td><td>Free, source-available</td></tr>
               </tbody>
             </table>
@@ -192,7 +191,7 @@
         </div>
 
         <div class="post-cta">
-          <p>Bring your next feature. Say yes once.</p>
+          <p>Bring your next feature. Choose how much it asks you.</p>
           <pre><code><span class="pre-prompt">$ </span>curl -fsSL https://runcastle.dev/install.sh | bash   <span class="pre-comment"># macOS, Linux</span>
 <span class="pre-prompt">&gt; </span>irm https://runcastle.dev/install.ps1 | iex          <span class="pre-comment"># Windows</span></code></pre>
           <a class="lp-btn lp-btn-primary" href="/docs/">Read the docs</a>

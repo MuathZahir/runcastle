@@ -103,15 +103,15 @@
         </p>
         <div class="strip" role="img" aria-label="The software process step by step, Claude Code or Codex against runcastle.">
           <div class="strip-row"><span class="strip-who">Claude Code or Codex</span><span class="strip-step is-on">Idea<small>Projects</small></span><span class="strip-step is-on">Plan<small>plan mode</small></span><span class="strip-step is-you">Design<small>you</small></span><span class="strip-step is-on">Build<small>agents</small></span><span class="strip-step is-you">Review<small>if you ask</small></span><span class="strip-step is-you">Test drive<small>you</small></span><span class="strip-step is-on">Merge<small>PR</small></span></div>
-          <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you say yes</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>rounds</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
+          <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you decide</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>workers</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
           <p class="strip-key">Dashed: a step you have to start yourself. Lit: runcastle does it.</p>
         </div>
         <h2>They'll test your app. If you ask.</h2>
         <p>
           Claude Code can <a href="https://code.claude.com/docs/en/chrome">open your app in Chrome
           and click through it</a>, and Codex can use a browser, when you ask, one session at a
-          time. In runcastle it's a step that always happens. The feature's agent designs new
-          screens in your real running app before anything is built. When a round lands, a review
+          time. In runcastle it's a step that happens on its own. The feature's agent designs new
+          screens in your real running app before anything is built. When a change you can see is built, a review
           agent boots the branch, clicks through the feature and records a walkthrough, and the
           agent fixes what it found. Then you get one click to
           <a href="/docs/features/">test drive the branch</a>.
@@ -123,19 +123,19 @@
         <h2>And you don't have to pick a side</h2>
         <p>
           runcastle drives Claude Code or Codex on the subscription you already pay for. Each
-          ticket gets the model that suits it, so one round can run Claude and GPT side by side.
+          step gets the model that suits it, so one feature can run Claude and GPT side by side.
         </p>
         <figure class="post-figure">
           <img src="/assets/posts/build.webp" width="1840" height="1150" loading="lazy" alt="A round in progress: two tickets landed, three building in parallel on Claude and GPT models, the rest waiting on the tickets they need." />
-          <figcaption>One yes, ten tickets, each on the model picked for it, Claude and GPT side by side.</figcaption>
+          <figcaption>Workers build on the feature's branch, each on the model picked for it, Claude or GPT.</figcaption>
         </figure>
 
         <div class="facts">
-          <div class="table-scroll"><table><thead><tr><th></th><th>Claude Code</th><th>Codex</th><th>runcastle</th></tr></thead><tbody><tr><td>Parallel agents</td><td>Agent view, agent teams, Projects</td><td>Worktree threads, Codex Cloud</td><td>Rounds of workers</td></tr><tr><td>Isolation</td><td>A worktree per session</td><td>A worktree per thread</td><td>Workers on your machine, in the feature's folder</td></tr><tr><td>Runs your app to check it</td><td>When you ask, in Chrome</td><td>When you ask, with browser use</td><td>Every review round, on its own</td></tr><tr><td>Price</td><td>Your Claude plan</td><td>Your ChatGPT plan</td><td>Free; runs on either plan</td></tr></tbody></table></div>
+          <div class="table-scroll"><table><thead><tr><th></th><th>Claude Code</th><th>Codex</th><th>runcastle</th></tr></thead><tbody><tr><td>Parallel agents</td><td>Agent view, agent teams, Projects</td><td>Worktree threads, Codex Cloud</td><td>A feature's agent and its workers</td></tr><tr><td>Isolation</td><td>A worktree per session</td><td>A worktree per thread</td><td>Workers on your machine, in the feature's folder</td></tr><tr><td>Runs your app to check it</td><td>When you ask, in Chrome</td><td>When you ask, with browser use</td><td>Every review of a change you can see, on its own</td></tr><tr><td>Price</td><td>Your Claude plan</td><td>Your ChatGPT plan</td><td>Free; runs on either plan</td></tr></tbody></table></div>
           <p class="facts-src">Checked Nov 5, 2026 against <a href="https://code.claude.com/docs/en/agents">Claude Code's docs</a>, <a href="https://code.claude.com/docs/en/chrome">its Chrome guide</a>, <a href="https://learn.chatgpt.com/docs/app">the Codex app docs</a> and <a href="https://learn.chatgpt.com/docs/environments/git-worktrees">Codex worktrees</a>.</p>
         </div>
         <div class="post-cta">
-          <p>Bring your next feature. Say yes once.</p>
+          <p>Bring your next feature. Choose how much it asks you.</p>
           <pre><code><span class="pre-prompt">$ </span>curl -fsSL https://runcastle.dev/install.sh | bash   <span class="pre-comment"># macOS, Linux</span>
 <span class="pre-prompt">&gt; </span>irm https://runcastle.dev/install.ps1 | iex          <span class="pre-comment"># Windows</span></code></pre>
           <a class="lp-btn lp-btn-primary" href="/docs/">Read the docs</a>
