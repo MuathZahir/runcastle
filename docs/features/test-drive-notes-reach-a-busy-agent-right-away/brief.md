@@ -13,3 +13,13 @@ Whether a note should interrupt a running turn is the human's call, and nobody h
 How runcastle's own notices (handbacks, news, restarts) are delivered.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. "Send to agent" puts the drive notes into the agent's running turn right away
+**Decision:** When the human clicks "Send to agent" (or "Stop and send") while the agent is mid-turn, the batch of notes goes into that running turn, as the human's typing in the chat does, and the chat shows the "Sent into the running turn" line under it. Notes still travel only when the human clicks, as one batch per click (`the-feature-lead-runs-rounds` decision 18, unchanged). Runcastle's own notices keep waiting for the turn to end.
+**Why:** The click already chooses when the notes go; making them wait again for the turn's end only leaves them unseen, sometimes for many minutes. Queueing them was never decided, only left out of `epic-messages-reach-a-busy-agent-at-once`. Chosen over keeping them queued to the turn's end.
+
+## Build notes
+
+The notes send already goes through the one lead-delivery path; it now sets the same steer flag the epic's messages use. Like a typed message, it still waits out a compaction and the usage limit, and a runtime that cannot steer queues it as before. The chat's plain runcastle line gains the existing "Sent into the running turn" label when its prompt was steered. Tested at the lead-delivery seam with the fake agent: a send during a running turn reaches that turn, a runcastle notice in the same turn still waits.
