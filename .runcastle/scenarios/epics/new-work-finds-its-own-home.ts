@@ -25,15 +25,15 @@
  * scenario runner (`bun {file}`) inside a test drive of runcastle (see
  * feature-with-workers.ts for the drive and its env); it prints Notes Sync's
  * chat as `ENTRY_URL=…`. The project is a copy of the tiny-notes fixture under
- * `new-work-demo/` in the drive's data dir. A second run reuses the seeded
- * project and seeds nothing twice, so once a card is accepted, a fresh drive
- * brings it back.
+ * `new-work-demo/` in the drive's data dir. A second run reuses the epics and
+ * the draft, and seeds the two New chats again once neither is left open (both
+ * accepted), so the cards can be tried again on the same drive.
  */
 import { worktreeDir } from '../../../packages/core/src/paths.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { RoutePiece, ThreadEventBody } from '../../../packages/core/src/thread.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
-import { createSessionRow, markSessionEnded, projectSessions } from '../../../packages/server/src/launcher/sessions.ts'
+import { createSessionRow, markSessionEnded, projectSessions, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { toolCreateFeature } from '../../../packages/server/src/mcp/server.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { addNote } from '../../../packages/server/src/services/project-notes.ts'
@@ -65,20 +65,30 @@ async function leadParksADraft(ctx: AppCtx, project: Project, epicId: string): P
   appendThreadEvent(lead.id, { type: 'turn_ended', reason: 'end_turn' })
 }
 
-/** A New chat (an unnamed project chat) whose one turn ended on a routing card. */
+/**
+ * A New chat (an unnamed project chat) whose one turn ended on a routing card.
+ * A notes card's chat is shaped as the Notes card's Triage door opens one
+ * (`launchProjectSession`, purpose `triage`): titled by its note count, opened
+ * by runcastle's kickoff, which the human reads as "Routing N open notes".
+ */
 function newChatWithCard(
   ctx: AppCtx,
   project: Project,
   at: number,
-  asked: { text: string; source: 'human' | 'runcastle' },
+  asked: string,
   answered: string,
   card: { notes: boolean; pieces: RoutePiece[] },
 ): void {
   const row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: project.repoPath, model: MODEL })
   exec(ctx, 'UPDATE sessions SET created_at = ? WHERE id = ?', at, row.id)
   markSessionEnded(ctx, row.id)
+  const counted = `${card.pieces.length} open notes`
+  if (card.notes) setSessionTitle(ctx, row.id, counted)
+  const prompt: ThreadEventBody = card.notes
+    ? { type: 'prompt', id: 'p_1', text: asked, source: 'runcastle', display: { summary: `Routing ${counted}` } }
+    : { type: 'prompt', id: 'p_1', text: asked, source: 'human' }
   const bodies: [number, ThreadEventBody][] = [
-    [0, { type: 'prompt', id: 'p_1', ...asked }],
+    [0, prompt],
     [1, { type: 'turn_started' }],
     [20, { type: 'agent_text', messageId: 'm_1', text: answered }],
     [21, { type: 'routing_proposed', routingId: `route_${row.id}`, ...card }],
@@ -91,15 +101,12 @@ function piece(id: string, title: string, words: string, home: RoutePiece['home'
   return { id, title, why, words, brief: words, oneLiner: title, epicName: title, home, ...(noteIds ? { noteIds } : {}) }
 }
 
-async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
-  const project = await demoProject(ctx, dataDir, 'new-work-demo')
-  const now = Date.now()
+/** The two epics, Notes Sync's tags answer and the parked draft: seeded once per drive. Returns the epics' ids. */
+async function seedEpics(ctx: AppCtx, project: Project, now: number): Promise<{ search: string; sync: string }> {
   const known = projectSessions(ctx, project.id, 'project')
-  if (known.length > 0) {
-    const sync = known.find((r) => r.epicColor === 'teal')
-    if (!sync) throw new Error('Notes Sync is missing from a project seeded before')
-    return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(sync.id)}`
-  }
+  const search0 = known.find((r) => r.epicColor === 'green')
+  const sync0 = known.find((r) => r.epicColor === 'teal')
+  if (search0 && sync0) return { search: search0.id, sync: sync0.id }
 
   const search = seedEpic(
     ctx,
@@ -137,12 +144,18 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
     now,
   )
   await leadParksADraft(ctx, project, sync)
+  return { search, sync }
+}
 
+/** The two New chats waiting on routing cards: seeded again on a later run once neither is left open. */
+function seedCards(ctx: AppCtx, project: Project, { search, sync }: { search: string; sync: string }, now: number): void {
+  const open = projectSessions(ctx, project.id, 'project').filter((r) => !r.epicColor && !r.hidden)
+  if (open.length > 0) return
   newChatWithCard(
     ctx,
     project,
     now - 30 * MINUTE,
-    { text: 'Search should highlight what matched, and sync should show when it last ran.', source: 'human' },
+    'Search should highlight what matched, and sync should show when it last ran.',
     'Two pieces, each with an epic already: the highlighting goes to Search, the last-synced line to Notes Sync.',
     {
       notes: false,
@@ -157,7 +170,7 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
     ctx,
     project,
     now - 10 * MINUTE,
-    { text: 'Triage the open notes.', source: 'runcastle' },
+    'Route these open notes, one routing card row per note.',
     'Both notes are already handled or not work: the typo went with the old menu, and the tablet is a reminder. I would set both aside.',
     {
       notes: true,
@@ -166,7 +179,14 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
       ),
     },
   )
-  return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(sync)}`
+}
+
+async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
+  const project = await demoProject(ctx, dataDir, 'new-work-demo')
+  const now = Date.now()
+  const epics = await seedEpics(ctx, project, now)
+  seedCards(ctx, project, epics, now)
+  return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(epics.sync)}`
 }
 
 await runScenario('new-work-finds-its-own-home', seed)
