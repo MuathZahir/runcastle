@@ -68,3 +68,14 @@ Involve me in: Everything
 - Light-theme greys stepped one notch darker so the muted grey clears 4.5:1 on the fill over the light frame (`theme-contrast.test.ts` checks it).
 - A read-only audit found ~100 spots; the clear breaks were fixed (settings rail and page, review bodies, open triggers, project-rail tiles, separators, side panels that float when narrow). The card decorations went to the human (decision 5). Left as they are on purpose: status colours on alerts (they mean something), the working light, the timeline connector (a test pins it stronger), media veils on screenshots.
 - The old orchestrator card (`OrchestratorCard` in `SidebarParts.tsx`) is no longer mounted anywhere; offered as a backlog cleanup, not removed here.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 8 commits · 161 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **The starter page every feature lead draws plan pages from still carries the old grounds** (defect, medium) — fixed: 60472aa5 fix(skills): the plan-page starter uses the app's one family of grounds — same tokens and values as theme.css (fill/fill-strong, one hairline border, darker light greys); the segmented track, tags and cards now sit on the fill. Skill tests pass.
