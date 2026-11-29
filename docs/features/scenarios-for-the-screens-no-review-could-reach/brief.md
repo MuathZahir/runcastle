@@ -24,3 +24,15 @@ From each review's open findings:
 - Changes to what those screens look like.
 
 Involve me in: Nothing
+
+## Decisions
+
+### 1. Reuse the two scenarios that already exist
+**Decision:** "Subagents running" (Chat) and "Feature held by the usage limit" (Workers) were added after their reviews. They are driven and listed as they are, not rewritten. "Subagents running" also covers the line outlasting the turn, since its turn has already ended.
+**Why:** They already seed exactly those states; a second copy would only drift. Chosen over writing fresh ones for this feature.
+**Decided without you.**
+
+### 2. The new scenarios stay in the repo
+**Decision:** Every scenario this feature adds is kept after merge, like the existing ones, rather than leaving with the feature.
+**Why:** These states are hard to reach by hand and every later change to those screens will want them again. Chosen over deleting them after your click-through.
+**Decided without you.**
