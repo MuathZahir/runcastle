@@ -8,6 +8,9 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 
@@ -30,7 +33,20 @@ export interface FeatureAction {
   hint?: string
   /** A rule under this item: the end of a group at the top of the menu. */
   ruleAfter?: boolean
+  /**
+   * A second list beside the row ("Move to an epic"): the row opens it, and
+   * `onSelect` is unused. A disabled row opens nothing.
+   */
+  submenu?: FeatureActionChoice[]
   onSelect: (triggerRef: RefObject<HTMLButtonElement | null>) => void
+}
+
+/** One row of a {@link FeatureAction}'s second list. */
+export interface FeatureActionChoice {
+  key: string
+  label: string
+  icon?: ReactNode
+  onSelect: () => void
 }
 
 /**
@@ -82,6 +98,20 @@ export function FeatureActionsMenu({
   const destructive = actions.filter((a) => a.danger)
 
   const item = (a: FeatureAction) => [
+    a.submenu && !a.disabled ? (
+      <DropdownMenuSub key={a.key}>
+        <DropdownMenuSubTrigger className="text-sm" icon={a.icon ?? KEY_ICON[a.key]} title={a.hint}>
+          {a.label}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="font-sans">
+          {a.submenu.map((c) => (
+            <DropdownMenuItem key={c.key} className="text-sm" icon={c.icon} onSelect={c.onSelect}>
+              {c.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    ) : (
     <DropdownMenuItem
       key={a.key}
       className="text-sm"
@@ -99,7 +129,8 @@ export function FeatureActionsMenu({
       }}
     >
       {a.label}
-    </DropdownMenuItem>,
+    </DropdownMenuItem>
+    ),
     a.ruleAfter ? <DropdownMenuSeparator key={`${a.key}-rule`} /> : null,
   ]
 

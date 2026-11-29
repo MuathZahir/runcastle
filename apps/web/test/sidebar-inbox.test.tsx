@@ -34,6 +34,7 @@ vi.mock('../src/trpc', () => ({
       testDrive: { useMutation: () => ({ isPending: false, mutate: data.stop }) },
       list: { useQuery: () => ({ data: data.features, isLoading: false }) },
       archive: { useMutation: () => ({ mutate: data.archive }) },
+      moveToEpic: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       unarchive: { useMutation: () => ({ mutate: data.unarchive }) },
       delete: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
     },
@@ -211,6 +212,22 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(within(nested).getByRole('button', { name: 'Payment System: 1 working' }).textContent).toBe('1')
     // The epic's head counts what needs you.
     expect(screen.getByLabelText('1 needs you')).toBeTruthy()
+  })
+
+  it("gives each mark in the foot its own count, so one stuck of two never reads as two broken", () => {
+    data.threads = [epic('pay', 'Payment System', { state: 'working' })]
+    data.features = [
+      titled('Billing emails', { chatId: 'pay', working: true }),
+      titled('Refund flow', { chatId: 'pay', status: 'draft', upNext: true, upNextProblem: 'auth was dropped' }),
+    ]
+    rail()
+    const nested = screen.getByRole('group', { name: 'Payment System' })
+    const token = within(nested).getByRole('button', { name: "Payment System: 1 can't start · 1 working" })
+    const pairs = [...token.children].map((pair) => [pair.querySelector('[role="img"]')?.getAttribute('aria-label'), pair.textContent])
+    expect(pairs).toEqual([
+      ["Can't start", '1'],
+      ['Working', '1'],
+    ])
   })
 
   it('opens the exact chat a needs-you row waits in, a worker’s included (needs-you decision 12)', () => {

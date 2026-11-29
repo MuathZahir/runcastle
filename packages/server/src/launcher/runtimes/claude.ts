@@ -195,7 +195,7 @@ export function claudeSdkExecutable(): string {
   return unwrapLauncherScript(resolveTool(CLAUDE_BIN))
 }
 
-/** `claudeSdkExecutable()` as Agent SDK options, with `.env` loading off for a JavaScript CLI. */
+/** `claudeSdkExecutable()` as Agent SDK options, with `.env` and the project's bunfig.toml off for a JavaScript CLI. */
 export function claudeSdkLaunch(): { pathToClaudeCodeExecutable: string; executableArgs?: string[] } {
   const pathToClaudeCodeExecutable = claudeSdkExecutable()
   return { pathToClaudeCodeExecutable, ...sdkExecutableArgs(pathToClaudeCodeExecutable) }
@@ -203,7 +203,8 @@ export function claudeSdkLaunch(): { pathToClaudeCodeExecutable: string; executa
 
 /**
  * claude-agent-acp's bin entry, resolved from this package's dependencies. Run
- * by this Bun with `--no-env-file` (`bunSpawn`): the adapter declares node ≥ 22,
+ * by this Bun with `--no-env-file` and runcastle's empty Bun config (`bunSpawn`):
+ * the adapter declares node ≥ 22,
  * and Bun runs it as is.
  */
 function claudeAcpEntry(): string {
@@ -346,7 +347,7 @@ export const claudeRuntime: AgentRuntimeAdapter = {
             // client that takes subagent sessions, expecting it to stop each one.
             perTaskStopAffordance: false,
             // The adapter runs under Bun, so its SDK starts a JavaScript `claude`
-            // with Bun too, in the worktree: keep that Bun off the project's .env.
+            // with Bun too, in the worktree: keep that Bun off the project's .env and bunfig.toml.
             ...sdkExecutableArgs(executable, true),
             extraArgs: {
               settings: files.settingsPath,

@@ -10,6 +10,7 @@ import { stopFeature } from '../src/services/features'
 import { deliverToLead, leadDeliveryState } from '../src/services/lead-delivery'
 import { isRuncastlePrompt, tagRuncastlePrompt } from '../src/services/lead-prompt'
 import { getFeatureRow } from '../src/services/repo'
+import { addNote, sendNotes } from '../src/services/test-notes'
 import { setWait, waitOf } from '../src/services/waits'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { threadLifecycle } from '../src/threads/lifecycle'
@@ -211,6 +212,37 @@ describe('deliverToLead', () => {
     await deliverToLead(ctx, f, { text: 'Worker handed back', source: 'runcastle' })
     expect(promptsOf(id).map((p) => p.text)).not.toContain('[runcastle] Worker handed back')
     expect(waitOf(ctx, id)?.why).toBe('Which currency?')
+    release()
+    await logUntil(id, turnsEnded(2))
+    expect(sentToAgent()).toEqual(['[runcastle] first', '[runcastle] Worker handed back'].map((t) => expect.stringContaining(t)))
+  })
+
+  it('steers the human’s drive notes into the running turn, while runcastle’s own notice still waits (test-drive-notes-reach-a-busy-agent-right-away decision 1)', async () => {
+    let release!: () => void
+    const released = new Promise<void>((r) => {
+      release = r
+    })
+    let heard = ''
+    fake.script.turn = async (t) => {
+      if (t.prompt[0].type === 'text' && t.prompt[0].text.startsWith('[runcastle] first')) {
+        const steer = await t.nextSteer()
+        heard = steer[0].type === 'text' ? steer[0].text : ''
+        await released
+      }
+    }
+    const f = feature()
+    const id = chat(f.id)
+
+    await deliverToLead(ctx, f, { text: 'first', source: 'runcastle' })
+    await logUntil(id, (e) => e.some((x) => x.type === 'turn_started'))
+    addNote(ctx, f.id, 'The empty state says nothing.')
+    await sendNotes(ctx, f.id)
+
+    const notes = '[runcastle] [Drive notes from the human] 1 note from the drive:\n1. The empty state says nothing.'
+    expect(promptsOf(id).at(-1)).toMatchObject({ text: notes, source: 'runcastle', steered: true })
+    await vi.waitFor(() => expect(heard).toBe(notes))
+    await deliverToLead(ctx, f, { text: 'Worker handed back', source: 'runcastle' })
+    expect(promptsOf(id).map((p) => p.text)).not.toContain('[runcastle] Worker handed back')
     release()
     await logUntil(id, turnsEnded(2))
     expect(sentToAgent()).toEqual(['[runcastle] first', '[runcastle] Worker handed back'].map((t) => expect.stringContaining(t)))

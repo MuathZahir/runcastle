@@ -270,7 +270,10 @@ const FeatureActionName = z.enum([
   'planningStopped',
   'messaged',
   'brief',
-  /** An older log's: the retired tool that took a feature into a chat (epics-on-autopilot decision 1); still read. */
+  /**
+   * The epic took a feature that had no epic (`take_feature`, an-epic-can-take-a-feature-that-has-no-epic).
+   * Older logs carry it from the retired per-feature tool (epics-on-autopilot decision 1).
+   */
   'taken',
   /** History only: an older log's autopilot switch (epics-on-autopilot, retired by autopilot-retires); still read. */
   'autopilotOn',
