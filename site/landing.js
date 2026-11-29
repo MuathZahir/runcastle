@@ -41,7 +41,7 @@ class Component extends DCLogic {
     }, 100);
     // Each section is OFF until its row is first seen; then its own clock starts at t=0.
     // A #t=<sec> hash (used by the capture scripts) lights everything at clock 0.
-    const ids = ['orc', 'dsg', 'rev', 'drv', 'nts', 'phn', 'end'];
+    const ids = ['orc', 'lvl', 'dsg', 'rev', 'drv', 'nts', 'phn', 'end'];
     const lightAll = (at) => this.setState((s) => { const litAt = { ...s.litAt }; ids.forEach((k) => { if (litAt[k] === undefined) litAt[k] = at === undefined ? s.clock : at; }); return { litAt }; });
     let captured = false;
     try { captured = /[#&]t=/.test(window.location.hash); } catch (e) {}
@@ -164,6 +164,94 @@ class Component extends DCLogic {
     });
     wire.forEach((w, a) => { v['w' + a] = 'orc-w' + w; });
     v.tower = 'cube tower up' + (take ? ' orc-take' : '') + (hold ? ' orc-hold' : '');
+    return v;
+  }
+
+  // "Involve me in". A feature block runs a lane to main past three gates: Questions,
+  // Designs, Try & merge. The slider steps down one level per run (Everything, Designs and
+  // result, Result only, Nothing); as the knob passes under a gate, that gate sinks into
+  // the lane. At a raised gate the block waits (amber) until you answer, the gate opens,
+  // and it rises again behind it. At Nothing the block runs straight through and merges itself.
+  lvlPlan() {
+    if (this.lvlP) return this.lvlP;
+    const STOP = [58, 148, 238], START = 8, MAIN = 420;
+    const dur = (d) => Math.round((0.45 + d / 380) * 100) / 100;
+    const slots = [];
+    let at = 0;
+    for (let k = 0; k < 4; k++) {
+      let t = 1.7, pos = START;
+      const legs = [], waits = [];
+      for (let i = k; i < 3; i++) {
+        const d = dur(STOP[i] - pos);
+        legs.push({ to: STOP[i], a: t, d });
+        const arr = t + d;
+        waits.push({ i, arr, ok: arr + 0.85, leave: arr + 1.15 });
+        t = arr + 1.15;
+        pos = STOP[i];
+      }
+      const d = dur(MAIN - pos);
+      legs.push({ to: MAIN, a: t, d });
+      const merge = t + d;
+      const len = Math.round((merge + 2.3) * 10) / 10;
+      slots.push({ k, legs, waits, merge, start: at, len });
+      at = Math.round((at + len) * 10) / 10;
+    }
+    this.lvlP = { START, slots, loop: Math.round(at * 10), still: slots[1].start + slots[1].waits[0].arr + 0.5 };
+    return this.lvlP;
+  }
+
+  lvl(t) {
+    const P = this.lvlPlan();
+    let s = P.slots[3];
+    for (const x of P.slots) if (t >= x.start && t < x.start + x.len) { s = x; break; }
+    const u = t - s.start, k = s.k, prev = (k + 3) % 4;
+    const span = (a, b) => u >= a && u < b;
+    // the knob slides at SL; a gate changes as the knob passes under it
+    const SL = 0.2;
+    const cross = (i) => SL + (k === 0 ? [0.72, 0.52, 0.32][i] : 0.36);
+    const held = [0, 1, 2].map((i) => {
+      const now = i >= k, before = i >= prev;
+      return now === before || u >= cross(i) ? now : before;
+    });
+    const v = {};
+    v.knob = 'cube lvl-knob up d' + (u >= SL ? k : prev);
+    v.nm = 'lvl-nm n' + (u >= SL + 0.4 ? k : prev);
+
+    // the block: born at the lane's start, then leg by leg; each leg sets its own duration
+    const BORN = 1.1;
+    let left = P.START, d = 0, moving = false;
+    for (const L of s.legs) if (u >= L.a) { left = L.to; d = L.d; if (u < L.a + L.d) moving = true; }
+    const shown = u >= BORN && u < s.merge + 1.0;
+    let fb = 'cube lvl-fb' + (shown ? ' up' : '');
+    if (moving) fb += ' mv';
+    if (u >= s.merge - 0.1) fb += ' lit';
+    if (u >= s.merge + 0.4) fb += ' mg';
+    v.fb = fb;
+    v.fl = left;
+    v.d = d;
+    v.tw = shown ? left - P.START : 0;
+    v.trail = 'lvl-trail' + (shown && u < s.merge + 0.3 ? ' on' : '');
+
+    // gates and their tags: held (up), waiting on you (amber), answered (open, then up again)
+    let waiting = false;
+    for (let i = 0; i < 3; i++) {
+      const w = s.waits.find((x) => x.i === i);
+      let wait = false, open = false, ok = false;
+      if (w) {
+        wait = span(w.arr + 0.1, w.ok);
+        open = span(w.ok + 0.05, w.leave + 0.75);
+        ok = u >= w.ok && u < s.len - 0.4;
+        if (wait) waiting = true;
+      }
+      v['g' + i] = 'cube lvl-gate g' + i + (held[i] && !open ? ' up' : '') + (wait ? ' wait' : '');
+      v['t' + i] = 'cube lvl-tag t' + i + ' up' + (held[i] ? '' : ' off') + (wait ? ' wait' : '') + (ok ? ' ok' : '');
+    }
+    if (waiting) v.fb += ' wt';
+
+    v.main = 'cube lvl-main up' + (span(s.merge + 0.15, s.merge + 1.7) ? ' lit' : '');
+    v.land = 'lvl-land' + (span(s.merge + 0.15, s.merge + 1.3) ? ' go' : '');
+    const done = span(s.merge + 0.45, s.len - 0.35);
+    v.mt = 'cube lvl-tag lvl-mt up' + (done ? (k === 3 ? ' self' : ' you') : '');
     return v;
   }
 
@@ -403,7 +491,7 @@ class Component extends DCLogic {
     // seen -> 'lit' (the light comes up); RISE ticks later -> 'lit on' (power on, clock starts at 0)
     const RISE = 16;
     const onAt = (k) => (s.litAt[k] === undefined ? Infinity : s.litAt[k] + RISE);
-    ['orc', 'dsg', 'rev', 'drv', 'nts', 'phn'].forEach((k) => { lit[k] = !motion ? 'lit on' : s.litAt[k] === undefined ? '' : c >= onAt(k) ? 'lit on' : 'lit'; });
+    ['orc', 'lvl', 'dsg', 'rev', 'drv', 'nts', 'phn'].forEach((k) => { lit[k] = !motion ? 'lit on' : s.litAt[k] === undefined ? '' : c >= onAt(k) ? 'lit on' : 'lit'; });
     // a section's own time: frozen at 0 (its OFF frame) until on, then counting from that moment
     const sec = (k, loop, still) => (!motion ? still : c < onAt(k) ? 0 : ((c - onAt(k)) % loop) / 10);
     return {
@@ -413,6 +501,7 @@ class Component extends DCLogic {
       lit,
       endCls: 'close sec' + (!motion || s.litAt.end !== undefined ? ' lit' : ''),
       orc: this.orc(sec('orc', 300, 17.5)),
+      lvl: this.lvl(sec('lvl', this.lvlPlan().loop, this.lvlPlan().still)),
       dsg: this.dsg(sec('dsg', 170, 14.2)),
       rev: this.rev(sec('rev', 178, 8.85)),
       drv: this.drv(sec('drv', 120, 11.2)),
