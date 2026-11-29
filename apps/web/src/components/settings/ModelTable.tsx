@@ -155,9 +155,7 @@ function ModelTableRow({
     <div
       className={cx(
         ROW,
-        'group min-h-12 border-b px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill',
-        // The Default row is what every other row falls back to: a firmer rule under it.
-        first ? 'border-border-strong' : 'border-border',
+        'group min-h-12 border-b px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill border-border',
       )}
     >
       <span className="flex min-w-0 flex-col">

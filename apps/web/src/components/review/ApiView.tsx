@@ -242,7 +242,7 @@ export function CallResponse({ result }: { result: DriveCallResult }) {
           ))}
         </dl>
       </Disclosure>
-      <pre className="m-0 max-h-96 overflow-auto rounded-md bg-surface px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-text">
+      <pre className="m-0 max-h-96 overflow-auto rounded-md bg-fill px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-text">
         {prettyBody(result.body)}
       </pre>
       {result.truncated && <span className="text-xs text-warning-text">Truncated at 256 KB</span>}

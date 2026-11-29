@@ -57,7 +57,7 @@ export function OfferedRows({
   const taken = new Set(offered.map((o) => o.id))
   return (
     <>
-      <div className={cx(ROW, 'mt-8 border-b border-border-strong px-2 pb-2')}>
+      <div className={cx(ROW, 'mt-8 border-b border-border px-2 pb-2')}>
         <span className="col-span-full flex flex-col gap-0.5">
           <span className="text-md font-medium text-text">Models agents choose from</span>
           <span className="text-xs text-pretty text-text-tertiary">{description}</span>

@@ -71,7 +71,7 @@ export const MARKDOWN_CLASSES = {
   pre:
     'mt-0 mb-3 overflow-x-auto rounded-md bg-fill px-3 py-2.5 font-mono text-xs leading-[18px] ' +
     '[&>code]:bg-transparent [&>code]:p-0 [&>code]:text-[1em] [&>code]:text-text-secondary [&>code]:border-0',
-  blockquote: 'mx-0 mt-0 mb-2.5 border-l-2 border-border-strong pl-3 text-text-tertiary',
+  blockquote: 'mx-0 mt-0 mb-2.5 border-l-2 border-border pl-3 text-text-tertiary',
   tableScroll: 'mt-0 mb-3 overflow-x-auto',
   table: 'w-full border-collapse text-[0.93em]',
   th: 'border-b border-border px-2 py-1.5 text-left font-medium wrap-normal text-text-tertiary first:pl-0',

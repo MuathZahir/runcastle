@@ -330,7 +330,7 @@ export function Aside({
     <aside
       aria-label={label ?? (typeof title === 'string' ? title : undefined)}
       className={cx(
-        'flex h-full w-(--aside-w) min-w-0 shrink-0 flex-col border-l border-border bg-surface animate-slide-in-right',
+        'flex h-full w-(--aside-w) min-w-0 shrink-0 flex-col border-l border-border bg-surface @max-4xl:bg-surface-raised animate-slide-in-right',
         className,
       )}
     >

@@ -38,7 +38,7 @@ export const EFFORT_LABEL: Record<Effort, string> = { minimal: 'Minimal', low: '
 const CHIP = cx(
   BARE_BUTTON,
   'flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-text-secondary',
-  'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text data-[state=open]:bg-fill data-[state=open]:text-text',
+  'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text data-[state=open]:bg-fill-strong data-[state=open]:text-text',
 )
 
 /** The levels as the picker's segments name them: short, so six sit on one row. */
@@ -254,7 +254,7 @@ export function ContextMeter({
           BARE_BUTTON,
           'flex h-7 cursor-pointer items-center gap-1.5 rounded-md text-xs tabular-nums text-text-tertiary',
           phone ? 'px-1' : 'px-1.5',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary data-[state=open]:bg-fill',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary data-[state=open]:bg-fill-strong',
         )}
       >
         {!phone && (

@@ -161,12 +161,12 @@ const TILE_EASE = 'transition-[background-color,color,box-shadow,border-color] d
  * colour per project on the rail.
  */
 const TILE_REST =
-  'bg-fill text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)] group-hover/btn:bg-fill group-hover/btn:text-text-secondary'
+  'bg-fill text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)] group-hover/btn:bg-fill-strong group-hover/btn:text-text-secondary'
 /** Carried in a drag: lifted, as if hovered. */
-const TILE_LIT = 'bg-fill text-text-secondary shadow-[inset_0_0_0_1px_var(--color-border)]'
-/** The project in front: the strong fill, a firmer edge with the raised top light, full-strength letters. */
+const TILE_LIT = 'bg-fill-strong text-text-secondary shadow-[inset_0_0_0_1px_var(--color-border)]'
+/** The project in front: the strong fill, the one hairline, full-strength letters. */
 const TILE_CURRENT =
-  'bg-fill text-text shadow-[inset_0_0_0_1px_var(--color-border-strong),inset_0_1px_0_color-mix(in_oklab,var(--color-text)_10%,transparent)]'
+  'bg-fill-strong text-text shadow-[inset_0_0_0_1px_var(--color-border)]'
 
 /**
  * A project's tile: its letters on the neutral tile. The amber dot sits on the

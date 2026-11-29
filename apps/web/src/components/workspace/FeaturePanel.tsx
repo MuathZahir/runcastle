@@ -156,7 +156,7 @@ export function PanelSplit({
             data-panel
             style={{ width: `${share * 100}%` }}
             className={cx(
-              'relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface',
+              'relative flex min-h-0 min-w-0 shrink-0 flex-col border-l border-border bg-surface @max-[1100px]:bg-surface-raised',
               PANEL_OVERLAY,
             )}
           >
