@@ -44,3 +44,13 @@ A subagent reviewed the change and found nothing serious. One edge was fixed: a 
 Left out: a shutdown in the same gap still marks the turn "cut off", so the next boot tells the chat to carry on a message the agent never heard. That is a restart change, so it is parked as the draft [A restart never wakes a chat for a message the agent never heard](feature:a-restart-never-wakes-a-chat-for-a-message-the-agent-never-heard). A few git-heavy tests (epic-branch, workers-recovery's landing conflict, settings-dialog) run past vitest's 5-second limit only while this machine is badly overloaded (load average 40 to 57 on 6 cores, from other sessions). They fail the same way on main and pass at normal load, so their 5-second guard stays.
 
 The last full run, on the merge with main, had one other failure, which no earlier run had: agent-host's "a crashed turn is recent" compaction test. It allows only 30 ms between reading the chat's log and sending the next message, and the machine was at load 22 to 29. It passed six times in a row when run again, and this change does not touch that path, so it is left as it is.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 7 commits · 5 files
+
+### The lead's own review
+
+- **A compaction cancelled before its prompt went out ran the feature's turn-ended lifecycle** (defect, low) — fixed: Fixed in e25a5aae "fix(threads): an unheard compaction ends as a compaction, with no lifecycle": endUnheardTurn now hands a compaction to compacted(t, 'cancelled') instead of the lifecycle.
+- **A shutdown before the prompt goes out still marks the turn cut off** (observation, low) — open
