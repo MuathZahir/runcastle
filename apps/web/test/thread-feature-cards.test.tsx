@@ -140,6 +140,18 @@ describe("runcastle's lines in a thread", () => {
     expect(screen.getByText(/Round 2 finished\./)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'What the agent read' })).toBeNull()
+    expect(screen.queryByText('Sent into the running turn')).toBeNull()
+  })
+
+  it('says drive notes went into the running turn when they were steered (test-drive-notes-reach-a-busy-agent-right-away decision 1)', () => {
+    render(
+      thread(
+        [{ ...(runcastle('[runcastle] [Drive notes from the human] 1 note from the drive:\n1. The empty state says nothing.') as Extract<ThreadItem, { kind: 'user' }>), steered: true }],
+        links(),
+      ),
+    )
+    expect(screen.getByText(/Drive notes from the human/)).toBeTruthy()
+    expect(screen.getByText('Sent into the running turn')).toBeTruthy()
   })
 
   it("draws the orchestrator's message in full under its name, never as the human's", () => {
