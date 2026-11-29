@@ -44,8 +44,12 @@ const TAGS = 'Notes could have tags, and the list could filter by them.'
 
 /** The lead of a Notes Sync feature, which parked a draft of its own through the real tool. */
 async function leadParksADraft(ctx: AppCtx, project: Project, epicId: string): Promise<void> {
-  const feature = await createFeature(ctx, { projectId: project.id, title: 'Conflict handling', oneLiner: 'When two devices edit one note, keep both edits.' })
-  exec(ctx, 'UPDATE features SET chat_id = ? WHERE id = ?', epicId, feature.id)
+  const feature = await createFeature(ctx, {
+    projectId: project.id,
+    title: 'Conflict handling',
+    oneLiner: 'When two devices edit one note, keep both edits.',
+    epicId,
+  })
   const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
   markSessionEnded(ctx, lead.id)
   appendThreadEvent(lead.id, { type: 'prompt', id: 'p_1', text: 'The plan looks right. Go.', source: 'human' })

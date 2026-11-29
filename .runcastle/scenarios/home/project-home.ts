@@ -14,7 +14,8 @@
  *
  * Nothing runs (a scenario starts no agent). Do not press Triage: it starts a
  * real agent. The entry is `/p/<id>/chat` with no chat named, the home's own
- * address; on a phone-sized window the app opens the feature list instead.
+ * address. On a phone-sized window the app opens a chat at that address
+ * instead (recorded as a finding, not changed: this feature's decision 5).
  *
  * Run by the project's scenario runner (`bun {file}`) inside a test drive of
  * runcastle (see feature-with-workers.ts for the drive and its env). The
@@ -29,7 +30,7 @@ import { createFeature } from '../../../packages/server/src/services/features.ts
 import { addNote } from '../../../packages/server/src/services/project-notes.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
-import { demoProject, exec, HOUR, MODEL, runScenario, seedEpic } from '../_fixtures/drive-seed.ts'
+import { demoProject, HOUR, MODEL, runScenario, seedEpic } from '../_fixtures/drive-seed.ts'
 
 const NOTES = [
   'The export button is hard to find on a phone.',
@@ -40,8 +41,7 @@ const NOTES = [
 
 /** A feature of `epicId` whose lead waits on `why`. */
 async function waitingFeature(ctx: AppCtx, project: Project, epicId: string, title: string, why: string): Promise<void> {
-  const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: 'Seeded by the Project home scenario.' })
-  exec(ctx, 'UPDATE features SET chat_id = ? WHERE id = ?', epicId, feature.id)
+  const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: 'Seeded by the Project home scenario.', epicId })
   const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
   markSessionEnded(ctx, lead.id)
   setWait(ctx, lead.id, why)
