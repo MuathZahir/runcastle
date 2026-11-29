@@ -63,7 +63,16 @@ export function exitCodeOf(code: number | null, signal: NodeJS.Signals | null): 
  * has one, and resolve with the child's exit code once it ends; resolve null
  * (carry on in this process) when no restart is needed or it cannot be done.
  */
-export async function restartedWithoutBunfig(): Promise<number | null> {
+export function restartedWithoutBunfig(): Promise<number | null> {
+  // Under `bun --hot` a file change re-runs the bin in this same process; the
+  // child it already started is still the server, so wait on it again rather
+  // than start a second one. `globalThis` outlives a hot reload.
+  const held = globalThis as { __runcastleBunfigRestart?: Promise<number | null> }
+  held.__runcastleBunfigRestart ??= restart()
+  return held.__runcastleBunfigRestart
+}
+
+async function restart(): Promise<number | null> {
   if (typeof Bun === 'undefined') return null
   const args = restartArgs({
     cwd: process.cwd(),

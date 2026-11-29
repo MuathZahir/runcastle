@@ -127,6 +127,21 @@ describe.skipIf(!bun)('real Bun started in a folder whose bunfig.toml preloads a
     expect(r.stderr).not.toContain(SENTINEL_KEY)
   })
 
+  it('starts one child however often the bin runs again in the first process (a `bun --hot` reload)', () => {
+    const twice = join(folder.dir, 'twice.ts')
+    writeFileSync(
+      twice,
+      `import { restartedWithoutBunfig } from ${JSON.stringify(join(serverSrc, 'util', 'bunfig-restart.ts'))}\n` +
+        'const [a, b] = await Promise.all([restartedWithoutBunfig(), restartedWithoutBunfig()])\n' +
+        'if (a !== null) process.exit(a === b ? a : 99)\n' +
+        "process.stdout.write('child\\n')\n",
+    )
+    const r = runIn(folder, ['run', twice])
+    expect(r.status, r.stderr).toBe(0)
+    expect(r.stdout).toBe('child\n')
+    expect(r.stderr.split(RESTART_LINE)).toHaveLength(2)
+  })
+
   it('works through the real bin', () => {
     const r = runIn(folder, [join(serverSrc, 'bin', 'runcastle.ts'), '--version'])
     expect(r.status, r.stderr).toBe(0)
