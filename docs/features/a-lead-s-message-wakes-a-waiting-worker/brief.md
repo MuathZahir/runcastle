@@ -47,3 +47,18 @@ Check first: 4, 1, 2
 One line of code changes: the restart step that sends caught messages again (decision 4). One test file grows: the worker-lifecycle tests gain a case on the real agent host over the fake agent. The worker calls `wait_for_you` in its first turn, the turn ends, the lead calls `message_worker`, and a second turn must start whose prompt holds the lead's text, with the worker still reading "needs you". A second case stops the worker's agent as idle first, so the message must relaunch it. A third restarts the server with the lead's message caught, and the boot step must send it.
 
 The review is a `gates` review (reads the diff), since nothing a user meets changes.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 4 commits · 3 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **After a restart, a lead's message to a "needs you" worker that a hold caught stays unrun until the human types** (defect, medium) — fixed: 7c9d1106: the boot resend now includes workers reading "needs you"; a new restart test in workers-life fails without it. Judged within the brief's named case (a lead's message to a waiting worker never starting), recorded as decision 4, Decided without you, check first.
+- **The new tests ask with wait_for_you after the turn ends, and only for a worker that is never nudged** (observation, low) — open
+- **The second new test nearly repeats the existing "idle stop and wake" test, and the file now has duplicated helpers** (observation, low) — open
+- **The remote main is 259 commits behind local main, so the review read the diff against local main** (observation, low) — open
+- **A lead's message to a worker paused mid-turn on its own question waits silently until the human answers** (observation, low) — open
