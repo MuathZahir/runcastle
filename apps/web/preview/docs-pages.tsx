@@ -60,10 +60,12 @@ if (!cssFile) throw new Error('no built CSS in apps/web/dist/assets: run `bun ru
 const built = readFileSync(join(dist, cssFile), 'utf8').replace(/@font-face\{[^}]*\}/g, '')
 // Tailwind declares its defaults (a solid border style among them) with
 // @property, which a shadow root ignores; its own fallback block for browsers
-// without @property says the same, so it applies here unconditionally.
+// without @property says the same, so it applies here unconditionally. It goes
+// back in Tailwind's first layer: unlayered, it would beat every utility that
+// sets one of those values (the wizard's step numbers set --tw-content).
 const fallback = built.match(/\*,:before,:after,::backdrop\{[^}]*\}/)?.[0]
 if (!fallback) throw new Error('the built CSS has no Tailwind property fallback block')
-const css = `${built}\n${fallback}`
+const css = `${built}\n@layer properties{${fallback}}`
 writeFileSync(join(site, 'assets/docs/app.css'), css)
 
 // A picture, and the figure's caption right after it.
