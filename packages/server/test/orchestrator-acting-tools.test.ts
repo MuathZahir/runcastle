@@ -220,7 +220,11 @@ describe('the orchestrator’s acting tools', () => {
           () => toolAddToBrief(ctx, session, { slug, text: 'x' }),
           () => toolMergeFeature(ctx, session, { slug }),
         ]) {
-          expect(await refusal(call)).toMatch(/not one of this epic's features.*Link the human to its chat/)
+          expect(await refusal(call)).toMatch(
+            slug === 'humans'
+              ? /not one of this epic's features \(it belongs to no epic\).*take it first with take_feature.*link them to its chat/
+              : /not one of this epic's features.*Link the human to its chat/,
+          )
         }
       }
     })

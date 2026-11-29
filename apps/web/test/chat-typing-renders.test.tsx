@@ -33,6 +33,11 @@ const { SAVE_AFTER_MS, flushDrafts } = await import('../src/lib/drafts')
 
 const at = 1_700_000_000_000
 const TURNS = 150
+/**
+ * Drawing a chat this long in happy-dom takes seconds on a loaded machine: the
+ * test pins how many messages redraw, never how fast, so it gets the time.
+ */
+const SLOW = { timeout: 30_000 }
 
 /** A long chat whose agent is streaming its answer to the last question. */
 function longChat(): ThreadEvent[] {
@@ -66,11 +71,11 @@ afterEach(() => {
 })
 
 describe('typing in a long chat', () => {
-  it('redraws no message for a key, and only the growing message for a streamed chunk', async () => {
+  it('redraws no message for a key, and only the growing message for a streamed chunk', SLOW, async () => {
     const log = longChat()
     const api = server(log)
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
-    await screen.findByText('Streaming')
+    await screen.findByText('Streaming', {}, SLOW)
     expect(renders.markdown).toBeGreaterThanOrEqual(TURNS + 1)
 
     renders.markdown = 0
@@ -85,7 +90,7 @@ describe('typing in a long chat', () => {
 
     log.push({ i: log.length, at, type: 'agent_text', messageId: 'm_live', text: 'more words' })
     await act(() => api.queryClient.invalidateQueries({ queryKey: [['thread', 'events']] }))
-    await screen.findByText('Streaming more words')
+    await screen.findByText('Streaming more words', {}, SLOW)
     expect(renders.markdown).toBe(1)
   })
 

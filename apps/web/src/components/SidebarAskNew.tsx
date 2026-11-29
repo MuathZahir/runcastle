@@ -46,9 +46,13 @@ export function SidebarAskNew({
   const under = waiting ? (
     <>
       {waiting.state === 'working' ? (
-        <span className="truncate text-shimmer">Finding where it goes</span>
+        <span className="truncate text-shimmer" title="Finding where it goes">
+          Finding where it goes
+        </span>
       ) : (
-        <span className="truncate">Waiting for you · where it goes</span>
+        <span className="truncate" title="Waiting for you · where it goes">
+          Waiting for you · where it goes
+        </span>
       )}
       {more > 0 && <span className="shrink-0">· +{more} more</span>}
       {waiting.need && (

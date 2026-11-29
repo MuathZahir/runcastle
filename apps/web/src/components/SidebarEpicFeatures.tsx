@@ -873,55 +873,94 @@ export function OffMainMark() {
   );
 }
 
-/** The work-in-motion token's mark: red when something broke, the spinner while any works, else a quiet ring. */
-function MotionMark({
-  items,
-  workersFor,
-}: {
-  items: readonly EpicFeatureItem[];
-  workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined;
-}) {
-  if (items.some((x) => hasFailedWorker(workersFor?.(x.feature))))
-    return <NeedMark kind="failed" />;
-  if (items.some((x) => upNextProblem(x.feature)))
-    return <NeedMark kind="stuck" />;
-  if (items.some((x) => triageOf(x.feature) === "working"))
-    return <WorkingMark />;
-  if (items.some((x) => limitHeldUntil(x.feature) !== null))
-    return (
-      <span className="inline-flex size-4 shrink-0 items-center justify-center">
-        <UsageLimitMark />
-      </span>
-    );
-  return (
-    <span
-      aria-hidden
-      className="inline-flex size-4 shrink-0 items-center justify-center"
-    >
-      <span className="size-2.5 rounded-full border-[1.5px] border-icon" />
-    </span>
-  );
+/** Where one feature in motion stands in the foot, the highest state first: each counts in exactly one. */
+type MotionLane = "failed" | "stuck" | "working" | "limit" | "idle" | "upNext";
+
+function motionLane(
+  x: EpicFeatureItem,
+  workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined,
+): MotionLane {
+  if (hasFailedWorker(workersFor?.(x.feature))) return "failed";
+  if (upNextProblem(x.feature)) return "stuck";
+  const lane = triageOf(x.feature);
+  if (lane === "working") return "working";
+  if (limitHeldUntil(x.feature) !== null) return "limit";
+  return lane === "upNext" ? "upNext" : "idle";
 }
 
-/** What the work-in-motion token's hover says: "2 working · 1 waiting for the usage limit · 1 idle · 1 up next", the empty counts left out. */
-function motionWords(items: readonly EpicFeatureItem[]): string {
-  return countWords(foldWords(items));
+/** How many features in motion stand in each state. */
+function motionCounts(
+  items: readonly EpicFeatureItem[],
+  workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined,
+): Record<MotionLane, number> {
+  const counts: Record<MotionLane, number> = { failed: 0, stuck: 0, working: 0, limit: 0, idle: 0, upNext: 0 };
+  for (const x of items) counts[motionLane(x, workersFor)]++;
+  return counts;
 }
 
 /**
- * One token: a mark and a bare count (a-calmer-sidebar-again); the hover has
- * the words. `open` while its drawer is.
+ * The work-in-motion token's marks, each beside its own count (so "⚠ 1 ◌ 1",
+ * never "⚠ 2" for one broken of two): red when something broke, the spinner
+ * for work, the still pause for a usage-limit hold, a quiet ring for the rest.
+ */
+function motionMarks(counts: Record<MotionLane, number>): TrayMark[] {
+  const ring = (
+    <span aria-hidden className="inline-flex size-4 shrink-0 items-center justify-center">
+      <span className="size-2.5 rounded-full border-[1.5px] border-icon" />
+    </span>
+  );
+  const marks: TrayMark[] = [
+    { key: "failed", mark: <NeedMark kind="failed" />, count: counts.failed },
+    { key: "stuck", mark: <NeedMark kind="stuck" />, count: counts.stuck },
+    { key: "working", mark: <WorkingMark />, count: counts.working },
+    {
+      key: "limit",
+      mark: (
+        <span className="inline-flex size-4 shrink-0 items-center justify-center">
+          <UsageLimitMark />
+        </span>
+      ),
+      count: counts.limit,
+    },
+    { key: "rest", mark: ring, count: counts.idle + counts.upNext },
+  ];
+  return marks.filter((m) => m.count > 0);
+}
+
+/** What the work-in-motion token's hover says: "1 failed · 2 working · 1 idle", the empty counts left out. */
+function motionWords(counts: Record<MotionLane, number>): string {
+  return [
+    counts.failed > 0 && `${counts.failed} failed`,
+    counts.stuck > 0 && `${counts.stuck} can't start`,
+    counts.working > 0 && `${counts.working} working`,
+    counts.limit > 0 && `${counts.limit} ${USAGE_LIMIT_WORDS.toLowerCase()}`,
+    counts.idle > 0 && `${counts.idle} idle`,
+    counts.upNext > 0 && `${counts.upNext} up next`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** One mark in a tray token, beside its bare count. */
+export interface TrayMark {
+  key: string;
+  mark: ReactNode;
+  count: number;
+}
+
+/**
+ * One token: marks, each with its bare count (a-calmer-sidebar-again); the
+ * hover has the words. `open` while its drawer is.
  */
 export function TrayToken({
-  mark,
-  count,
+  marks,
   open,
   onClick,
   label,
   end = false,
 }: {
-  mark: ReactNode;
-  count: number;
+  /** Most tokens carry one; the work-in-motion token one per state. */
+  marks: readonly TrayMark[];
   /** A drawer's token: pressed while open. Left out for a token that goes somewhere. */
   open?: boolean;
   onClick: () => void;
@@ -940,15 +979,19 @@ export function TrayToken({
         onClick();
       }}
       className={cx(
-        "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
+        "relative inline-flex h-7 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md pr-1.5 pl-1 text-xs tabular-nums transition-colors duration-(--dur-1) ease-app",
         open
           ? "bg-fill text-text"
           : "text-text-tertiary hover:bg-fill hover:text-text-secondary",
         end && "ml-auto",
       )}
     >
-      {mark}
-      <span>{count}</span>
+      {marks.map((m) => (
+        <span key={m.key} className="inline-flex items-center gap-1">
+          {m.mark}
+          <span>{m.count}</span>
+        </span>
+      ))}
     </button>
   );
 }
@@ -1075,7 +1118,7 @@ export function EpicCardBody({
   const tray =
     rest.length > 0 || parked.length > 0 || shipped > 0 || offMain > 0;
   if (!top && !drawer && !tray) return null;
-  const motionTip = motionWords(rest);
+  const motion = motionCounts(rest, workersFor);
   return (
     <div
       role="group"
@@ -1132,17 +1175,15 @@ export function EpicCardBody({
         >
           {rest.length > 0 && (
             <TrayToken
-              mark={<MotionMark items={rest} workersFor={workersFor} />}
-              count={rest.length}
+              marks={motionMarks(motion)}
               open={drawer === "motion"}
               onClick={() => pick("motion")}
-              label={`${label}: ${motionTip}`}
+              label={`${label}: ${motionWords(motion)}`}
             />
           )}
           {parked.length > 0 && (
             <TrayToken
-              mark={<ParkedMark />}
-              count={parked.length}
+              marks={[{ key: "parked", mark: <ParkedMark />, count: parked.length }]}
               open={drawer === "parked"}
               onClick={() => pick("parked")}
               label={`${label}: ${parked.length} parked`}
@@ -1151,8 +1192,7 @@ export function EpicCardBody({
           {/* Both leave the card: off main opens the epic's page, shipped the list. They share the far end. */}
           {offMain > 0 && (
             <TrayToken
-              mark={<OffMainMark />}
-              count={offMain}
+              marks={[{ key: "offMain", mark: <OffMainMark />, count: offMain }]}
               onClick={() => onOffMain?.()}
               label={`${label}: ${offMain} not on main, open the epic to merge`}
               end
@@ -1160,8 +1200,7 @@ export function EpicCardBody({
           )}
           {shipped > 0 && (
             <TrayToken
-              mark={<ShippedMark />}
-              count={shipped}
+              marks={[{ key: "shipped", mark: <ShippedMark />, count: shipped }]}
               onClick={() => onShipped?.()}
               label={`${label}: ${shipped} shipped, open the list`}
               end={offMain === 0}

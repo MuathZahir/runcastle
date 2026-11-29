@@ -83,11 +83,11 @@ describe('a project chat', () => {
     expect(screen.queryByRole('button', { name: /Lands on main/ })).toBeNull()
   })
 
-  it('asks what we are building while nothing has been said', async () => {
+  it("shows an empty chat away from the home as a plain empty chat, without the home's question", async () => {
     const api = server()
     render(<ProjectChat threadId="th_new" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
-    expect(await screen.findByRole('heading', { name: 'What are we building?' })).toBeTruthy()
-    expect(screen.queryByText('New chat')).toBeNull()
+    expect(await screen.findByText('New chat')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'What are we building?' })).toBeNull()
   })
 
   it('starts a project’s first chat on its first message, and the question gives way', async () => {

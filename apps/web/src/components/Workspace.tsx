@@ -76,6 +76,7 @@ import { DriveChatNotice } from './review/DriveChatNotice'
 import { FeatureDriveView } from './review/FeatureDriveView'
 import { unsentNotes } from './review/SendToAgent'
 import { copyText } from './workspace/copy-text'
+import { useMoveToEpic } from './move-to-epic'
 import { FeatureChat } from './workspace/FeatureChat'
 import { useFeatureWorkers, useWorkerHeader, workerInFront } from './workers/WorkerChat'
 import { workersAtWork } from '../lib/workers'
@@ -212,6 +213,8 @@ export function Workspace({
     { projectId: projectId ?? '' },
     { enabled: !!projectId, refetchInterval: poll },
   )
+  // "Move to an epic" in the "⋯" menu, for a feature with no epic (an-epic-can-take-a-feature-that-has-no-epic).
+  const moveToEpic = useMoveToEpic(projectId)
   const driveQ = trpc.feature.driveInfo.useQuery(
     { projectId: projectId ?? '' },
     { enabled: !!projectId, refetchInterval: poll },
@@ -862,6 +865,7 @@ export function Workspace({
   ]
   const facts = factList.filter((f): f is MetaItem => !!f)
 
+  const moveItem = moveToEpic.itemFor(feature)
   const menuActions: FeatureAction[] = [
     {
       key: 'copy-link',
@@ -876,6 +880,8 @@ export function Workspace({
     ...(!isDraft && feature.branch
       ? [{ key: 'copy-branch', label: 'Copy branch name', onSelect: () => copyText(feature.branch, toast) }]
       : []),
+    // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
+    ...(moveItem ? [moveItem] : []),
     // A draft is never offered Archive (decision 8) — it is refused server-side.
     ...(feature.status === 'archived'
       ? [{ key: 'unarchive', label: 'Unarchive', onSelect: () => unarchive.mutate({ featureId }) }]

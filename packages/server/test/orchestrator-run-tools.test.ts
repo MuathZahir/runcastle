@@ -152,7 +152,7 @@ describe('the orchestrator’s tools on a feature’s lead', () => {
   it('send_to_feature is refused for a feature not of its epic, pointing at the feature’s chat', async () => {
     const me = orchestrator()
     const f = await feature('humans', { chatId: null })
-    await expect(toolSendToFeature(ctx, me, { slug: f.slug, message: 'x' })).rejects.toThrow(/not one of this epic's features.*Link the human to its chat/)
+    await expect(toolSendToFeature(ctx, me, { slug: f.slug, message: 'x' })).rejects.toThrow(/not one of this epic's features.*take_feature.*link them to its chat/)
     expect(listAfter(ctx, f.id, 0).some((e) => e.type === 'lead.message_queued')).toBe(false)
   })
 

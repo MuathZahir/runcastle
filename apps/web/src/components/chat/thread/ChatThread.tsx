@@ -354,6 +354,11 @@ function Item({
             {...(item.steered ? { steered: true } : {})}
             {...(item.older ? { older: true } : {})}
           />
+        ) : item.steered ? (
+          <div className="flex flex-col gap-1.5">
+            <RuncastleLine text={item.text} />
+            <SteeredNote />
+          </div>
         ) : (
           <RuncastleLine text={item.text} />
         )
