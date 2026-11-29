@@ -40,3 +40,15 @@ Tests: real Bun from a temp folder whose bunfig preload records the pid of every
 Under `bun --hot` a reload re-runs the bin in the first process; it waits on the child it already started instead of starting a second, and the first process always exits once the child has (the hot watcher would otherwise keep it alive). A SIGINT sent to the first process alone (`kill -INT <pid>`) is swallowed, by design: use SIGTERM to stop it from a script.
 
 Left out: the server's `.env` handling and anything about how the project's own app runs (both named by the brief).
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 7 commits · 4 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Under `bun --hot`, a reload in the first process starts a second server and leaves the real one orphaned** (defect, low) — fixed: ae054ece: the restart promise lives on globalThis, so a hot reload waits on the child it already started instead of starting a second server (test: "starts one child however often the bin runs again"). The first process now always exits once the child has; under --hot it previously stayed alive after a clean 0 exit. Hand-checked: --hot with and without a reload, and plain, all stop on SIGTERM with no orphan; a reload keeps one listener and one restart line.
+- **SIGINT sent to the first process alone (kill -INT <pid>) is swallowed; the server keeps running** (observation, low) — open
