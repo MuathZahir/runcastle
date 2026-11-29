@@ -542,6 +542,10 @@ interface Turn {
   release?: () => void
   /** The prompt of a turn still waiting to start ({@link AgentHostDeps.turnSlot}): the agent has not heard it yet. */
   waiting?: Queued
+  /** The prompt went to the agent; until then a cancel cannot reach it, and only marks the turn {@link unheardCancel}. */
+  prompted?: boolean
+  /** Cancelled after it started but before its prompt went to the agent: it ends there, unheard. */
+  unheardCancel?: boolean
   /** Stops a turn still waiting to start from waiting. */
   withdraw?: AbortController
   /** The stall watch on a prompted turn ({@link AgentHostDeps.stallBounds}). */
@@ -877,8 +881,11 @@ class Host implements AgentHost {
   async cancel(threadId: string): Promise<void> {
     const t = this.threads.get(threadId)
     // A turn still waiting to start never reached the agent: it ends here.
-    if (t?.turn?.waiting) return this.endWaitingTurn(t, t.turn, t.turn.waiting)
+    if (t?.turn?.waiting) return this.endUnheardTurn(t, t.turn, t.turn.waiting)
     if (!t?.turn || !t.conn || !t.sessionId) return
+    // Started, but its prompt not sent yet (the folder's snapshot is still being taken): the agent would drop
+    // the cancel, so the turn ends before the prompt goes.
+    if (!t.turn.self && !t.turn.prompted) return void (t.turn.unheardCancel = true)
     // ACP: a cancelled turn's open permission request is answered `cancelled`.
     this.settleAsk(t, 'cancelled')
     await t.conn.agent.notify(acp.methods.agent.session.cancel, { sessionId: t.sessionId })
@@ -2012,13 +2019,18 @@ class Host implements AgentHost {
     // A pick made before this prompt is judged by this turn's replies.
     const pick = this.picks.get(t.id)
     if (pick) pick.armed = true
+    // Taken before the agent hears the prompt, so nothing it does is in it.
+    await turn.snapshot
+    // Stopped meanwhile: the stop closed the turn.
+    if (t.turn !== turn || isStopped(t)) return releaseSlot(turn)
+    if (turn.unheardCancel) return this.endUnheardTurn(t, turn, item)
+    // Watched from when the agent hears the prompt: the snapshot is no silence of its.
     const bounds = item.compaction || !slotRow ? undefined : this.stallBounds(slotRow)
     if (bounds) {
       turn.watch = { bounds, open: new Map(), source: item.source }
       this.armStall(t, turn)
     }
-    // Taken before the agent hears the prompt, so nothing it does is in it.
-    await turn.snapshot
+    turn.prompted = true
     // The opening rides after the prompt's own words, so a human's message
     // still reads as the human's (the UserPromptSubmit hook looks at its start).
     // A command is never given it: the opening would become the command's argument.
@@ -2215,13 +2227,14 @@ class Host implements AgentHost {
   }
 
   /**
-   * Cancel a turn still waiting for its slot (burns-become-workers decision
-   * 15): it ends cancelled without the agent hearing it, and gives back the
-   * slot it is granted later, when that comes.
+   * Cancel a turn the agent has not heard: one still waiting for its slot
+   * (burns-become-workers decision 15), or one cancelled before its prompt was
+   * sent. It ends cancelled, and gives back its slot (a slot granted later is
+   * given back when it comes).
    */
-  private endWaitingTurn(t: Thread, turn: Turn, item: Queued): void {
+  private endUnheardTurn(t: Thread, turn: Turn, item: Queued): void {
     delete turn.waiting
-    turn.withdraw?.abort()
+    releaseSlot(turn)
     t.turn = null
     this.logAwaits(t.id, { type: 'turn_ended', reason: 'cancelled' })
     markAwaitingInput(this.ctx, t.id)
