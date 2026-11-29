@@ -9,7 +9,7 @@ import { RUNTIME_LABEL } from '../../lib/settings'
 
 /** A column heading row: 12px tertiary, sentence case, no fill. */
 export const TABLE_HEAD =
-  'min-h-8 border-b border-border-subtle px-2 text-xs font-medium text-text-tertiary'
+  'min-h-8 border-b border-border px-2 text-xs font-medium text-text-tertiary'
 
 /** Hover-revealed, like every row action: never visible at rest. */
 export const REVEAL =

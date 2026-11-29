@@ -35,8 +35,8 @@ describe('GlossaryDialog', () => {
     render(<GlossaryDialog open focus="orchestrator" onClose={vi.fn()} />)
     const row = screen.getByText('Epic').closest('[data-term]')
     expect(row?.getAttribute('data-term')).toBe('orchestrator')
-    expect(row?.className).toContain('bg-surface-selected')
-    expect(screen.getByText('Round').closest('[data-term]')?.className).not.toContain('bg-surface-selected')
+    expect(row?.className).toContain('bg-fill-strong')
+    expect(screen.getByText('Round').closest('[data-term]')?.className).not.toContain('bg-fill-strong')
   })
 })
 

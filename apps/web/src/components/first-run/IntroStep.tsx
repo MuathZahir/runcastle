@@ -31,7 +31,7 @@ export function IntroStep({ onNext }: { onNext: () => void }) {
         {PHASE_ORDER.map((phase, i) => (
           <li
             key={phase}
-            className="grid grid-cols-[16px_96px_minmax(0,1fr)] items-center gap-3 border-b border-border-subtle py-2.5 text-sm last:border-b-0 animate-rise-in"
+            className="grid grid-cols-[16px_96px_minmax(0,1fr)] items-center gap-3 border-b border-border py-2.5 text-sm last:border-b-0 animate-rise-in"
             style={{ animationDelay: `${120 + i * 40}ms` }}
           >
             <PhaseIcon phase={phase} size={16} label="" />

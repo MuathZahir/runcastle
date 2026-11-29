@@ -17,7 +17,7 @@ export function PassUnreachable({ hostname, passPort, onRetry }: { hostname: str
         title="This browser can’t reach the design"
         hint={`The design server runs, but this browser cannot reach port ${passPort} on ${hostname}. Over an SSH tunnel, forward it too:`}
       />
-      <code className="max-w-full rounded-md bg-surface-inset px-3 py-2 font-mono text-xs break-all text-text-secondary">
+      <code className="max-w-full rounded-md bg-fill px-3 py-2 font-mono text-xs break-all text-text-secondary">
         {`ssh -L ${appPort}:localhost:${appPort} -L ${passPort}:localhost:${passPort} <host>`}
       </code>
       <Button onClick={onRetry}>Retry</Button>

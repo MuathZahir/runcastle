@@ -127,7 +127,7 @@ export function DocReader({
         size="full"
         className="flex h-[86vh] flex-col overflow-hidden"
       >
-        <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-5">
+        <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
           <IconDoc size={16} className="shrink-0 text-icon" />
           <h2 id="doc-full-title" className="m-0 min-w-0 truncate text-sm font-medium text-text">
             {title}

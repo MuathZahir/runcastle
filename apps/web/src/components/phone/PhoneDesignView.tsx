@@ -105,7 +105,7 @@ export function PhoneDesignView({
         <PassCheck reach={pass.reach} passPort={server.passPort} onRetry={pass.retry} />
       ) : server.url && server.passPort !== undefined ? (
         <>
-          <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden bg-surface-inset">
+          <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden bg-fill">
             <iframe
               ref={frame}
               title="The design"
@@ -114,7 +114,7 @@ export function PhoneDesignView({
               style={{ width: size.width, height: size.height, transform: `scale(${size.scale})` }}
             />
           </div>
-          <p className="m-0 shrink-0 border-t border-border-subtle bg-surface px-4 py-2.5 text-xs text-text-tertiary">
+          <p className="m-0 shrink-0 border-t border-border bg-surface px-4 py-2.5 text-xs text-text-tertiary">
             Tap around it. Say what to change in the chat.
           </p>
         </>

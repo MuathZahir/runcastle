@@ -96,7 +96,7 @@ export function SegmentedControl<T extends string>({
       id={id}
       role="radiogroup"
       aria-label={label}
-      className={cx('inline-flex rounded-md border border-border bg-surface-inset p-0.5', className)}
+      className={cx('inline-flex rounded-md border border-border bg-fill p-0.5', className)}
     >
       <div
         className="relative grid w-full"
@@ -106,7 +106,7 @@ export function SegmentedControl<T extends string>({
         <span
           aria-hidden="true"
           data-segment-thumb=""
-          className="pointer-events-none absolute inset-y-0 left-0 rounded-[5px] bg-surface-selected shadow-popover transition-transform duration-(--dur-2) ease-out-app"
+          className="pointer-events-none absolute inset-y-0 left-0 rounded-[5px] bg-fill-strong ring-1 ring-inset ring-border transition-transform duration-(--dur-2) ease-out-app"
           style={{ width: `${100 / items.length}%`, transform: `translateX(${at * 100}%)` }}
         />
         {items.map((it, i) => {
@@ -152,7 +152,7 @@ export function SegmentedControl<T extends string>({
  * like every other control's.
  */
 const BOX =
-  'peer col-start-1 row-start-1 m-0 size-3.5 cursor-pointer appearance-none rounded-sm border border-border-strong bg-surface-inset ' +
+  'peer col-start-1 row-start-1 m-0 size-3.5 cursor-pointer appearance-none rounded-sm border border-border-strong bg-fill ' +
   'transition-colors duration-(--dur-1) ease-app hover:border-text-tertiary ' +
   'checked:border-primary checked:bg-primary checked:hover:bg-primary-hover ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus-ring ' +
@@ -251,7 +251,7 @@ export function Switch({
       className={cx(
         'inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full border p-px',
         'transition-colors duration-(--dur-2) ease-app disabled:cursor-not-allowed disabled:opacity-50',
-        checked ? 'border-primary bg-primary' : 'border-border-strong bg-surface-inset enabled:hover:border-text-tertiary',
+        checked ? 'border-primary bg-primary' : 'border-border-strong bg-fill enabled:hover:border-text-tertiary',
       )}
     >
       <span

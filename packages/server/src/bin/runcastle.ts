@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { isOlderVersion } from '../doctor/adapter-requirements'
 import { applyInstalledAssetEnv } from '../launcher/asset-paths'
 import { MIN_BUN_VERSION } from '../setup/plan'
+import { restartedWithoutBunfig } from '../util/bunfig-restart'
 import { runcastleVersion } from '../version'
 
 /**
@@ -89,6 +90,12 @@ Usage:
 `
 
 async function main(argv: string[]): Promise<number> {
+  // Started in a folder with a bunfig.toml: run the whole command in a child Bun
+  // that ignores it, and pass on its exit code (util/bunfig-restart.ts). Exit
+  // even on 0: under `bun --hot` the file watcher would keep this process alive.
+  const restarted = await restartedWithoutBunfig()
+  if (restarted !== null) process.exit(restarted)
+
   // In a published install every runtime asset is vendored beside this bin (one
   // dir up from `bin/`); point the asset env vars at those copies before any
   // module resolves them. A contributor checkout has none of them beside the

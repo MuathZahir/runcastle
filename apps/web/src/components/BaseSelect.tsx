@@ -33,7 +33,7 @@ import {
 /** The closed control, wearing what the legacy `.nf-base-select` rule drew. */
 const TRIGGER =
   'inline-flex h-(--control-h) min-w-56 max-w-full cursor-pointer items-center justify-between ' +
-  'gap-1.5 rounded-md border border-border bg-surface-inset px-2.5 font-mono text-xs text-text ' +
+  'gap-1.5 rounded-md border border-border bg-fill px-2.5 font-mono text-xs text-text ' +
   'transition-[border-color] duration-(--dur-1) ease-app enabled:hover:border-border-strong ' +
   'aria-expanded:border-accent disabled:cursor-default disabled:text-text-disabled'
 

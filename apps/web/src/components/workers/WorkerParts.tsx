@@ -176,7 +176,7 @@ export function AssignmentCard({ assignment, defaultOpen = false }: { assignment
           className={cx(
             BARE_BUTTON,
             'group/head flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-4 text-left',
-            'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+            'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
           )}
         >
           <span className="inline-flex shrink-0 text-icon" title={a.kind ? WORKER_KIND_WORDS[a.kind] : startedBy}>
@@ -219,9 +219,9 @@ export function AssignmentCard({ assignment, defaultOpen = false }: { assignment
 function Rule({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3 text-xs text-text-tertiary">
-      <span className="h-px flex-1 bg-border-subtle" />
+      <span className="h-px flex-1 bg-border" />
       <span className="inline-flex items-center gap-1.5">{children}</span>
-      <span className="h-px flex-1 bg-border-subtle" />
+      <span className="h-px flex-1 bg-border" />
     </div>
   )
 }
@@ -318,7 +318,7 @@ function HandbackFiles({ files }: { files: HandbackFile[] }) {
   const [open, setOpen] = useState(false)
   const total = knownDelta(files)
   return (
-    <div className="flex flex-col border-t border-border-subtle">
+    <div className="flex flex-col border-t border-border">
       <button
         type="button"
         aria-expanded={open}
@@ -326,7 +326,7 @@ function HandbackFiles({ files }: { files: HandbackFile[] }) {
         className={cx(
           BARE_BUTTON,
           'flex h-9 cursor-pointer items-center gap-2 px-4 text-left text-sm text-text-secondary',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill',
         )}
       >
         <IconChevronRight size={14} className={cx('shrink-0 text-icon transition-transform duration-(--dur-2) ease-app', open && 'rotate-90')} />

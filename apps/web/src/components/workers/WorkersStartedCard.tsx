@@ -78,7 +78,7 @@ export function WorkersStartedCard({
           {rows.length === 1 ? 'Started a worker' : `Started ${rows.length} workers`}
         </span>
       </div>
-      <div className="flex min-w-0 flex-col border-t border-border-subtle pt-1">
+      <div className="flex min-w-0 flex-col border-t border-border pt-1">
         {rows.map((row) => (
           <FeatureRow
             key={row.workerId}

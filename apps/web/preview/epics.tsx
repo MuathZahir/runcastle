@@ -176,7 +176,7 @@ function Shelves({ s, open, onOpen, upNext }: { s: Sample; open: Open; onOpen: (
   )
   const features = (xs: Shelved[]) => xs.map((x) => x.feature)
   return (
-    <div className="flex flex-col divide-y divide-border-subtle">
+    <div className="flex flex-col divide-y divide-border">
       {upNext}
       <Shelf icon={<IconList />} label="Backlog" features={features(s.backlog)} renderRow={row} />
       <Shelf icon={<IconGitMerge />} label="Shipped" features={features(s.shipped)} renderRow={row} cap={5} />
@@ -479,8 +479,8 @@ function DesignPanel({ choice, onPick }: { choice: Choice; onPick: (c: Choice) =
   const [tweaks, setTweaks] = useState(params.get('tweaks') !== 'folded')
   const pill = (on: boolean) =>
     on
-      ? 'h-6 cursor-pointer rounded-md bg-surface-selected px-2 text-left text-text'
-      : 'h-6 cursor-pointer rounded-md px-2 text-left hover:bg-surface-hover hover:text-text-secondary'
+      ? 'h-6 cursor-pointer rounded-md bg-fill-strong px-2 text-left text-text'
+      : 'h-6 cursor-pointer rounded-md px-2 text-left hover:bg-fill hover:text-text-secondary'
   const line = `state ${choice.state} · shape ${SHAPES.find((x) => x.key === choice.shape)!.line} · naming ${NAMINGS.find((x) => x.key === choice.naming)!.line}`
   return (
     <div
@@ -502,7 +502,7 @@ function DesignPanel({ choice, onPick }: { choice: Choice; onPick: (c: Choice) =
               {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
             </button>
           </div>
-          <div className="border-t border-border-subtle pt-1">
+          <div className="border-t border-border pt-1">
             <button type="button" onClick={() => setTweaks(!tweaks)} className={pill(false)}>
               Tweaks {tweaks ? '–' : '+'}
             </button>

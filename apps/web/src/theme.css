@@ -29,32 +29,24 @@
   --color-*: initial;
 
   /* ---- grounds (dark values; light ones in the block below) ----
-     Three solid grounds, a cool slate at OKLCH hue 264, an equal step of
-     perceived lightness apart: the frame, the page, what floats. Code and
-     inputs sit on the frame's ground (`surface-inset` is the canvas). */
+     One family, shaded by depth (one-consistent-look-across-the-app). Three
+     solid grounds, a cool slate at OKLCH hue 264, an equal step of perceived
+     lightness apart: the frame, the page, what floats. */
   --color-canvas: #04060b; /* the frame: the one sidebar, behind the content panel */
   --color-surface: #080c13; /* the content panel: pages, lists, documents */
   --color-surface-raised: #0e131e; /* anything floating: menus, dialogs, toasts, tooltips */
-  /* Hover and selection are see-through shades of the text colour, not solid
-     blocks (the sidebar's material, carried app-wide): a shade off whatever
-     ground they sit on — canvas, surface or a raised menu alike. Two
-     strengths only: faint (hover, the card) and strong (pressed, the well). */
-  --color-surface-hover: color-mix(in oklab, var(--color-text) 3%, transparent); /* hovered row, item, ghost button */
-  --color-surface-selected: color-mix(in oklab, var(--color-text) 6%, transparent); /* a pressed ghost, an open trigger */
-  /* The card: the selected row or tab, a bay of rows, a live drive. The faint
-     strength, as hover; its hairline edge (`card`) tells it apart. */
-  --color-fill-card: var(--color-surface-hover);
-  /* A small well: a count, a press. The strong strength. */
-  --color-fill-well: var(--color-surface-selected);
-  --color-surface-inset: var(--color-canvas); /* code, terminal, transcript, inputs */
+  /* Everything placed inside one of the three wears a see-through shade of the
+     text colour, never a solid block of its own — so an input in a menu is a
+     shade of the menu, and the same input on a page a shade of the page. Two
+     strengths only: */
+  --color-fill: color-mix(in oklab, var(--color-text) 4%, transparent); /* resting: inputs, tracks, code, terminal, your message, a tool call, a card; and hover */
+  --color-fill-strong: color-mix(in oklab, var(--color-text) 7.5%, transparent); /* selected, pressed, an open trigger, a chosen segment */
 
-  /* ---- lines (1px, always) ---- */
-  --color-border: #181f2d; /* the panel edge, section rules, input borders */
-  /* Between rows, and dividers inside a raised layer. Translucent, so it reads
-     on every ground — as a hex it was #1a1a1d, which vanished on
-     surface-raised (#18181b): dialog and menu dividers disappeared. */
-  --color-border-subtle: rgb(200 215 255 / 0.06);
-  --color-border-strong: #293243; /* hovered input / secondary border, Kbd */
+  /* ---- lines (1px, always) ----
+     One edge: a see-through hairline, so it reads on every ground. A control's
+     own outline (a checkbox, a hovered field, a Kbd) is the same line, stronger. */
+  --color-border: rgb(200 215 255 / 0.06);
+  --color-border-strong: color-mix(in oklab, var(--color-text) 15%, transparent);
 
   /* ---- text ----
      Two quiet greys, clearly apart, below the main text: secondary
@@ -148,7 +140,7 @@
      Each level's mark is a tile whose accent fades as the human steps back:
      Everything (the accent at full strength: `accent-text` on this tile,
      `accent` for its dot), Designs and result, Result only. Nothing is the
-     neutral grey (`surface-hover`, `icon`, `text-tertiary`). `-mark` is the
+     neutral grey (`fill`, `icon`, `text-tertiary`). `-mark` is the
      icon on the tile, `-dot` its dot in a "Mixed" mark. References, so both
      themes follow from the accent's own light values. */
   --color-involve-everything: color-mix(in oklab, var(--color-accent) 22%, transparent);
@@ -286,7 +278,7 @@
    <html> before first paint. The base tokens are restated, and the three phase hues that are literals;
    the other phase and focus names are `var()`s onto these, so they follow.
    Each coloured hue is a mark here, tuned just above 3:1 on the darkest
-   ground (`surface-selected`); its `-text` peer carries words, just above
+   ground (`fill-strong`); its `-text` peer carries words, just above
    4.5:1 on the canvas and on a wash of its hue. `theme-contrast.test.ts`
    holds both floors. ---- */
 :root[data-theme="light"] {
@@ -294,14 +286,10 @@
   --color-canvas: #f4f6f9;
   --color-surface: #ffffff;
   --color-surface-raised: #ffffff;
-  --color-surface-hover: color-mix(in oklab, var(--color-text) 3.5%, transparent);
-  --color-surface-selected: color-mix(in oklab, var(--color-text) 7%, transparent);
-  --color-border: #dfe3ec;
-  --color-border-subtle: rgb(22 30 50 / 0.07);
-  --color-border-strong: #cdd2de;
+  --color-border: rgb(22 30 50 / 0.07);
   --color-text: #161a24;
-  --color-text-secondary: #454f62;
-  --color-text-tertiary: #677083;
+  --color-text-secondary: #3d4659;
+  --color-text-tertiary: #616a7c; /* a touch darker than the dark set's step: it must read on the fill tint over the light frame */
   --color-text-disabled: #a4aab9;
   --color-primary: #161a24;
   --color-primary-hover: #2a3040;
@@ -456,8 +444,8 @@
    never shifts what it wraps. The radius is the caller's: `rounded-lg` on its
    own, `rounded-md` for a row inside another card, so the corners nest. */
 @utility card {
-  background-color: var(--color-fill-card);
-  box-shadow: inset 0 0 0 1px var(--color-border-subtle);
+  background-color: var(--color-fill);
+  box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
 /* ---- native element reset ----

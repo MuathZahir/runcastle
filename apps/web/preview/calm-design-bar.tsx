@@ -36,7 +36,7 @@ export function DesignBar<K extends string>({
   const theme = useTheme()
   const [tweaksOpen, setTweaksOpen] = useState(false)
   const chip = (on: boolean) =>
-    cx('h-6 shrink-0 cursor-pointer rounded-md px-2 whitespace-nowrap', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary')
+    cx('h-6 shrink-0 cursor-pointer rounded-md px-2 whitespace-nowrap', on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary')
   return (
     <div data-design-panel className="flex shrink-0 flex-col border-b border-dashed border-border-strong bg-surface-raised text-xs text-text-tertiary">
       <div className="flex h-10 items-center gap-1 overflow-x-auto px-3">
@@ -57,7 +57,7 @@ export function DesignBar<K extends string>({
         </button>
       </div>
       {tweaksOpen && (
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border-subtle px-3 py-1.5">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-border px-3 py-1.5">
           {tweaks.map((t) => (
             <div key={t.name} role="radiogroup" aria-label={t.label} className="flex items-center gap-1">
               <span className="mr-1 text-text-secondary">{t.label}</span>

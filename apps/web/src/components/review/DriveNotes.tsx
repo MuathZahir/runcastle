@@ -116,7 +116,7 @@ export function DriveNoteRow({
           type="button"
           aria-label="Open the picture"
           onClick={() => actions.onOpenPicture(note.picture ?? '')}
-          className="block w-full cursor-zoom-in overflow-hidden rounded-md border-0 bg-surface-inset p-0"
+          className="block w-full cursor-zoom-in overflow-hidden rounded-md border-0 bg-fill p-0"
         >
           <img src={note.picture} alt="" className="block max-h-44 w-full object-cover object-top" />
         </button>
@@ -160,7 +160,7 @@ export function DriveNoteRow({
   )
 }
 
-const DIVIDED = 'm-0 flex flex-col divide-y divide-border-subtle p-0'
+const DIVIDED = 'm-0 flex flex-col divide-y divide-border p-0'
 
 /**
  * The rail's list. `notes` are the ones still open; `earlier` is a titled group

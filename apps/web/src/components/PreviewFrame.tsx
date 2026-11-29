@@ -33,7 +33,7 @@ export function PlanPageDialog({
   const control = useIsPhone() ? 'touch' : 'sm'
   return (
     <Dialog open onClose={onClose} labelledBy="plan-page-title" size="full" className="flex h-[86vh] flex-col overflow-hidden">
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-5">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
         <h2 id="plan-page-title" className="m-0 text-sm font-medium text-text">
           Plan page
         </h2>
@@ -110,7 +110,7 @@ export function PreviewFrame({
       sandbox={PREVIEW_SANDBOX}
       srcDoc={srcDoc}
       onLoad={onLoad}
-      className={cx('block bg-surface-inset', className)}
+      className={cx('block bg-fill', className)}
     />
   )
 }

@@ -87,7 +87,7 @@ function FeatureLedgerRow({
   const words = said && said !== 'In the backlog' ? said : null
   return (
     <div
-      className="group/row relative flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover"
+      className="group/row relative flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill"
       onContextMenu={actions.length > 0 ? openRowMenu : undefined}
     >
       <button
@@ -133,14 +133,14 @@ function FeatureLedgerRow({
 function EpicChip({ epic, onClear }: { epic: ThreadEntry; onClear: () => void }) {
   return (
     // The switch's frame and height (a 32px segment in a 1px border and 2px inset), so the two read as one row of controls.
-    <span className="inline-flex h-[calc(var(--control-h)+6px)] max-w-64 items-center gap-2 rounded-md border border-border bg-surface-inset pr-1 pl-2.5 text-sm font-medium text-text">
+    <span className="inline-flex h-[calc(var(--control-h)+6px)] max-w-64 items-center gap-2 rounded-md border border-border bg-fill pr-1 pl-2.5 text-sm font-medium text-text">
       <EpicGlyph small color={epic.color} icon={epic.icon} />
       <span className="min-w-0 truncate">{epic.title}</span>
       <button
         type="button"
         aria-label={`Show every epic, not only ${epic.title}`}
         onClick={onClear}
-        className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-icon transition-colors duration-(--dur-1) hover:bg-surface-hover hover:text-text"
+        className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-sm text-icon transition-colors duration-(--dur-1) hover:bg-fill hover:text-text"
       >
         <IconX size={14} />
       </button>
@@ -273,7 +273,7 @@ export function AllFeaturesPage({
                 style={{ '--i': i } as CSSProperties}
                 className={cx(
                   'grid animate-rise-in grid-cols-1 gap-1 [animation-delay:calc(var(--i)*40ms)] @min-[1000px]:-ml-30 @min-[1000px]:grid-cols-[120px_minmax(0,1fr)] @min-[1000px]:gap-0',
-                  i > 0 && 'border-t border-border-subtle pt-2',
+                  i > 0 && 'border-t border-border pt-2',
                 )}
               >
                 <h2 className="m-0 self-start px-2.5 text-xs font-medium text-text-tertiary @min-[1000px]:sticky @min-[1000px]:top-4 @min-[1000px]:px-0 @min-[1000px]:leading-10">
@@ -282,7 +282,7 @@ export function AllFeaturesPage({
                 <div className="flex min-w-0 flex-col">
                   {items.map((f, r) => (
                     <Fragment key={f.id}>
-                      {r > 0 && <span aria-hidden className="mr-2.5 ml-9 h-px bg-border-subtle" />}
+                      {r > 0 && <span aria-hidden className="mr-2.5 ml-9 h-px bg-border" />}
                       <FeatureLedgerRow
                         f={f}
                         epic={epicOf(f)}

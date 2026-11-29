@@ -80,7 +80,7 @@ export function CommandPalette(props: ComponentProps<typeof CommandPaletteImpl>)
 /** The phone link's QR code, in the 180px square the code fills. */
 export function QrCode(props: ComponentProps<typeof QrCodeImpl>) {
   return (
-    <Suspense fallback={<LazyLoading className="size-[180px] shrink-0 rounded-md bg-surface-inset" />}>
+    <Suspense fallback={<LazyLoading className="size-[180px] shrink-0 rounded-md bg-fill" />}>
       <QrCodeLazy {...props} />
     </Suspense>
   )

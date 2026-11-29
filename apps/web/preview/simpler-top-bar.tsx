@@ -324,7 +324,7 @@ function Page() {
   return (
     <div className="flex h-dvh flex-col bg-canvas">
       <div className={cx('flex min-h-0 flex-1 p-3', DESIGN_PANEL_CLEARANCE)}>
-        <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={epic ? EPIC_CHAT.title : FEATURE}>
+        <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={epic ? EPIC_CHAT.title : FEATURE}>
           {epic ? <EpicBar key={state} /> : <FeatureBar key={state} state={state} level={level} onLevel={setLevel} />}
           <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
             <ChatThread

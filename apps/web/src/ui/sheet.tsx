@@ -55,7 +55,7 @@ export function SheetRow({
       type="button"
       onClick={onClick}
       aria-current={current || undefined}
-      className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-surface-hover"
+      className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-fill"
     >
       <span className="inline-flex shrink-0 text-icon [&>svg]:size-5">{icon}</span>
       <span className="min-w-0 flex-1">

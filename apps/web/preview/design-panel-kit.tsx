@@ -26,7 +26,7 @@ export function DesignPanel<K extends string>({
   const phone = useIsPhone()
   const [open, setOpen] = useState(new URLSearchParams(location.search).get('panel') !== 'folded' && !phone)
   const chip = (on: boolean) =>
-    cx('h-6 shrink-0 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary')
+    cx('h-6 shrink-0 cursor-pointer rounded-md px-2 text-left whitespace-nowrap', on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary')
   if (!open) {
     return (
       <button

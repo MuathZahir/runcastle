@@ -127,7 +127,7 @@ function Sheet({ title, onClose, children }: { title?: string; onClose: () => vo
 /** One choice in a sheet: a whole-width row a thumb can hit. */
 function SheetRow({ icon, label, hint, onClick }: { icon: ReactNode; label: string; hint?: string; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-surface-hover">
+    <button type="button" onClick={onClick} className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-fill">
       <span className="inline-flex shrink-0 text-icon [&>svg]:size-5">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-base text-text">{label}</span>
@@ -140,7 +140,7 @@ function SheetRow({ icon, label, hint, onClick }: { icon: ReactNode; label: stri
 /** A full-screen page under the chat: the way back, what it is, its body. */
 function ScreenBar({ title, sub, onBack, right }: { title: string; sub?: string; onBack: () => void; right?: ReactNode }) {
   return (
-    <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-1.5">
+    <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border bg-surface px-1.5">
       <IconButton label="Back" size="lg" icon={<IconArrowLeft />} onClick={onBack} />
       <div className="flex min-w-0 flex-1 flex-col px-1">
         <span className="truncate text-md font-medium text-text">{title}</span>
@@ -192,7 +192,7 @@ function DesignScreen({ open, onBack }: { open: Open; onBack: () => void }) {
         }
       />
       <div
-        className="relative min-h-0 flex-1 overflow-hidden bg-surface-inset"
+        className="relative min-h-0 flex-1 overflow-hidden bg-fill"
         ref={(el) => {
           if (el && el.clientWidth !== box) setBox(el.clientWidth)
         }}
@@ -204,7 +204,7 @@ function DesignScreen({ open, onBack }: { open: Open; onBack: () => void }) {
           style={{ width: pageW, height: `${100 / scale}%`, transform: `scale(${scale})` }}
         />
       </div>
-      <p className="m-0 border-t border-border-subtle bg-surface px-4 py-2.5 text-xs text-text-tertiary">Tap around it. Say what to change in the chat.</p>
+      <p className="m-0 border-t border-border bg-surface px-4 py-2.5 text-xs text-text-tertiary">Tap around it. Say what to change in the chat.</p>
     </div>
   )
 }
@@ -216,7 +216,7 @@ function ThreadsSheet({ onClose, onPick }: { onClose: () => void; onPick: () => 
       {threads('idle')
         .slice(0, 3)
         .map((t) => (
-          <button key={t.id} type="button" onClick={onPick} className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-surface-hover">
+          <button key={t.id} type="button" onClick={onPick} className="flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-2 text-left active:bg-fill">
             <ThreadGlyph state={t.state} />
             <span className="min-w-0 flex-1 truncate text-base text-text">{t.title}</span>
           </button>
@@ -251,7 +251,7 @@ function ChatScreen({ open, onBack }: { open: Open; onBack: () => void }) {
   )
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-surface">
-      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-1.5">
+      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border bg-surface px-1.5">
         <IconButton label="Back to the list" size="lg" icon={<IconArrowLeft />} onClick={onBack} />
         {open.threads ? (
           <button type="button" onClick={() => setSheet('threads')} className="flex min-w-0 flex-1 cursor-pointer flex-col px-1 text-left">
@@ -313,7 +313,7 @@ function FeatureList({ onOpen }: { onOpen: (o: Open) => void }) {
     <div className="flex flex-col gap-5">
       <section aria-label="Needs you" className="flex flex-col gap-1">{needs.map((f) => row(f))}</section>
       <WorkingShelf features={pick('agentWorking')} renderRow={row} />
-      <div className="flex flex-col divide-y divide-border-subtle">
+      <div className="flex flex-col divide-y divide-border">
         <Shelf icon={<IconClock />} label="Up next" features={pick('upNext')} renderRow={(f) => row(f)} defaultOpen />
         <Shelf icon={<IconList />} label="Backlog" features={pick('drafts')} renderRow={(f) => row(f)} />
         <Shelf icon={<IconGitMerge />} label="Shipped" features={pick('shipped')} renderRow={(f) => row(f)} cap={5} />
@@ -377,10 +377,10 @@ const client = new QueryClient()
 function Page() {
   const [offline, setOffline] = useState(() => params.has('offline'))
   const theme = useTheme()
-  const chip = (on: boolean) => cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-surface-selected text-text' : 'text-text-tertiary')
+  const chip = (on: boolean) => cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-fill-strong text-text' : 'text-text-tertiary')
   return (
     <div className="flex h-dvh flex-col bg-canvas">
-      <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-subtle px-2 text-xs whitespace-nowrap">
+      <div className="flex h-8 shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-2 text-xs whitespace-nowrap">
         <span className="px-1 text-text-tertiary">Preview</span>
         <button type="button" onClick={() => setOffline(!offline)} className={chip(offline)}>
           Computer unreachable

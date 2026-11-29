@@ -107,7 +107,7 @@ function Page() {
 
   return (
     <div className="flex h-dvh flex-col bg-canvas p-2">
-      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label="Feature chat">
+      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label="Feature chat">
         <PageTopbar crumbs={[{ label: 'Notes app', icon: <IconCube /> }, { label: 'Export notes as PDF' }]} trail />
         <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
           <ChatThread

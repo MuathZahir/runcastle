@@ -392,7 +392,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         aria-label="Command palette"
         className="flex max-h-[min(520px,76vh)] w-full max-w-[560px] animate-dialog-in flex-col overflow-hidden rounded-lg bg-surface-raised text-text shadow-dialog"
       >
-        <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border-subtle px-4">
+        <div className="flex h-13 shrink-0 items-center gap-3 border-b border-border px-4">
           <IconSearch size={16} className="shrink-0 text-icon" />
           <input
             ref={inputRef}
@@ -465,7 +465,7 @@ export function CommandPalette(props: CommandPaletteProps) {
 
           {rows.length === 0 && <EmptyState compact icon={<IconSearch />} title="No matches" />}
         </div>
-        <div className="flex shrink-0 items-center gap-4 border-t border-border-subtle px-4 py-2 text-xs text-text-tertiary">
+        <div className="flex shrink-0 items-center gap-4 border-t border-border px-4 py-2 text-xs text-text-tertiary">
           <span className="flex items-center gap-1.5">
             <Kbd>↑</Kbd>
             <Kbd>↓</Kbd> to move

@@ -177,7 +177,7 @@ function RouteRow({
   return (
     <div
       data-route-row={piece.id}
-      className={cx('rounded-md transition-colors duration-(--dur-1) ease-app', open ? 'bg-surface-hover' : 'hover:bg-surface-hover')}
+      className={cx('rounded-md transition-colors duration-(--dur-1) ease-app', open ? 'bg-fill' : 'hover:bg-fill')}
     >
       <div className="flex min-w-0 items-start gap-1.5 py-1.5 pr-1.5 pl-1">
         <button
@@ -294,7 +294,7 @@ export function RoutingCard({
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2 border-t border-border-subtle py-2 pr-2 pl-4">
+      <div className="flex shrink-0 items-center gap-2 border-t border-border py-2 pr-2 pl-4">
         <input
           value={words}
           aria-label="Tell the agent what to change"

@@ -123,7 +123,7 @@ export function TranscriptBubbles({
               {user ? 'You' : assistant}
             </span>
             {user ? (
-              <div className="rounded-md bg-surface-inset px-3 py-2 text-base break-words whitespace-pre-wrap text-text">
+              <div className="rounded-md bg-fill px-3 py-2 text-base break-words whitespace-pre-wrap text-text">
                 {shown.text}
               </div>
             ) : (

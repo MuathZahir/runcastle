@@ -67,12 +67,12 @@ function FindingsBody({ findings }: { findings: readonly PackageFinding[] }) {
 function StageBody({ stop, walkthrough }: { stop: PackageStop; walkthrough: ReactNode }) {
   switch (stop.kind) {
     case 'video':
-      return <div className="flex min-h-0 flex-1 flex-col bg-surface-inset p-3">{walkthrough}</div>
+      return <div className="flex min-h-0 flex-1 flex-col bg-fill p-3">{walkthrough}</div>
     case 'findings':
       return <FindingsBody findings={stop.findings} />
     case 'shot':
       return (
-        <div className="min-h-0 flex-1 bg-surface-inset p-3">
+        <div className="min-h-0 flex-1 bg-fill p-3">
           <img src={stop.shot.src} alt={stop.shot.caption} className="block h-full w-full object-contain" />
         </div>
       )
@@ -89,7 +89,7 @@ function StageBody({ stop, walkthrough }: { stop: PackageStop; walkthrough: Reac
 function RowMark({ stop, poster }: { stop: PackageStop; poster?: string }) {
   if (stop.kind === 'shot') return <PackageFrame src={stop.shot.src} alt="" />
   if (stop.kind === 'video') return <PackageVideoFrame poster={poster} />
-  const tile = 'grid aspect-[16/10] w-full place-items-center bg-surface-inset'
+  const tile = 'grid aspect-[16/10] w-full place-items-center bg-fill'
   if (stop.kind === 'findings') {
     const defect = stop.findings.some((f) => f.kind === 'defect')
     return (
@@ -119,7 +119,7 @@ function StopRow({ stop, poster, active, onPick }: { stop: PackageStop; poster?:
       onClick={onPick}
       className={cx(
         'flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md p-1.5 text-left transition-colors duration-(--dur-1)',
-        active ? 'card' : 'hover:bg-surface-hover',
+        active ? 'card' : 'hover:bg-fill',
       )}
     >
       <span className="w-14 shrink-0 overflow-hidden rounded-sm">
@@ -229,10 +229,10 @@ function PackageBody({ pack, walkthrough, onDrive }: { pack: ReviewPackage; walk
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto md:flex-row md:overflow-hidden">
-      <section aria-label="In front" className={cx(stop.kind === 'shot' || stop.kind === 'video' ? 'h-[58dvh]' : '', 'flex shrink-0 flex-col border-b border-border-subtle md:h-auto md:min-w-0 md:flex-1 md:shrink md:border-r md:border-b-0')}>
-        {stale && (stop.kind === 'shot' || stop.kind === 'video') && <StaleLine text={stale} className="shrink-0 border-b border-border-subtle px-5 py-2" />}
+      <section aria-label="In front" className={cx(stop.kind === 'shot' || stop.kind === 'video' ? 'h-[58dvh]' : '', 'flex shrink-0 flex-col border-b border-border md:h-auto md:min-w-0 md:flex-1 md:shrink md:border-r md:border-b-0')}>
+        {stale && (stop.kind === 'shot' || stop.kind === 'video') && <StaleLine text={stale} className="shrink-0 border-b border-border px-5 py-2" />}
         <StageBody key={stop.id} stop={stop} walkthrough={walkthrough} />
-        <div className="flex min-h-11 shrink-0 items-center gap-2 border-t border-border-subtle py-1 pr-2 pl-5">
+        <div className="flex min-h-11 shrink-0 items-center gap-2 border-t border-border py-1 pr-2 pl-5">
           <p className="m-0 min-w-0 flex-1 text-sm text-text-secondary">{stop.title}</p>
           <span className="shrink-0 text-xs text-text-tertiary tabular-nums">
             {at + 1} of {stops.length}
@@ -293,7 +293,7 @@ export function ReviewPackagePage({
   const phone = useIsPhone()
   return (
     <Dialog open onClose={onClose} labelledBy="package-title" size="full" className="flex h-[88dvh] flex-col overflow-hidden">
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-5">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
         <IconEye size={16} className="shrink-0 text-accent" />
         <h2 id="package-title" className="m-0 min-w-0 flex-1 truncate text-sm font-medium text-text">
           {pack.passKind === 'verification' ? 'Verification package' : <Term id="review-package">Review package</Term>}

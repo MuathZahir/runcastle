@@ -29,7 +29,7 @@ const BEFORE: Record<Theme, Tokens> = {
     canvas: '#0a0c11',
     surface: '#10131a',
     'surface-raised': '#161a24',
-    'surface-inset': '#0c0e14',
+    'fill': '#0c0e14',
     border: '#222837',
     'border-strong': '#333a4d',
     'text-secondary': '#a2a8b9',
@@ -37,15 +37,15 @@ const BEFORE: Record<Theme, Tokens> = {
     icon: '#8990a4',
     'text-disabled': '#4b5163',
     'on-primary': '#0a0c11',
-    'surface-hover': 'color-mix(in oklab, var(--color-text) 3.5%, transparent)',
-    'fill-card': 'color-mix(in oklab, var(--color-text) 2.5%, transparent)',
+    'fill': 'color-mix(in oklab, var(--color-text) 3.5%, transparent)',
+    'fill': 'color-mix(in oklab, var(--color-text) 2.5%, transparent)',
   },
   light: {
     'text-secondary': '#596075',
     'text-tertiary': '#676e82',
     icon: '#7a8195',
-    'surface-hover': 'color-mix(in oklab, var(--color-text) 4%, transparent)',
-    'fill-card': 'color-mix(in oklab, var(--color-text) 3%, transparent)',
+    'fill': 'color-mix(in oklab, var(--color-text) 4%, transparent)',
+    'fill': 'color-mix(in oklab, var(--color-text) 3%, transparent)',
   },
 }
 
@@ -214,7 +214,7 @@ function Segmented<T extends string>({
           onClick={() => onChange(o.key)}
           className={cx(
             'h-6 cursor-pointer rounded-md px-2 text-xs',
-            o.key === value ? 'card text-text' : 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary',
+            o.key === value ? 'card text-text' : 'text-text-tertiary hover:bg-fill hover:text-text-secondary',
           )}
         >
           {o.label}

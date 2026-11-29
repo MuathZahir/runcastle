@@ -149,8 +149,8 @@ function StepBar() {
   const [words, setWords] = useState<TabWords>(() => (params.get('tabs') === 'icons' ? 'icons' : 'words'))
   const pill = (on: boolean) =>
     on
-      ? 'h-6 cursor-pointer rounded-md bg-surface-selected px-2 text-text'
-      : 'h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover hover:text-text-secondary'
+      ? 'h-6 cursor-pointer rounded-md bg-fill-strong px-2 text-text'
+      : 'h-6 cursor-pointer rounded-md px-2 hover:bg-fill hover:text-text-secondary'
   const go = (key: string, tabs: TabWords) => {
     location.search = `?step=${key}${tabs === 'icons' ? '&tabs=icons' : ''}`
   }
@@ -171,7 +171,7 @@ function StepBar() {
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
       </div>
-      <div className="border-t border-border-subtle pt-1">
+      <div className="border-t border-border pt-1">
         <button type="button" onClick={() => setOpen(!open)} className={pill(false)}>
           Tweaks {open ? '–' : '+'}
         </button>

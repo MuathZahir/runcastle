@@ -38,6 +38,6 @@ describe('Skeleton', () => {
   })
 
   it('draws a bar at the size the caller gives it', () => {
-    expect(labelled).toContain('bg-surface-selected h-3 w-20')
+    expect(labelled).toContain('bg-fill-strong h-3 w-20')
   })
 })

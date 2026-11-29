@@ -7,14 +7,14 @@ import { useIsPhone } from '../../lib/use-phone'
 
 /** A picture filling its tile; every thumbnail in a package is this. */
 export function PackageFrame({ src, alt, className }: { src: string; alt: string; className?: string }) {
-  return <img src={src} alt={alt} className={cx('block aspect-[16/10] w-full bg-surface-inset object-cover object-top', className)} />
+  return <img src={src} alt={alt} className={cx('block aspect-[16/10] w-full bg-fill object-cover object-top', className)} />
 }
 
 /** The walkthrough's tile: the pass's first picture when it has one, with the play mark. */
 export function PackageVideoFrame({ poster, className }: { poster?: string; className?: string }) {
   return (
     <span className={cx('relative block', className)}>
-      {poster ? <PackageFrame src={poster} alt="" /> : <span className="block aspect-[16/10] w-full bg-surface-inset" />}
+      {poster ? <PackageFrame src={poster} alt="" /> : <span className="block aspect-[16/10] w-full bg-fill" />}
       <span className="absolute inset-0 grid place-items-center bg-[color-mix(in_oklab,black_35%,transparent)]">
         <IconPlay size={18} className="text-white" />
       </span>
@@ -82,7 +82,7 @@ export function ReviewPackageCard({ pack, onOpen, onDrive }: { pack: ReviewPacka
         type="button"
         aria-label="Open the review package"
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer flex-col gap-2.5 p-3 text-left transition-colors duration-(--dur-1) hover:bg-surface-hover"
+        className="flex w-full min-w-0 cursor-pointer flex-col gap-2.5 p-3 text-left transition-colors duration-(--dur-1) hover:bg-fill"
       >
         <span className="flex min-w-0 items-center gap-2">
           <IconEye size={16} className="shrink-0 text-accent" />
@@ -110,7 +110,7 @@ export function ReviewPackageCard({ pack, onOpen, onDrive }: { pack: ReviewPacka
       {scenarios.length > 0 && (
         <ul aria-label="Scenarios to drive" className="m-0 flex list-none flex-col p-0">
           {scenarios.map((group) => (
-            <li key={group.id} className="flex min-w-0 items-start gap-3 border-t border-border-subtle px-3 py-2.5">
+            <li key={group.id} className="flex min-w-0 items-start gap-3 border-t border-border px-3 py-2.5">
               <ScenarioWords group={group} />
               <DriveThis name={group.name} onDrive={() => onDrive?.(group.file)} />
             </li>
@@ -133,7 +133,7 @@ export function ReviewPackageOlderLine({ onOpen }: { onOpen: () => void }) {
       onClick={onOpen}
       className={cx(
         WELL,
-        'flex h-(--control-h) w-full max-w-[520px] min-w-0 cursor-pointer items-center gap-2 px-3 text-left transition-colors duration-(--dur-1) hover:bg-surface-hover',
+        'flex h-(--control-h) w-full max-w-[520px] min-w-0 cursor-pointer items-center gap-2 px-3 text-left transition-colors duration-(--dur-1) hover:bg-fill',
       )}
     >
       <IconEye size={14} className="shrink-0 text-icon" />

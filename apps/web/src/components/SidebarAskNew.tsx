@@ -92,7 +92,7 @@ export function SidebarAskNew({
           )
         }}
         className={cx(
-          'group/ask flex w-full shrink-0 cursor-text flex-col justify-center gap-0.5 rounded-lg border border-border bg-surface-inset px-3 text-left',
+          'group/ask flex w-full shrink-0 cursor-text flex-col justify-center gap-0.5 rounded-lg border border-border bg-fill px-3 text-left',
           'transition-colors duration-(--dur-1) ease-app hover:border-border-strong focus-visible:border-border-strong',
           under ? 'py-2' : 'h-9',
         )}

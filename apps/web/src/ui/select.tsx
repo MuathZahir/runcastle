@@ -71,25 +71,25 @@ const TRIGGER = 'inline-flex min-w-0 cursor-pointer items-center justify-between
 
 /**
  * What every ghost look below shares: no border or fill at rest,
- * `surface-hover` under the pointer, `surface-selected` while open.
+ * `fill` under the pointer, `fill-strong` while open.
  */
 const GHOST_GROUND =
-  'rounded-md transition-colors duration-(--dur-1) ease-app enabled:hover:bg-surface-hover ' +
-  'data-[state=open]:bg-surface-selected disabled:cursor-not-allowed'
+  'rounded-md transition-colors duration-(--dur-1) ease-app enabled:hover:bg-fill ' +
+  'data-[state=open]:bg-fill-strong disabled:cursor-not-allowed'
 
 /**
- * The standard field look for a trigger — a form control on `surface-inset`
+ * The standard field look for a trigger — a form control on `fill`
  * with a hairline, like `TextField`. Pass it as the trigger's `className`
  * (plus a width) wherever the select is a form field rather than inline chrome.
  */
 export const SELECT_FIELD =
-  'h-(--control-h) rounded-md border border-border bg-surface-inset px-2.5 text-sm text-text ' +
+  'h-(--control-h) rounded-md border border-border bg-fill px-2.5 text-sm text-text ' +
   'transition-colors duration-(--dur-1) ease-app hover:border-border-strong ' +
   'data-[state=open]:border-accent data-placeholder:text-text-tertiary disabled:cursor-not-allowed disabled:text-text-disabled'
 
 /**
  * The quiet inline look for a trigger — a ghost button (no border or fill at
- * rest, `surface-hover` under the pointer, `surface-selected` while open), 24px,
+ * rest, `fill` under the pointer, `fill-strong` while open), 24px,
  * 12px `text-tertiary`. For a value picker that sits in a row or a header
  * rather than a form: the ticket's model, the run history. Add `font-mono` for
  * a code-shaped value.

@@ -90,7 +90,7 @@ function GlossaryRow({ entry, marked }: { entry: GlossaryEntry; marked: boolean 
       data-term={entry.id}
       className={cx(
         '-mx-2 grid grid-cols-[8rem_1fr] gap-x-4 rounded-md px-2 py-2 max-sm:grid-cols-1 max-sm:gap-y-0.5',
-        marked && 'bg-surface-selected',
+        marked && 'bg-fill-strong',
       )}
     >
       <dt className="text-sm font-medium text-text">{entry.term}</dt>

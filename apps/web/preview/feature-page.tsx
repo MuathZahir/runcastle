@@ -73,7 +73,7 @@ function ViewBody({ view }: { view: PanelView; moment: MomentSample }) {
 function ChatColumn({ moment }: { moment: MomentSample }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <div className="flex min-h-0 flex-1 flex-col justify-end rounded-md bg-surface p-4 font-mono text-sm text-text-secondary ring-1 ring-inset ring-border-subtle">
+      <div className="flex min-h-0 flex-1 flex-col justify-end rounded-md bg-surface p-4 font-mono text-sm text-text-secondary ring-1 ring-inset ring-border">
         <p className="m-0 text-text-tertiary">● {moment.said}</p>
         <p className="m-0 mt-4 text-text-tertiary">&gt; ▏</p>
       </div>
@@ -85,7 +85,7 @@ function FeaturePage({ moment }: { moment: MomentSample }) {
   const [view, setView] = useState<PanelView | null>(moment.open)
   const shown = view && moment.views.includes(view) ? view : null
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip border border-border-subtle bg-canvas" aria-label={TITLE}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip border border-border bg-canvas" aria-label={TITLE}>
       <PageTopbar
         crumbs={[{ label: TITLE, icon: <TitleGlyph moment={moment} /> }]}
         status={<FeatureStatusLine status={moment.status} />}
@@ -126,7 +126,7 @@ function Page() {
   const theme = useTheme()
   const current = MOMENTS.find((m) => m.key === moment) ?? MOMENTS[0]
   const bar = (children: ReactNode) => (
-    <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border-subtle px-3 text-xs text-text-tertiary">{children}</div>
+    <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3 text-xs text-text-tertiary">{children}</div>
   )
   return (
     <div className="flex h-screen flex-col bg-canvas">
@@ -134,11 +134,11 @@ function Page() {
         <>
           <span>Moment</span>
           {MOMENTS.map((m) => (
-            <button key={m.key} type="button" onClick={() => setMoment(m.key)} className={cx('h-6 cursor-pointer rounded-md px-2', m.key === moment ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary')}>
+            <button key={m.key} type="button" onClick={() => setMoment(m.key)} className={cx('h-6 cursor-pointer rounded-md px-2', m.key === moment ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary')}>
               {m.label}
             </button>
           ))}
-          <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover/50 hover:text-text-secondary">
+          <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-fill/50 hover:text-text-secondary">
             {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
           </button>
           <span className="ml-auto">Open the panel’s view menu to see which views each moment offers</span>

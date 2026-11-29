@@ -93,7 +93,7 @@ export function RoutedPopup({
             className={cx(
               BARE_BUTTON,
               'group/row flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
-              open ? 'cursor-pointer hover:bg-surface-hover' : 'cursor-default',
+              open ? 'cursor-pointer hover:bg-fill' : 'cursor-default',
             )}
           >
             <HomeMark home={r.home} epics={epics} large />
