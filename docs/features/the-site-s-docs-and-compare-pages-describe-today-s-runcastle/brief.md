@@ -68,3 +68,18 @@ Pictures, for the human (decision 1). Showing a screen that no longer exists: th
 Remaining hits of the retired words in those pages, all explained: the alt text of `build.webp` (three posts) describes the stale picture; the docs "plan", "round" and "models" pictures hold "round", "ticket" and "Plan to approve" in their sample data; "Approve" is the design button, which still exists; "plan" elsewhere is the Claude or ChatGPT plan you pay for, a competitor's plan mode, or "plan" as a step of the process; "--yes" is the installer flag. Every other hit of "round" is "around", "rounded" or "background" in markup.
 
 Checked by the tag balance of every changed page against main (unchanged) and the grep above. No workers: this is one sitting of copy edits. The review reads the diff (`gates`).
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 4 commits · 8 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **Typecheck could not run: the feature folder has no installed dependencies (tsc not found)** (observation, low) — open
+- **origin/main is 365 commits stale; the review used local main (the real fork point) instead** (observation, low) — open
+- **Conductor and Kiro flow strips still tell screen readers "asks you twice: yes to the plan, and merge"** (defect, medium) — fixed: f3c1f8e0: both strips' aria-label now read "asks you only as much as you choose, then you merge".
+- **Compare prose still says the review always drives the app; Kiro's "Twice." heading isn't on the list for the human** (defect, low) — fixed: f3c1f8e0: review prose on all four posts now says the review drives the app for a change you can see; Kiro's "Twice." heading is on the list for the human in the build notes (heading left as pitch).
+- **The docs models picture shows four retired rows, not one; the picture list for the human understates it** (defect, low) — fixed: f3c1f8e0: build notes now say all four rows of the models picture are retired kinds of work.
