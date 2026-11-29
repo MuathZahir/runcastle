@@ -43,3 +43,9 @@ The foot fix lives in the sidebar's epic card. One function sorts each feature i
 The heading fix is in the project chat. It passes the home's heading as the empty state only when the home is passed with it, so any other empty project chat falls back to the thread's plain empty state. Tested in the home landing tests: an empty unnamed chat opened by its address shows no heading and no quick access.
 
 I build both myself; they are small. The review is a subagent review of the diff, its defects recorded as findings.
+
+How each leftover ended, for the review package:
+
+- The epic's count: fixed here. Each state in motion has its own mark and bare count, and the hover words name failed and can't-start too. In a rare, very full epic (three states in motion, parked, not on main and 10+ shipped, at the narrowest sidebar), the foot may run out of room. That was estimated, never seen, and left alone, because wrapping or shrinking the foot would be a layout change.
+- The old empty New chat: fixed here. The home's question shows on the New screen and with the home around it, never in another empty chat. A first chat that "Start the project" makes now shows the plain empty chat for the moment before its orchestrator speaks.
+- One rule for open epics: already fixed by "Close and delete epics". The picker and the server both use core's one rule, so nothing changed here.
