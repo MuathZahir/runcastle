@@ -31,6 +31,9 @@ Settled with the human on the design page "The calmer sidebar" (`apps/web/previe
 6. An epic's foot is marks and bare counts, with no words and no line above it.
 7. Quick features lists every feature in motion, as today; nothing is hidden.
 
+8. A chat, feature or worker the usage limit holds says "Waiting for the usage limit · resumes HH:MM" wherever its status shows, never "idle". A need for the human, a failure, a stall and a turn that really runs outrank it. The hold's wake time is on the wire as `limitUntil`, and setting or clearing a hold emits an event. In the sidebar a held row wears a small still pause mark (`UsageLimitMark`); a queued worker keeps its clock. The held look waits for the human's yes (shown 2026-11-29).
+9. The scenario "Feature held by the usage limit" (`.runcastle/scenarios/workers/feature-held-by-the-usage-limit.ts`) seeds a held lead and worker, so the state can be seen in a test drive.
+
 ## Must not swallow
 
 - The message box and the subagent strip ("A better message box").

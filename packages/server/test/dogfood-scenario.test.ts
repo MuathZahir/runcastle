@@ -183,6 +183,25 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     expect(leadLog.some((e) => e.type === 'prompt' && e.source === 'runcastle')).toBe(false)
   })
 
+  // `.runcastle/scenarios/workers/feature-held-by-the-usage-limit.ts` (a-calmer-sidebar-again): the lead and its worker wait for the limit.
+  it('seeds a feature whose lead and worker the usage limit holds, and prints its page', async () => {
+    const out = runScenario(
+      { RUNCASTLE_DATA_DIR: dataDir, RUNCASTLE_SCENARIO_RUN: 'abc123' },
+      join('.runcastle', 'scenarios', 'workers', 'feature-held-by-the-usage-limit.ts'),
+    )
+    expect(out.stderr).not.toMatch(/\[feature-held-by-the-usage-limit\]/)
+    expect(out.status).toBe(0)
+    expect(out.stdout.split(/\r?\n/).filter((l) => l.startsWith('ENTRY_URL='))).toEqual([
+      `ENTRY_URL=/p/${projectId}/f/held-by-the-limit-abc123`,
+    ])
+
+    const { ctx } = await openDbFile(join(dataDir, 'runcastle.db'))
+    const feature = ctx.db.select().from(features).where(eq(features.slug, 'held-by-the-limit-abc123')).get()
+    const rows = ctx.db.select().from(sessions).where(eq(sessions.featureId, feature!.id)).all()
+    expect(rows.map((s) => s.kind).sort()).toEqual(['chat', 'worker'])
+    for (const row of rows) expect(row.limitWakeAt).toBeGreaterThan(Date.now())
+  })
+
   // `.runcastle/scenarios/chat/words-between-work.ts` (every-word-the-agent-writes-stays-in-view): a project chat to read.
   it('seeds a project chat whose turns have words between their work, and prints its page', async () => {
     const out = runScenario(
