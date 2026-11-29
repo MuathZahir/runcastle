@@ -28,4 +28,6 @@ The cause: on a load, the project shell renders a stored guess of the page befor
 
 The fix is in two places. The hook that reads the chat from the address (`useAddressedThread`) no longer lets a pick made before the address is read erase it, and the Orchestrator page does not land on a chat until the address is read. The phone fix is one branch in the shell's landing.
 
-Tests: a component test for the hook (a pick before the shell lands, then the address wins), and the shell's landing on a phone. Proof in the real app: the "New work finds its own home" scenario, its epic's chat address loaded many times by a browser subagent, every load on the epic.
+Tests: the app-level landing test loads a chat's link five times with a New chat waiting on a routing card, and fails on the old code (it lands on the waiting chat). The phone shell test lands the home's address on the list; the old phone test that expected that address to list the epics now covers only a link to a chat that no longer exists.
+
+Proof in the real app: the "New work finds its own home" scenario on a drive of this branch. A browser subagent loaded Notes Sync's chat link 20 times on a computer, and all 20 opened Notes Sync. On a phone, the home's address landed on the list and the link opened Notes Sync. A few phone loads sat on "Loading projects…" for over 13 seconds on the drive's dev server. That happens before this feature's code runs, so it is left out.
