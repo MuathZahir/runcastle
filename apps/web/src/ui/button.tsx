@@ -91,17 +91,17 @@ const BUTTON_SIZE: Record<CanonicalSize, string> = {
 const BUTTON_VARIANT: Record<CanonicalVariant, string> = {
   primary:
     'border-transparent bg-primary text-on-primary enabled:hover:bg-primary-hover ' +
-    'disabled:bg-surface-selected disabled:text-text-disabled',
+    'disabled:bg-fill-strong disabled:text-text-disabled',
   secondary:
-    'border-border bg-transparent text-text enabled:hover:border-border-strong enabled:hover:bg-surface-hover ' +
-    'disabled:border-border-subtle disabled:text-text-disabled',
+    'border-border bg-transparent text-text enabled:hover:border-border-strong enabled:hover:bg-fill ' +
+    'disabled:border-border disabled:text-text-disabled',
   ghost:
-    'border-transparent bg-transparent text-text-secondary enabled:hover:bg-surface-hover enabled:hover:text-text ' +
-    'aria-pressed:bg-surface-selected aria-pressed:text-text aria-expanded:bg-surface-selected aria-expanded:text-text ' +
+    'border-transparent bg-transparent text-text-secondary enabled:hover:bg-fill enabled:hover:text-text ' +
+    'aria-pressed:bg-fill-strong aria-pressed:text-text aria-expanded:bg-fill-strong aria-expanded:text-text ' +
     'disabled:text-text-disabled',
   danger:
     'border-border bg-transparent text-danger-text [&_svg]:text-danger enabled:hover:border-danger-subtle enabled:hover:bg-danger-subtle ' +
-    'disabled:border-border-subtle disabled:text-text-disabled disabled:[&_svg]:text-text-disabled',
+    'disabled:border-border disabled:text-text-disabled disabled:[&_svg]:text-text-disabled',
   'danger-ghost':
     'border-transparent bg-transparent text-danger-text [&_svg]:text-danger enabled:hover:bg-danger-subtle ' +
     'aria-expanded:bg-danger-subtle disabled:text-text-disabled disabled:[&_svg]:text-text-disabled',
@@ -226,8 +226,8 @@ export function ShrinkingLabel({ lead, tail }: { lead: string; tail: string }) {
 
 /** Ghost, but at rest the glyph wears the `icon` colour, not `text-secondary`. */
 const ICON_GHOST =
-  'border-transparent bg-transparent text-icon enabled:hover:bg-surface-hover enabled:hover:text-text ' +
-  'aria-pressed:bg-surface-selected aria-pressed:text-text aria-expanded:bg-surface-selected aria-expanded:text-text ' +
+  'border-transparent bg-transparent text-icon enabled:hover:bg-fill enabled:hover:text-text ' +
+  'aria-pressed:bg-fill-strong aria-pressed:text-text aria-expanded:bg-fill-strong aria-expanded:text-text ' +
   'disabled:text-text-disabled'
 
 /**
@@ -259,7 +259,7 @@ export type IconButtonProps = Omit<ComponentPropsWithRef<'button'>, 'children'> 
    * rest and turns `danger` on hover — a row's Delete.
    */
   variant?: ButtonVariant
-  /** A toggle that is on (the open aside, the pressed filter): `surface-selected`. Sets `aria-pressed`. */
+  /** A toggle that is on (the open aside, the pressed filter): `fill-strong`. Sets `aria-pressed`. */
   active?: boolean
   /** Shortcut shown in the tooltip, e.g. "Ctrl K". */
   kbd?: string
@@ -343,7 +343,7 @@ export function IconButton({
           target={target}
           rel={rel ?? (target === '_blank' ? 'noreferrer noopener' : undefined)}
           aria-label={name}
-          className={cx(classes, 'no-underline hover:bg-surface-hover hover:text-text')}
+          className={cx(classes, 'no-underline hover:bg-fill hover:text-text')}
           ref={rest.ref as unknown as Ref<HTMLAnchorElement>}
           onClick={rest.onClick as unknown as MouseEventHandler<HTMLAnchorElement>}
         >

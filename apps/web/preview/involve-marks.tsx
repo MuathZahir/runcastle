@@ -206,10 +206,10 @@ function Page() {
           <iframe
             title="Saved cards on a phone"
             src="?state=phone&frame=1"
-            className="h-full max-h-[844px] w-[390px] rounded-lg border border-border-subtle bg-surface"
+            className="h-full max-h-[844px] w-[390px] rounded-lg border border-border bg-surface"
           />
         ) : (
-          <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label="Saved cards">
+          <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label="Saved cards">
             {state === 'epic' ? <EpicBar key={state} /> : state === 'cards' || state === 'picker' ? <EpicBar key={state} /> : <FeatureBar key={state} level={level} onLevel={setLevel} />}
             {body}
           </section>

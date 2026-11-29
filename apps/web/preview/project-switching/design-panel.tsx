@@ -24,7 +24,7 @@ function remember(state: string) {
 const pill = (on: boolean) =>
   cx(
     'h-6 cursor-pointer rounded-md px-2 whitespace-nowrap',
-    on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary',
+    on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary',
   )
 
 export function DesignPanel<K extends string>({

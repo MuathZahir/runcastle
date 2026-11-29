@@ -313,7 +313,7 @@ function RouteRow({
       </>
     )
   return (
-    <div className={cx('rounded-md transition-colors duration-(--dur-1) ease-app', open ? 'bg-surface-hover/60' : 'hover:bg-surface-hover')}>
+    <div className={cx('rounded-md transition-colors duration-(--dur-1) ease-app', open ? 'bg-fill/60' : 'hover:bg-fill')}>
       <div className="flex min-w-0 items-start gap-1.5 py-1.5 pr-1.5 pl-1">
         <button
           type="button"
@@ -398,7 +398,7 @@ function RoutingCard({
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2 border-t border-border-subtle py-2 pr-2 pl-4">
+      <div className="flex shrink-0 items-center gap-2 border-t border-border py-2 pr-2 pl-4">
         <input
           value={words}
           onChange={(e) => setWords(e.target.value)}
@@ -528,7 +528,7 @@ function RoutedPopup({ rows, notes, onOpen, onClose }: { rows: Routed[]; notes: 
             className={cx(
               BARE_BUTTON,
               'group/row flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left',
-              place ? 'cursor-pointer hover:bg-surface-hover' : 'cursor-default',
+              place ? 'cursor-pointer hover:bg-fill' : 'cursor-default',
             )}
           >
             <HomeMark home={r.home} large />
@@ -553,7 +553,7 @@ function RoutedPopup({ rows, notes, onOpen, onClose }: { rows: Routed[]; notes: 
 function Main({ title, mark, children }: { title: string; mark?: ReactNode; children: ReactNode }) {
   return (
     <section className="my-2 mr-2 flex min-w-0 flex-1 animate-fade-in flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-sm text-text-secondary">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-secondary">
         {mark}
         <span className="truncate">{title}</span>
         <span className="ml-auto flex items-center gap-1">
@@ -694,7 +694,7 @@ function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey)
   const pill = (on: boolean) =>
     cx(
       'h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap',
-      on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary',
+      on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary',
     )
   if (!open)
     return (

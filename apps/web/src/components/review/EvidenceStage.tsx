@@ -28,7 +28,7 @@ import { WalkthroughPlayer, type WalkthroughHandle } from '../WalkthroughPlayer'
  */
 function stageFrame(expanded: boolean): string {
   const size = expanded ? 'min-h-0 flex-1' : 'aspect-video max-h-[calc(100vh-320px)]'
-  return `relative flex w-full flex-col overflow-hidden rounded-md bg-surface-inset ${size}`
+  return `relative flex w-full flex-col overflow-hidden rounded-md bg-fill ${size}`
 }
 
 /**

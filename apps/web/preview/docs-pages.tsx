@@ -51,7 +51,7 @@ function Panel({ children }: { children: ReactNode }) {
 /** The feature header row: title, status line, the one next step. */
 function FeatureHeader({ title, status, action }: { title: string; status: Parameters<typeof FeatureStatusLine>[0]['status']; action?: Parameters<typeof HeaderAction>[0]['action'] }) {
   return (
-    <div className="flex h-11 items-center gap-3 border-b border-border-subtle px-4">
+    <div className="flex h-11 items-center gap-3 border-b border-border px-4">
       <span className="text-md font-medium text-text">{title}</span>
       <FeatureStatusLine status={status} />
       <span className="flex-1" />
@@ -206,7 +206,7 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
     width: 660,
     el: (
       <Panel>
-        <div className="flex h-11 items-center gap-2 border-b border-border-subtle px-4">
+        <div className="flex h-11 items-center gap-2 border-b border-border px-4">
           <span className="text-md font-medium text-text">Orchestrator</span>
           <span className="text-sm text-text-tertiary">Shared team feed</span>
         </div>
@@ -231,7 +231,7 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
     width: 520,
     el: (
       <Panel>
-        <div className="flex h-10 items-center border-b border-border-subtle px-4 text-sm font-medium text-text">Notes</div>
+        <div className="flex h-10 items-center border-b border-border px-4 text-sm font-medium text-text">Notes</div>
         <section aria-label="Notes" className="flex flex-col">
           <div className="flex items-center gap-3 px-4 pt-3 pb-2">
             <span className="min-w-0 flex-1 text-xs text-pretty text-text-tertiary">Grouped, questioned and routed in a triage chat.</span>
@@ -286,7 +286,7 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
               ]}
             />
           </div>
-          <div className="border-t border-border-subtle sm:border-t-0 sm:border-l">
+          <div className="border-t border-border sm:border-t-0 sm:border-l">
             <DesignBar design={DESIGN} index={0} count={1} othersWaiting={0} onBack={noop} onStep={noop} onApprove={noop} />
             <Shiplog entries={ENTRIES} />
           </div>
@@ -333,7 +333,7 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
     width: 820,
     el: (
       <Panel>
-        <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border-subtle px-3 py-1.5">
+        <div className="flex min-h-11 flex-wrap items-center gap-2 border-b border-border px-3 py-1.5">
           <span className="text-sm text-text-secondary">
             Driving <span className="font-mono text-text">feature/entry-tags</span>
           </span>
@@ -351,7 +351,7 @@ const PICTURES: Record<string, { width: number; el: ReactElement }> = {
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-[7fr_5fr]">
           <Shiplog filter="release" entries={[ENTRIES[0]!, { mood: 'win', text: 'Markdown export works, tables included.', when: 'Mon, 11:05 AM', tags: ['release', 'export'] }]} />
-          <div className="flex flex-col border-t border-border-subtle sm:border-t-0 sm:border-l">
+          <div className="flex flex-col border-t border-border sm:border-t-0 sm:border-l">
             <div className="flex h-10 items-center px-4 text-sm font-medium text-text">Notes</div>
             <DriveNotes
               notes={[{ id: 'n1', text: 'Removing the last tag leaves an empty chip behind.', when: '1m' }]}

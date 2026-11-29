@@ -179,7 +179,7 @@ function DesignSidebar({ open, onOpen }: { open: Open; onOpen: (o: Open) => void
           {pick('inProgress').map((f) => row(f))}
         </section>
         <WorkingShelf features={pick('agentWorking')} renderRow={row} />
-        <div className="flex flex-col divide-y divide-border-subtle">
+        <div className="flex flex-col divide-y divide-border">
           <Shelf icon={<IconList />} label="Backlog" features={pick('drafts')} renderRow={(f) => row(f)} />
           <Shelf icon={<IconGitMerge />} label="Shipped" features={pick('shipped')} renderRow={(f) => row(f)} cap={5} />
           <Shelf icon={<IconArchive />} label="Archived" features={archived} renderRow={(f) => row(f)} />
@@ -273,7 +273,7 @@ function Page() {
   const theme = useTheme()
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border-subtle px-3 text-xs text-text-tertiary">
+      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3 text-xs text-text-tertiary">
         <span>Sample</span>
         {SAMPLES.map((s) => (
           <button
@@ -285,13 +285,13 @@ function Page() {
             }}
             className={cx(
               'h-6 cursor-pointer rounded-md px-2',
-              s.key === sample ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary',
+              s.key === sample ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary',
             )}
           >
             {s.label}
           </button>
         ))}
-        <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover/50 hover:text-text-secondary">
+        <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-fill/50 hover:text-text-secondary">
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
         <span className="ml-auto">Click a feature, a thread or the Orchestrator · hover a row for "+" and "…"</span>

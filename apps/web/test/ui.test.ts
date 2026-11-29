@@ -431,7 +431,7 @@ describe('NavItem', () => {
   it('marks the current page with the card alone', () => {
     const out = html(createElement(NavItem, { label: 'Chats', active: true, href: '/chats' }))
     expect(out).toMatch(/class="[^"]*\bcard\b/)
-    expect(out).not.toContain('bg-surface-selected')
+    expect(out).not.toContain('bg-fill-strong')
     expect(out).toContain('aria-current="page"')
     expect(out).toContain('href="/chats"')
   })
@@ -449,7 +449,7 @@ describe('ListRow and List', () => {
     expect(out).toContain('text-md')
     expect(out).toContain('Untitled chat')
     expect(out).toContain('22m')
-    expect(out).toContain('hover:bg-surface-hover')
+    expect(out).toContain('hover:bg-fill')
   })
 
   it('staggers only the first eight rows of an initial render', () => {
@@ -462,7 +462,7 @@ describe('ListRow and List', () => {
 
   it('divides a long list with subtle rules', () => {
     const out = html(createElement(List, { divided: true, children: createElement(ListRow, { title: 'a' }) }))
-    expect(out).toContain('border-border-subtle')
+    expect(out).toContain('border-border')
   })
 })
 
@@ -529,7 +529,7 @@ describe('TextField', () => {
     const out = html(
       createElement(TextField, { icon: createElement('svg'), kbd: 'Ctrl K', placeholder: 'Search', id: 'q' }),
     )
-    expect(out).toContain('bg-surface-inset')
+    expect(out).toContain('bg-fill')
     expect(out).toMatch(/<input[^>]*id="q"/)
     expect(out).toMatch(/<input[^>]*placeholder="Search"/)
     expect(out).toContain('>Ctrl K</kbd>')

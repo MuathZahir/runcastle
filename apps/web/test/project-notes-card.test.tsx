@@ -101,7 +101,7 @@ describe('the Notes card', () => {
     const row = screen.getByText('the crumbs overflow on a long title').closest('li')
     expect(row?.className).toMatch(/(^| )group\/row( |$)/)
     // ListRow's ground: the hover and the keyboard's focus light the row
-    expect(row?.className).toContain('hover:bg-surface-hover')
+    expect(row?.className).toContain('hover:bg-fill')
     for (const name of ['Edit', 'Dismiss', 'Delete']) {
       const verb = button(name)
       // an IconButton: named for assistive tech and the tooltip, not a bordered word

@@ -65,7 +65,7 @@ export function EpicLookPicker({
                     'inline-flex size-9 cursor-pointer items-center justify-center rounded-md transition-colors duration-(--dur-1) ease-app',
                     on
                       ? 'bg-[color-mix(in_oklab,var(--epic)_20%,transparent)] text-(--epic-text) ring-1 ring-[color-mix(in_oklab,var(--epic)_45%,transparent)] ring-inset'
-                      : 'text-text-tertiary hover:bg-surface-hover hover:text-(--epic-text)',
+                      : 'text-text-tertiary hover:bg-fill hover:text-(--epic-text)',
                   )}
                 >
                   <EpicIcon icon={x.id} size={16} />

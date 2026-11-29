@@ -352,7 +352,7 @@ export function DrivePanel({
       <div
         role="toolbar"
         aria-label="Page controls"
-        className="flex h-(--topbar-h) shrink-0 items-center gap-1 border-b border-border-subtle px-2"
+        className="flex h-(--topbar-h) shrink-0 items-center gap-1 border-b border-border px-2"
       >
         {leading}
         {toolbar && <div className="flex min-w-0 shrink items-center gap-1">{toolbar}</div>}
@@ -397,7 +397,7 @@ export function DrivePanel({
       <div
         ref={panelRef}
         data-drive-frame=""
-        className={cx('relative min-h-0 flex-1 flex-col overflow-hidden bg-surface-inset', cover ? 'hidden' : 'flex')}
+        className={cx('relative min-h-0 flex-1 flex-col overflow-hidden bg-fill', cover ? 'hidden' : 'flex')}
       >
         {/* At a screen width the page lays out at that width and is drawn
             shrunk to the pane, so it wraps as it would on that screen; at Fit

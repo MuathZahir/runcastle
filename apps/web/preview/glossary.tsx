@@ -50,7 +50,7 @@ function Hints() {
     return () => clearTimeout(t)
   }, [])
   const row = (label: string, body: ReactNode) => (
-    <div className="grid grid-cols-[8rem_1fr] items-baseline gap-4 border-b border-border-subtle py-3 last:border-b-0">
+    <div className="grid grid-cols-[8rem_1fr] items-baseline gap-4 border-b border-border py-3 last:border-b-0">
       <span className="text-xs text-text-tertiary">{label}</span>
       <span className="text-sm text-text">{body}</span>
     </div>
@@ -123,10 +123,10 @@ function Page() {
   )
   const theme = useTheme()
   const chip = (on: boolean) =>
-    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary')
+    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary')
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="relative z-[300] flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-subtle bg-canvas px-3 text-xs whitespace-nowrap text-text-tertiary">
+      <div className="relative z-[300] flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border bg-canvas px-3 text-xs whitespace-nowrap text-text-tertiary">
         {STAGES.map((s) => (
           <button key={s.key} type="button" onClick={() => setStage(s.key)} className={chip(s.key === stage)}>
             {s.label}

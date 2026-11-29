@@ -48,7 +48,7 @@ export function ProjectTile({
         'inline-flex shrink-0 items-center justify-center font-medium tracking-tight select-none',
         SIZE[size],
         tone === 'outline' && 'text-text-tertiary ring-1 ring-border ring-inset',
-        tone === 'well' && 'bg-fill-well text-text-secondary',
+        tone === 'well' && 'bg-fill text-text-secondary',
         className,
       )}
     >

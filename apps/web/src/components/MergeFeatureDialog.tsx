@@ -186,7 +186,7 @@ export function MergeConfirmation({
         )}
       </DialogBody>
 
-      <DialogFooter className="border-t border-border-subtle pt-4">
+      <DialogFooter className="border-t border-border pt-4">
         <Button variant="ghost" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>

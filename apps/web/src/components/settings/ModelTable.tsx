@@ -155,9 +155,7 @@ function ModelTableRow({
     <div
       className={cx(
         ROW,
-        'group min-h-12 border-b px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
-        // The Default row is what every other row falls back to: a firmer rule under it.
-        first ? 'border-border-strong' : 'border-border-subtle',
+        'group min-h-12 border-b px-2 py-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill border-border',
       )}
     >
       <span className="flex min-w-0 flex-col">
@@ -303,7 +301,7 @@ function EffortCell({
  */
 export function RuntimeTrouble({ runtime, rows, error }: { runtime: AgentRuntime; rows: string[]; error: string }) {
   return (
-    <p className="m-0 flex items-start gap-2 border-b border-border-subtle px-2 py-2.5 text-xs text-warning-text">
+    <p className="m-0 flex items-start gap-2 border-b border-border px-2 py-2.5 text-xs text-warning-text">
       <StatusDot tone="warning" className="mt-1.5" />
       <span>
         {rows.join(' and ')} {rows.length === 1 ? 'runs' : 'run'} on {RUNTIME_LABEL[runtime]}, which can’t list

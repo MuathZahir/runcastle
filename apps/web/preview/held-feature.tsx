@@ -55,19 +55,19 @@ function Page() {
 
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border-subtle px-3 text-xs text-text-tertiary">
+      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3 text-xs text-text-tertiary">
         <span>Sample</span>
         {STATES.map((s) => (
           <button
             key={s.key}
             type="button"
             onClick={() => setKey(s.key)}
-            className={cx('h-6 cursor-pointer rounded-md px-2', s.key === key ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary')}
+            className={cx('h-6 cursor-pointer rounded-md px-2', s.key === key ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary')}
           >
             {s.label}
           </button>
         ))}
-        <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover/50 hover:text-text-secondary">
+        <button type="button" onClick={theme.toggle} className="h-6 cursor-pointer rounded-md px-2 hover:bg-fill/50 hover:text-text-secondary">
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>
       </div>
@@ -87,7 +87,7 @@ function Page() {
         <div className="flex min-h-0 flex-1">
           <div className="flex min-w-0 flex-1 items-center justify-center text-sm text-text-tertiary">The feature's chat</div>
           {panel && (
-            <aside className="w-[560px] shrink-0 border-l border-border-subtle p-6">
+            <aside className="w-[560px] shrink-0 border-l border-border p-6">
               <PropertyList
                 items={[
                   { label: 'Branch', leading: <IconBranch />, value: 'feature/the-sidebar-shows-only-active-threads', mono: true },

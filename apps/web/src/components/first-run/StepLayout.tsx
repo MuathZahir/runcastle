@@ -86,7 +86,7 @@ export function StepActions({
   children: ReactNode
 }) {
   return (
-    <footer className="mt-10 border-t border-border-subtle pt-5">
+    <footer className="mt-10 border-t border-border pt-5">
       <div className="flex items-center gap-2">
         {onBack && (
           <Button variant="ghost" icon={<IconArrowLeft />} onClick={onBack}>

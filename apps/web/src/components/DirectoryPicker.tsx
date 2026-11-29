@@ -151,7 +151,7 @@ export function DirectoryPicker({
         onClose={onCancel}
       />
 
-      <div className="flex shrink-0 items-center gap-2 border-y border-border-subtle px-3 py-2">
+      <div className="flex shrink-0 items-center gap-2 border-y border-border px-3 py-2">
         <IconButton
           label="Up one level"
           icon={<IconChevronUp />}
@@ -169,7 +169,7 @@ export function DirectoryPicker({
       </div>
 
       {refusal && (
-        <div className="shrink-0 border-b border-border-subtle px-4 py-3">
+        <div className="shrink-0 border-b border-border px-4 py-3">
           <FailureNote
             message={refusal.message}
             path={refusal.path}
@@ -182,7 +182,7 @@ export function DirectoryPicker({
 
       <div className="flex min-h-0 flex-1">
         <div
-          className="flex w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border-subtle p-2"
+          className="flex w-44 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2"
           onKeyDown={onListKey}
         >
           <SectionLabel className="px-2.5">Locations</SectionLabel>
@@ -256,7 +256,7 @@ export function DirectoryPicker({
       </div>
 
       <DialogFooter
-        className="border-t border-border-subtle pt-3 pb-3"
+        className="border-t border-border pt-3 pb-3"
         start={
           // A long path is truncated at its *start* — the tail (the folder you
           // picked) is the part worth reading. `dir="rtl"` moves the ellipsis to

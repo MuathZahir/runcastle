@@ -42,7 +42,7 @@ export function ReviewCallRow({ call, defaultOpen = false }: { call: PackageCall
             </dl>
           </Disclosure>
           {call.body && (
-            <pre className="m-0 max-h-48 overflow-auto rounded-md bg-surface px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-text">
+            <pre className="m-0 max-h-48 overflow-auto rounded-md bg-fill px-2 py-1.5 font-mono text-xs whitespace-pre-wrap text-text">
               {call.body}
             </pre>
           )}

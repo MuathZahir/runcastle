@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { resolveColour } from './theme-tokens'
+import { resolveColour, themeColours } from './theme-tokens'
 
 /**
  * The light palette holds two WCAG floors (DESIGN.md §Colour): a word painted
@@ -112,7 +112,7 @@ describe('the light palette holds its contrast floors', () => {
   })
 
   it.each(MARKS)('%s clears 3:1 as a mark on every ground', (mark) => {
-    for (const ground of ['surface', 'canvas', 'surface-hover', 'surface-selected', 'fill-card']) {
+    for (const ground of ['surface', 'canvas', 'fill', 'fill-strong', 'fill']) {
       expectContrast(mark, ground, 3)
     }
   })
@@ -152,11 +152,11 @@ describe('the dark palette is unchanged by the word peers', () => {
 
 /**
  * The quiet text ladder (docs/features/fewer-darker-greys): two greys clearly
- * apart, both readable as words on every solid ground, in both themes; icons
- * wear the muted one, and code and inputs sit on the canvas.
+ * apart, both readable as words on every solid ground and on the fill tint
+ * (inputs, tracks, code), in both themes; icons wear the muted one.
  */
 describe('two quiet greys, clearly apart', () => {
-  const GROUNDS = ['canvas', 'surface', 'surface-raised', 'surface-inset']
+  const GROUNDS = ['canvas', 'surface', 'surface-raised', 'fill']  // fill resolves over the canvas, its darkest ground
   it.each([
     ['dark', 'text-secondary'],
     ['dark', 'text-tertiary'],
@@ -174,8 +174,16 @@ describe('two quiet greys, clearly apart', () => {
     expect(gap, `secondary and muted are ${gap.toFixed(2)}:1 apart`).toBeGreaterThanOrEqual(1.6)
   })
 
-  it.each(['dark', 'light'] as const)('in %s, icons are the muted grey and the inset is the canvas', (theme) => {
+  it.each(['dark', 'light'] as const)('in %s, icons are the muted grey', (theme) => {
     expect(resolveColour(theme, 'icon')).toBe(resolveColour(theme, 'text-tertiary'))
-    expect(resolveColour(theme, 'surface-inset')).toBe(resolveColour(theme, 'canvas'))
+  })
+
+  /** One family of grounds (docs/features/one-consistent-look-across-the-app): what sits inside a ground is a see-through tint of the text, in two strengths. */
+  it.each(['dark', 'light'] as const)('in %s, fill and fill-strong are see-through tints of the text, the strong one stronger', (theme) => {
+    for (const name of ['fill', 'fill-strong']) {
+      expect(themeColours[theme][name] ?? themeColours.dark[name]).toMatch(/^color-mix\(in oklab, var\(--color-text\) [\d.]+%, transparent\)$/)
+    }
+    const share = (n: string) => Number(/([\d.]+)%/.exec(themeColours.dark[n]!)![1])
+    expect(share('fill-strong')).toBeGreaterThan(share('fill'))
   })
 })

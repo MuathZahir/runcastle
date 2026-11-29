@@ -65,7 +65,7 @@ export function CardsHome({ projects, onOpen, phone }: { projects: MockProject[]
                 key={p.id}
                 type="button"
                 onClick={() => onOpen(p.id)}
-                className="flex h-(--row-h) min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text"
+                className="flex h-(--row-h) min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text"
               >
                 <ProjectTile project={p} size="sm" />
                 <span className="min-w-0 flex-1 truncate">{p.name}</span>
@@ -88,7 +88,7 @@ function ProjectCard({ p, onOpen }: { p: MockProject; onOpen: (id: string) => vo
     <button
       type="button"
       onClick={() => onOpen(p.id)}
-      className="card flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg p-3.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover"
+      className="card flex min-w-0 cursor-pointer flex-col gap-3 rounded-lg p-3.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-fill"
     >
       <span className="flex min-w-0 items-center gap-3">
         <ProjectTile project={p} size="md" tone="well" className="size-8 rounded-md" />

@@ -47,7 +47,7 @@ export function LapDivider({ event }: { event: EventRow }) {
   return (
     <div className="my-2 flex items-center gap-2 text-xs font-medium text-accent-text" role="separator">
       <span className="first-letter:uppercase">{activityLine(event).summary}</span>
-      <span className="h-px flex-1 bg-border-subtle" />
+      <span className="h-px flex-1 bg-border" />
       <span className="font-normal text-text-tertiary tabular-nums">{relTime(event.ts)}</span>
     </div>
   )
@@ -92,7 +92,7 @@ export function ActivityRow({ event }: { event: EventRow }) {
           <div className="text-sm text-text-secondary">{line.summary}</div>
         )}
         {open && line.detail && (
-          <pre className="m-0 mt-2 max-h-[260px] overflow-auto rounded-md bg-surface-inset px-2.5 py-2 font-mono text-xs break-words whitespace-pre-wrap text-text-secondary animate-fade-in">
+          <pre className="m-0 mt-2 max-h-[260px] overflow-auto rounded-md bg-fill px-2.5 py-2 font-mono text-xs break-words whitespace-pre-wrap text-text-secondary animate-fade-in">
             {line.detail}
           </pre>
         )}

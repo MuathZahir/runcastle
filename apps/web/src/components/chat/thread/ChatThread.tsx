@@ -487,9 +487,9 @@ function opensTurn(item: ThreadItem): boolean {
 function Divider({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3 text-xs text-text-tertiary">
-      <span className="h-px flex-1 bg-border-subtle" />
+      <span className="h-px flex-1 bg-border" />
       {children}
-      <span className="h-px flex-1 bg-border-subtle" />
+      <span className="h-px flex-1 bg-border" />
     </div>
   )
 }
@@ -555,7 +555,7 @@ function UserMessage({
           rows={Math.min(8, draft.split('\n').length + 1)}
           className="w-full resize-none border-0 bg-transparent font-sans text-base text-text outline-none"
         />
-        <div className="flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2">
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
           <span className="text-xs text-text-tertiary">Rewinds the chat to here and sends this instead.</span>
           {actions?.canUndoFiles && (
             <Checkbox checked={undoFiles} onChange={setUndoFiles} label="Also undo the agent’s file edits since — changes made by shell commands stay" />
@@ -606,7 +606,7 @@ function UserMessage({
               key={img.id}
               src={img.src}
               alt={img.name}
-              className="max-h-44 max-w-64 rounded-lg object-cover ring-1 ring-border-subtle"
+              className="max-h-44 max-w-64 rounded-lg object-cover ring-1 ring-border"
             />
           ))}
           {!item.text && buttons}

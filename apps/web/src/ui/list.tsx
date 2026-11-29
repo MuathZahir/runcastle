@@ -178,8 +178,8 @@ export function NavItem({
         active
           ? 'card text-text'
           : quiet
-            ? 'text-text-tertiary hover:bg-surface-hover hover:text-text-secondary'
-            : 'text-text-secondary hover:bg-surface-hover hover:text-text',
+            ? 'text-text-tertiary hover:bg-fill hover:text-text-secondary'
+            : 'text-text-secondary hover:bg-fill hover:text-text',
         className,
       )}
     >
@@ -350,7 +350,7 @@ export function ListRow({
         // `relative` anchors the overlaid actions.
         'group/row relative flex min-w-0 items-center rounded-lg transition-colors duration-(--dur-1) ease-app',
         'list-none',
-        active ? 'card' : interactive && 'hover:bg-surface-hover',
+        active ? 'card' : interactive && 'hover:bg-fill',
         (staggered || animate) && 'animate-rise-in',
         staggered && '[animation-delay:calc(var(--i)*20ms)]',
         className,
@@ -391,7 +391,7 @@ export function ListRow({
 }
 
 /**
- * A column of `ListRow`s. `divided` draws a `border-subtle` rule between rows
+ * A column of `ListRow`s. `divided` draws a `border` rule between rows
  * (long lists) and squares their corners; without it rows are separated by
  * nothing but their own hover.
  */
@@ -413,7 +413,7 @@ export function List({
       className={cx(
         'flex flex-col',
         divided &&
-          '[&>[data-list-row]]:rounded-none [&>[data-list-row]]:border-b [&>[data-list-row]]:border-border-subtle [&>[data-list-row]:last-child]:border-b-0',
+          '[&>[data-list-row]]:rounded-none [&>[data-list-row]]:border-b [&>[data-list-row]]:border-border [&>[data-list-row]:last-child]:border-b-0',
         className,
       )}
     >

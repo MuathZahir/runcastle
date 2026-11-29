@@ -18,7 +18,7 @@ export function Lightbox({ url, onClose }: { url: string | null; onClose: () => 
         <img
           src={url ?? ''}
           alt="the picture attached to this note"
-          className="block max-h-[80vh] w-full rounded-md bg-surface-inset object-contain"
+          className="block max-h-[80vh] w-full rounded-md bg-fill object-contain"
         />
         {/* The ground is on a wrapper: two backgrounds on one element are a
             coin flip without tailwind-merge. */}

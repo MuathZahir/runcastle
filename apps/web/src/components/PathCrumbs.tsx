@@ -120,7 +120,7 @@ export function PathCrumbs({
       ))}
       <button
         type="button"
-        className={`${BARE_BUTTON} ml-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-icon transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text`}
+        className={`${BARE_BUTTON} ml-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-icon transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text`}
         aria-label="Edit path"
         title="Edit path"
         onClick={() => setDraft(value)}
@@ -135,7 +135,7 @@ function CrumbButton({ crumb, onNavigate }: { crumb: Crumb; onNavigate: (path: s
   return (
     <button
       type="button"
-      className={`${BARE_BUTTON} shrink-0 rounded-sm px-1 py-0.5 cursor-pointer font-mono text-xs text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text`}
+      className={`${BARE_BUTTON} shrink-0 rounded-sm px-1 py-0.5 cursor-pointer font-mono text-xs text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text`}
       // Navigating is not "click the empty area", so it must not also open the
       // editor the strip around it opens.
       onClick={(e) => {

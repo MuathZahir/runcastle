@@ -147,7 +147,7 @@ export function ProjectsSkeleton() {
         {SKELETON_ROW_WIDTHS.map((width, i) => (
           <div
             key={i}
-            className="flex min-h-10 items-center gap-3 border-b border-border-subtle px-3 py-2 last:border-b-0"
+            className="flex min-h-10 items-center gap-3 border-b border-border px-3 py-2 last:border-b-0"
             data-skeleton="project-row"
           >
             <SkeletonBar className="mt-0.5 size-4 self-start" />

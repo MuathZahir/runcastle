@@ -127,8 +127,8 @@ function Words({ color, theme }: { color: string; theme: ResolvedTheme }) {
 const GROUND_NAME: Record<Ground, string> = {
   surface: 'Surface',
   canvas: 'Canvas',
-  'surface-hover': 'Hovered row',
-  'surface-selected': 'Selected row',
+  'fill': 'Hovered row',
+  'fill-strong': 'Selected row',
 }
 
 function TokenGrid({ theme }: { theme: ResolvedTheme }) {
@@ -150,7 +150,7 @@ function TokenGrid({ theme }: { theme: ResolvedTheme }) {
 function TokenRow({ token, theme }: { token: PaletteToken; theme: ResolvedTheme }) {
   return (
     <>
-      <div className="flex flex-col justify-center gap-0.5 border-t border-border-subtle bg-surface px-3 py-2.5">
+      <div className="flex flex-col justify-center gap-0.5 border-t border-border bg-surface px-3 py-2.5">
         <span className="font-mono text-xs text-text">{token.name}</span>
         {token.deeper && (
           <span
@@ -166,7 +166,7 @@ function TokenRow({ token, theme }: { token: PaletteToken; theme: ResolvedTheme 
           key={g}
           data-ground={g}
           style={{ background: `var(--color-${g})` }}
-          className="flex flex-col gap-2 border-t border-border-subtle px-3 py-2.5"
+          className="flex flex-col gap-2 border-t border-border px-3 py-2.5"
         >
           {token.mark && <Marks color={token.mark} theme={theme} />}
           {token.word && <Words color={token.word} theme={theme} />}
@@ -192,7 +192,7 @@ const selectedId = busyFeatures.find((f) => f.title === SELECTED_TITLE)?.id ?? n
 
 function SidebarRows() {
   return (
-    <div className="flex w-[264px] flex-col gap-1 rounded-lg border border-border-subtle bg-canvas p-2">
+    <div className="flex w-[264px] flex-col gap-1 rounded-lg border border-border bg-canvas p-2">
       {sidebarRows.map((f: FeatureListItem) => (
         <SidebarFeatureRow key={f.id} f={f} active={f.id === selectedId} onSelect={noop} actions={rowActions} />
       ))}
@@ -268,7 +268,7 @@ function WalkthroughMarkers({ palette }: { palette: Palette }) {
   const numbered = palette === 'today' ? 'bg-accent' : 'bg-accent-fill'
   return (
     <div className="flex items-center gap-3 rounded-lg bg-surface p-3 text-icon">
-      <div className="relative h-1 flex-1 rounded-full bg-surface-selected">
+      <div className="relative h-1 flex-1 rounded-full bg-fill-strong">
         {[20, 55].map((at, i) => (
           <span
             key={at}
@@ -356,7 +356,7 @@ function Page() {
   const shown: Palette[] = view === 'both' ? ['today', 'new'] : [view]
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border-subtle px-3 text-xs text-text-tertiary">
+      <div className="flex h-10 shrink-0 items-center gap-3 border-b border-border px-3 text-xs text-text-tertiary">
         <span>Show</span>
         {VIEWS.map((v) => (
           <button
@@ -365,7 +365,7 @@ function Page() {
             onClick={() => setView(v.key)}
             className={cx(
               'h-6 cursor-pointer rounded-md px-2',
-              v.key === view ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary',
+              v.key === view ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary',
             )}
           >
             {v.label}
@@ -374,7 +374,7 @@ function Page() {
         <button
           type="button"
           onClick={theme.toggle}
-          className="h-6 cursor-pointer rounded-md px-2 hover:bg-surface-hover/50 hover:text-text-secondary"
+          className="h-6 cursor-pointer rounded-md px-2 hover:bg-fill/50 hover:text-text-secondary"
         >
           {theme.resolved === 'dark' ? 'Light theme' : 'Dark theme'}
         </button>

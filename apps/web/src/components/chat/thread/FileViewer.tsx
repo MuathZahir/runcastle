@@ -71,7 +71,7 @@ function FileBody({ file }: { file: ShownFile }) {
   switch (file.as) {
     case 'image':
       return (
-        <div className="min-h-0 flex-1 bg-surface-inset p-3">
+        <div className="min-h-0 flex-1 bg-fill p-3">
           <img src={file.src} alt={file.caption ?? file.name} className="block h-full w-full object-contain" />
         </div>
       )
@@ -94,7 +94,7 @@ function FileBody({ file }: { file: ShownFile }) {
       )
     default:
       return (
-        <div className="min-h-0 flex-1 overflow-auto bg-surface-inset px-5 py-4">
+        <div className="min-h-0 flex-1 overflow-auto bg-fill px-5 py-4">
           {cut}
           <ReadText file={file} read={read}>
             {(text) => <pre className="m-0 font-mono text-xs break-words whitespace-pre-wrap text-text-secondary">{text}</pre>}
@@ -116,7 +116,7 @@ export function FileViewer({ file, onClose }: { file: ShownFile; onClose: () => 
   const control = useIsPhone() ? 'touch' : 'sm'
   return (
     <Dialog open onClose={onClose} labelledBy="shown-file-title" size="full" className="flex h-[86vh] flex-col overflow-hidden">
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border-subtle pr-2 pl-5">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-5">
         {file.as === 'image' ? <IconImage size={16} className="shrink-0 text-icon" /> : <IconDoc size={16} className="shrink-0 text-icon" />}
         <h2 id="shown-file-title" className="m-0 max-w-[50%] shrink-0 truncate text-sm font-medium text-text">
           {file.name}
@@ -127,7 +127,7 @@ export function FileViewer({ file, onClose }: { file: ShownFile; onClose: () => 
         <IconButton label="Download" size={control} icon={<IconDownload />} href={downloadUrl(file)} />
         <IconButton label="Close" size={control} icon={<IconX />} onClick={onClose} />
       </div>
-      {file.caption && <p className="m-0 shrink-0 border-b border-border-subtle px-5 py-2 text-sm text-text-secondary">{file.caption}</p>}
+      {file.caption && <p className="m-0 shrink-0 border-b border-border px-5 py-2 text-sm text-text-secondary">{file.caption}</p>}
       <FileBody file={file} />
     </Dialog>
   )

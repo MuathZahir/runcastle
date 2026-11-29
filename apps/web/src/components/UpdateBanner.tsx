@@ -36,7 +36,7 @@ export function Notice({
     <div
       role="status"
       className={cx(
-        'flex h-10 shrink-0 animate-fade-in items-center gap-2.5 overflow-hidden border-b border-border-subtle pr-2 pl-4 text-sm',
+        'flex h-10 shrink-0 animate-fade-in items-center gap-2.5 overflow-hidden border-b border-border pr-2 pl-4 text-sm',
         tone === 'danger' ? 'bg-danger-subtle' : 'bg-surface',
       )}
     >

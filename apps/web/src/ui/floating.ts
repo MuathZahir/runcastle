@@ -52,7 +52,7 @@ export const FLOATING_SCROLLBAR = '[scrollbar-width:thin]'
 /**
  * One row of a floating list (menu item, select option, combobox row): 32px
  * (`--menu-item-h`) at the row size (`text-md`, 14px) as the sidebar's rows,
- * icon + label + trailing slot, `surface-hover` where the keyboard or pointer
+ * icon + label + trailing slot, `fill` where the keyboard or pointer
  * is. Radix marks that row `data-highlighted`; cmdk marks it
  * `data-selected=true` — both are covered so every list lights the same way.
  * Icons inside take the `icon` colour; a trailing `Kbd` pushes itself right
@@ -72,7 +72,7 @@ export const FLOATING_ITEM =
  */
 export const FLOATING_ITEM_DEFAULT =
   'text-text [&_svg]:text-icon ' +
-  'hover:bg-surface-hover data-highlighted:bg-surface-hover data-[selected=true]:bg-surface-hover'
+  'hover:bg-fill data-highlighted:bg-fill data-[selected=true]:bg-fill'
 
 /**
  * The default row's colours for a row that leads with a coloured mark (the
@@ -81,7 +81,7 @@ export const FLOATING_ITEM_DEFAULT =
  * such a row names its colour itself.
  */
 export const FLOATING_ITEM_MARKED =
-  'text-text hover:bg-surface-hover data-highlighted:bg-surface-hover data-[selected=true]:bg-surface-hover'
+  'text-text hover:bg-fill data-highlighted:bg-fill data-[selected=true]:bg-fill'
 
 /**
  * What lays out a described row inside {@link FLOATING_ITEM}: a leading mark,
@@ -108,7 +108,7 @@ export const FLOATING_LABEL =
   'block px-2.5 pt-2 pb-1 font-sans text-xs font-medium text-text-tertiary'
 
 /** A hairline between groups, bleeding to the panel's edges. */
-export const FLOATING_SEPARATOR = '-mx-1 my-1 h-px bg-border-subtle'
+export const FLOATING_SEPARATOR = '-mx-1 my-1 h-px bg-border'
 
 /**
  * The height cap every floating list wears: the space Radix measured between

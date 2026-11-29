@@ -41,7 +41,7 @@ import { showsSetting, type FilterState } from './types'
  *
  * A row is two columns, Linear-style: the label (13px medium) with its
  * explanation beneath it in `text-xs text-tertiary` on the left, the control on
- * the right. Rows are divided by `border-subtle` and nothing else — no boxes.
+ * the right. Rows are divided by `border` and nothing else — no boxes.
  * A multi-line control (commands, drive instructions) needs the width, so its
  * row stacks: the label and description over a full-width control.
  *
@@ -116,13 +116,13 @@ export function SettingsSkeleton({
     <Skeleton label="Loading settings…" className={className}>
       {groups.map((labels, g) => (
         <div key={g} className="mt-9 first:mt-0">
-          <div className="flex min-h-7 items-center border-b border-border-subtle pb-2">
+          <div className="flex min-h-7 items-center border-b border-border pb-2">
             <SkeletonBar className="h-3 w-16" />
           </div>
           {labels.map((width, i) => (
             <div
               key={i}
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] items-start gap-x-8 border-b border-border-subtle py-4 last:border-b-0"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,300px)] items-start gap-x-8 border-b border-border py-4 last:border-b-0"
               data-skeleton="setting-row"
             >
               <div className="flex flex-col gap-2 pt-1">
@@ -158,7 +158,7 @@ export function SettingSection({
 }) {
   return (
     <section className="mt-9 first:mt-0">
-      <div className="flex min-h-7 items-center gap-3 border-b border-border-subtle pb-2">
+      <div className="flex min-h-7 items-center gap-3 border-b border-border pb-2">
         <h3 className="m-0 min-w-0 flex-1 text-sm font-medium text-text">{title}</h3>
         {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
       </div>
@@ -208,7 +208,7 @@ export function SettingLine({
     <div
       ref={rowRef}
       className={cx(
-        'border-b border-border-subtle py-4 last:border-b-0',
+        'border-b border-border py-4 last:border-b-0',
         'transition-[outline-color] duration-(--dur-3) ease-app',
         stacked
           ? 'flex flex-col gap-2.5'
@@ -635,7 +635,7 @@ function ProvenanceChip({
       className={cx(
         '-mx-1.5 inline-flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-1.5 text-xs',
         'underline decoration-border-strong decoration-dotted underline-offset-4',
-        'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text',
+        'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text',
         word,
       )}
     >

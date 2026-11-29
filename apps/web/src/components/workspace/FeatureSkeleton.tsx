@@ -43,7 +43,7 @@ export function FeatureSkeleton() {
           <div className="mt-5 -ml-2 flex items-center gap-x-0.5">
             {PHASE_ORDER.map((phase, i) => (
               <div key={phase} className="flex items-center gap-x-0.5">
-                {i > 0 && <span className="mx-0.5 h-px w-3 bg-border-subtle" />}
+                {i > 0 && <span className="mx-0.5 h-px w-3 bg-border" />}
                 <div className="flex h-(--control-sm) items-center gap-1.5 px-2" data-skeleton="step">
                   <SkeletonBar className="size-3.5 rounded-full" />
                   <SkeletonBar className="h-2.5 w-14" />

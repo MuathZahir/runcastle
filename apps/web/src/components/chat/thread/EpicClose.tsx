@@ -30,18 +30,6 @@ function spanMinutes(ms: number): string {
   return `${m} minute${m === 1 ? '' : 's'}`
 }
 
-/** The epic's colour washed from the card's top-left corner: the epic's own light over its wrap-up. */
-const EPIC_GLOW =
-  'bg-[radial-gradient(120%_140%_at_0%_0%,color-mix(in_oklab,var(--epic)_15%,transparent),color-mix(in_oklab,var(--epic)_4%,transparent)_45%,transparent_75%)]'
-
-/** The sidebar epic card's fine grid, in the corner opposite the glow, fading out toward the words. */
-const EPIC_GRID =
-  'pointer-events-none absolute inset-y-0 right-0 -z-10 w-2/5 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--epic)_12%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--epic)_12%,transparent)_1px,transparent_1px)] [background-size:10px_10px] [mask-image:radial-gradient(100%_100%_at_100%_0%,black,transparent_80%)]'
-
-/** A hairline of the epic's colour along the card's top edge, brightest at the tile. */
-const EPIC_EDGE =
-  'pointer-events-none absolute inset-x-0 top-0 h-px bg-[linear-gradient(to_right,transparent,color-mix(in_oklab,var(--epic)_70%,transparent)_18%,color-mix(in_oklab,var(--epic)_25%,transparent)_60%,transparent)]'
-
 /** One stat in the facts row: a number with weight, its words quiet. */
 function Stat({ before, value, after }: { before?: string; value: string; after?: string }) {
   return (
@@ -115,15 +103,11 @@ export function EpicCompleteOffer({
         <span className="font-medium text-text-secondary">Runcastle</span>
       </p>
       <section aria-label={`${epic.title} is done`} style={epicStyle(epic.color)} className={cx(RAISED, 'relative isolate flex min-w-0 flex-col overflow-hidden')}>
-        <span aria-hidden className={cx('pointer-events-none absolute inset-0 -z-10', EPIC_GLOW)} />
-        <span aria-hidden className={EPIC_GRID} />
-        <span aria-hidden className={EPIC_EDGE} />
-
         <div className="flex min-w-0 items-start gap-3.5 px-5 pt-5">
           <span className="relative mt-0.5 shrink-0">
             <span
               aria-hidden
-              className="inline-flex size-10 items-center justify-center rounded-lg bg-[color-mix(in_oklab,var(--epic)_20%,transparent)] text-(--epic-text) shadow-[inset_0_1px_0_color-mix(in_oklab,var(--color-text)_12%,transparent)] ring-1 ring-[color-mix(in_oklab,var(--epic)_45%,transparent)] ring-inset"
+              className="inline-flex size-10 items-center justify-center rounded-lg bg-fill text-(--epic-text) ring-1 ring-border ring-inset"
             >
               <EpicIcon icon={epic.icon} size={19} />
             </span>
@@ -150,7 +134,7 @@ export function EpicCompleteOffer({
         </div>
 
         {recent.length > 0 && (
-          <div className="mx-5 mt-4 flex min-w-0 flex-col border-t border-border-subtle pt-3">
+          <div className="mx-5 mt-4 flex min-w-0 flex-col border-t border-border pt-3">
             <p className="m-0 pb-1 text-xs font-medium text-text-tertiary">Last merged</p>
             <ul className="m-0 flex list-none flex-col p-0">
               {recent.map((f) => (
@@ -180,7 +164,7 @@ export function EpicCompleteOffer({
           </p>
         )}
 
-        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border-subtle bg-fill-card px-5 py-3">
+        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-fill px-5 py-3">
           <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain)}</p>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" disabled={busy} onClick={onLater}>
@@ -226,7 +210,7 @@ export function EpicClosedLine({
       role="status"
       className="card flex min-h-11 min-w-0 animate-rise-in items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-2"
     >
-      <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill-well text-icon ring-1 ring-border-subtle ring-inset">
+      <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill text-icon ring-1 ring-border ring-inset">
         {archived ? <IconArchive size={14} /> : <IconCheck size={14} />}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">

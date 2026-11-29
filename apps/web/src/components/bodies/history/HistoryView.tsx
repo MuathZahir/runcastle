@@ -75,7 +75,7 @@ function roundFacts(round: RoundSummary, tickets: readonly Ticket[]): string {
 function Fold({ title, facts, children }: { title: ReactNode; facts: string; children: ReactNode }) {
   return (
     <details className="group/fold rounded-lg open:card">
-      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-[inherit] px-2.5 hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-[inherit] px-2.5 hover:bg-fill [&::-webkit-details-marker]:hidden">
         <IconChevronRight
           size={12}
           className="shrink-0 text-icon transition-transform duration-(--dur-2) ease-app group-open/fold:rotate-90"
@@ -104,7 +104,7 @@ function HistoryTicket({ ticket, findings }: { ticket: Ticket; findings: readonl
   const look = review && ticket.status === 'done' ? { ...STATUS.done, word: 'Reviewed' } : STATUS[ticket.status]
   return (
     <details data-ticket-status={ticket.status} className="rounded-md open:card">
-      <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-[inherit] px-2.5 py-2 hover:bg-surface-hover [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none flex-col gap-0.5 rounded-[inherit] px-2.5 py-2 hover:bg-fill [&::-webkit-details-marker]:hidden">
         <span className="flex min-w-0 items-center gap-2">
           <span className="w-6 shrink-0 text-xs text-text-tertiary tabular-nums">#{ticket.seq}</span>
           <span className={cx('min-w-0 flex-1 truncate text-md', ticket.status === 'cancelled' ? 'text-text-tertiary line-through' : 'text-text')}>

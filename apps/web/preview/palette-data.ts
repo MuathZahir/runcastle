@@ -58,7 +58,7 @@ export const TODAY_LIGHT: Record<`--color-${string}`, string> = {
 }
 
 /** The grounds a coloured word or mark sits on, palest to darkest. */
-export const GROUNDS = ['surface', 'canvas', 'surface-hover', 'surface-selected'] as const
+export const GROUNDS = ['surface', 'canvas', 'fill', 'fill-strong'] as const
 export type Ground = (typeof GROUNDS)[number]
 
 /** WCAG AA: words at 4.5:1, marks you only need to see at 3:1 (decision 2). */

@@ -38,7 +38,7 @@ export const EFFORT_LABEL: Record<Effort, string> = { minimal: 'Minimal', low: '
 const CHIP = cx(
   BARE_BUTTON,
   'flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-sm text-text-secondary',
-  'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text data-[state=open]:bg-surface-hover data-[state=open]:text-text',
+  'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text data-[state=open]:bg-fill-strong data-[state=open]:text-text',
 )
 
 /** The levels as the picker's segments name them: short, so six sit on one row. */
@@ -151,7 +151,7 @@ export function ModelControls({
             ))}
         </ComboboxList>
         {(shown || on?.fast) && (
-          <div className="flex shrink-0 flex-col gap-2.5 border-t border-border-subtle p-3">
+          <div className="flex shrink-0 flex-col gap-2.5 border-t border-border p-3">
             {shown && (
               <div className="flex flex-col gap-1.5">
                 <span className="text-xs font-medium text-text-tertiary">Effort</span>
@@ -254,7 +254,7 @@ export function ContextMeter({
           BARE_BUTTON,
           'flex h-7 cursor-pointer items-center gap-1.5 rounded-md text-xs tabular-nums text-text-tertiary',
           phone ? 'px-1' : 'px-1.5',
-          'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text-secondary data-[state=open]:bg-surface-hover',
+          'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary data-[state=open]:bg-fill-strong',
         )}
       >
         {!phone && (
@@ -284,7 +284,7 @@ export function ContextMeter({
             )}
           </section>
           {limits.length > 0 && (
-            <section className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+            <section className="flex flex-col gap-2 border-t border-border pt-3">
               <div className="flex items-baseline justify-between text-sm">
                 <span className="font-medium text-text">Usage limits</span>
                 {plan && <span className="text-xs text-text-tertiary">{plan}</span>}
@@ -341,13 +341,13 @@ export function PlanStrip({
   const current = plan.find((p) => p.status === 'in_progress')
   if (plan.length === 0 && tasks.length === 0) return null
   return (
-    <div className="flex flex-col overflow-hidden rounded-t-lg border-b border-border-subtle text-sm animate-fade-in">
+    <div className="flex flex-col overflow-hidden rounded-t-lg border-b border-border text-sm animate-fade-in">
       {plan.length > 0 && (
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cx(BARE_BUTTON, 'flex h-9 min-w-0 cursor-pointer items-center gap-2 px-4 text-left transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover')}
+          className={cx(BARE_BUTTON, 'flex h-9 min-w-0 cursor-pointer items-center gap-2 px-4 text-left transition-colors duration-(--dur-1) ease-app hover:bg-fill')}
         >
           <span className="shrink-0 text-xs tabular-nums text-text-tertiary">
             {done} of {plan.length}
@@ -375,7 +375,7 @@ export function PlanStrip({
         </ol>
       )}
       {tasks.map((t) => (
-        <div key={t.id} className="flex h-9 min-w-0 items-center gap-2 border-t border-border-subtle pr-2 pl-4 first:border-t-0">
+        <div key={t.id} className="flex h-9 min-w-0 items-center gap-2 border-t border-border pr-2 pl-4 first:border-t-0">
           <IconTerminal size={13} className="shrink-0 text-icon" />
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-text-secondary">{t.title}</span>
           <span className="shrink-0 text-xs tabular-nums text-text-tertiary">running {duration(Math.max(0, Math.round((now - t.startedAt) / 1000)))}</span>
@@ -408,7 +408,7 @@ export function SubagentLine({ agents, edge = false }: { agents: BackgroundTask[
   const many = agents.length > 1
   const what = many ? `${agents.length} subagents` : 'Subagent'
   return (
-    <div data-subagent-line className={cx('flex flex-col text-xs animate-fade-in', edge && 'border-b border-border-subtle')}>
+    <div data-subagent-line className={cx('flex flex-col text-xs animate-fade-in', edge && 'border-b border-border')}>
       <button
         type="button"
         aria-expanded={many ? open : undefined}
@@ -417,7 +417,7 @@ export function SubagentLine({ agents, edge = false }: { agents: BackgroundTask[
         className={cx(
           BARE_BUTTON,
           'flex h-8 min-w-0 items-center gap-2 px-4 text-left',
-          many && 'cursor-pointer rounded-t-lg transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover',
+          many && 'cursor-pointer rounded-t-lg transition-colors duration-(--dur-1) ease-app hover:bg-fill',
         )}
       >
         <Spinner size="sm" />

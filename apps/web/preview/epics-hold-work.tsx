@@ -196,7 +196,7 @@ function DesignSidebar({ phone, pageOpen, onGo }: { phone: boolean; pageOpen: bo
 function Panel({ went }: { went: Went | null }) {
   return (
     <section className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-sm text-text-secondary">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-secondary">
         {went?.kind === 'epic' && <EpicGlyph small color={went.chat.color} icon={went.chat.icon} />}
         <span className="truncate">
           {went?.kind === 'epic' ? went.chat.title : went?.kind === 'feature' ? went.f.title : went?.kind === 'page' ? went.words : 'Worker Handoff Visibility'}

@@ -108,8 +108,8 @@ function ConversationRow({
     <div
       className={cx(
         'group/row relative flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 transition-colors duration-(--dur-1) ease-app',
-        selecting && blocked ? 'cursor-not-allowed' : 'hover:bg-surface-hover',
-        selected && 'bg-surface-selected hover:bg-surface-selected',
+        selecting && blocked ? 'cursor-not-allowed' : 'hover:bg-fill',
+        selected && 'bg-fill-strong hover:bg-fill-strong',
       )}
       onContextMenu={menu ? openRowMenu : undefined}
     >
@@ -218,7 +218,7 @@ function SelectionBar({
           <span
             className={cx(
               'inline-flex h-6 min-w-6 items-center justify-center rounded-md px-1.5 text-sm font-semibold tabular-nums transition-colors duration-(--dur-1)',
-              none ? 'bg-fill-well text-text-tertiary' : 'bg-accent-subtle text-accent-text',
+              none ? 'bg-fill text-text-tertiary' : 'bg-accent-subtle text-accent-text',
             )}
           >
             {count}
@@ -230,7 +230,7 @@ function SelectionBar({
             Select all {tickable}
           </Button>
         )}
-        <span aria-hidden className="mx-1.5 h-5 w-px bg-border-subtle" />
+        <span aria-hidden className="mx-1.5 h-5 w-px bg-border" />
         <Button variant="ghost" kbd="Esc" onClick={onCancel}>
           Done
         </Button>
@@ -455,7 +455,7 @@ export function ConversationsPage({
                   style={{ '--i': i } as CSSProperties}
                   className={cx(
                     'grid animate-rise-in grid-cols-1 gap-1 [animation-delay:calc(var(--i)*40ms)] @min-[1000px]:-ml-30 @min-[1000px]:grid-cols-[120px_minmax(0,1fr)] @min-[1000px]:gap-0',
-                    !active && 'border-t border-border-subtle pt-2',
+                    !active && 'border-t border-border pt-2',
                   )}
                 >
                   <h2
@@ -475,7 +475,7 @@ export function ConversationsPage({
                   >
                     {rows.map((t, r) => (
                       <Fragment key={t.id}>
-                        {r > 0 && <span aria-hidden className="mr-2.5 ml-9 h-px bg-border-subtle" />}
+                        {r > 0 && <span aria-hidden className="mr-2.5 ml-9 h-px bg-border" />}
                         <ConversationRow
                           thread={t}
                           now={now}

@@ -31,7 +31,7 @@ export interface NoticeStripProps {
   onDismiss: (kind: ChatNoticeKind) => void
 }
 
-const DIVIDED = 'border-b border-border-subtle'
+const DIVIDED = 'border-b border-border'
 
 /**
  * What happened while you were in the chat (the spec written, a test drive
@@ -89,7 +89,7 @@ export function NoticeStrip({ notices, standing = [], onAct, onDismiss }: Notice
                 className={cx(
                   BARE_BUTTON,
                   'h-6 shrink-0 cursor-pointer rounded-md px-1.5 text-xs tabular-nums text-text-tertiary',
-                  'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text-secondary',
+                  'transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text-secondary',
                 )}
               >
                 {open ? 'Show less' : `+${older.length} more`}

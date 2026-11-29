@@ -19,8 +19,8 @@ Tokens sit under Tailwind's namespaces, so declaring one generates its utility:
 
 | Namespace | Tokens | Utilities |
 |---|---|---|
-| `--color-*` grounds | `canvas`, `surface`, `surface-raised`, `surface-inset` (= `canvas`), `scrim`; see-through (a `color-mix` of `text`), two strengths: faint `surface-hover` = `fill-card`, strong `surface-selected` = `fill-well` | `bg-surface`, `bg-surface-hover`, `bg-fill-well`, `bg-scrim` |
-| `--color-*` lines | `border`, `border-subtle` (translucent, so it reads on every ground — `surface-raised` included), `border-strong` | `border-border-subtle` |
+| `--color-*` grounds | three solid: `canvas` (the frame), `surface` (the page), `surface-raised` (only what floats: menus, popovers, dialogs, toasts, the message box); `scrim`. Inside any of them, one see-through `color-mix` of `text`, two strengths: `fill` (resting and hover) and `fill-strong` (selected, pressed, open) | `bg-surface`, `bg-surface-raised`, `bg-fill`, `bg-fill-strong`, `bg-scrim` |
+| `--color-*` lines | `border`, the one edge: a see-through hairline that reads on every ground; `border-strong`, the same line stronger, only for a control's own outline (checkbox, hovered field, Kbd) | `border-border`, `ring-border`, `border-border-strong` |
 | `--color-*` text | `text`, then two quiet greys: `text-secondary` and `text-tertiary` (the muted grey; `icon` is the same value); `text-disabled` | `text-text-secondary`, `text-icon` |
 | `--color-*` action | `primary`, `primary-hover`, `on-primary`, `accent`, `accent-text`, `accent-subtle`, `focus-ring` | `bg-primary`, `text-accent-text` |
 | `--color-*` status | `success`, `warning`, `danger`, `danger-subtle`; word peers `success-text`, `warning-text`, `danger-text` | `text-success`, `text-danger-text`, `bg-danger-subtle` |
@@ -32,6 +32,26 @@ Tokens sit under Tailwind's namespaces, so declaring one generates its utility:
 | `--shadow-*` | `popover`, `dialog` — floating layers only; both carry the raised material's 1px top highlight | `shadow-popover` |
 | `--ease-*` | `app` (state changes), `out-app` (entering) | `ease-out-app` |
 | `--animate-*` | `rise-in`, `fade-in`, `pop-in`, `dialog-in`, `backdrop-in`, `slide-in-right`, `toast-in`, `breathe`, `spin` | `animate-rise-in` |
+
+### One family of grounds
+
+The whole app follows one rule (one-consistent-look-across-the-app), so a new
+component never has to choose a colour:
+
+- **Where does it sit?** On the frame, the page, or something that floats —
+  that ground is `canvas`, `surface` or `surface-raised`, and only those three
+  are solid. A thing that does not float never wears `surface-raised`.
+- **Anything inside one of them** — an input, a segmented track, code, a
+  terminal strip, your message, a tool call, a card, a hovered row — wears
+  `fill`; selected, pressed or open wears `fill-strong`. Being see-through, the
+  same input is a shade of the menu in a menu and a shade of the page on a page.
+  Nesting one inside another deepens it by itself.
+- **One edge**: `border` (a 1px hairline, or `ring-1 ring-inset ring-border`
+  when it must not take layout). `border-strong` is a control's own outline.
+- **Shadows only on what floats** (`shadow-popover`, `shadow-dialog`). A card,
+  a bubble or a chosen segment gets a hairline, not a shadow.
+- **Colour means something**: accent, status, phase and epic hues mark state,
+  selection and the primary action; never a decorative panel.
 
 `ideation`, `spec` and `implementation` are their own hues (literals, restated
 in the light block); `draft` / `tickets` / `review` / `shipped` are `var()`s onto
@@ -131,7 +151,7 @@ component classes and no runtime styling dependency; `clsx`, `cva` and
 `tailwind-merge` are deliberately absent. `@utility` in `theme.css` is the
 escape hatch for what utilities cannot express (`animate-pop-in`, which also
 sets the Radix transform origin), and the home of the one material: `card` — a
-`fill-card` ground and a hairline edge drawn inside, the radius left to the
+`fill` ground and a hairline edge drawn inside, the radius left to the
 caller — worn by every selected row and tab, a bay of rows and a live drive.
 
 ### Floating primitives (`src/ui/`)
@@ -150,7 +170,7 @@ What they share (`src/ui/floating.ts`): `FLOATING_SURFACE` — `surface-raised`,
 `animate-pop-in`, and `z-[300]`, one band above `Dialog`'s `z-[200]` so a
 picker opened inside settings floats over its backdrop — and the row classes
 `FLOATING_ITEM` + `FLOATING_ITEM_DEFAULT` | `FLOATING_ITEM_DANGER` (32px `text-md`,
-icon + label + trailing slot, `surface-hover` where the keyboard or pointer
+icon + label + trailing slot, `fill` where the keyboard or pointer
 is) | `FLOATING_ITEM_MARKED` (the default's colours without the `icon` grey on
 every icon, for a row led by a coloured mark), `FLOATING_DESCRIBED` (a
 described row's inside: mark, label over a line of what it means, check —
@@ -204,7 +224,7 @@ Every prop list below is the contract; the JSDoc on each export says the same.
 | `SectionLabel` | children, `count`, `action`, `className`, `id`. | 12px medium sentence case; the count in plain `text-tertiary`. `SectionTitle` renders exactly the same. |
 | `NavItem` | `label`; `icon` or `phase`; `meta`; `dot` (tone); `active`; `href` or `onClick`; `actions` (hover/focus-revealed); `onContextMenu`; `onDoubleClick`; `tone` `default` · `quiet` (28px `text-xs` tertiary, no glyph, words lined up under the labels — "Show all (N)"); `title`; `className`. | 36px nav row; the card when `active`. |
 | `ListRow` | `title`; `leading` (a 16px minimum box — a thumbnail takes its own); `subtitle` (inline); `description` (a second line, 12px tertiary); `wrap` (the title wraps — prose); `meta`; `onClick` or `href`; `tooltip`; `label` (accessible name) / `expanded` (`aria-expanded`); `control` (an interactive thing beside the row's button, never inside it; `meta` follows it); `actions` (hover/focus-revealed) + `actionsOverlay` (float over the meta, which fades, instead of reserving width); `active`; `index` (stagger for the first 8 of an initial render); `animate`; `as` `div` · `li` · `article`; `className`. | 44px content row: conversations, projects, tickets, notes; the card when `active`. |
-| `List` | `divided`, `label`, `className`, children. | `divided` rules rows with `border-subtle`. |
+| `List` | `divided`, `label`, `className`, children. | `divided` rules rows with `border`. |
 | `PropertyList` | `items: { label, value, sub?, leading? \| tone? \| phase?, mono? }[]`. | Two quiet columns. |
 | `MetaLine` | `items: ({ text?, strong?, tone? \| icon? \| phase?, mono?, title? } \| false \| null)[]`. | One line of 2–4 facts. |
 | `Tabs` | `items: { id, label, icon?, count?, disabled?, panelId?, tooltip? }[]`, `value`, `onChange`, `size` `sm` · `md`, `label`. | ARIA tablist, roving tabindex, ←/→/Home/End. `tooltip` names a tab whose word can hide (the panel's icon-only tabs); the label stays its accessible name. |
@@ -229,7 +249,7 @@ Every prop list below is the contract; the JSDoc on each export says the same.
 
 | Primitive | Props | Notes |
 |---|---|---|
-| `PageTopbar` | `crumbs` (`Crumb[]`) or `leading`; `tabs`; `actions`. | 44px, `border-subtle` under it. |
+| `PageTopbar` | `crumbs` (`Crumb[]`) or `leading`; `tabs`; `actions`. | 44px, `border` under it. |
 | `Crumbs` | `items: { label, icon?, onClick?, href?, mono? }[]`; `trail`. | Last item is the current page. With `trail` (also on `PageTopbar`) the last item is a quiet part of the one before it: the thread after its feature. |
 | `Page` | `width` `default` 760 · `wide` 1040; `routeKey`; `className`; children. | The scrolling, centred column; rises in once per `routeKey`. |
 | `PageHeader` | `title`, `meta` (MetaLine items or a node), `actions`, children. | Title once, 22/28. |

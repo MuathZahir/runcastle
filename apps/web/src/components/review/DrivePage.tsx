@@ -116,12 +116,12 @@ export function DrivePage({
       {door}
       <IconButton label="Back to the chat" icon={<IconArrowLeft />} tooltipSide="bottom" onClick={onBack} />
       <span className="min-w-0 shrink-[2] truncate px-1 text-sm text-text-secondary">{title}</span>
-      <span className="mx-1 h-4 w-px shrink-0 bg-border-subtle" />
+      <span className="mx-1 h-4 w-px shrink-0 bg-border" />
     </>
   )
   const trailing = (
     <>
-      <span className="mx-1 h-4 w-px shrink-0 bg-border-subtle" />
+      <span className="mx-1 h-4 w-px shrink-0 bg-border" />
       <Button size="sm" icon={<IconStop />} loading={stopping} onClick={onStop}>
         Stop drive
       </Button>

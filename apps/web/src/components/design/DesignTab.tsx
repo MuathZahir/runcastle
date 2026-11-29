@@ -58,7 +58,7 @@ export function DesignTab({
   if (path !== undefined && !open) {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <PanelViewBar className="border-b border-border-subtle">
+        <PanelViewBar className="border-b border-border">
           <Button variant="ghost" size="sm" icon={<IconArrowLeft />} onClick={onList}>
             All designs
           </Button>

@@ -320,7 +320,7 @@ function Page() {
   const theme = useTheme()
   return (
     <div className="flex h-screen flex-col bg-canvas text-text">
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border-subtle px-3 text-sm">
+      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border px-3 text-sm">
         <span className="mr-2 text-text-tertiary">State</span>
         {STATES.map((s) => (
           <Button key={s.key} size="sm" variant="ghost" aria-pressed={state === s.key} onClick={() => setState(s.key)}>

@@ -51,7 +51,7 @@ export function FeatureStatusLine({
         <Tooltip label={status.why} side="bottom" align="start">
           <button
             type="button"
-            className="-mx-1.5 flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover hover:text-text"
+            className="-mx-1.5 flex h-7 min-w-0 cursor-pointer items-center gap-2 rounded-md px-1.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text"
             onClick={open}
           >
             {words}

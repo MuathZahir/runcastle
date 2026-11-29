@@ -169,7 +169,7 @@ export function DriveFailureReport({
       </div>
       {failure.output && (
         <Disclosure title="What the command printed" icon={<IconTerminal />}>
-          <pre className="m-0 max-h-55 overflow-auto rounded-md bg-surface-inset px-3 py-2.5 font-mono text-xs whitespace-pre-wrap text-text-secondary">
+          <pre className="m-0 max-h-55 overflow-auto rounded-md bg-fill px-3 py-2.5 font-mono text-xs whitespace-pre-wrap text-text-secondary">
             {failure.output}
           </pre>
         </Disclosure>
@@ -211,13 +211,13 @@ export function DriveFooter({
   return (
     <>
       {expanded && drive?.devPaneId && (
-        <div className="relative h-60 shrink-0 overflow-hidden border-t border-border-subtle bg-surface-inset animate-fade-in">
+        <div className="relative h-60 shrink-0 overflow-hidden border-t border-border bg-fill animate-fade-in">
           <ErrorBoundary label="dev terminal">
             <TerminalView sessionId={drive.devPaneId} />
           </ErrorBoundary>
         </div>
       )}
-      <div className="flex h-8 shrink-0 items-center gap-3 overflow-hidden border-t border-border-subtle px-3 text-xs text-text-tertiary">
+      <div className="flex h-8 shrink-0 items-center gap-3 overflow-hidden border-t border-border px-3 text-xs text-text-tertiary">
         {drive?.devPaneId && (
           <span className="shrink-0">
             <StatusLabel tone="live">Dev server</StatusLabel>
@@ -277,13 +277,13 @@ export function DriveStateWindow({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-(--topbar-h) shrink-0 items-center gap-1 border-b border-border-subtle px-2">
+      <div className="flex h-(--topbar-h) shrink-0 items-center gap-1 border-b border-border px-2">
         {leading}
         <span className="min-w-0 truncate px-1.5">{state}</span>
         <span className="flex-1" />
         {trailing}
       </div>
-      <div className="flex min-h-65 flex-1 flex-col items-center justify-center overflow-auto bg-surface-inset px-8 py-10">
+      <div className="flex min-h-65 flex-1 flex-col items-center justify-center overflow-auto bg-fill px-8 py-10">
         {children}
       </div>
       {footer}

@@ -83,7 +83,7 @@ export function WorkingNow({ agents, currentProjectId, onOpen, now: fixedNow }: 
           aria-label={`${words}: show who`}
           className={cx(
             'flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-sm',
-            'transition-colors duration-(--dur-1) ease-app hover:bg-surface-hover data-[state=open]:bg-surface-hover',
+            'transition-colors duration-(--dur-1) ease-app hover:bg-fill data-[state=open]:bg-fill-strong',
           )}
         >
           <span className="inline-flex size-4 shrink-0 items-center justify-center">

@@ -225,7 +225,7 @@ function DesignSidebar({
 function Panel({ went, draft, setDraft }: { went: Went | null; draft: NewDraft; setDraft: (d: NewDraft) => void }) {
   return (
     <section className="my-2 mr-2 flex min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-surface">
-      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border-subtle px-3 text-sm text-text-secondary">
+      <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border px-3 text-sm text-text-secondary">
         {went?.kind === 'epic' && <EpicGlyph small color={went.chat.color} icon={went.chat.icon} />}
         <span className="truncate">
           {went?.kind === 'epic' ? went.chat.title : went?.kind === 'feature' ? went.f.title : went?.kind === 'page' ? went.words : 'New'}
@@ -274,7 +274,7 @@ function DesignPanel({
   const pill = (on: boolean) =>
     cx(
       'h-6 cursor-pointer rounded-md px-2 text-left whitespace-nowrap',
-      on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary',
+      on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary',
     )
   if (!open)
     return (

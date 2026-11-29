@@ -53,9 +53,9 @@ export function MomentBar<T extends { key: string; label: string }>({
 }) {
   const theme = useTheme()
   const chip = (on: boolean) =>
-    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover hover:text-text-secondary')
+    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-fill-strong text-text' : 'hover:bg-fill hover:text-text-secondary')
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border-subtle px-3 py-2 text-xs text-text-tertiary">
+    <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-3 py-2 text-xs text-text-tertiary">
       <span className="mr-2 shrink-0">Moment</span>
       {moments.map((m) => (
         <button key={m.key} type="button" onClick={() => onPick(m.key)} className={chip(m.key === current)}>

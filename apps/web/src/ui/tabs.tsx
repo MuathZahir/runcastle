@@ -94,7 +94,7 @@ export function Tabs<T extends string>({
               'inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg font-medium whitespace-nowrap',
               'transition-colors duration-(--dur-1) ease-app disabled:cursor-not-allowed disabled:text-text-disabled',
               TAB_SIZE[size],
-              selected ? 'card text-text' : 'text-text-tertiary enabled:hover:bg-surface-hover enabled:hover:text-text',
+              selected ? 'card text-text' : 'text-text-tertiary enabled:hover:bg-fill enabled:hover:text-text',
             )}
           >
             {it.icon && (

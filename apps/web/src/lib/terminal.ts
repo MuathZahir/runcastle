@@ -280,22 +280,20 @@ type Resolved = 'dark' | 'light'
  */
 const TOKEN_FALLBACK: Record<Resolved, Record<string, string>> = {
   dark: {
-    '--color-surface-inset': '#04060b',
+    '--color-surface': '#080c13',
     '--color-text': '#eceef4',
     '--color-accent': '#4f8ef7',
     '--color-accent-subtle': '#16213a',
-    '--color-border-strong': '#293243',
     '--color-danger-text': '#f06363',
     '--color-success-text': '#46b67a',
     '--color-warning-text': '#e2a53b',
     '--color-accent-text': '#7aaafa',
   },
   light: {
-    '--color-surface-inset': '#f4f6f9',
+    '--color-surface': '#ffffff',
     '--color-text': '#161a24',
     '--color-accent': '#3a7ef0',
     '--color-accent-subtle': '#ecf2fe',
-    '--color-border-strong': '#cdd2de',
     '--color-danger-text': '#c42828',
     '--color-success-text': '#137745',
     '--color-warning-text': '#9c5600',
@@ -358,22 +356,22 @@ function tokenReader(resolved: Resolved): (name: string) => string {
 
 /**
  * The xterm palette for the painted theme, derived from the design tokens:
- * ground `surface-inset`, ink `text`, cursor `accent`, selection
- * `accent-subtle` (`border-strong` once the terminal loses focus — a solid
- * grey, since xterm cannot read the see-through `surface-selected`), and the
+ * ground `surface` (the page it fills; xterm cannot read the see-through
+ * `fill`), ink `text`, cursor `accent`, selection `accent-subtle` (focused or
+ * not), and the
  * status and accent word colours (`-text` peers, since program output is
  * words) as red/green/yellow/blue. Read at call time, so
  * calling it again after `<html data-theme>` flips re-themes a live terminal.
  */
 export function terminalTheme(resolved: Resolved, read = tokenReader(resolved)): TerminalTheme {
-  const ground = read('--color-surface-inset')
+  const ground = read('--color-surface')
   return {
     background: ground,
     foreground: read('--color-text'),
     cursor: read('--color-accent'),
     cursorAccent: ground,
     selectionBackground: read('--color-accent-subtle'),
-    selectionInactiveBackground: read('--color-border-strong'),
+    selectionInactiveBackground: read('--color-accent-subtle'),
     red: read('--color-danger-text'),
     green: read('--color-success-text'),
     yellow: read('--color-warning-text'),

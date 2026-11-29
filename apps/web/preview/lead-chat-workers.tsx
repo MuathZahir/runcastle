@@ -90,7 +90,7 @@ function LeadChat({ state }: { state: StateKey }) {
   }, [state])
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={FEATURE}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={FEATURE}>
       <PageTopbar
         crumbs={[{ label: FEATURE }, { label: 'Lead' }]}
         trail

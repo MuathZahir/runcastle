@@ -214,7 +214,7 @@ export function DropdownMenuSubTrigger({
       className={cx(
         FLOATING_ITEM,
         mark ? FLOATING_ITEM_MARKED : FLOATING_ITEM_DEFAULT,
-        'data-[state=open]:bg-surface-hover',
+        'data-[state=open]:bg-fill',
         className,
       )}
       {...props}

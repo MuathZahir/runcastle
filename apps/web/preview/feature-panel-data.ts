@@ -66,7 +66,7 @@ const ticket = (seq: number, title: string, status: Ticket['status'], over: Part
 const GOAL: Record<number, Partial<Ticket>> = {
   1: {
     goal: 'Hover and selection become see-through shades of the text colour, a selected row wears the card, and rows read at 14px, all from `theme.css`.',
-    acceptanceCriteria: ['`surface-hover` and `surface-selected` are see-through in both themes', 'A `card` utility draws the fill and the hairline edge', 'A `md` 14/20 type step exists'],
+    acceptanceCriteria: ['`fill` and `fill-strong` are see-through in both themes', 'A `card` utility draws the fill and the hairline edge', 'A `md` 14/20 type step exists'],
     digest: 'Moved hover and selection onto see-through shades and named the card once. The contrast test now blends a see-through ground over the canvas before it measures.',
   },
   5: {

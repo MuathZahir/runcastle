@@ -254,7 +254,7 @@ function Scaled({ src, width, height }: { src: string; width: number; height: nu
         <iframe
           title="Frame"
           src={src}
-          className="absolute top-0 left-1/2 rounded-lg border border-border-subtle"
+          className="absolute top-0 left-1/2 rounded-lg border border-border"
           style={{ width: w, height: h, transform: `translateX(-50%) scale(${scale})`, transformOrigin: 'top center' }}
         />
       )}

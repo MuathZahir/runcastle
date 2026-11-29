@@ -265,7 +265,7 @@ export function NoteCapture({
           {/* Starts as the palette's one line and grows downward with the note:
               the pencil stays on the first line, and the field's vertical
               padding makes a one-line field exactly the row's `h-13`. */}
-          <div className="flex items-start gap-3 border-b border-border-subtle px-4">
+          <div className="flex items-start gap-3 border-b border-border px-4">
             <span className="flex h-13 shrink-0 items-center text-icon">
               <IconPencil size={16} />
             </span>
@@ -299,7 +299,7 @@ export function NoteCapture({
                 <img
                   src={staged.preview}
                   alt="the picture this note will carry"
-                  className="h-5 w-8 rounded-sm bg-surface-inset object-cover"
+                  className="h-5 w-8 rounded-sm bg-fill object-cover"
                 />
                 Screenshot
                 <IconButton size="sm" label="Remove the picture" icon={<IconX />} onClick={drop} />

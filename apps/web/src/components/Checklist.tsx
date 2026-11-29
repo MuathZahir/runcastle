@@ -54,7 +54,7 @@ export function ChecklistRow({
       {...(field ? { 'data-field': field } : {})}
       className={cx(
         'grid grid-cols-[28px_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2.5 py-3 [counter-increment:checklist]',
-        'border-t border-border-subtle first:border-t-0',
+        'border-t border-border first:border-t-0',
         flash && HIGHLIGHT_RING,
       )}
     >
@@ -86,7 +86,7 @@ export function ChecklistRow({
 /** The numbered list a set of {@link ChecklistRow}s sits in. */
 export function Checklist({ children }: { children: ReactNode }) {
   return (
-    <ol className="m-0 list-none border-t border-border-subtle p-0 [counter-reset:checklist]">
+    <ol className="m-0 list-none border-t border-border p-0 [counter-reset:checklist]">
       {children}
     </ol>
   )
@@ -110,7 +110,7 @@ export function RowTerminal({
 }) {
   return (
     <div className="col-span-full flex flex-col gap-2">
-      <div className="h-70 overflow-hidden rounded-md border border-border bg-surface-inset animate-rise-in">
+      <div className="h-70 overflow-hidden rounded-md border border-border bg-fill animate-rise-in">
         <ErrorBoundary label={label}>
           <TerminalView sessionId={sessionId} onEnded={onEnded} />
         </ErrorBoundary>
@@ -129,7 +129,7 @@ export function RowTerminal({
 /** A command to run, as code, with the one action on it: copy. */
 export function CommandLine({ command, onCopy }: { command: string; onCopy: () => void }) {
   return (
-    <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-surface-inset py-0.5 pr-0.5 pl-2">
+    <span className="inline-flex max-w-full min-w-0 items-center gap-1 rounded-md bg-fill py-0.5 pr-0.5 pl-2">
       <code className="min-w-0 truncate font-mono text-xs text-text-secondary" title={command}>
         {command}
       </code>

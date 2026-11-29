@@ -49,7 +49,7 @@ function Page() {
 
   return (
     <div className="flex h-dvh flex-col bg-canvas p-2">
-      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label="Orchestrator">
+      <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label="Orchestrator">
         <PageTopbar crumbs={[{ label: 'Orchestrator', icon: <IconOrchestrator /> }, { label: 'Export notes as PDF' }]} trail />
         <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
           <ChatThread

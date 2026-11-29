@@ -49,7 +49,7 @@ export function ApprovalMeter({ designs, className }: { designs: readonly Design
               key={d.id}
               className={cx(
                 'h-full min-w-1.5 flex-1 rounded-full transition-colors duration-(--dur-3)',
-                d.state === 'approved' ? 'bg-success' : 'bg-fill-well',
+                d.state === 'approved' ? 'bg-success' : 'bg-fill',
               )}
             />
           ))}
@@ -67,10 +67,10 @@ export function DesignPicture({ design, className }: { design: Pick<DesignEntry,
     <img
       src={design.picture}
       alt={design.title}
-      className={cx('block aspect-[16/10] w-full bg-surface-inset object-cover object-top', className)}
+      className={cx('block aspect-[16/10] w-full bg-fill object-cover object-top', className)}
     />
   ) : (
-    <span className={cx('grid aspect-[16/10] w-full place-items-center bg-surface-inset text-icon', className)}>
+    <span className={cx('grid aspect-[16/10] w-full place-items-center bg-fill text-icon', className)}>
       <IconPen size={18} />
     </span>
   )
@@ -82,7 +82,7 @@ export function DesignPicture({ design, className }: { design: Pick<DesignEntry,
  */
 function FramedPicture({ design }: { design: DesignEntry }) {
   return (
-    <span className="relative block overflow-hidden rounded-md ring-1 ring-border-subtle transition-shadow duration-(--dur-1) group-hover/card:ring-border-strong">
+    <span className="relative block overflow-hidden rounded-md ring-1 ring-border transition-shadow duration-(--dur-1) group-hover/card:ring-border-strong">
       <DesignPicture design={design} />
       <span className="absolute inset-0 grid place-items-center bg-[color-mix(in_oklab,black_40%,transparent)] opacity-0 transition-opacity duration-(--dur-2) group-hover/card:opacity-100">
         <span className="inline-flex items-center gap-1.5 text-sm font-medium text-white">
@@ -125,7 +125,7 @@ export function DesignCard({
         onClick={onOpen}
         className={cx(
           WELL,
-          'group/card flex w-full max-w-[520px] min-w-0 cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors duration-(--dur-1) hover:bg-surface-hover animate-rise-in',
+          'group/card flex w-full max-w-[520px] min-w-0 cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors duration-(--dur-1) hover:bg-fill animate-rise-in',
         )}
       >
         <IconPen size={16} className="shrink-0 text-accent" />
@@ -147,7 +147,7 @@ export function DesignCard({
       style={rise as CSSProperties | undefined}
       className={cx(
         WELL,
-        'group/card flex w-full max-w-[520px] min-w-0 cursor-pointer flex-col gap-2 p-2 text-left transition-colors duration-(--dur-1) hover:bg-surface-hover animate-rise-in [animation-delay:calc(var(--i,0)*20ms)]',
+        'group/card flex w-full max-w-[520px] min-w-0 cursor-pointer flex-col gap-2 p-2 text-left transition-colors duration-(--dur-1) hover:bg-fill animate-rise-in [animation-delay:calc(var(--i,0)*20ms)]',
       )}
     >
       <FramedPicture design={design} />

@@ -81,7 +81,7 @@ function WorkerChat({ moment, goHandedBack }: { moment: WorkerMoment; goHandedBa
     </div>
   )
   return (
-    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border-subtle bg-canvas" aria-label={w.label}>
+    <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas" aria-label={w.label}>
       <PageTopbar
         crumbs={[{ label: FEATURE }, { label: w.label }]}
         trail
@@ -120,10 +120,10 @@ function Page() {
     history.replaceState(null, '', `?state=${k}`)
   }
   const chip = (on: boolean) =>
-    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-surface-selected text-text' : 'hover:bg-surface-hover/50 hover:text-text-secondary')
+    cx('h-6 shrink-0 cursor-pointer rounded-md px-2', on ? 'bg-fill-strong text-text' : 'hover:bg-fill/50 hover:text-text-secondary')
   return (
     <div className="flex h-screen flex-col bg-canvas">
-      <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border-subtle px-3 text-xs whitespace-nowrap text-text-tertiary">
+      <div className="flex h-10 shrink-0 items-center gap-1 overflow-x-auto border-b border-border px-3 text-xs whitespace-nowrap text-text-tertiary">
         {MOMENTS.map((m) => (
           <button key={m.key} type="button" onClick={() => go(m.key)} className={chip(m.key === key)}>
             {m.label}

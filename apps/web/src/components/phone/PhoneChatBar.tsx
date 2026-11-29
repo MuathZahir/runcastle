@@ -88,7 +88,7 @@ export function PhoneChatBar({
   )
   const statusClass = 'flex min-w-0 items-center gap-1.5 self-start text-xs text-text-tertiary'
   return (
-    <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-1.5">
+    <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border bg-surface px-1.5">
       <IconButton label="Back to the list" size="lg" icon={<IconArrowLeft />} onClick={onBack} />
       {/* The title opens the chat switcher, the status what it refers to: two taps, so two buttons. */}
       <div className="flex min-w-0 flex-1 flex-col px-1">
@@ -184,7 +184,7 @@ export function PhoneViewScreen({
 }) {
   return (
     <section aria-label={title} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border-subtle bg-surface px-1.5">
+      <header className="flex h-13 shrink-0 items-center gap-1 border-b border-border bg-surface px-1.5">
         <IconButton label="Back to the chat" size="lg" icon={<IconArrowLeft />} onClick={onBack} />
         <div className="flex min-w-0 flex-1 flex-col px-1">
           <span className="truncate text-md font-medium text-text">{title}</span>
