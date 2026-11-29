@@ -23,3 +23,14 @@ Involve me in: Everything
 ## Build notes
 
 The notes send already goes through the one lead-delivery path; it now sets the same steer flag the epic's messages use. Like a typed message, it still waits out a compaction and the usage limit, and a runtime that cannot steer queues it as before. The chat's plain runcastle line gains the existing "Sent into the running turn" label when its prompt was steered. Tested at the lead-delivery seam with the fake agent: a send during a running turn reaches that turn, a runcastle notice in the same turn still waits.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 4 commits · 7 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **A runcastle notice kept by an earlier failed delivery rides into the running turn with the steered drive notes** (observation, low) — open
