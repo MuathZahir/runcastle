@@ -9,3 +9,23 @@ Reproduce with that scenario, and prove the fix by loading the address many time
 Must not swallow: other landing changes, or any redesign of the screens.
 
 Involve me in: Nothing
+
+## Decisions
+
+### 1. The address beats the landing, every time
+**Decision:** A reload or a pasted link to a chat (`?thread=<id>`) opens that chat whenever it is one of the project's chats, whatever the project would otherwise land on (the newest chat, a New chat waiting on a routing card). A link to a chat the project does not have falls through to the usual landing, as today.
+**Why:** Agents point the human at chats with links, so a link must be exact. Chosen over leaving the order to chance.
+**Decided without you.** Alternative: none worth keeping; the old behaviour was a race, not a rule.
+
+### 2. On a phone, the home's address opens the feature list
+**Decision:** Loading the project home's address (the chat page with no chat named) on a phone lands on the feature list, as a-home-screen-worth-opening decision 6 says, not on the newest epic chat. Only loading the address changes: Back and Forward on the phone keep today's behaviour.
+**Why:** The brief names it; the phone's list is its only navigation. Back and Forward are other landing changes the brief says not to swallow.
+**Decided without you.** Alternative: also send the phone's Back to the home address to the list.
+
+## Build notes
+
+The cause: on a load, the project shell renders a stored guess of the page before it has landed on the address. When the project's Orchestrator page is that guess, it landed on its newest active chat as soon as its lists arrived, and that pick wiped the address's chat before the address was even read. Whether the lists arrived before the shell landed decided each load, hence 4 of 5.
+
+The fix is in two places. The hook that reads the chat from the address (`useAddressedThread`) no longer lets a pick made before the address is read erase it, and the Orchestrator page does not land on a chat until the address is read. The phone fix is one branch in the shell's landing.
+
+Tests: a component test for the hook (a pick before the shell lands, then the address wins), and the shell's landing on a phone. Proof in the real app: the "New work finds its own home" scenario, its epic's chat address loaded many times by a browser subagent, every load on the epic.
