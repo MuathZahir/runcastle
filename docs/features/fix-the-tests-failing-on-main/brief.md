@@ -15,3 +15,26 @@ About twenty features merged into main after 2026-11-23. Run the whole suite fir
 Any behaviour change to restarts, stalled-turn recovery or chat rendering beyond what the failing tests pin. If a test fails because the code is wrong in a way that changes behaviour the human would notice, stop and say so instead of merging.
 
 Involve me in: Nothing
+
+## Decisions
+
+### 1. Which tests fail on main today
+**Decision:** Four server tests and one web test fail when run, some only some of the time. Restart-carry-on's "leaves a human Stop and an archive stopped by them, and wakes neither" fails every run. Workers-recovery's three "a stalled turn" cases fail whenever they run beside other tests, and the full run caught them some of the time. Chat-typing-renders' "redraws no message for a key" fails on a loaded machine. Nothing else fails.
+**Why:** A full run on main (5652 passed, 1 failed), then the three files run together three times (3 or 4 failed each time).
+**Decided without you.**
+
+### 2. The restart and stalled-turn failures were the code's fault, and the fix stays in scope
+**Decision:** The code was wrong. A turn logs "started", then takes a snapshot of the folder (tens to hundreds of milliseconds), and only then sends the message to the agent. A cancel in that gap reaches an agent with no turn running, which drops it. So a human Stop pressed in that gap did nothing, and the turn worked on. The stall timer also started before the snapshot, so a slow snapshot counted as the agent's silence, and the stall's cancel was lost the same way. The fix: a Stop in that gap ends the turn there ("Stopped by you"), and the agent never gets the message. The stall timer starts once the message is sent.
+**Why:** This is the behaviour the failing tests already pin. A Stop now does what it says, and the stall bound (minutes in real use) is unchanged. Nothing changes that the human would notice beyond Stop working in a window that used to swallow it, so the brief's "stop instead of merging" rule does not apply.
+**Decided without you.** Alternative: send the message, then the cancel right behind it, so the agent hears both. Rejected because the agent could start acting on the message first.
+
+### 3. The chat typing failure was the test's fault
+**Decision:** The test draws a 150-turn chat in a fake browser and counts redraws. It needs 5 to 8 seconds on a loaded machine, past vitest's 5-second default, so it now gets 30 seconds. The redraw counts it checks were right every time.
+**Why:** It pins how many messages redraw, never how fast. Making the chat shorter would weaken what it checks.
+**Decided without you.** Alternative: fewer turns.
+
+## Build notes
+
+The lead built it alone. The fix is in the agent host's turn start (`packages/server/src/threads/host.ts`). A turn cancelled before its message goes out ends the way a turn still waiting for its usage slot already did. That ending is now shared and gives back the turn's slot. A new test file, `agent-host-unheard-cancel.test.ts`, holds the snapshot open on purpose, so the gap is certain. It fails on the old code and passes on the new.
+
+Checks: typecheck plus the full vitest run, with the inherited RUNCASTLE_* asset paths unset.
