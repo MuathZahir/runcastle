@@ -7,9 +7,10 @@ import { workerPreviewPath } from '../../routes/design-pass-paths'
 import { phoneDesignPort } from '../../services/phone-link'
 import { publicProcedure, router } from '../context'
 import { threadNeed } from '../../threads/read'
+import { getLimitHold } from '../../launcher/sessions'
 
-/** A worker as the web lists it: its row, its preview's entry path and port, and any account hold it waits behind. */
-type ListedWorker = WorkerRow & { previewPath: string | null; passPort: number; heldBy: string | null; placement: WorkerPlacement | null; need: Need | null; turnRunning: boolean }
+/** A worker as the web lists it: its row, its preview's entry path and port, any account hold it waits behind, and when the usage limit lets its chat carry on. */
+type ListedWorker = WorkerRow & { previewPath: string | null; passPort: number; heldBy: string | null; placement: WorkerPlacement | null; need: Need | null; turnRunning: boolean; limitUntil: number | null }
 
 function listed(ctx: AppCtx, w: WorkerRow): ListedWorker {
   return {
@@ -21,6 +22,8 @@ function listed(ctx: AppCtx, w: WorkerRow): ListedWorker {
     need: threadNeed(ctx, w),
     // A worker `working` by status with no turn running reads Idle (needs-you decision 6).
     turnRunning: turnRunning(ctx, w.id),
+    // The usage limit holds its chat until then: it reads "Waiting for the usage limit", not Idle.
+    limitUntil: getLimitHold(ctx, w.id)?.at ?? null,
   }
 }
 

@@ -1121,19 +1121,32 @@ export type WorkerStatus = z.infer<typeof WorkerStatus>
  */
 export const IN_PLAY_WORKER_STATUSES: readonly WorkerStatus[] = ['needs-you', 'failed', 'stalled', 'working', 'queued']
 
-/** A worker's status as it shows: its stored one, or `idle` for one in play with no turn running. */
-export type ShownWorkerStatus = WorkerStatus | 'idle'
+/**
+ * A worker's status as it shows: its stored one, `idle` for one in play with no
+ * turn running, or `usage-limit` for one the usage limit holds (it carries on
+ * by itself when the limit resets). Not `heldBy`, a queued worker waiting for a slot.
+ */
+export type ShownWorkerStatus = WorkerStatus | 'idle' | 'usage-limit'
 
 /**
  * A worker's status as every view shows it, the lead's and the orchestrator's
  * as well as the web's (needs-you-is-the-agent-s-call decision 6;
  * a-worker-never-shows-working-with-nothing-running decision 1): its own need,
- * else Working only while a turn of it runs, else Idle; a settled, queued,
- * failed or stalled worker its own word.
+ * else Working only while a turn of it runs, else Waiting for the usage limit
+ * while the limit holds its chat, else Idle; a settled, queued, failed or
+ * stalled worker its own word.
  */
-export function shownWorkerStatus(w: { status: WorkerStatus; need?: { why: string } | null; turnRunning?: boolean }): ShownWorkerStatus {
+export function shownWorkerStatus(w: {
+  status: WorkerStatus
+  need?: { why: string } | null
+  turnRunning?: boolean
+  limitUntil?: number | null
+}): ShownWorkerStatus {
   if (w.need) return 'needs-you'
-  if (w.status === 'working' || w.status === 'needs-you') return w.turnRunning ? 'working' : 'idle'
+  if (w.status === 'working' || w.status === 'needs-you') {
+    if (w.turnRunning) return 'working'
+    return w.limitUntil !== null && w.limitUntil !== undefined ? 'usage-limit' : 'idle'
+  }
   return w.status
 }
 

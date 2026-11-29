@@ -58,17 +58,55 @@ export function quietAlertDue(s: QuietSnapshot): boolean {
   return !s.needsYou && stoppedFeatures(s).length > 0
 }
 
-/** "14:05", the time a hold lifts, in the server's local time. */
+/** "14:05", the time a hold lifts, in the local time of whoever reads it. */
 export function clockTime(at: number): string {
   const d = new Date(at)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const
+
+/** Local midnight of the day `at` falls on. */
+function dayOf(at: number): number {
+  const d = new Date(at)
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+}
+
+/**
+ * When a hold lifts, in words: "14:05" today, "tomorrow 14:05", "Tue 14:05"
+ * within the week, else "3 Dec 14:05". In the local time of whoever reads it.
+ */
+export function resumeTime(at: number, now: number = Date.now()): string {
+  const clock = clockTime(at)
+  const days = Math.round((dayOf(at) - dayOf(now)) / 86_400_000)
+  if (days <= 0) return clock
+  if (days === 1) return `tomorrow ${clock}`
+  const d = new Date(at)
+  if (days < 7) return `${WEEKDAYS[d.getDay()]} ${clock}`
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${clock}`
+}
+
+/** What a chat, worker or feature the usage limit holds says it is doing, short. */
+export const USAGE_LIMIT_WORDS = 'Waiting for the usage limit'
+
+/**
+ * The one status line for a chat, worker or feature the usage limit holds
+ * until `until` (ms): short, "Waiting for the usage limit"; long, with when it
+ * resumes, "Waiting for the usage limit · resumes 14:05" ("· resumes tomorrow
+ * 14:05" on another day). A wake already past says only the short form: the
+ * retry is due, and no time is left to give.
+ */
+export function usageLimitWords(until: number | null | undefined, form: 'short' | 'long' = 'long', now: number = Date.now()): string {
+  if (form === 'short' || until === null || until === undefined || until <= now) return USAGE_LIMIT_WORDS
+  return `${USAGE_LIMIT_WORDS} · resumes ${resumeTime(until, now)}`
+}
+
 /** A reason in the alert's words (decision 8). */
-export function quietReasonWords(reason: QuietReason, time: (at: number) => string = clockTime): string {
+export function quietReasonWords(reason: QuietReason, time: (at: number) => string = (at) => resumeTime(at)): string {
   switch (reason.kind) {
     case 'limit':
-      return `held for the usage limit until ${time(reason.until)}`
+      return `waiting for the usage limit, resumes ${time(reason.until)}`
     case 'worker':
       return reason.stalled ? 'a worker stalled' : 'a worker stopped mid-assignment'
     case 'merge':
@@ -80,10 +118,10 @@ export function quietReasonWords(reason: QuietReason, time: (at: number) => stri
 
 /**
  * The alert's one line when its rule holds, else null: "Nothing is running: 2
- * features stopped. Search: held for the usage limit until 14:05. Header: a
+ * features stopped. Search: waiting for the usage limit, resumes 14:05. Header: a
  * worker stopped mid-assignment."
  */
-export function quietAlertLine(s: QuietSnapshot, time: (at: number) => string = clockTime): string | null {
+export function quietAlertLine(s: QuietSnapshot, time: (at: number) => string = (at) => resumeTime(at)): string | null {
   if (!quietAlertDue(s)) return null
   const stopped = stoppedFeatures(s)
   const count = stopped.length === 1 ? '1 feature stopped' : `${stopped.length} features stopped`

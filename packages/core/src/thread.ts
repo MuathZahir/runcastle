@@ -824,6 +824,11 @@ export interface ThreadEntry {
    * Null when it waits on nobody.
    */
   need: Need | null
+  /**
+   * When the usage limit holds this chat, when its wake fires (ms): it waits
+   * for the limit and carries on then. Absent when nothing holds it.
+   */
+  limitUntil?: number
   /** A project chat's epic colour (epics-that-look-alive decision 2); absent on other roles and on rows from before colours. */
   color?: EpicColor
   /** A project chat's epic icon (decision 1); absent until one is picked, when it wears the default. */

@@ -115,7 +115,7 @@ describe('the quiet watcher', () => {
     start()
     after(QUIET)
     expect(waitOf(ctx, epic)?.why).toBe(
-      'Nothing is running: 3 features stopped. Search: held for the usage limit until 14:05. Header: a worker stopped mid-assignment. Merge me: ready and waiting on a merge.',
+      'Nothing is running: 3 features stopped. Search: waiting for the usage limit, resumes 14:05. Header: a worker stopped mid-assignment. Merge me: ready and waiting on a merge.',
     )
   })
 
