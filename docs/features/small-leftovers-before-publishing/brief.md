@@ -16,3 +16,30 @@ For each, say in the review package whether it was already fixed by a later feat
 - The message box's glass strength and corners: the human's open choice.
 
 Involve me in: Nothing
+
+## Decisions
+
+Check first: 1, 2
+
+### 1. Each mark in an epic's foot carries its own count
+**Decision:** The foot's work-in-motion token shows one mark per state, each with its own bare count, in the old priority order: failed, stuck, working, held by the usage limit, then the hollow ring for idle and up next. Empty states are left out. Two features with one failed read "⚠ 1 ◌ 1", never "⚠ 2". It stays one button that opens the same drawer, with marks and bare counts and no words (a-calmer-sidebar-again decision 6). Its hover words gain "failed" and "stuck", so they match the marks.
+**Why:** It says what is true at a glance and keeps the sidebar as quiet as that feature made it. Chosen over splitting it into one token per state, which would put several buttons on one drawer.
+**Decided without you.** Alternative: keep one mark, and count only the features that mark means.
+
+### 2. An old empty New chat drops the home's heading
+**Decision:** "What are we building?" shows only with the home's dot field and quick access: on the New screen and in the chat just born from it. An older empty New chat opened from the epics list shows the plain empty chat ("New chat") with the composer.
+**Why:** The home's address is the chat page with no chat named, and an address naming a chat is that chat, not a second home (a-home-screen-worth-opening's tests say so). Showing a second full home inside another chat would make the two hard to tell apart.
+**Decided without you.** Alternative: give that chat the full home look, with dots and quick access.
+
+### 3. The epic picker and the server already share one rule
+**Decision:** No change. The routing card's picker and the server that accepts a home both call one rule in core (`epicIsOpen`): a project chat that is not hidden, completed or archived, and is named or holds a feature. "Close and delete epics" made it shared and tests it on the server side.
+**Why:** The review finding is already fixed by that later feature.
+**Decided without you.** Alternative: none worth taking.
+
+## Build notes
+
+The foot fix lives in the sidebar's epic card. One function sorts each feature in motion into exactly one state, highest first, and both the marks and the hover words read from it. The older fold row already shows its counts in words, so it is left alone. Tested in the sidebar's component tests: a failed and an idle feature give two marks with "1" each, and the hover names both.
+
+The heading fix is in the project chat. It passes the home's heading as the empty state only when the home is passed with it, so any other empty project chat falls back to the thread's plain empty state. Tested in the home landing tests: an empty unnamed chat opened by its address shows no heading and no quick access.
+
+I build both myself; they are small. The review is a subagent review of the diff, its defects recorded as findings.
