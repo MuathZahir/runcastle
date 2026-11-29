@@ -34,6 +34,7 @@ vi.mock('../src/trpc', () => ({
       testDrive: { useMutation: () => ({ isPending: false, mutate: data.stop }) },
       list: { useQuery: () => ({ data: data.features, isLoading: false }) },
       archive: { useMutation: () => ({ mutate: data.archive }) },
+      moveToEpic: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
       unarchive: { useMutation: () => ({ mutate: data.unarchive }) },
       delete: { useMutation: () => ({ isPending: false, mutate: vi.fn() }) },
     },

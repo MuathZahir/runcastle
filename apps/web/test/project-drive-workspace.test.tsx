@@ -198,6 +198,7 @@ vi.mock('../src/trpc', () => {
         sendCall: { useMutation: mutation },
         testDrive: { useMutation: mutation },
         archive: { useMutation: mutation },
+        moveToEpic: { useMutation: mutation },
         unarchive: { useMutation: mutation },
         delete: { useMutation: mutation },
       },

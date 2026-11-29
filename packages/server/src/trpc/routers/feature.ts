@@ -4,6 +4,7 @@ import { endSession, launchSession } from '../../launcher/launcher'
 import { listFeatureSessions } from '../../services/conversations'
 import { setDependencies, setUpNext } from '../../services/dependencies'
 import { sendDriveCall } from '../../services/drive-call'
+import { joinEpic } from '../../services/epic-take'
 import * as features from '../../services/features'
 import * as git from '../../services/git'
 import { setEpicInvolvement, setInvolvement } from '../../services/involvement'
@@ -57,6 +58,16 @@ export const featureRouter = router({
   setInvolvement: publicProcedure
     .input(z.object({ featureId: z.string(), level: InvolvementSchema }))
     .mutation(({ ctx, input }) => setInvolvement(ctx, input.featureId, input.level)),
+
+  // "Move to an epic" (an-epic-can-take-a-feature-that-has-no-epic decision 5):
+  // a feature with no epic joins an open one, by the same path as the epic's
+  // `take_feature`. The epic is not woken (decision 9).
+  moveToEpic: publicProcedure
+    .input(z.object({ featureId: z.string(), chatId: z.string() }))
+    .mutation(({ ctx, input }) => {
+      const { feature, chatId, epicName } = joinEpic(ctx, input.featureId, input.chatId, 'human')
+      return { featureId: feature.id, chatId, epicName }
+    }),
 
   // "Set all to…" on an epic (decisions 4, 7): every feature of the epic that
   // is neither shipped nor archived. No undo.
