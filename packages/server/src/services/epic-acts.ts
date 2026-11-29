@@ -10,7 +10,8 @@ import { chatNameOf } from '../threads/chat-name'
  * messaging the lead and merging pass on them; a brief edit passes only while
  * the feature is a draft, since a started feature's brief is the lead's and
  * the human's. Creating needs no check (what it creates is its own), and
- * reading any feature of the project is not gated.
+ * reading any feature of the project is not gated. A feature with no epic
+ * becomes the epic's through `take_feature` (`joinEpic`).
  */
 export type EpicAction = 'start' | 'brief' | 'dependencies' | 'message' | 'merge'
 
@@ -27,12 +28,20 @@ export function mayAct(
   action: EpicAction,
 ): { ok: true } | { ok: false; reason: string } {
   if (feature.chatId !== chatId) {
-    const whose = feature.chatId ? `the epic "${chatNameOf(ctx, feature.chatId)}"` : 'no epic (the human made it with New feature)'
+    if (!feature.chatId) {
+      // The one way in (an-epic-can-take-a-feature-that-has-no-epic decision 10): `take_feature`, when the human asked.
+      return {
+        ok: false,
+        reason:
+          `\`${feature.slug}\` is not one of this epic's features (it belongs to no epic), so nothing was done. ` +
+          `If the human asked you to run it, take it first with take_feature; otherwise link them to its chat: ${featureLink(feature)}.`,
+      }
+    }
     return {
       ok: false,
       reason:
-        `\`${feature.slug}\` is not one of this epic's features (it belongs to ${whose}), so nothing was done. ` +
-        `Link the human to its chat: ${featureLink(feature)}.`,
+        `\`${feature.slug}\` is not one of this epic's features (it belongs to the epic "${chatNameOf(ctx, feature.chatId)}"), ` +
+        `so nothing was done. Link the human to its chat: ${featureLink(feature)}.`,
     }
   }
   if (action === 'brief' && feature.status !== 'draft') {

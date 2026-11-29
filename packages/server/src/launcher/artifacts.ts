@@ -943,7 +943,7 @@ export const SESSION_START_SOURCES = ['startup', 'resume', 'clear', 'compact', '
  * - `permissions.deny` blocks the pack entry skills that belong to OTHER session
  *   kinds ({@link entrySkillDenyRules}) — the enforcement behind flipping their
  *   `disable-model-invocation` frontmatter to false.
- * - `command` = `bun --no-env-file run "<abs hook-client.ts>" <route-event>` (`bunHookCommand`) where the route
+ * - `command` = `bun --no-env-file "--config=<empty bunfig>" run "<abs hook-client.ts>" <route-event>` (`bunHookCommand`) where the route
  *   event is the kebab-case `/api/hooks/:event` segment the client POSTs to —
  *   except `send-guard`, which the client answers itself and never posts.
  * - `SessionStart` is registered for EVERY source (see

@@ -45,10 +45,15 @@ describe('the project skill', () => {
     for (const file of pointers) expect(existsSync(join(projectDir(), 'references', file)), file).toBe(true)
   })
 
+  // an-epic-can-take-a-feature-that-has-no-epic decision 2: take_feature is back, only when the human asks.
+  it('takes a feature with no epic only when the human asks', () => {
+    expect(read('project', 'SKILL.md')).toMatch(/take_feature[^.]*when the human says to/)
+  })
+
   it('names no round, ticket, busy feature or owner, and no tool that is gone', () => {
     for (const [f, text] of allTexts()) {
       expect(text, f).not.toMatch(/\brounds?\b|\btickets?\b|list_tickets|get_ticket|\bbusy\b|\bowners?\b|\bowning\b/i)
-      expect(text, f).not.toMatch(/take_over_feature|take_feature|record_test_note|complete_phase|go_feature/)
+      expect(text, f).not.toMatch(/take_over_feature|record_test_note|complete_phase|go_feature/)
     }
   })
 

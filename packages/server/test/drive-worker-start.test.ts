@@ -87,6 +87,8 @@ async function serveApp(): Promise<string> {
 const caller = () => createCallerFactory(appRouter)(ctx)
 const status = (id: string) => getWorker(ctx, id)?.status
 const turnEnded = (id: string) => readThreadEvents(id).some((e) => e.type === 'turn_ended')
+/** The agent said `text` in the thread: its turn is under way, past anything it did before saying it. */
+const said = (id: string, text: string) => readThreadEvents(id).some((e) => e.type === 'agent_text' && e.text.includes(text))
 const scenarioWorkerOf = (featureId: string) => listWorkers(ctx, featureId).find((w) => w.kind === 'scenario')!.id
 
 /** A feature drive whose setup fails: what Fix drive works from. */
@@ -296,8 +298,7 @@ describe('the commits it makes and its handback', () => {
       await t.cancelled
     }
     await caller().feature.openScenarioChat({ projectId: project.id, description: 'more' })
-    await until(() => host.isRunning(workerId))
-    await new Promise((r) => setTimeout(r, 200))
+    await until(() => host.isRunning(workerId) && said(workerId, 'Still at it.'))
     await projectDrive(ctx, project, 'stop')
     expect(getWorker(ctx, workerId)?.handbackSummary).toContain('The drive stopped.')
     expect(getWorker(ctx, workerId)?.handbackSummary).toContain('Still at it.')
@@ -325,8 +326,7 @@ describe("the drive's end", () => {
     await driveUp()
     hangingTurn()
     const workerId = (await caller().feature.openScenarioChat({ projectId: project.id, description: 'a full cart' })).sessionId
-    await until(() => promptsOf(workerId).length > 0 && host.isRunning(workerId))
-    await new Promise((r) => setTimeout(r, 200))
+    await until(() => promptsOf(workerId).length > 0 && host.isRunning(workerId) && said(workerId, 'Writing the half scenario.'))
 
     const stopped = await testDrive(ctx, project, feature, 'stop')
     expect(stopped.carriedChanges).toContain('.runcastle/scenarios/cart/half.ts')
