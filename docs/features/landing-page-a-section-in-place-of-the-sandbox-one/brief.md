@@ -38,3 +38,16 @@ Involve me in: Everything
 - The section is hand-edited into the generated files `site/index.html`, `site/landing.css` and `site/landing.js` (section `lvl`). The Claude Design canvas "Runcastle Landing Refresh" does not have it, so the canvas now drifts from the site; standalone Claude Design closes on 2026-12-14.
 - The scene runs on the page's shared 100 ms clock: the method `lvl(u)` in `landing.js` maps the seconds of a 13 s loop to class names, and the CSS does the motion. The still frame for reduced motion is at 5.6 s.
 - `.runcastle/site-design-server.ts` serves `site/` for the Design tab; `?section=lvl` scrolls to the section.
+
+## Review summary
+
+- Shipped: 2026-11-29
+- 9 commits · 6 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Branch switches the whole project's Design-tab command to the landing-page server; merged, every later feature's Design view shows the site** (defect, high) — fixed: 50cfeaa6 puts .runcastle/design.json back to main's version (the app's dev server).
+- **Phone section's screen-reader description still ends "Working, Round 1" after the visible status was fixed to "Working"** (defect, low) — fixed: 50cfeaa6: the phone scene's screen-reader description now ends "the feature starts working again."
+- **Other site pages (compare, docs) still describe tickets, rounds and a single yes** (observation, low) — open
