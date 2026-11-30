@@ -80,17 +80,24 @@ export function usePrefetchProps(): (featureId: string) => Partial<PrefetchProps
   return useContext(PrefetchFeatureContext)
 }
 
-/** The title of feature `featureId` from a list row already in the cache (a project's list or overview), if any. */
-export function cachedFeatureTitle(queryClient: QueryClient, featureId: string): string | undefined {
-  for (const [, rows] of queryClient.getQueriesData<{ id: string; title: string }[]>({ queryKey: [['feature', 'list']] })) {
+/** What the loading page can show of feature `featureId`: its title and epic, from a list row already in the cache (a project's list or overview), if any. */
+export function cachedFeatureRow(
+  queryClient: QueryClient,
+  featureId: string,
+): { title: string; chatId?: string | null | undefined } | undefined {
+  type Row = { id: string; title: string; chatId?: string | null }
+  for (const [, rows] of queryClient.getQueriesData<Row[]>({ queryKey: [['feature', 'list']] })) {
     const row = rows?.find((r) => r.id === featureId)
-    if (row) return row.title
+    if (row) return row
   }
-  for (const [, overview] of queryClient.getQueriesData<{ active: { id: string; title: string }[] }>({
-    queryKey: [['feature', 'overview']],
-  })) {
+  for (const [, overview] of queryClient.getQueriesData<{ active: Row[] }>({ queryKey: [['feature', 'overview']] })) {
     const row = overview?.active.find((r) => r.id === featureId)
-    if (row) return row.title
+    if (row) return row
   }
   return undefined
+}
+
+/** The title of feature `featureId` from a list row already in the cache, if any. */
+export function cachedFeatureTitle(queryClient: QueryClient, featureId: string): string | undefined {
+  return cachedFeatureRow(queryClient, featureId)?.title
 }

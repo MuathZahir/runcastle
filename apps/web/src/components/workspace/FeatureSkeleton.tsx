@@ -1,5 +1,5 @@
 import { PHASE_ORDER } from '../../lib/feature-ui'
-import { Page, PageTopbar, Skeleton, SkeletonBar, cx } from '../../ui'
+import { Page, PageTopbar, Skeleton, SkeletonBar, cx, type Crumb } from '../../ui'
 
 /** Label and value widths for the summary rows: Review · Tickets · Test drive. */
 const SUMMARY_ROWS = [
@@ -19,13 +19,15 @@ const SUMMARY_ROWS = [
  * header's crumb where the page's will (clicks-respond-at-once decision 3):
  * the same crumb, its glyph's room kept, so nothing moves when the page lands.
  */
-export function FeatureSkeleton({ title }: { title?: string | undefined }) {
+export function FeatureSkeleton({ title, epic }: { title?: string | undefined; epic?: Crumb | null | undefined }) {
   return (
     <>
       <PageTopbar
         {...(title
           ? {
               crumbs: [
+                // Its epic first, as the page draws it, so the title does not jump right when the page lands.
+                ...(epic ? [{ ...epic, floor: 'min-w-0', narrow: true }] : []),
                 {
                   label: title,
                   shrink: true,

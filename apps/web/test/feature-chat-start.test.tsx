@@ -219,14 +219,19 @@ describe('a never-run feature’s chat', () => {
     expect(start).toHaveBeenCalledOnce()
   })
 
-  it('shows no Start while the page is launching the chat itself', async () => {
+  it('shows its Start busy while the page is starting the feature, even before the brief is committed', async () => {
+    // The page's own Start is out: the branch is being cut, so the draft has no brief.md yet.
     const api = server()
     const start = vi.fn<Start>(async () => 'th_started')
-    const { rerender } = render(<Chat start={start} holdStart />, { wrapper: api.Wrapper })
+    const { rerender } = render(<Chat start={start} holdStart over={{ docs: [] }} />, { wrapper: api.Wrapper })
     await settle()
-    expect(screen.queryByRole('button', { name: 'Start' })).toBeNull()
+    // Not an empty "New chat": the click visibly did something (clicks-respond-at-once review).
+    expect(startButton().disabled).toBe(true)
+    expect(box().disabled).toBe(true)
+    fireEvent.click(startButton())
+    expect(start).not.toHaveBeenCalled()
     rerender(<Chat start={start} />)
-    expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy()
+    await waitFor(() => expect(startButton().disabled).toBe(false))
     expect(start).not.toHaveBeenCalled()
   })
 

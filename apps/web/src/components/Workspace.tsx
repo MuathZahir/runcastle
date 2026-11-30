@@ -92,7 +92,7 @@ import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
 import { FeatureHeader } from './workspace/FeatureHeader'
 import { FeatureSkeleton } from './workspace/FeatureSkeleton'
 import { useStartDraft } from './workspace/use-start-draft'
-import { cachedFeatureTitle } from '../lib/prefetch-feature'
+import { cachedFeatureRow } from '../lib/prefetch-feature'
 import { ACTION_ICON, NextStepBar } from './workspace/NextStepBar'
 import { FeatureStatusLine, StopAgentDialog } from './workspace/FeatureStatusLine'
 import { DrivePrerequisitesNotice } from './review/DrivePrerequisitesNotice'
@@ -605,10 +605,14 @@ export function Workspace({
     // bringForward is rebuilt each render; the request is what this answers.
   }, [requestedWorker, requestedListed])
   if (q.isLoading) {
+    const cached = cachedFeatureRow(queryClient, featureId)
     return (
       <section className={FRAME}>
         {/* Its title from the list row already read, while the page loads (clicks-respond-at-once decision 3). */}
-        <FeatureSkeleton title={cachedFeatureTitle(queryClient, featureId)} />
+        <FeatureSkeleton
+          title={cached?.title}
+          epic={cached && onOpenThread ? epicCrumb(cached, projectThreads.data ?? [], onOpenThread) : null}
+        />
       </section>
     )
   }

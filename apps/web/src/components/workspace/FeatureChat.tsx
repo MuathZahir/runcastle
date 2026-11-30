@@ -121,8 +121,10 @@ export function FeatureChat({
       },
     )
   }
-  // A press of its own keeps the screen through the page's hold, so it shows busy rather than blinking out.
-  const waits = isMain && column.listRead && column.main === null && startsItself(full) && (!holdStart || pressed)
+  // While the page's own Start is out (the branch still being cut, the lead launching), the
+  // waiting screen shows that Start busy, so the click visibly did something
+  // (clicks-respond-at-once finding: an empty "New chat" read as nothing happening).
+  const waits = isMain && column.listRead && column.main === null && (holdStart || startsItself(full))
 
   if (hidden) return null
   if (column.pending) return <ThreadOpening label="Chat" />
@@ -153,7 +155,7 @@ export function FeatureChat({
           ? {
               locked: true,
               empty: (
-                <StartAgent level={full.feature.involvement} onStart={press} starting={pressed} refusal={shownRefusal} />
+                <StartAgent level={full.feature.involvement} onStart={press} starting={pressed || holdStart} refusal={shownRefusal} />
               ),
             }
           : {})}

@@ -53,4 +53,12 @@ describe('FeatureSkeleton', () => {
     // The page below still loads as bars.
     expect(titled).toContain('Loading feature…')
   })
+
+  it("puts the feature's epic before its title, as the page does, so the title does not jump when the page lands", () => {
+    const html = renderToStaticMarkup(
+      createElement(FeatureSkeleton, { title: 'Export CSV', epic: { label: 'Billing', onClick: () => {} } }),
+    )
+    expect(html).toContain('Billing')
+    expect(html.indexOf('Billing')).toBeLessThan(html.indexOf('Export CSV'))
+  })
 })
