@@ -36,3 +36,37 @@ The human said the app feels stuck and "Sometimes reloading the page just gets s
 Waits on "Chats open fast", because both change how chat logs are read. Starts by itself when that merges.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 2, 3
+
+### 1. Behaviour stays the same, only faster
+**Decision:** The server stops freezing in bursts and a reload does not hang; nothing a user sees changes except speed. Where: the runcastle server. Who: the human over an SSH tunnel, with several agents at once.
+**Why:** From the brief, agreed with the human on 2026-11-30.
+
+### 2. A restart checks only the end of each chat log
+**Decision:** At boot the server used to read and parse every chat log (640 logs, 984 MB, measured at about 13 s before it listens) just to find chats a restart cut off. It now reads only the last few kilobytes of a log when that log already ends with its agent stopped, which 606 of the 640 do. The rest are read in full as before.
+**Why:** It gives the same answer as the full read for those logs, at a fraction of the cost. An orchestrator chat is still read in full when it ever showed a "where the work goes" card, since an open card counts as waiting.
+**Decided without you.** Alternative: keep a small saved summary of each log on disk and trust it at boot.
+
+### 3. Memory holds only the chats in use
+**Decision:** The server keeps parsed chat logs in memory for about 256 MB of log files, the most recently used first. A chat outside that set is read again from disk when something needs it, which costs about 1 s for the largest (80 MB) log. Today every chat ever read stays in memory, and boot reads them all.
+**Why:** The chats the lists and watchers touch every minute (orchestrator chats and active features, about 185 MB today) fit inside the cap, so normal use never re-reads them, and memory stops growing with history.
+**Decided without you.** Alternative: a smaller cap (less memory, more re-reads of big orchestrator chats) or no cap.
+
+### 4. Token counting reads only what is new
+**Decision:** At each turn's end the server counts tokens from only the part of the agent's conversation file written since the last count, instead of re-reading the whole file (up to 197 ms for a 72 MB file).
+**Why:** The figures stay exactly the same and the cost per turn shrinks to the turn's own lines. Moving the full read to a background thread was the alternative; it still reads tens of MB per turn and adds a second thread to keep correct.
+**Decided without you.** Alternative: count on a background thread.
+
+## Build notes
+
+Lead builds it alone; it is a few focused changes in the server, no worker.
+
+- Thread log cache (`threads/log.ts`): the per-log cache of parsed events becomes least-recently-used, bounded by the log files' total size. The next event index for a write comes from the log's last line, not a full read. A tail reader (last lines of a log) serves the boot check and the reopen of a lead chat (`host.ts` start), which only needs the last logged work.
+- Fold cache (`threads/read.ts`): keeps the folded state without its message items (nothing on the list paths reads them) and no longer holds its own copy of the events, so an evicted log is really freed.
+- Boot check (`launcher/reconcile.ts`): the fast path above; same decision as the full fold for a log ending in a stop.
+- Token counting (`services/usage.ts`): a small least-recently-used cache per transcript file of the counted messages and the byte offset read so far; a file that shrank or was replaced is read again from the start. Codex transcripts keep the full read (their parser carries state between lines and they are small).
+- Tests at the existing seams: thread-log tests for eviction and tail reads, reconcile tests for the fast path, a usage test that a growing transcript counts the same as a fresh full count.
+- Left out: the first orchestrator list after a restart still parses the orchestrator chats once (about 2.5 s for 181 MB today); the quiet-watch timer is cheap once logs are cached; garbage-collection pauses were not measured separately.
