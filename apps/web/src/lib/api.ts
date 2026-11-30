@@ -13,6 +13,8 @@ export type RouterOutputs = inferRouterOutputs<AppRouter>
 
 export type FeatureListItem = RouterOutputs['feature']['list'][number]
 export type FeatureFull = RouterOutputs['feature']['get']
+/** A project at a glance: its feature counts and the rows of its features in flight (`feature.overview`). */
+export type ProjectOverview = RouterOutputs['feature']['overview']
 export type DocSummary = FeatureFull['docs'][number]
 export type Project = RouterOutputs['project']['list'][number]
 export type BranchList = RouterOutputs['project']['branches']

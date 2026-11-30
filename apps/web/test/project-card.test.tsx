@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProjectCard, QuietProject } from '../src/components/ProjectCard'
 import { ToastProvider } from '../src/lib/toast'
 import { portfolioEntries } from '../src/lib/portfolio'
+import { overviewOf } from '../src/lib/projects'
 import type { FeatureListItem } from '../src/lib/api'
 import { listItem, need } from './fixtures'
 import { openMenu } from './floating'
@@ -50,7 +51,7 @@ const titled = (title: string, over: Partial<FeatureListItem>): FeatureListItem 
 const waits = (title: string, words = 'Plan ready for your yes') => titled(title, { need: need(words) })
 const runs = (title: string) => titled(title, { working: true })
 
-const entryOf = (features: FeatureListItem[]) => portfolioEntries([project], [features])[0]!
+const entryOf = (features: FeatureListItem[]) => portfolioEntries([project], [overviewOf(features)])[0]!
 
 const onOpen = vi.fn()
 const onOpenFeature = vi.fn()

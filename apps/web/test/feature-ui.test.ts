@@ -649,7 +649,6 @@ function withSession(
   over: Partial<FeatureListItem> = {},
 ): FeatureListItem {
   return listItem({
-    liveSession: { status: 'live', awaitingInput },
     working: !awaitingInput,
     need: awaitingInput ? need('Which retry policy?') : null,
     ...over,
@@ -658,7 +657,7 @@ function withSession(
 
 describe('archive derivations', () => {
   it('triageOf sorts an archived feature into the archived lane', () => {
-    expect(triageOf(listItem({ status: 'archived', workersWorking: 1 }))).toBe('archived')
+    expect(triageOf(listItem({ status: 'archived', working: true }))).toBe('archived')
   })
 
   it('needsMe is null for archived features', () => {
@@ -908,14 +907,9 @@ describe('a feature’s state', () => {
   })
 
   it('lets Needs you beat Working', () => {
-    expect(triageOf(listItem({ working: true, workersWorking: 2, need: need('Plan ready for your yes') }))).toBe('needsYou')
+    expect(triageOf(listItem({ working: true, need: need('Plan ready for your yes') }))).toBe('needsYou')
   })
 
-  it('reads a turn that ended with no call as idle, whatever the session bit says', () => {
-    const f = listItem({ liveSession: { status: 'live', awaitingInput: true } })
-    expect(needsMe(f)).toBeNull()
-    expect(triageOf(f)).toBe('idle')
-  })
 
   it('does not ask for attention over a failed ticket — the agent handles it after the round', () => {
     const counts = { total: 2, pending: 0, burning: 0, done: 1, failed: 1, cancelled: 0 }

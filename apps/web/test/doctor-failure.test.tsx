@@ -47,7 +47,7 @@ vi.mock('../src/lib/live', () => ({
 vi.mock('../src/trpc', () => ({
   trpc: {
     useQueries: (build: (t: unknown) => unknown[]) =>
-      build({ feature: { list: () => undefined } }).map(() => ({ data: [] })),
+      build({ feature: { overview: () => undefined } }).map(() => ({ data: { total: 0, shipped: 0, active: [] } })),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
       list: { useQuery: () => ({ data: projects, isLoading: false }) },

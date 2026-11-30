@@ -70,7 +70,11 @@ function Harness() {
   return null
 }
 
-/** Mount the hook and deliver one event signal; returns the paths it invalidated. */
+/**
+ * Mount the hook and deliver one signal the browser cannot scope to a project
+ * (a turn naming none), which takes the full resync; returns the paths it
+ * invalidated. A scoped event's reads are `touches` in live-scope.ts.
+ */
 function signalOneEvent(): string[] {
   render(
     <QueryClientProvider client={new QueryClient()}>
@@ -80,7 +84,7 @@ function signalOneEvent(): string[] {
   const source = StubEventSource.last
   if (!source) throw new Error('the hook opened no EventSource')
   // Mounting only opens the stream — nothing is invalidated until a frame lands.
-  const frame = JSON.stringify({ kind: 'event', projectId: 'proj_1', eventId: 7 })
+  const frame = JSON.stringify({ kind: 'turn', sessionId: 's1' })
   act(() => source.emit('live', frame))
   return recorded.paths
 }

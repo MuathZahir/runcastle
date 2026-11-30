@@ -724,7 +724,6 @@ describe('the feature header’s status and its sidebar row (decision 15)', () =
         'feature.list': () => [
           listItem({
             id: 'feat_1',
-            liveSession: { status: 'live', awaitingInput: now.state !== 'working' },
             working: now.state === 'working',
             need: now.need,
           }),
