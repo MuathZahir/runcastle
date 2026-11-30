@@ -74,3 +74,15 @@ The Design tab's frame (`DrivePanel`, own-frame branch only; a drive's kept fram
 Tested at the seams that exist: `design-pass.test.ts` (compression, injection, the script, 304s), `design-view.test.tsx` and `drive-panel` tests (the cover, the reload message, the drive keeping its note), `design-server.test.ts` for the idle value. Measured before and after with Chrome's own throttling at 12 Mbit/s and 50 ms. The scenario "Slow design server" (`.runcastle/scenarios/designs/slow-design-server.ts`) holds every waiting look on screen: a server that starts in 10 s, a slow page, and buttons that reload it.
 
 Left out: the phone's Design screen keeps its current frame (same proxy, so it gets the compression, but no cover). There is no warm-up request: a cold Vite start added only about 1.7 s locally.
+
+## Review summary
+
+- Shipped: 2026-11-30
+- 5 commits · 14 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **"Reloading the design…" never shows on a real reload: Chrome delivers the page's "leaving" message with no source, and the Design tab drops it** (defect, high) — fixed: 5e6be020: the Design tab now hears a `leaving` message with no source when its origin is the frame's own origin. The test sends what Chrome sends (source null). Proven in real Chrome on the new Slow design server scenario: "Reloading the design…" covered the frame 2.5 s after clicking a self-reloading button and cleared when the page was back.
+- **No scenario reaches a slow design server or a design page that reloads itself** (observation, low) — open
