@@ -236,6 +236,28 @@ describe('"Merge to main" (decision 3)', () => {
     expect(await caller().thread.mergeToMain({ threadId: e.id })).toMatchObject({ ok: true, merged: false })
   })
 
+  it('shows "Merging…" on its thread list row while it merges, so a reload still sees it (merge-answers-right-away decision 7)', async () => {
+    const { e, folder } = await epicWithFolder('Billing')
+    await commitIn(folder, 'NOTES.md', 'notes\n')
+
+    let settled = false
+    const merging = caller()
+      .thread.mergeToMain({ threadId: e.id })
+      .finally(() => {
+        settled = true
+      })
+    let seen = entry(e.id)?.busy
+    while (!seen && !settled) {
+      await new Promise((done) => setTimeout(done, 1))
+      seen = entry(e.id)?.busy
+    }
+    expect(seen).toEqual({ kind: 'merging', step: 'Merging…' })
+    await expect(caller().thread.mergeToMain({ threadId: e.id })).rejects.toThrow(/already merging/)
+
+    expect(await merging).toMatchObject({ ok: true, merged: true })
+    expect(entry(e.id)?.busy).toBeUndefined()
+  })
+
   it('is refused, naming them, while uncommitted files it would touch are in the way', async () => {
     const { e, folder } = await epicWithFolder('Billing')
     await commitIn(folder, 'NOTES.md', 'notes\n')
