@@ -57,3 +57,17 @@ Check first: 3, 4
 **Decision:** Shipped features stay in the sidebar's list, so All features, dependencies and duplicate-title warnings keep working as now. Instead, when one feature changes, the browser fetches only that feature's row and swaps it into the list. The whole list is fetched only when its shape can change: a feature is created, deleted, changes status, or its dependencies or up-next mark change, and on reconnect. The list also stops sending fields no screen reads from it (the one-liner and five others), roughly halving it.
 **Why:** Answers the brief's second open question. Loading shipped features on demand would change what several screens show and need its own design. Alternative: load shipped features only when All features opens.
 **Decided without you.**
+
+## Build notes
+
+**The signal carries its scope and type.** The server's live signal for an event gains the event's type; a turn signal gains its session's project and feature. The stream still flushes every 120 ms but coalesces per project and feature instead of keeping only the last signal of the window, merging the types it saw. A signal without a type (an old server) is treated as touching everything in its scope.
+
+**The browser invalidates by scope, in one pass over the cache.** A pure function decides, from a query's key and the signal's scope and types, whether that query is affected: feature-keyed reads only for that feature, project-keyed reads only for that project (minus the few that move only on project-wide or specific types: prep, the project chat, project notes, the landing branch, settings), and a short global set. A project-wide signal covers every query of its project and the features the cache knows belong to it. Each scope is serialised the way the full resync is today, so a busy feature cannot cancel its own refetches. Reconnect and a malformed frame still resync everything.
+
+**The feature list is patched by row.** A new read returns the rows of chosen features; a feature-scoped signal whose types cannot change other rows (anything but `feature.*`) fetches just those rows and swaps them into the cached list, falling back to the full list when a row is missing. The list drops fields nobody reads from it, and its newest-activity stamp comes from an indexed per-feature lookup instead of grouping every event of the project; `sessions` gains indexes on feature and project.
+
+**The shell reads per-project overviews**: total, shipped, and the rows of active features. `feature.get` no longer recounts tokens on its read path: the recount runs after the answer, at most once per feature per 30 s (turn ends already count tokens).
+
+**Tests** sit at the existing seams: the stream test (coalescing per scope), the live tests (which queries a signal touches, row patching), the feature-list tests (rows, overview, slim fields) and the portfolio and title tests.
+
+**Left out:** chat log download and rendering ("Chats open fast"), optimistic updates and prefetch ("Clicks respond at once"), how tokens are counted ("The server never freezes").
