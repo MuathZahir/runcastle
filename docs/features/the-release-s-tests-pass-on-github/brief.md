@@ -56,3 +56,16 @@ Check first: 1, 2
 **Checked here.** Full suite green at today's date (30 Nov 2026, already past the old resume time) with git 2.56.1 first on the PATH: 5705 passed, 19 skipped. Typecheck green.
 
 **Not checked here.** GitHub itself: the human pushes, so the first green ci run is the real proof. The runner's Bun is 1.3.14 and this machine's is 1.4.4; Bun played no part in either failure, but the suite has not run on 1.3.14 here.
+
+## Review summary
+
+- Shipped: 2026-11-30
+- 3 commits · 3 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **The fix is not yet proven on GitHub: no ci run since, and the suite never ran on the runner's Bun 1.3.14** (observation, medium) — open
+- **Commit helper's doc says it always leaves main checked out, which is no longer always true; its folder variable is named `at`** (observation, low) — open
+- **Build notes never say the three usage-limit tests were seen failing before the fix** (observation, low) — open
