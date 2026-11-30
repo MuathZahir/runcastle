@@ -111,6 +111,34 @@ describe('a long chat opening', () => {
     await waitFor(() => expect(screen.queryByText('Answer 7')).toBeNull())
   })
 
+  it('coming back after a rewind past the part it holds, never shows the empty chat while it reads afresh', async () => {
+    const log = turns(8)
+    let release = () => undefined as void
+    let fresh: Promise<void> | null = null
+    const pageOf = (before?: number) => threadPage(log, { size: 12, ...(before !== undefined ? { before } : {}) })
+    const api = server(log, 12, {
+      'thread.page': (async ({ before }: { before?: number }) => {
+        if (before !== undefined) return new Promise(() => undefined)
+        if (fresh) await fresh
+        return pageOf()
+      }) as (input: never) => unknown,
+    })
+    const view = render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })
+    expect(await screen.findByText('Answer 7')).toBeTruthy()
+    view.rerender(<ThreadColumn threadId={null} />)
+    const n = log.length
+    log.push(
+      { i: n, at, type: 'rewound', toPromptId: 'p1' },
+      { i: n + 1, at, type: 'prompt', id: 'p1b', text: 'Question 1, again', source: 'human' },
+    )
+    fresh = new Promise<void>((r) => (release = r))
+    view.rerender(<ThreadColumn threadId="th1" />)
+    await waitFor(() => expect((api.inputs('thread.page') as { before?: number }[]).filter((p) => p.before === undefined)).toHaveLength(2))
+    expect(screen.queryByText('New chat')).toBeNull()
+    await act(async () => release())
+    expect(await screen.findByText('Question 1, again')).toBeTruthy()
+  })
+
   it('keeps a chat’s held part for an hour after it leaves the screen', async () => {
     const api = server(turns(2), 400)
     render(<ThreadColumn threadId="th1" />, { wrapper: api.Wrapper })

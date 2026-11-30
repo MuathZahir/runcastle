@@ -240,7 +240,9 @@ export function useThread({
           })
       read.then(
         () => {
-          if (!left) setReadFor(threadId)
+          // A read that met a rewind past what is held dropped it to read afresh:
+          // the fresh read, not this one, marks the thread drawn.
+          if (!left && queryClient.getQueryData<HeldLog>(heldLogKey(threadId))) setReadFor(threadId)
         },
         () => {
           if (left) return
