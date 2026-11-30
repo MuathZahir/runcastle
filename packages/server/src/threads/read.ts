@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import {
   DEFAULT_RUNTIME,
+  type DiffLine,
   foldThread,
   lastHumanAt,
   lastTurnAnsweredHuman,
@@ -12,7 +13,10 @@ import {
   type SessionRow,
   type ThreadEntry,
   type ThreadEvent,
+  type ThreadPage,
+  threadPage,
   type ThreadView,
+  withoutDiffLines,
 } from '@runcastle/core'
 import { eq, inArray } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
@@ -22,7 +26,7 @@ import { featureSessions, getLimitHold, getSessionRow, projectSessions, setSessi
 import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
-import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogPath } from './log'
+import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogPath, turnDiffLines } from './log'
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { waitOf } from '../services/waits'
@@ -143,12 +147,50 @@ export function seedFromTranscript(ctx: AppCtx, threadId: string): void {
   appendThreadEvent(threadId, { type: 'briefed' })
 }
 
-/** The thread's events after `after`: its log, or its transcript's turns when it has no log. */
+/**
+ * The thread's events after `after`, as the web is sent them: its log, or its
+ * transcript's turns when it has no log. Turn ends come without their diff
+ * lines, which {@link threadFileDiff} reads one file at a time.
+ */
 export function threadEvents(ctx: AppCtx, threadId: string, after?: number): ThreadEvent[] {
   const row = threadRow(ctx, threadId)
-  if (hasThreadLog(threadId)) return readThreadEvents(threadId, after).map((e) => withRelativePaths(row.worktreePath, e))
+  if (hasThreadLog(threadId)) return readThreadEvents(threadId, after).map((e) => sent(row.worktreePath, e))
   const events = transcriptEvents(ctx, row)
   return after === undefined ? events : events.filter((e) => e.i > after)
+}
+
+function sent(worktree: string, e: ThreadEvent): ThreadEvent {
+  return withoutDiffLines(withRelativePaths(worktree, e))
+}
+
+/**
+ * A page of the thread (chats-open-fast decision 4): its latest part, or the
+ * part before `before`, cut at a message, with the seed the part before it
+ * leaves. A thread with no log, or one short enough, is sent whole.
+ */
+export function threadPageRead(ctx: AppCtx, threadId: string, before?: number): ThreadPage {
+  const row = threadRow(ctx, threadId)
+  if (!hasThreadLog(threadId)) {
+    const events = transcriptEvents(ctx, row)
+    return { seed: null, events: before === undefined ? events : events.filter((e) => e.i < before) }
+  }
+  const page = threadPage(readThreadEvents(threadId), { before })
+  return { seed: page.seed, events: page.events.map((e) => sent(row.worktreePath, e)) }
+}
+
+/**
+ * One file's diff lines in the changes card of the turn end at index `at`, the
+ * file named as the card names it (relative to the worktree). Null when the
+ * turn end or the file is not there, or its lines were never kept.
+ */
+export function threadFileDiff(ctx: AppCtx, threadId: string, at: number, path: string): DiffLine[] | null {
+  const row = threadRow(ctx, threadId)
+  if (!hasThreadLog(threadId)) return null
+  const e = readThreadEvents(threadId, at - 1).find((x) => x.i === at)
+  if (e?.type !== 'turn_ended' || !e.files) return null
+  const shown = withRelativePaths(row.worktreePath, e).files ?? []
+  const file = shown.findIndex((f) => f.path === path)
+  return file < 0 ? null : turnDiffLines(threadId, e, file)
 }
 
 export function threadView(ctx: AppCtx, threadId: string): ThreadView {

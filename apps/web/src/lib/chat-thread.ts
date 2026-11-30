@@ -14,6 +14,7 @@ export type {
   Effort,
   FeatureAction,
   FileChange,
+  FoldSeed,
   FormField,
   FormValues,
   ModelChoice,

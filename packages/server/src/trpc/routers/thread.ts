@@ -6,9 +6,11 @@ import {
   EPIC_ICON_IDS,
   Effort,
   modelRoster,
+  type DiffLine,
   type ThreadEntry,
   type ThreadEvent,
   type ThreadModels,
+  type ThreadPage,
   type ThreadView,
   type UsageReport,
 } from '@runcastle/core'
@@ -25,7 +27,7 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, projectThreadEntry, threadEvents, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, projectThreadEntry, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -88,6 +90,25 @@ export const threadRouter = router({
   events: publicProcedure
     .input(threadId.extend({ after: z.number().int().optional() }))
     .query(({ ctx, input }): { events: ThreadEvent[] } => ({ events: threadEvents(ctx, input.threadId, input.after) })),
+
+  /**
+   * What opening a thread reads (chats-open-fast decision 4): its latest part,
+   * or the part before `before` when scrolling up, cut at a message, with the
+   * `seed` its fold starts from (null when the part is the thread's start).
+   * New events then come by `events` after the last one held.
+   */
+  page: publicProcedure
+    .input(threadId.extend({ before: z.number().int().optional() }))
+    .query(({ ctx, input }): ThreadPage => threadPageRead(ctx, input.threadId, input.before)),
+
+  /**
+   * One file's diff lines in a changes card (chats-open-fast decision 5): the
+   * turn end at index `at`, the file as the card names it. Null when they were
+   * never kept.
+   */
+  fileDiff: publicProcedure
+    .input(threadId.extend({ at: z.number().int(), path: z.string() }))
+    .query(({ ctx, input }): { lines: DiffLine[] | null } => ({ lines: threadFileDiff(ctx, input.threadId, input.at, input.path) })),
 
   /**
    * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):

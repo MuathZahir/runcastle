@@ -153,7 +153,7 @@ export function toolCallOf(call: acp.ToolCall | acp.ToolCallUpdate): ToolCall {
  * in first-touched order, with the lines added and removed counted.
  */
 export function fileChanges(diffs: readonly ToolDiff[]): FileChange[] {
-  const byPath = new Map<string, FileChange>()
+  const byPath = new Map<string, FileChange & { lines: ToolDiff['lines'] }>()
   for (const d of diffs) {
     const file = byPath.get(d.path) ?? { path: d.path, added: 0, removed: 0, lines: [] }
     file.lines.push(...d.lines)
