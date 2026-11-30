@@ -46,7 +46,8 @@ export function EpicMerge({ epic }: { epic: ThreadEntry }) {
       <EpicMergeButton
         features={features}
         notes={notes}
-        merging={merge.isPending}
+        // The list row's note keeps "Merging…" across a reload (merge-answers-right-away decision 7).
+        merging={merge.isPending || epic.busy?.kind === 'merging'}
         refusal={refusal}
         onMerge={() => {
           setEpicRefusal(epic.id, null)
