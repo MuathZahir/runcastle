@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { RefObject } from 'react'
 import { trpc } from '../trpc'
@@ -91,6 +92,7 @@ import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
 import { FeatureHeader } from './workspace/FeatureHeader'
 import { FeatureSkeleton } from './workspace/FeatureSkeleton'
 import { useStartDraft } from './workspace/use-start-draft'
+import { cachedFeatureTitle } from '../lib/prefetch-feature'
 import { ACTION_ICON, NextStepBar } from './workspace/NextStepBar'
 import { FeatureStatusLine, StopAgentDialog } from './workspace/FeatureStatusLine'
 import { DrivePrerequisitesNotice } from './review/DrivePrerequisitesNotice'
@@ -169,6 +171,7 @@ export function Workspace({
 }) {
   const phone = useIsPhone()
   const utils = trpc.useUtils()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const q = trpc.feature.get.useQuery({ id: featureId }, { refetchInterval: useLivePoll() })
   const resumeFailed = useResumeFailedAlert(featureId)
@@ -604,7 +607,8 @@ export function Workspace({
   if (q.isLoading) {
     return (
       <section className={FRAME}>
-        <FeatureSkeleton />
+        {/* Its title from the list row already read, while the page loads (clicks-respond-at-once decision 3). */}
+        <FeatureSkeleton title={cachedFeatureTitle(queryClient, featureId)} />
       </section>
     )
   }

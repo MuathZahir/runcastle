@@ -23,6 +23,7 @@ import {
 import { IconButton } from "../ui";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
 import { openRowMenu, SIDEBAR_CARD, type FeatureWorkers } from "./SidebarParts";
+import { usePrefetchProps } from "../lib/prefetch-feature";
 
 /**
  * The features inside an epic's card (docs/features/a-calmer-sidebar): what
@@ -344,6 +345,7 @@ function EpicFeatureRow({
   const arrow = live.length > 0 && !!onToggleWorkers;
   const menu =
     actions.length > 0 ? <FeatureActionsMenu actions={actions} /> : undefined;
+  const prefetch = usePrefetchProps();
   return (
     <div
       data-feature-row={f.id}
@@ -364,6 +366,7 @@ function EpicFeatureRow({
         aria-label={f.title}
         aria-current={active ? "page" : undefined}
         onClick={() => onSelect(f.id)}
+        {...prefetch(f.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
       {/* Its dot starts where the epic's name does; the title sits past it. Kept empty at rest so titles line up. */}

@@ -5,6 +5,7 @@ import type { FeatureListItem } from '../../lib/api'
 import type { FeatureShelf } from '../../lib/routes'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { relTime } from '../../lib/format'
+import { usePrefetchProps } from '../../lib/prefetch-feature'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { EpicGlyph } from '../SidebarEpics'
 import { isParked } from '../../lib/feature-ui/epics'
@@ -82,6 +83,7 @@ function FeatureLedgerRow({
   onOpen: (featureId: string) => void
   actions: FeatureAction[]
 }) {
+  const prefetch = usePrefetchProps()
   // On the Backlog filter "In the backlog" says nothing; only what a draft waits on or could do is news.
   const said = f.status === 'draft' ? featureStateWords(f) : null
   const words = said && said !== 'In the backlog' ? said : null
@@ -95,6 +97,7 @@ function FeatureLedgerRow({
         title={epic ? `${f.title} — ${epic.title}` : f.title}
         aria-label={f.title}
         onClick={() => onOpen(f.id)}
+        {...prefetch(f.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
       <span className="pointer-events-none inline-flex">

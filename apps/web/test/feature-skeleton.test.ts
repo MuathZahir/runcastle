@@ -43,4 +43,14 @@ describe('FeatureSkeleton', () => {
     expect(breathing.length).toBe(2)
     for (const tag of breathing) expect(tag).toContain('data-progress')
   })
+
+  it("shows the feature's own title in the header's crumb when a list row knows it, and no grey crumb bar", () => {
+    const titled = renderToStaticMarkup(createElement(FeatureSkeleton, { title: 'Export CSV' }))
+    expect(titled).toContain('Export CSV')
+    expect(titled).not.toContain('data-skeleton="owner"')
+    // The crumb's glyph keeps its room, so the title sits where the page's will.
+    expect(titled).toContain('data-skeleton="crumb-glyph"')
+    // The page below still loads as bars.
+    expect(titled).toContain('Loading feature…')
+  })
 })
