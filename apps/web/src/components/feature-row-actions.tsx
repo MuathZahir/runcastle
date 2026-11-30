@@ -1,9 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode, type RefObject } from 'react'
 import { trpc } from '../trpc'
 import { useToast } from '../lib/toast'
 import type { FeatureListItem, ProjectOverview } from '../lib/api'
-import { applyOptimistic, edit, type OptimisticEdit } from '../lib/optimistic'
+import { applyOptimistic, edit, useOptimisticCache, type OptimisticEdit } from '../lib/optimistic'
 import { pathFor } from '../lib/routes'
 import type { FeatureAction } from './FeatureActionsMenu'
 import { DeleteFeatureDialog } from './DeleteFeatureDialog'
@@ -39,27 +38,27 @@ export function useFeatureRowActions({
   })
   // Unarchive and Delete move or remove the row on the click, and put it back
   // with the toast on a refusal (clicks-respond-at-once decision 6).
-  const queryClient = useQueryClient()
+  const queryClient = useOptimisticCache()
   const unarchive = trpc.feature.unarchive.useMutation({
-    onMutate: ({ featureId }) => applyOptimistic(queryClient, unarchiveEdits(featureId)),
+    onMutate: ({ featureId }) => (queryClient ? applyOptimistic(queryClient, unarchiveEdits(featureId)) : undefined),
     onSuccess: (feature) => {
       // The server says where it went back to: in flight or shipped.
-      applyOptimistic(queryClient, unarchiveEdits(feature.id, feature.status))
+      if (queryClient) applyOptimistic(queryClient, unarchiveEdits(feature.id, feature.status))
     },
     onError: (e, _vars, change) => {
       change?.rollback()
       toast.push(e.message)
     },
-    onSettled: (_res, _e, _vars, change) => void change?.settle(),
+    onSettled: (_res, _e, _vars, change) => void (change ? change.settle() : invalidate()),
   })
   const del = trpc.feature.delete.useMutation({
-    onMutate: ({ featureId }) => applyOptimistic(queryClient, deleteEdits(projectId, featureId)),
+    onMutate: ({ featureId }) => (queryClient ? applyOptimistic(queryClient, deleteEdits(projectId, featureId)) : undefined),
     onSuccess: (_res, vars) => onDeleted?.(vars.featureId),
     onError: (e, _vars, change) => {
       change?.rollback()
       toast.push(e.message)
     },
-    onSettled: (_res, _e, _vars, change) => void change?.settle(),
+    onSettled: (_res, _e, _vars, change) => void (change ? change.settle() : invalidate()),
   })
 
   const actionsFor = (f: FeatureListItem): FeatureAction[] => {

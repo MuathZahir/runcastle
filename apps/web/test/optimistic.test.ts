@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
 import { describe, expect, it } from 'vitest'
-import { applyOptimistic, edit, optimistically } from '../src/lib/optimistic'
+import { applyOptimistic, edit } from '../src/lib/optimistic'
 
 /**
  * The shared "change now, put back on refusal, settle with the server" helper
@@ -72,34 +72,5 @@ describe('applyOptimistic', () => {
     answer([{ id: 'a', status: 'draft' }])
     await stale.catch(() => undefined)
     expect(qc.getQueryData<Row[]>(listKey('p1'))?.[0]?.status).toBe('active')
-  })
-})
-
-describe('optimistically', () => {
-  it('keeps the change and returns the answer when the server accepts', async () => {
-    const qc = client()
-    const reported: unknown[] = []
-    const out = await optimistically(qc, [activate('a')], async () => 'ok', (e) => reported.push(e))
-    expect(out).toBe('ok')
-    expect(reported).toEqual([])
-    expect(qc.getQueryData<Row[]>(listKey('p1'))?.[0]?.status).toBe('active')
-    expect(qc.getQueryState(listKey('p1'))?.isInvalidated).toBe(true)
-  })
-
-  it('puts the cache back and reports when the server refuses', async () => {
-    const qc = client()
-    const reported: unknown[] = []
-    const out = await optimistically(
-      qc,
-      [activate('a')],
-      async () => {
-        throw new Error('no')
-      },
-      (e) => reported.push(e),
-    )
-    expect(out).toBeUndefined()
-    expect(reported).toHaveLength(1)
-    expect(qc.getQueryData<Row[]>(listKey('p1'))?.[0]?.status).toBe('draft')
-    expect(qc.getQueryState(listKey('p1'))?.isInvalidated).toBe(true)
   })
 })

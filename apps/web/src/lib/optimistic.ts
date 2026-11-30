@@ -1,6 +1,5 @@
-import type { QueryClient, QueryKey } from '@tanstack/react-query'
-import { mutationErrorMessage } from './mutation-errors'
-import { pushToast } from './toast'
+import { QueryClientContext, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { useContext } from 'react'
 
 /**
  * "Change the screen now, put it back and say so on refusal, then settle with
@@ -64,25 +63,11 @@ export function applyOptimistic(queryClient: QueryClient, edits: readonly Optimi
 }
 
 /**
- * The common wiring around one mutation call: apply the change, run `send`, put
- * it back and report on a refusal, settle either way. `report` defaults to the
- * app's error toast; a spot that reports inline passes its own. Resolves with
- * the server's answer, or undefined after a refusal (already reported).
+ * The query cache a click changes, or undefined where there is none: a
+ * component mounted under a tRPC stand-in with no QueryClient (the component
+ * tests that fake the whole client). There the click simply waits for its
+ * answer, as before.
  */
-export async function optimistically<R>(
-  queryClient: QueryClient,
-  edits: readonly OptimisticEdit<unknown>[],
-  send: () => Promise<R>,
-  report: (error: unknown) => void = (error) => pushToast(mutationErrorMessage(error)),
-): Promise<R | undefined> {
-  const change = applyOptimistic(queryClient, edits)
-  try {
-    return await send()
-  } catch (error) {
-    change.rollback()
-    report(error)
-    return undefined
-  } finally {
-    void change.settle()
-  }
+export function useOptimisticCache(): QueryClient | undefined {
+  return useContext(QueryClientContext)
 }
