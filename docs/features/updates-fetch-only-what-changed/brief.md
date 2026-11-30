@@ -71,3 +71,14 @@ Check first: 3, 4
 **Tests** sit at the existing seams: the stream test (coalescing per scope), the live tests (which queries a signal touches, row patching), the feature-list tests (rows, overview, slim fields) and the portfolio and title tests.
 
 **Left out:** chat log download and rendering ("Chats open fast"), optimistic updates and prefetch ("Clicks respond at once"), how tokens are counted ("The server never freezes").
+
+## Review summary
+
+- Shipped: 2026-11-30
+- 8 commits · 44 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Live signal's type list is capped at 24 and silently drops later types; the browser never treats a full list as "anything changed"** (defect, low) — fixed: fb89820d: past 24 types the server now sends the signal with no types at all, which the browser already reads as "any type changed" (whole project refetched). Test in live-stream.test.ts covers the cap and the drop.
