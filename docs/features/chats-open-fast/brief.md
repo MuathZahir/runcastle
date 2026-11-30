@@ -86,3 +86,16 @@ Measured before (2026-11-30, on the server machine, no tunnel): opening the long
 **Tests at the end.** The full suite: 5,723 passed, 4 failed under load (compaction quiet timing, epic branch, merge news, settings dialog), all four green when rerun alone (timeouts while the machine was loaded).
 
 **Left out.** The server's log caches, start-up parsing and token counting ("The server never freezes"); which queries a live signal refetches ("Updates fetch only what changed"); tool output and the repeated slash-command lists in old logs (they shrink to the loaded part anyway).
+
+## Review summary
+
+- Shipped: 2026-11-30
+- 8 commits · 21 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Returning to a chat after a rewind past its loaded part flashes the empty "New chat" welcome** (defect, low) — fixed: 9d3a99d1: a returning read that drops the held part for a rewind no longer marks the chat drawn; the fresh page does. A test in chat-opens-fast.test.tsx fails without the fix and passes with it.
+- **Diff text saved beside the log (new turns) was not seen in the running app; only tests cover it** (observation, low) — open
+- **Opening time over the SSH tunnel and in the browser still not measured** (observation, low) — open
