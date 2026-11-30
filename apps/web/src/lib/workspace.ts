@@ -225,7 +225,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
       setAllFeatures({ shelf: page.shelf ?? 'backlog', epicId: page.epicId ?? null })
       setProjectSelected(false)
       setConversations(false)
-        setCmdk(false)
+      setCmdk(false)
     },
     [],
   )

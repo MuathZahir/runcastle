@@ -22,6 +22,7 @@ In their words: "It was supposed to be that the button goes to the left and the 
 
 - The box's look is in `SidebarAskNew.tsx`; the design page `apps/web/preview/ask-box.html` shows the real component in every state. The drift is a theme animation (`animate-ask-drift`), hover-only and off under reduced motion. The nib shows only in the plain state, not when the box holds unsent words or a chat waiting to be routed.
 - The pencil is now a plain button in the sidebar head (`Sidebar.tsx`). The Add to backlog overlay is deleted with everything only it used: `QuickForm`, `ParkDraftMode`, `FormOverlay`, the workspace's `creating` / `startDraft` / `cancelCreate`, and the `'create'` workspace view. Starting a parked draft from its page (`startDraft` on the next-step bar) is a different thing and stays.
+- The composer also faded up 4px on every New mount: it took the dock's frame with its rise-in, and its own `animate-none` lost on CSS order. The frame without the rise is now `DOCK_FRAME` in `AskDock.tsx`; the composer wears that, and the answer docks still rise in.
 - The composer's slide was a mount animation in the chat column (`animate-composer-in` in `ThreadColumn.tsx`), so it replayed on every New mount. Removed with the unused door, slot, caret and land-in keyframes in `theme.css`. The focus-on-open stays.
 
 ## Understood

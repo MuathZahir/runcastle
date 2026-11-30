@@ -15,8 +15,10 @@ import { RAISED } from './surfaces'
  * same way, with Decline beside its answer and Esc to decline.
  */
 
-export const DOCK =
-  `${RAISED} relative flex flex-col animate-rise-in`
+/** The dock's frame without its arrival: the composer wears this, and never moves in. */
+export const DOCK_FRAME = `${RAISED} relative flex flex-col`
+
+export const DOCK = `${DOCK_FRAME} animate-rise-in`
 
 /**
  * A dock on a phone (runcastle-on-your-phone): no taller than most of the

@@ -8,7 +8,6 @@ import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
 import { cx, IconButton } from '../src/ui'
 import { PageTopbar } from '../src/ui/page'
-import { CreateMenu } from '../src/components/Sidebar'
 import { ProjectSwitcher } from '../src/components/ProjectSwitcher'
 import { CollapseSidebarButton } from '../src/components/Frame'
 import {
@@ -141,7 +140,7 @@ function DesignSidebar({ state, current, onPick }: { state: State; current: stri
           <ProjectSwitcher nav={nav} />
         </div>
         <IconButton label="Search or jump to" kbd={shortcut('K')} size="sm" icon={<IconSearch />} tooltipSide="bottom" />
-        <CreateMenu onDraft={noop} onOpenNote={noop} />
+        <IconButton label="Jot a note" size="sm" icon={<IconPencil />} tooltipSide="bottom" onClick={noop} />
         <CollapseSidebarButton />
       </div>
       <div className="mt-3">

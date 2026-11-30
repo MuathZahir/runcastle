@@ -8,7 +8,7 @@ import { useIsPhone } from '../../../lib/use-phone'
 // The global push, not `useToast()`: the composer also renders outside the
 // toast provider (bare in its own tests), where a skipped-file toast simply drops.
 import { pushToast } from '../../../lib/toast'
-import { DOCK } from './AskDock'
+import { DOCK_FRAME } from './AskDock'
 import { INSET } from './surfaces'
 
 /**
@@ -222,7 +222,7 @@ export function Composer({
 
   return (
     <div className="flex flex-col">
-      <div data-composer className={cx(DOCK, GLASS, 'animate-none', working && 'orbit-light')}>
+      <div data-composer className={cx(DOCK_FRAME, GLASS, working && 'orbit-light')}>
         {top}
         {listing && suggest && (
           <ul

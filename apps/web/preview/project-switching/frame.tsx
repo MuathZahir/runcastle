@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
+import { IconPencil } from '../../src/icons'
 import { IconButton } from '../../src/ui'
 import { PageTopbar } from '../../src/ui/page'
-import { CreateMenu } from '../../src/components/Sidebar'
 import { CollapseSidebarButton } from '../../src/components/Frame'
 import { OrchestratorCard, Shelf, SidebarFeatureRow, SidebarStatusLine, WorkingShelf } from '../../src/components/SidebarParts'
 import type { FeatureAction } from '../../src/components/FeatureActionsMenu'
@@ -28,7 +28,7 @@ export function HeadButtons() {
   return (
     <>
       <IconButton label="Search or jump to" kbd={shortcut('K')} size="sm" icon={<IconSearch />} tooltipSide="bottom" />
-      <CreateMenu onNewChat={noop} onDraft={noop} onOpenNote={noop} />
+      <IconButton label="Jot a note" size="sm" icon={<IconPencil />} tooltipSide="bottom" onClick={noop} />
       <CollapseSidebarButton />
     </>
   )

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { cx, IconButton } from '../src/ui'
-import { CreateMenu } from '../src/components/Sidebar'
 import { ProjectSwitcher } from '../src/components/ProjectSwitcher'
 import { CollapseSidebarButton } from '../src/components/Frame'
 import {
@@ -142,7 +141,7 @@ export function FrameSidebar({
           <ProjectSwitcher nav={nav} />
         </div>
         <IconButton label="Search or jump to" kbd={shortcut('K')} size="sm" icon={<IconSearch />} tooltipSide="bottom" />
-        <CreateMenu onDraft={noop} onOpenNote={noop} />
+        <IconButton label="Jot a note" size="sm" icon={<IconPencil />} tooltipSide="bottom" onClick={noop} />
         <CollapseSidebarButton />
       </div>
       <div className="mt-3">
