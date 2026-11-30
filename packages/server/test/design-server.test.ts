@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -324,12 +325,13 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     await startDesignServer(ctx, feature.id, FAKE_DEV)
 
     const res = await createCallerFactory(appRouter)(ctx).feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(stoppedReasons()).toEqual(['shipped'])
   }, 20000)
 
-  it('stops after 30 minutes without a heartbeat', async () => {
+  it('stops after 2 hours without a heartbeat', async () => {
     let clock = 1_000_000
     configureDesignServers({ now: () => clock })
     await startDesignServer(ctx, feature.id, FAKE_DEV)

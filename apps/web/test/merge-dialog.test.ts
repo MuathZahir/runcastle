@@ -49,6 +49,13 @@ describe('MergeFeatureDialog', () => {
       expect(html).not.toContain('disabled=""')
     })
 
+    it('names the step the server is on while it merges (merge-answers-right-away decision 2)', () => {
+      const html = render({ busy: true, step: 'Writing the outcome…' })
+      expect(html).toContain('aria-busy="true"')
+      expect(html).toContain('Writing the outcome…</button>')
+      expect(render({ busy: true })).toContain('Merging…')
+    })
+
     it('states what lands, row by row', () => {
       const html = render()
       expect(html).toContain('What lands')

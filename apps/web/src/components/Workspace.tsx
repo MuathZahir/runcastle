@@ -9,6 +9,7 @@ import { pathFor, type FeatureView } from '../lib/routes'
 import { useLandOnChat } from '../lib/land-on-chat'
 import { availableViews, PANEL_VIEW_LABEL, panelTabs, type PanelView } from '../lib/feature-ui/panel'
 import { Button,
+  Spinner,
   DimLine,
   IconButton,
   Page,
@@ -651,7 +652,14 @@ export function Workspace({
   // the bar's "End session & resolve" and the click that follows it can never be
   // about different sessions.
   const liveSession = activeSession(full.sessions)
+  // What the server says a merge or archive is doing, read off the feature so a
+  // reload mid-merge still shows it (merge-answers-right-away decisions 2, 3).
+  const serverBusy = full.busy
+  const merging = merge.isPending || serverBusy?.kind === 'merging'
+  const mergeStep = serverBusy?.kind === 'merging' ? serverBusy.step : 'Merging…'
+  const withMergeStep = (a: NextAction): NextAction => (merging && a.kind === 'merge' ? { ...a, label: mergeStep } : a)
   const busy =
+    serverBusy?.kind === 'merging' ||
     start.isPending ||
     launchStarted.isPending ||
     launch.isPending ||
@@ -862,6 +870,8 @@ export function Workspace({
     // No ticket count here (d6e): the ticket ledger's own count line, next to
     // the tickets, states it; the status rows state it after.
     feature.status === 'archived' && { tone: 'neutral', text: 'Archived' },
+    // Workers and folders still going after a merge or archive (decision 3); gone when they are.
+    serverBusy?.kind === 'cleaning' && { icon: <Spinner size="sm" />, text: 'Cleaning up…' },
   ]
   const facts = factList.filter((f): f is MetaItem => !!f)
 
@@ -1256,7 +1266,8 @@ export function Workspace({
                   ) : (
                     headerRow.action && (
                       <HeaderAction
-                        action={headerRow.action}
+                        action={withMergeStep(headerRow.action)}
+                        loading={merging && headerRow.action.kind === 'merge'}
                         busy={actionsBusy}
                         onAction={runAction}
                         split={testDriveSplit}
@@ -1265,7 +1276,7 @@ export function Workspace({
                   )}
                   {/* Always in reach on an unshipped feature (decision 6), quiet beside the need's own. */}
                   {headerRow.merge && (
-                    <HeaderAction action={headerRow.merge} busy={actionsBusy} onAction={runAction} quiet />
+                    <HeaderAction action={withMergeStep(headerRow.merge)} loading={merging} busy={actionsBusy} onAction={runAction} quiet />
                   )}
                 </span>
               )}
@@ -1394,7 +1405,8 @@ export function Workspace({
             laterLaps,
             workersWorking,
           })}
-          busy={merge.isPending}
+          busy={merging}
+          step={mergeStep}
           resolving={resolveConflict.pending}
           onConfirm={runMerge}
           // The same act as the conflict card's button, through the same hook —

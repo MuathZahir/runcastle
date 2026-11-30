@@ -28,6 +28,7 @@ import { agentHost } from './types'
 import { waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
 import { offMainFields } from '../services/epic-branch'
+import { busyOf } from '../services/busy'
 
 /**
  * The thread router's reads (chat-as-web-components; ADR-0015): the thread
@@ -215,9 +216,11 @@ function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEn
 }
 
 /** When the usage limit holds the thread, when it wakes; nothing when nothing holds it. */
-function limitOf(ctx: AppCtx, threadId: string): Pick<ThreadEntry, 'limitUntil'> {
+function limitOf(ctx: AppCtx, threadId: string): Pick<ThreadEntry, 'limitUntil' | 'busy'> {
   const hold = getLimitHold(ctx, threadId)
-  return hold ? { limitUntil: hold.at } : {}
+  // An epic merging to main or cleaning up after Complete (merge-answers-right-away decision 7) rides along.
+  const busy = busyOf({ threadId })
+  return { ...(hold ? { limitUntil: hold.at } : {}), ...(busy ? { busy } : {}) }
 }
 
 /** What a feature's lead is doing, as {@link leadState} reads it: its turn, never a need. */

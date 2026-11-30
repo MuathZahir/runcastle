@@ -151,6 +151,32 @@ describe('touches', () => {
   })
 })
 
+// merge-answers-right-away: a merge's or cleanup's step shows on the feature's
+// page (`feature.get`) and, for an epic merging to main, on its thread entry
+// (`thread.list`), so its `busy.changed` and `cleanup.failed` must move both.
+describe('a busy signal', () => {
+  const projectOf = (id: string): string | undefined => ({ f1: 'p1', f2: 'p1' })[id]
+  const moved = (change: ProjectChange, path: string, input: Record<string, unknown>): boolean =>
+    touches(key(path, input), change, projectOf)
+
+  for (const type of ['busy.changed', 'cleanup.failed']) {
+    it(`refetches a feature's page and the thread lists on a feature's ${type}`, () => {
+      const change = fold(event('p1', { featureId: 'f1', types: [type] })).get('p1')!
+      expect(moved(change, 'feature.get', { id: 'f1' })).toBe(true)
+      expect(moved(change, 'thread.list', { featureId: 'f1' })).toBe(true)
+      expect(moved(change, 'thread.list', { projectId: 'p1' })).toBe(true)
+      expect(listWork(change)).toEqual({ kind: 'rows', ids: ['f1'] })
+    })
+
+    it(`refetches the project's thread list on an epic chat's ${type}, which names no feature`, () => {
+      const change = fold(event('p1', { types: [type] })).get('p1')!
+      expect(moved(change, 'thread.list', { projectId: 'p1' })).toBe(true)
+      expect(moved(change, 'thread.list', { projectId: 'p2' })).toBe(false)
+      expect(moved(change, 'feature.get', { id: 'f2' })).toBe(true)
+    })
+  }
+})
+
 describe('listWork', () => {
   it('refetches on a project-wide change, swaps rows for a feature change, and does nothing otherwise', () => {
     expect(listWork({ ...emptyChange('p1'), whole: true })).toEqual({ kind: 'refetch' })

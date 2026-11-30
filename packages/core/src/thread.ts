@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { EffortLevel } from './config'
 import { WorkerKind } from './schemas'
+import type { Busy } from './busy'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
 
@@ -840,6 +841,8 @@ export interface ThreadEntry {
    * for the limit and carries on then. Absent when nothing holds it.
    */
   limitUntil?: number
+  /** An epic merging to main or cleaning up after Complete (merge-answers-right-away decision 7); absent otherwise. */
+  busy?: Busy
   /** A project chat's epic colour (epics-that-look-alive decision 2); absent on other roles and on rows from before colours. */
   color?: EpicColor
   /** A project chat's epic icon (decision 1); absent until one is picked, when it wears the default. */

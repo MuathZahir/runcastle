@@ -3,7 +3,8 @@ import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { DESIGN_COOKIE, designPassFetch } from '../src/routes/design-pass'
+import { gunzipSync } from 'node:zlib'
+import { DESIGN_COOKIE, DESIGN_FRAME_SCRIPT_PATH, designPassFetch, withFrameScript } from '../src/routes/design-pass'
 import { resolveBun } from './helpers/bun'
 
 /**
@@ -24,6 +25,9 @@ interface Seen {
   referer?: string
   body: string
 }
+
+/** A script big enough to be worth gzipping. */
+const BIG_JS = `export const words = ${JSON.stringify('the design page '.repeat(400))}\n`
 
 let stub: Server
 let printed: string
@@ -60,6 +64,12 @@ beforeAll(async () => {
       finishStream = () => res.end('last')
     } else if (req.url === '/immutable.js') {
       res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=31536000,immutable' }).end('1')
+    } else if (req.url === '/big.js') {
+      res.writeHead(200, { 'content-type': 'text/javascript', etag: '"big-1"' }).end(BIG_JS)
+    } else if (req.url === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' }).end(`data: ${'x'.repeat(4000)}\n\n`)
+    } else if (req.url === '/page.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end('<!doctype html><html><head><title>p</title></head><body></body></html>')
     } else if (req.url === '/moved') {
       res.writeHead(302, { location: `http://${own}/preview/x.html` }).end()
     } else {
@@ -167,6 +177,66 @@ describe('forwarding', () => {
     const res = await designPassFetch(withCookie('/moved'), lookup)
     expect(res.status).toBe(302)
     expect(res.headers.get('location')).toBe('/preview/x.html')
+  })
+})
+
+describe('what the Design tab needs to show it is loading (the-design-tab-shows-it-is-loading)', () => {
+  it('serves the frame script itself, with no cookie or server', async () => {
+    const res = await designPassFetch(new Request(`${PASS}${DESIGN_FRAME_SCRIPT_PATH}`), () => undefined)
+    expect(res.status).toBe(200)
+    expect(res.headers.get('content-type')).toContain('javascript')
+    const script = await res.text()
+    expect(script).toContain("'runcastle-frame'")
+    expect(script).toContain('pagehide')
+  })
+
+  it('puts the frame script in a page opened in a frame', async () => {
+    const res = await designPassFetch(withCookie('/page.html', { headers: { 'sec-fetch-dest': 'iframe' } }), lookup)
+    expect(await res.text()).toBe(
+      `<!doctype html><html><head><script async src="${DESIGN_FRAME_SCRIPT_PATH}"></script><title>p</title></head><body></body></html>`,
+    )
+    expect(res.headers.get('content-length')).toBeNull()
+  })
+
+  it('leaves HTML a script fetches as it is', async () => {
+    const res = await designPassFetch(withCookie('/page.html', { headers: { 'sec-fetch-dest': 'empty' } }), lookup)
+    expect(await res.text()).not.toContain(DESIGN_FRAME_SCRIPT_PATH)
+  })
+
+  it('places the tag in a page with no head, and in a fragment', () => {
+    expect(withFrameScript('<html lang="en"><p>x</p>')).toBe(`<html lang="en"><script async src="${DESIGN_FRAME_SCRIPT_PATH}"></script><p>x</p>`)
+    expect(withFrameScript('<p>x</p>')).toBe(`<script async src="${DESIGN_FRAME_SCRIPT_PATH}"></script><p>x</p>`)
+    expect(withFrameScript('<HEAD data-x="1"><p>x</p>')).toBe(`<HEAD data-x="1"><script async src="${DESIGN_FRAME_SCRIPT_PATH}"></script><p>x</p>`)
+  })
+
+  it('gzips a script for a browser that accepts it, its tag made weak', async () => {
+    const res = await designPassFetch(withCookie('/big.js', { headers: { 'accept-encoding': 'gzip, deflate, br' } }), lookup)
+    expect(res.headers.get('content-encoding')).toBe('gzip')
+    expect(res.headers.get('vary')).toContain('accept-encoding')
+    expect(res.headers.get('etag')).toBe('W/"big-1"')
+    const zipped = Buffer.from(await res.arrayBuffer())
+    expect(zipped.length).toBeLessThan(BIG_JS.length / 4)
+    expect(gunzipSync(zipped).toString()).toBe(BIG_JS)
+  })
+
+  it('gzips a page with the frame script in it', async () => {
+    const res = await designPassFetch(
+      withCookie('/page.html', { headers: { 'sec-fetch-dest': 'document', 'accept-encoding': 'gzip' } }),
+      lookup,
+    )
+    // Too small to be worth it: sent as is, the tag still in it.
+    expect(res.headers.get('content-encoding')).toBeNull()
+    expect(await res.text()).toContain(DESIGN_FRAME_SCRIPT_PATH)
+  })
+
+  it.each([
+    ['a browser that does not accept gzip', '/big.js', 'identity'],
+    ['a browser that refuses gzip', '/big.js', 'gzip;q=0, br'],
+    ['a stream of events', '/events', 'gzip'],
+  ])('sends the body as it is to %s', async (_, path, encoding) => {
+    const res = await designPassFetch(withCookie(path, { headers: { 'accept-encoding': encoding } }), lookup)
+    expect(res.headers.get('content-encoding')).toBeNull()
+    expect((await res.text()).length).toBeGreaterThan(1024)
   })
 })
 

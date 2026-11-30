@@ -80,3 +80,23 @@ export function parseDesignReport(message: unknown): DesignReport | null {
   }
   return report
 }
+
+/**
+ * What the pass-through's frame script (the-design-tab-shows-it-is-loading
+ * decision 3) posts to the window around a design page: `loading` as the page's
+ * files arrive, with how many so far, and `leaving` when the page starts to
+ * reload or navigate away, so the Design tab can cover the white page that
+ * follows. Sent only from inside a frame.
+ */
+export const DesignFrameSignal = z.object({
+  type: z.literal('runcastle-frame'),
+  phase: z.enum(['loading', 'leaving']),
+  files: z.number().int().nonnegative().optional(),
+})
+export type DesignFrameSignal = z.infer<typeof DesignFrameSignal>
+
+/** A message as a frame signal; a foreign or malformed message is null. */
+export function parseDesignFrameSignal(message: unknown): DesignFrameSignal | null {
+  const parsed = DesignFrameSignal.safeParse(message)
+  return parsed.success ? parsed.data : null
+}

@@ -15,6 +15,7 @@ import type {
   Ticket,
 } from '@runcastle/core'
 import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
+import type { Busy } from '@runcastle/core'
 import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
 import { asc, desc, eq, or, sql } from 'drizzle-orm'
 import { rmSync } from 'node:fs'
@@ -71,6 +72,7 @@ import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
 import { removeFeatureWorkers, stopFeatureWorkers, workerProgressByFeature, workersHoldingReady } from '../workers/service'
+import { busyOf, cleanUpInBackground } from './busy'
 
 /**
  * Feature service (SPEC §3/§4): create, aggregate read, rounds. Git branch
@@ -165,6 +167,8 @@ export interface FeatureFull {
   need: Need | null
   /** See {@link FeatureListItem.limitUntil}. */
   limitUntil: number | null
+  /** What a merge or archive is doing right now, or null (merge-answers-right-away decision 2). */
+  busy: Busy | null
 }
 
 export interface CreateFeatureInput {
@@ -525,6 +529,7 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
     working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
     need: needOf(ctx, feature),
     limitUntil: feature.status === 'active' ? (limitHoldsByFeature(ctx, [id]).get(id) ?? null) : null,
+    busy: busyOf({ featureId: id }),
   }
 }
 
@@ -909,8 +914,12 @@ export async function archiveFeature(ctx: AppCtx, featureId: string): Promise<Fe
     data: { from: feature.status },
   })
   // Each stopped worker keeps a whole copy of the repo; nothing else would clean it up (decision 18).
-  await removeFeatureWorkers(ctx, featureId, 'archived')
-  await retireArchivedWorktree(ctx, projectForFeature(ctx, feature), feature)
+  // After the answer (merge-answers-right-away decision 6).
+  const project = projectForFeature(ctx, feature)
+  void cleanUpInBackground(ctx, { featureId }, [
+    { step: 'Removing workers…', run: () => removeFeatureWorkers(ctx, featureId, 'archived') },
+    { step: 'Removing the feature folder…', run: () => retireArchivedWorktree(ctx, project, feature) },
+  ])
   return { ...feature, status: 'archived' }
 }
 

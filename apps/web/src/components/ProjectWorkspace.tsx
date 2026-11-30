@@ -739,7 +739,7 @@ function epicChatTail(
         startedAt={chat.createdAt}
         recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
         offMain={chat.featuresOffMain ?? 0}
-        busy={actions.completing}
+        busy={actions.completing || chat.busy?.kind === 'merging'}
         onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}
       />

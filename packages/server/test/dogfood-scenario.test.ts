@@ -310,6 +310,30 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     expect(readFileSync(join(tree, 'preview', 'settings.html'), 'utf8')).not.toContain('runcastle-design-report')
   })
 
+  // `.runcastle/scenarios/designs/slow-design-server.ts` (the-design-tab-shows-it-is-loading).
+  it('seeds a feature whose one design is served late, by a server that starts late', async () => {
+    const out = runScenario(
+      { RUNCASTLE_DATA_DIR: dataDir, RUNCASTLE_SCENARIO_RUN: 'def456' },
+      join('.runcastle', 'scenarios', 'designs', 'slow-design-server.ts'),
+    )
+    expect(out.stderr).not.toMatch(/\[slow-design-server\]/)
+    expect(out.status).toBe(0)
+    expect(out.stdout).toContain(`ENTRY_URL=/p/${projectId}/f/slow-design-def456`)
+
+    const { ctx } = await openDbFile(join(dataDir, 'runcastle.db'))
+    const feature = ctx.db.select().from(features).where(eq(features.slug, 'slow-design-def456')).get()
+    const rows = ctx.db.select().from(designs).where(eq(designs.featureId, feature!.id)).all()
+    expect(rows.map((d) => [d.title, d.path, d.state])).toEqual([['Slow page', '/preview/slow-page.html', 'waiting']])
+    const tree = join(dataDir, 'worktrees', projectId, feature!.slug)
+    const recorded = JSON.parse(readFileSync(join(tree, '.runcastle', 'design.json'), 'utf8')) as { command: string }
+    expect(recorded.command).toBe('python3 .runcastle/slow-design-server.py')
+    expect(readFileSync(join(tree, '.runcastle', 'slow-design-server.py'), 'utf8')).toContain('RUNCASTLE_DESIGN_PORT')
+    const page = readFileSync(join(tree, 'preview', 'slow-page.html'), 'utf8')
+    expect(page).toContain('location.search')
+    expect(page.match(/rel="stylesheet"/g)).toHaveLength(40)
+    expect(readFileSync(join(tree, 'preview', 'assets', 's39.css'), 'utf8')).toContain('.s39')
+  })
+
   it('exits non-zero with a readable message when the project is not registered', () => {
     const out = runScenario({ RUNCASTLE_DATA_DIR: dataDir, SCENARIO_PROJECT: 'no-such-project' })
     expect(out.status).toBe(1)
