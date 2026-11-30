@@ -51,8 +51,8 @@ Check first: 2, 3
 **Decided without you.** Alternative: keep a small saved summary of each log on disk and trust it at boot.
 
 ### 3. Memory holds only the chats in use
-**Decision:** The server keeps parsed chat logs in memory for about 256 MB of log files, the most recently used first. A chat outside that set is read again from disk when something needs it, which costs about 1 s for the largest (80 MB) log. Today every chat ever read stays in memory, and boot reads them all.
-**Why:** The chats the lists and watchers touch every minute (orchestrator chats and active features, about 185 MB today) fit inside the cap, so normal use never re-reads them, and memory stops growing with history.
+**Decision:** The server keeps parsed chat logs in memory for about 256 MB of log files, the most recently used first. A chat read in the last 10 minutes is never dropped, even past that size. A chat outside that set is read again from disk when something needs it, which costs about 1 s for the largest (80 MB) log. Today every chat ever read stays in memory, and boot reads them all.
+**Why:** The chats the lists and watchers touch every minute (orchestrator chats and active features, about 185 MB today) stay in memory however much they grow, so normal use never re-reads them, and memory stops growing with history. On a copy of today's data, memory with every chat read fell from 1.9 GB to 0.4 GB.
 **Decided without you.** Alternative: a smaller cap (less memory, more re-reads of big orchestrator chats) or no cap.
 
 ### 4. Token counting reads only what is new
@@ -68,5 +68,6 @@ Lead builds it alone; it is a few focused changes in the server, no worker.
 - Fold cache (`threads/read.ts`): keeps the folded state without its message items (nothing on the list paths reads them) and no longer holds its own copy of the events, so an evicted log is really freed.
 - Boot check (`launcher/reconcile.ts`): the fast path above; same decision as the full fold for a log ending in a stop.
 - Token counting (`services/usage.ts`): a small least-recently-used cache per transcript file of the counted messages and the byte offset read so far; a file that shrank or was replaced is read again from the start. Codex transcripts keep the full read (their parser carries state between lines and they are small).
-- Tests at the existing seams: thread-log tests for eviction and tail reads, reconcile tests for the fast path, a usage test that a growing transcript counts the same as a fresh full count.
-- Left out: the first orchestrator list after a restart still parses the orchestrator chats once (about 2.5 s for 181 MB today); the quiet-watch timer is cheap once logs are cached; garbage-collection pauses were not measured separately.
+- Tests in `server-never-freezes.test.ts`: eviction and in-use logs, tail reads against full reads, the boot check against a full fold for every log shape, and incremental counting against a fresh full count.
+- Measured on a copy of the live data (boot check, then every project's thread list; base `epic/app-speed` → this branch): boot check 10.8 s → 1.1 s with the same sessions closed; first thread lists 0.7 s → 1.9 s, since boot no longer pre-reads them; time to a usable first page about 11.6 s → 3 s; heap after everything is read 1.9 GB → 0.4 GB. A real reload in the browser was not driven: booting a copy would restart the cut-off agents.
+- Left out: the first list after a restart still parses the orchestrator chats once (1.9 s measured); the quiet-watch timer is cheap once logs are cached; garbage-collection pauses were not measured separately.
