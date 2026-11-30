@@ -48,7 +48,13 @@ export const FileChange = z.object({
   path: z.string(),
   added: z.number().int().nonnegative(),
   removed: z.number().int().nonnegative(),
-  lines: z.array(DiffLine),
+  /**
+   * The diff itself. Absent when it is not carried here (chats-open-fast
+   * decision 3): a new turn end keeps it beside the log (`diffs`), and the
+   * server never sends it with the log, so a changes card asks for one file's
+   * lines (`thread.fileDiff`) as it opens. Empty for a binary or huge file.
+   */
+  lines: z.array(DiffLine).optional(),
 })
 export type FileChange = z.infer<typeof FileChange>
 
@@ -467,6 +473,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     reason: TurnEnd,
     /** What the turn changed, for the changes card. */
     files: z.array(FileChange).optional(),
+    /** Where the files' diff lines are kept beside the log, when not in `files` (chats-open-fast decision 3). */
+    diffs: z.string().optional(),
     error: z.string().optional(),
     /** A server shutdown cut it off: it reads {@link RESTART_INTERRUPTED}, not "Stopped by you". */
     restarted: z.literal(true).optional(),
@@ -718,7 +726,8 @@ export type ThreadItem =
    * written. Its last carries the turn's whole time once the turn has ended.
    */
   | { kind: 'agent'; id: string; text: string; model?: string; turnSeconds?: number }
-  | { kind: 'changes'; id: string; files: FileChange[] }
+  /** `at`: the turn end's event index, by which a file's lines are fetched when `files` does not carry them. */
+  | { kind: 'changes'; id: string; files: FileChange[]; at?: number }
   /** The files a turn showed. It stays in view when the turn's work folds. */
   | { kind: 'shown'; id: string; files: ShownFile[] }
   /** A review pass's package: one attachment that opens everything the pass left. */
@@ -1350,22 +1359,66 @@ function markRunning(items: ThreadItem[], listed: readonly BackgroundTask[], sta
  * - The plan shows only while the thread is not idle; a suggestion clears on
  *   the next prompt.
  */
-export function foldThread(log: readonly ThreadEvent[]): ThreadView {
+export function foldThread(log: readonly ThreadEvent[], seed?: FoldSeed | null): ThreadView {
+  return runFold(log, seed ?? null)
+}
+
+/**
+ * Where a fold stands between two turns, so the log after it folds on its own
+ * as it would at the end of the whole log (chats-open-fast decision 4): what a
+ * chat says about itself (its model, commands, title, plan, cost so far) and
+ * what of the earlier turns the later ones still consult (the subagents and
+ * calls already shown, the compaction told). Plain data, sent with a page of a log.
+ */
+export interface FoldSeed {
+  /** The index of the first event folded after it: the cut. */
+  from: number
+  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'plan' | 'tasks' | 'context' | 'process'>
+  ask?: LoggedAsk
+  listed: BackgroundTask[]
+  /** Only those the log after the cut mentions: nothing else asks. */
+  shownSubagents: string[]
+  shownCalls: string[]
+  compactedSincePrompt: boolean
+  compactionSent?: CompactTrigger
+  lastUsed?: number
+  modelBeforeDivider?: ThreadView['model']
+  cost: { carried: number; process?: number; restartedSince: boolean }
+}
+
+/** A seed as a fold takes it at a cut: the shown sets by reference and size, cut down when the page is made. */
+interface SeedAt {
+  base: Omit<FoldSeed, 'shownSubagents' | 'shownCalls'>
+  subagents: { set: Set<string>; size: number }
+  calls: { set: Set<string>; size: number }
+}
+
+/**
+ * Watches a fold event by event: `at` is told each event before it folds (and
+ * null once all are), whether the fold stands between turns with nothing of
+ * before it still running (`safe`), and how to take the seed there; it answers
+ * true to stop the fold.
+ */
+interface FoldProbe {
+  at(e: ThreadEvent | null, safe: () => boolean, seed: () => SeedAt): boolean
+}
+
+function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: FoldProbe): ThreadView {
   const events = liveEvents(log)
   const items: ThreadItem[] = []
   /** The ids a settled part of a turn laid out, so a later part never reuses one. */
   const settledIds = new Set<string>()
-  const view: ThreadView = { ...EMPTY_THREAD_VIEW, items, plan: [], tasks: [], agents: [], commands: [] }
-  view.cursor = log.length ? log[log.length - 1].i : -1
+  const view: ThreadView = { ...EMPTY_THREAD_VIEW, items, plan: [], tasks: [], agents: [], commands: [], ...(seed ? seed.view : {}) }
+  view.cursor = log.length ? log[log.length - 1].i : (seed ? seed.from - 1 : -1)
 
   let turn: Turn | null = null
   /** Every subagent and call the thread has shown, in any turn. */
-  const shownSubagents = new Set<string>()
-  const shownCalls = new Set<string>()
+  const shownSubagents = new Set<string>(seed?.shownSubagents)
+  const shownCalls = new Set<string>(seed?.shownCalls)
   /** Every subagent card shown, in any turn: one a settled turn left running completes when the live list drops it. */
   const subagentCards = new Map<string, Extract<Segment, { kind: 'subagent' }>>()
   /** The subagents the latest `tasks` event lists as running. */
-  let listed: BackgroundTask[] = []
+  let listed: BackgroundTask[] = seed?.listed ?? []
   /** When each laid-out run of work began, for placing a running subagent no step names. */
   const workStart = new WeakMap<ThreadItem, number>()
   /** The calls under such a card, by id, for their updates. */
@@ -1385,21 +1438,21 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
       for (const call of card.calls) if (unfinished(call)) call.status = as
     }
   }
-  let ask: LoggedAsk | undefined
+  let ask: LoggedAsk | undefined = seed?.ask
   let startingPrompt: Extract<ThreadItem, { kind: 'user' }> | null = null
   /** A compaction was shown since the last prompt: the next one is the same compaction told twice. */
-  let compactedSincePrompt = false
+  let compactedSincePrompt = seed?.compactedSincePrompt ?? false
   /** The compaction runcastle sent whose turn is open: why it was sent, for a `compacted` that does not say (an older log's). */
-  let compactionSent: CompactTrigger | undefined
+  let compactionSent: CompactTrigger | undefined = seed?.compactionSent
   /** The context size last reported, and the divider waiting for the next report to say the size after it. */
-  let lastUsed: number | undefined
+  let lastUsed: number | undefined = seed?.lastUsed
   let compactedItem: Extract<ThreadItem, { kind: 'compacted' }> | undefined
   /** The model in force before the divider now last in the items, so a quick run of picks folds into one. */
-  let modelBeforeDivider: ThreadView['model'] = undefined
+  let modelBeforeDivider: ThreadView['model'] = seed?.modelBeforeDivider
   /** The adapter reports cost per process: what earlier processes spent, and the current one's last report. */
-  let carriedCost = 0
-  let processCost: number | undefined
-  let restartedSinceCost = false
+  let carriedCost = seed?.cost.carried ?? 0
+  let processCost: number | undefined = seed?.cost.process
+  let restartedSinceCost = seed?.cost.restartedSince ?? false
   /** The progress updates each marked thought holds (`thought_marked`), by thought id. */
   const marks = new Map<string, string[]>()
 
@@ -1587,7 +1640,7 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
       settle(t)
     }
     turn = null
-    if (files?.length) items.push({ kind: 'changes', id: `changes:${e.i}`, files })
+    if (files?.length) items.push({ kind: 'changes', id: `changes:${e.i}`, files, at: e.i })
     if (reason === 'cancelled') items.push({ kind: 'stopped', id: `stopped:${e.i}` })
     if (reason === 'restarted') items.push({ kind: 'notice', id: `notice:${e.i}`, text: RESTART_INTERRUPTED })
     if (reason === 'error' || reason === 'refusal' || reason === 'max_tokens' || reason === 'max_turn_requests') {
@@ -1642,7 +1695,36 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     ...(e.into ? { into: e.into } : {}),
   })
 
+  /** Between turns, with no card of before still running: a cut may fall here. */
+  const safe = (): boolean => !turn && ![...subagentCards.values()].some(unfinished)
+  const seedHere = (): SeedAt => ({
+    base: {
+      from: -1,
+      view: {
+        ...(view.model ? { model: view.model } : {}),
+        commands: view.commands,
+        ...(view.title !== undefined ? { title: view.title } : {}),
+        ...(view.suggestion !== undefined ? { suggestion: view.suggestion } : {}),
+        ...(view.routing ? { routing: view.routing } : {}),
+        plan: view.plan,
+        tasks: view.tasks,
+        ...(view.context ? { context: view.context } : {}),
+        process: view.process,
+      },
+      ...(ask ? { ask } : {}),
+      listed,
+      compactedSincePrompt,
+      ...(compactionSent ? { compactionSent } : {}),
+      ...(lastUsed !== undefined ? { lastUsed } : {}),
+      ...(modelBeforeDivider ? { modelBeforeDivider } : {}),
+      cost: { carried: carriedCost, ...(processCost !== undefined ? { process: processCost } : {}), restartedSince: restartedSinceCost },
+    },
+    subagents: { set: shownSubagents, size: shownSubagents.size },
+    calls: { set: shownCalls, size: shownCalls.size },
+  })
+
   for (const e of events) {
+    if (probe?.at(e, safe, seedHere)) return view
     switch (e.type) {
       case 'prompt': {
         compactedSincePrompt = false
@@ -1976,6 +2058,10 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
     }
   }
 
+  if (probe) {
+    probe.at(null, safe, seedHere)
+    return view
+  }
   // Output no turn_started opened (words logged after a turn's end) is settled
   // where it stands: nothing says a turn runs, so the thread is not working.
   const loose = turn as Turn | null
@@ -1994,6 +2080,84 @@ export function foldThread(log: readonly ThreadEvent[]): ThreadView {
   if (view.state === 'idle') view.plan = []
   view.agents = listed
   return view
+}
+
+/** About how many events a page of a log holds (chats-open-fast decision 4): several screens of a usual chat. */
+export const THREAD_PAGE_EVENTS = 400
+
+/** A part of a log: the events from a cut, and the seed they fold onto (null when they start the log). */
+export interface ThreadPage {
+  seed: FoldSeed | null
+  events: ThreadEvent[]
+}
+
+/**
+ * The part of a log a chat shows first, or the part before `before` (an event
+ * index) as the reader scrolls up (chats-open-fast decision 4): from the latest
+ * message at least `size` events before its end at which no turn is open, no
+ * subagent card of before still runs, and no rewind later in the log reaches
+ * back past; a long turn is never cut. `foldThread(page.events, page.seed)`
+ * then lays out what the whole log's fold lays out for them.
+ */
+export function threadPage(log: readonly ThreadEvent[], opts: { before?: number; size?: number } = {}): ThreadPage {
+  const size = opts.size ?? THREAD_PAGE_EVENTS
+  const end = opts.before === undefined ? log.length : (() => {
+    const at = log.findIndex((e) => e.i >= (opts.before as number))
+    return at < 0 ? log.length : at
+  })()
+  const whole = { seed: null, events: log.slice(0, end) }
+  const target = end - size
+  if (target <= 0) return whole
+  // A rewind cuts out everything back to its prompt: no cut may fall inside what one cuts out.
+  const rewinds: Array<[number, number]> = []
+  log.forEach((e, at) => {
+    if (e.type !== 'rewound') return
+    const from = log.findIndex((p, j) => j < at && p.type === 'prompt' && p.id === e.toPromptId)
+    if (from >= 0) rewinds.push([from, at])
+  })
+  const position = new Map<number, number>()
+  log.forEach((e, at) => position.set(e.i, at))
+  const cuttable = (at: number): boolean => {
+    const e = log[at]
+    return e.type === 'prompt' && !e.hidden && !e.steered && !rewinds.some(([from, to]) => from < at && at <= to)
+  }
+  let cut: { at: number; seed: SeedAt } | undefined
+  /** The last event the fold was told of: a cut between it and the next stands where the fold stands at the next. */
+  let seen = 0
+  runFold(log, null, {
+    at(e, safe, seed) {
+      const next = e ? (position.get(e.i) ?? 0) : log.length
+      // The latest cut up to here: events a rewind cut out between them fold to nothing.
+      for (let at = Math.min(next, target); at > seen; at--) {
+        if (!cuttable(at)) continue
+        if (safe()) cut = { at, seed: seed() }
+        break
+      }
+      seen = Math.max(seen, next)
+      return next > target
+    },
+  })
+  if (!cut) return whole
+  const rest = log.slice(cut.at)
+  const mentioned = new Set<string>()
+  for (const e of rest) {
+    if (e.type === 'tool') mentioned.add(e.call.id)
+    else if (e.type === 'subagent') mentioned.add(e.id)
+  }
+  const kept = (shown: { set: Set<string>; size: number }) => [...shown.set].slice(0, shown.size).filter((id) => mentioned.has(id))
+  return {
+    seed: { ...cut.seed.base, from: log[cut.at].i, shownSubagents: kept(cut.seed.subagents), shownCalls: kept(cut.seed.calls) },
+    events: log.slice(cut.at, end),
+  }
+}
+
+/**
+ * A log page's events with the diff lines of its turn ends left out (chats-open-fast
+ * decision 5): a changes card asks for one file's as it opens. The events are copied, never changed.
+ */
+export function withoutDiffLines(e: ThreadEvent): ThreadEvent {
+  if (e.type !== 'turn_ended' || !e.files?.some((f) => f.lines !== undefined)) return e
+  return { ...e, files: e.files.map(({ lines: _lines, ...f }) => f) }
 }
 
 /** Whether two plain values (what a fold makes: objects, arrays, strings, numbers) are the same. */
