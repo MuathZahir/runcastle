@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { trpc } from '../trpc'
+import type { FeatureListItem } from './api'
+import { foldSignal, listWork, patchOverview, patchRows, touches, type LiveSignal, type ProjectChange } from './live-scope'
 import { REVIEW_ARTIFACTS_KEY } from './reviews'
 
 /**
@@ -30,13 +32,6 @@ import { REVIEW_ARTIFACTS_KEY } from './reviews'
  * has stopped being believed, is force-closed and replaced. This is the same
  * treatment `lib/terminal.ts` gives the terminal WebSocket.
  */
-
-/** Mirrors `LiveSignal` in packages/server/src/services/bus.ts. */
-type LiveSignal =
-  | { kind: 'event'; projectId: string; featureId?: string; eventId: number }
-  | { kind: 'transcript'; ticketId: string }
-  | { kind: 'turn'; sessionId: string }
-  | { kind: 'thread'; threadId: string }
 
 export type LiveStatus = 'connecting' | 'live' | 'offline'
 
@@ -138,11 +133,21 @@ export const RESYNC_HOLD_MS = 10_000
 /** What the stream asks the app to refetch when it (re)proves itself. */
 export interface LiveSyncHandlers {
   /**
-   * Everything the events table backs — the reconnect resync. A returned
-   * promise settles when the refetches it started have; signals arriving
-   * before then fold into one trailing resync rather than cancelling them.
+   * Everything the events table backs — the reconnect resync, and a signal the
+   * client cannot scope. A returned promise settles when the refetches it
+   * started have; signals arriving before then fold into one trailing resync
+   * rather than cancelling them.
    */
   resyncAll: () => void | Promise<unknown>
+  /**
+   * What changed in one project since its last refetch (updates-fetch-only-
+   * what-changed decision 2): only the reads it moves. Folded per project as
+   * `resyncAll` is, so a busy feature cannot cancel its own refetches and one
+   * project's feed never holds back another's.
+   */
+  resyncProject: (change: ProjectChange) => void | Promise<unknown>
+  /** The machine-wide reads every event or turn may move (working agents, the needs-you pings). Folded as `resyncAll` is. */
+  resyncGlobal: () => void | Promise<unknown>
   /** The agent transcript only. */
   resyncTranscript: () => void
   /**
@@ -210,6 +215,23 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
   const gone = (): boolean => disposed
   const resyncAll = oneAtATime(handlers.resyncAll, gone)
   const resyncThreadLists = oneAtATime(handlers.resyncThreadLists, gone)
+  const resyncGlobal = oneAtATime(handlers.resyncGlobal, gone)
+  /** Each project's change since its last refetch started; a refetch takes it whole. */
+  const changes = new Map<string, ProjectChange>()
+  const projectResyncs = new Map<string, () => void>()
+  const resyncProject = (projectId: string): void => {
+    let ask = projectResyncs.get(projectId)
+    if (!ask) {
+      ask = oneAtATime(() => {
+        const change = changes.get(projectId)
+        if (!change) return undefined
+        changes.delete(projectId)
+        return handlers.resyncProject(change)
+      }, gone)
+      projectResyncs.set(projectId, ask)
+    }
+    ask()
+  }
   const threadResyncs = new Map<string, () => void>()
   const resyncThread = (threadId: string): void => {
     let ask = threadResyncs.get(threadId)
@@ -273,6 +295,9 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
       else if (signal.kind === 'thread') {
         resyncThread(signal.threadId)
         resyncThreadLists()
+      } else if (foldSignal(changes, signal)) {
+        resyncGlobal()
+        resyncProject(signal.projectId!)
       } else resyncAll()
     }
 
@@ -348,6 +373,7 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
 export const LIVE_COVERED_PATHS: readonly string[] = [
   'events',
   'feature.list',
+  'feature.overview',
   'feature.get',
   'feature.driveInfo',
   'feature.readyDeclarations',
@@ -449,6 +475,7 @@ export function useLiveSync(): LiveStatus {
       const refetches: Promise<unknown>[] = []
       refetches.push(u.events.invalidate())
       refetches.push(u.feature.list.invalidate())
+      refetches.push(u.feature.overview.invalidate())
       refetches.push(u.feature.get.invalidate())
       refetches.push(u.feature.driveInfo.invalidate())
       // A ready declaration. Old rounds are frozen history: nothing moves them.
@@ -527,6 +554,82 @@ export function useLiveSync(): LiveStatus {
       return Promise.allSettled(refetches)
     }
 
+    /** Which project the cache says a feature belongs to, from the lists and features it holds. */
+    const featureProjects = (): ((featureId: string) => string | undefined) => {
+      const owner = new Map<string, string>()
+      const note = (f: { id: string; projectId: string } | undefined): void => {
+        if (f) owner.set(f.id, f.projectId)
+      }
+      for (const [, data] of queryClient.getQueriesData<FeatureListItem[]>({ queryKey: [['feature', 'list']] })) data?.forEach(note)
+      for (const [, data] of queryClient.getQueriesData<{ active: FeatureListItem[] }>({ queryKey: [['feature', 'overview']] })) data?.active.forEach(note)
+      for (const [, data] of queryClient.getQueriesData<{ feature: { id: string; projectId: string } }>({ queryKey: [['feature', 'get']] })) note(data?.feature)
+      return (featureId) => owner.get(featureId)
+    }
+
+    /**
+     * The project's feature list and overview (decision 4). A change that can
+     * reshape them refetches them; otherwise only the moved rows are read and
+     * swapped in, so a busy feature resends its own row, not the whole list.
+     */
+    const updateLists = async (change: ProjectChange): Promise<unknown> => {
+      const u = utilsRef.current
+      const input = { projectId: change.projectId }
+      const work = listWork(change)
+      if (work.kind === 'none') return undefined
+      const refetchBoth = (): Promise<unknown> =>
+        Promise.all([u.feature.list.invalidate(input), u.feature.overview.invalidate(input)])
+      if (work.kind === 'refetch' || work.ids.length > 200) return refetchBoth()
+
+      const holdsRow = (): boolean => {
+        const overview = u.feature.overview.getData(input)
+        return u.feature.list.getData(input) !== undefined || !!overview?.active.some((f) => work.ids.includes(f.id))
+      }
+      // Nothing on screen carries these rows (another project's feature that is not in flight).
+      if (!holdsRow()) return undefined
+      let rows: FeatureListItem[]
+      try {
+        rows = await u.client.feature.listRows.query({ projectId: change.projectId, ids: work.ids })
+      } catch {
+        return refetchBoth()
+      }
+      const refetches: Promise<unknown>[] = []
+      // A full read already under way may have started before this change and
+      // would overwrite the swapped row when it lands: refetch it instead.
+      // tRPC's key: the procedure path, then its input and kind.
+      const fetching = (procedure: string): boolean =>
+        queryClient.isFetching({ queryKey: [['feature', procedure], { input, type: 'query' }] }) > 0
+      const list = u.feature.list.getData(input)
+      if (list) {
+        const next = fetching('list') ? null : patchRows(list, rows)
+        if (next) u.feature.list.setData(input, next)
+        else refetches.push(u.feature.list.invalidate(input))
+      }
+      const overview = u.feature.overview.getData(input)
+      if (overview) {
+        const next = fetching('overview') ? null : patchOverview(overview, rows)
+        if (next) {
+          if (next !== overview) u.feature.overview.setData(input, next)
+        } else refetches.push(u.feature.overview.invalidate(input))
+      }
+      return Promise.all(refetches)
+    }
+
+    /** One project's change: the reads it moves, in one pass over the cache, and its lists. */
+    const invalidateProject = (change: ProjectChange): Promise<unknown> => {
+      const projectOf = featureProjects()
+      return Promise.allSettled([
+        queryClient.invalidateQueries({
+          predicate: (query) => liveCovers(query.queryKey) && touches(query.queryKey, change, projectOf),
+        }),
+        updateLists(change),
+      ])
+    }
+
+    // The machine-wide reads: every agent at work (the sidebar foot) and the
+    // needs-you pings, each a cheap read any project's event or turn may move.
+    const invalidateGlobal = (): Promise<unknown> =>
+      Promise.all([utilsRef.current.thread.working.invalidate(), utilsRef.current.events.needsYou.invalidate()])
+
     // Partial input: `events` is keyed by its cursor too, and every cursor of
     // this thread is invalidated — only the one on screen is active to refetch.
     const invalidateThread = (threadId: string): Promise<unknown> => utilsRef.current.thread.events.invalidate({ threadId })
@@ -537,6 +640,8 @@ export function useLiveSync(): LiveStatus {
 
     return startLiveSync({
       resyncAll: invalidateDbBacked,
+      resyncProject: invalidateProject,
+      resyncGlobal: invalidateGlobal,
       // No live burn transcript is served any more; the handler stays for the stream contract.
       resyncTranscript: () => undefined,
       resyncThread: invalidateThread,

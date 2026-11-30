@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { useProjectNav } from '../lib/use-project-nav'
-import { NotificationsProvider, useNeedsYouTitle, useProjectFeatureLists } from '../lib/use-notifications'
+import { NotificationsProvider, useNeedsYouTitle, useProjectOverviews } from '../lib/use-notifications'
 import { ProjectShell } from './ProjectShell'
 import { PortfolioHome } from './PortfolioHome'
 import { OpenProject } from './OpenProject'
@@ -29,8 +29,10 @@ export function Shell() {
   const nav = useProjectNav()
   // Every project's features, read once: the tab counts what needs you in
   // every project, wherever you stand, and the project rail dots the same.
-  const featureLists = useProjectFeatureLists(nav.projects ?? [])
-  useNeedsYouTitle(featureLists)
+  const overviews = useProjectOverviews(nav.projects ?? [])
+  useNeedsYouTitle(overviews)
+  // The rail reads only what waits on you, which is all in the features in flight.
+  const featureLists = overviews.map((o) => o?.active)
 
   let content
   let overlay: ReactNode = null

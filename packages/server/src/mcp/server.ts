@@ -2403,14 +2403,12 @@ export function toolReadFeatureBrief(
   if (!feature) throw new NotFoundError(`feature not found: ${input.slug}`)
 
   const onDisk = join(session.worktreePath, featureDocsRel(feature.slug), 'brief.md')
-  const brief =
-    feature.status === 'shipped' && existsSync(onDisk)
-      ? readFileSync(onDisk, 'utf8')
-      : getFeatureRow(ctx, feature.id).brief
+  const row = getFeatureRow(ctx, feature.id)
+  const brief = feature.status === 'shipped' && existsSync(onDisk) ? readFileSync(onDisk, 'utf8') : row.brief
   return {
     slug: feature.slug,
     title: feature.title,
-    oneLiner: feature.oneLiner,
+    oneLiner: row.oneLiner,
     status: feature.status,
     ...(brief !== undefined
       ? { brief }

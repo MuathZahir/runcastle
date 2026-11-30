@@ -72,7 +72,7 @@ export function ProjectRailProvider({
   children,
 }: {
   nav: ProjectNavApi
-  /** `nav.projects`' feature lists, in the same order (the tab title's queries). */
+  /** `nav.projects`' features in flight, in the same order (from the tab title's overviews). */
   lists: readonly (FeatureListItem[] | undefined)[]
   children: ReactNode
 }) {

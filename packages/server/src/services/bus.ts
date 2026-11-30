@@ -28,6 +28,12 @@ export type LiveSignal =
       featureId?: string
       /** `events.id` of the row — monotonic, useful for debugging/ordering. */
       eventId: number
+      /**
+       * The event's type (`worker.status`, `feature.shipped`, ...): the client
+       * reads it to tell a change that can reshape the feature list from one
+       * that moves a single row.
+       */
+      type: string
     }
   | {
       kind: 'transcript'
@@ -43,6 +49,10 @@ export type LiveSignal =
        */
       kind: 'turn'
       sessionId: string
+      /** The session's project, so the client refreshes only it; absent when unknown. */
+      projectId?: string
+      /** The session's feature, absent for a project or side conversation. */
+      featureId?: string
     }
   | {
       /**

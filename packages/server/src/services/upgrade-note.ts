@@ -1,11 +1,12 @@
 import type { Feature, Ticket } from '@runcastle/core'
-import { projects } from '../db/schema'
+import { eq } from 'drizzle-orm'
+import { features, projects } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { newestThread } from '../launcher/sessions'
 import { hasThreadLog } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { emit, latestEventTs } from './events'
-import { list as listFeatures } from './features'
+import { rowToFeature } from './repo'
 import { listByFeature } from './tickets'
 
 /** The event that records a feature's lead was given the note: the "ran once" marker (burns-become-workers decision 20). */
@@ -33,7 +34,8 @@ export async function holdUpgradeNotes(ctx: AppCtx): Promise<number> {
   let held = 0
   const projectIds = ctx.db.select({ id: projects.id }).from(projects).all().map((p) => p.id)
   for (const projectId of projectIds) {
-    for (const feature of listFeatures(ctx, projectId)) {
+    const projectFeatures = ctx.db.select().from(features).where(eq(features.projectId, projectId)).all().map(rowToFeature)
+    for (const feature of projectFeatures) {
       try {
         if (await holdFor(ctx, feature)) held += 1
       } catch (err) {

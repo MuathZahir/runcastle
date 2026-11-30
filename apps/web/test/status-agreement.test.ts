@@ -11,7 +11,7 @@ import { listItem, need } from './fixtures'
  * `working`, read the same way in both.
  */
 function read(n: Need | null, working: boolean, workersWorking = 0) {
-  const row = listItem({ need: n, working, workersWorking })
+  const row = listItem({ need: n, working })
   const status = featureStatus({
     feature: { status: 'active' },
     need: n,

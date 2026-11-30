@@ -17,7 +17,7 @@ import type {
 import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
 import type { Busy } from '@runcastle/core'
 import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
-import { asc, desc, eq, or } from 'drizzle-orm'
+import { asc, desc, eq, or, sql } from 'drizzle-orm'
 import { rmSync } from 'node:fs'
 import type { AppCtx } from '../db/types'
 import {
@@ -67,11 +67,11 @@ import {
 } from './repo'
 import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread } from '../launcher/sessions'
 import { endSession } from '../pty/end-session'
-import { leadState, NO_LEAD, seedFromTranscript } from '../threads/read'
+import { leadState, seedFromTranscript } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
-import { removeFeatureWorkers, stopFeatureWorkers, workerProgressByFeature, workersHoldingReady, workersWorkingByFeature } from '../workers/service'
+import { removeFeatureWorkers, stopFeatureWorkers, workerProgressByFeature, workersHoldingReady } from '../workers/service'
 import { busyOf, cleanUpInBackground } from './busy'
 
 /**
@@ -89,37 +89,23 @@ export interface TicketCounts {
 }
 
 /**
- * A feature's open terminal, as the triage lanes read it (decisions §3): is one
- * open at all, and is its agent mid-turn or waiting on the human?
- * `workersWorking` answers the same question for the feature's workers.
+ * The `Feature` columns the list leaves out. The brief and the one-liner are
+ * the long ones (the one-liners alone were a third of a big project's list),
+ * and only the feature's own page shows them, from `feature.get`. The Stop
+ * and message stamps feed the lead's own rules, which read the feature itself.
  */
-export interface LiveSessionState {
-  /** `launching` while the terminal opens, `live` once Claude Code reported in. */
-  status: Extract<SessionStatus, 'launching' | 'live'>
-  /** The agent finished its turn and is waiting on the human (the `Stop` hook). */
-  awaitingInput: boolean
-}
+type FeatureColumnsNotListed = 'brief' | 'oneLiner' | 'stoppedAt' | 'lastHumanMessageAt' | 'lastDispatchAt'
 
 /**
- * A feature as the list carries it: everything but the brief. The brief is the
- * one long field (a project's briefs are hundreds of KB together), only the
- * draft page shows it, and that page reads the feature itself (`feature.get`).
+ * A feature as the list carries it: what the sidebar, the project pages, the
+ * portfolio and the tab title read off a row, and nothing more — the list is
+ * resent whenever its shape can change, for every feature the project ever had.
  */
-export interface FeatureListItem extends Omit<Feature, 'brief'> {
+export interface FeatureListItem extends Omit<Feature, FeatureColumnsNotListed> {
   /** Every ticket of its frozen history, by status: the progress pie of a feature built before workers. */
   ticketCounts: TicketCounts
-  /** How many of its workers are working or queued right now. */
-  workersWorking: number
   /** Its build workers (with you, on its own) not dropped, and how many landed: the progress pie of a feature built with workers. */
   workerProgress: { counted: number; landed: number }
-  /**
-   * The feature's open session, or null when it has none — an ended session
-   * clears this entirely, because a conversation nobody is in is not a claim on
-   * anyone's attention.
-   */
-  liveSession: LiveSessionState | null
-  /** The lead ended its turn and its background work still runs. */
-  leadInBackground: boolean
   /**
    * Something works on it (needs-you decision 15): the lead is mid-turn or its
    * background work runs, a round runs, or one of its workers has a turn
@@ -147,6 +133,20 @@ export interface FeatureListItem extends Omit<Feature, 'brief'> {
    * it is held. A need, a failure and a running turn outrank it on screen.
    */
   limitUntil: number | null
+}
+
+/**
+ * A project at a glance, for the screens that show every open project at once
+ * (the tab title, the project rail, the Projects home): its counts, and the
+ * rows of its features in flight — the only ones that can wait on the human or
+ * have something working. A few KB where the project's whole list is hundreds.
+ */
+export interface FeatureOverview {
+  /** Every feature of the project, any status. */
+  total: number
+  shipped: number
+  /** The active features' list rows, in the list's order. */
+  active: FeatureListItem[]
 }
 
 export interface FeatureFull {
@@ -478,10 +478,37 @@ async function scaffoldDocsOnFeatureBranch(
   }
 }
 
+/** How often reading a feature may recount its conversations' tokens, at most. */
+export const TOKEN_RECOUNT_EVERY_MS = 30_000
+
+/** When each feature's read last scheduled a recount; in-process, so a restart only recounts once more. */
+const lastTokenRecount = new Map<string, number>()
+
+/**
+ * Bring a feature's token counts up to date after its read has answered, at
+ * most once per {@link TOKEN_RECOUNT_EVERY_MS}. Telemetry only (decision 25):
+ * every conversation's tokens are recorded as it works, never returned, and a
+ * turn's end already counts its own. Run inline, the recount could re-read
+ * whole transcripts while the page waited, and the `session.tokens_counted`
+ * events it emits sent the browser back for the feature again.
+ */
+function recountTokensSoon(ctx: AppCtx, id: string): void {
+  const now = Date.now()
+  if (now - (lastTokenRecount.get(id) ?? 0) < TOKEN_RECOUNT_EVERY_MS) return
+  lastTokenRecount.set(id, now)
+  const timer = setTimeout(() => {
+    try {
+      refreshFeatureTokens(ctx, id, { mode: 'lazy' })
+    } catch (err) {
+      console.error(`token recount for feature ${id} failed`, err)
+    }
+  }, 0)
+  timer.unref?.()
+}
+
 export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
   const feature = getFeatureRow(ctx, id)
-  // Telemetry only (decision 25): every conversation's tokens are recorded as it works, never returned.
-  refreshFeatureTokens(ctx, id, { mode: 'lazy' })
+  recountTokensSoon(ctx, id)
   const lead = leadState(ctx, id)
   return {
     feature,
@@ -506,7 +533,18 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
   }
 }
 
-export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
+/**
+ * The project's feature list, newest first. `ids` narrows it to those
+ * features' rows (the live update that moved one feature resends only its
+ * row); `activeOnly` to the features in flight. Either way every row is
+ * computed exactly as the full list computes it, so a row swapped into a list
+ * the browser already holds is the row the full list would carry.
+ */
+export function list(
+  ctx: AppCtx,
+  projectId: string,
+  opts: { ids?: readonly string[]; activeOnly?: boolean } = {},
+): FeatureListItem[] {
   const rows = ctx.db
     .select()
     .from(features)
@@ -514,18 +552,23 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
     .orderBy(desc(features.createdAt))
     .all()
 
-  const lastActivity = latestTsByFeature(ctx, projectId)
   const projectFeatures = rows.map(rowToFeature)
+  const wanted = opts.ids ? new Set(opts.ids) : null
+  const listed = projectFeatures.filter((f) => (!wanted || wanted.has(f.id)) && (!opts.activeOnly || f.status === 'active'))
+  if (listed.length === 0) return []
+
+  const lastActivity = latestTsByFeature(ctx, projectId)
+  // Blocks and satisfied marks read every feature of the project, not only the listed ones.
   const deps = dependencyMaps(ctx, projectId, projectFeatures)
   const problems = upNextProblems(ctx, projectId)
   const ticketStatuses = ticketStatusCounts(ctx, projectId)
-  const working = workersWorkingByFeature(ctx, projectId)
   const workerShares = workerProgressByFeature(ctx, projectId)
-  const active = projectFeatures.filter((f) => f.status === 'active').map((f) => f.id)
+  const active = listed.filter((f) => f.status === 'active').map((f) => f.id)
   const waits = waitsByFeature(ctx, active)
   const holds = limitHoldsByFeature(ctx, active)
 
-  return projectFeatures.map(({ brief: _brief, ...feature }) => {
+  return listed.map((full) => {
+    const { brief: _brief, oneLiner: _oneLiner, stoppedAt: _stopped, lastHumanMessageAt: _human, lastDispatchAt: _dispatch, ...feature } = full
     const byStatus = ticketStatuses.get(feature.id)
     const counts: TicketCounts = {
       total: [...(byStatus?.values() ?? [])].reduce((sum, n) => sum + n, 0),
@@ -535,44 +578,40 @@ export function list(ctx: AppCtx, projectId: string): FeatureListItem[] {
       failed: byStatus?.get('failed') ?? 0,
       cancelled: byStatus?.get('cancelled') ?? 0,
     }
-    // Only a feature in flight has a lead to wait on: nothing reads this of the
-    // others, and asking would read the log of every feature ever shipped.
-    const lead = feature.status === 'active' ? leadState(ctx, feature.id) : NO_LEAD
+    const inFlight = feature.status === 'active'
+    // Only a feature in flight has a lead, a need or work running: nothing
+    // reads these of the others, and asking would read the log of every
+    // feature ever shipped.
     return {
       ...feature,
       ticketCounts: counts,
-      workersWorking: working.get(feature.id) ?? 0,
       workerProgress: workerShares.get(feature.id) ?? { counted: 0, landed: 0 },
-      liveSession: liveSessionOf(ctx, feature.id),
-      leadInBackground: lead.inBackground,
-      working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
+      working: inFlight && featureWorking(ctx, feature.id, leadState(ctx, feature.id)),
       lastActivityAt: lastActivity.get(feature.id) ?? feature.createdAt,
       dependsOn: deps.dependsOn.get(feature.id) ?? [],
       blocks: deps.blocks.get(feature.id) ?? [],
       upNextProblem: feature.upNext && feature.status === 'draft' ? (problems.get(feature.id) ?? null) : null,
-      need: needOf(ctx, feature, waits.get(feature.id) ?? []),
+      need: inFlight ? needOf(ctx, full, waits.get(feature.id) ?? []) : null,
       limitUntil: holds.get(feature.id) ?? null,
     }
   })
 }
 
-/**
- * The feature's open terminal for {@link FeatureListItem.liveSession}. One
- * live HITL session per feature is the launcher's guard, so the pick only
- * matters while a second terminal is coming up: the one that reached `live`
- * wins, because it is the one somebody is actually talking to. A scenario chat
- * is docked to the drive, not the feature, so it is never the feature's session.
- */
-function liveSessionOf(ctx: AppCtx, featureId: string): LiveSessionState | null {
-  // A side session's and a worker's turns are their own errands (a drive worker is a worker):
-  // the feature's line speaks for the main chat
-  // (several-sessions-per-feature decision 12).
-  const open = activeSessionsForFeature(ctx, featureId).filter((s) => s.kind !== 'side' && s.kind !== 'worker' && s.kind !== 'scenario')
-  const session = open.find((s) => s.status === 'live') ?? open[0]
-  // `activeSessionsForFeature` never returns an ended row; the check is what
-  // narrows the status to the two this reports, without a cast.
-  if (!session || session.status === 'ended') return null
-  return { status: session.status, awaitingInput: session.awaitingInput }
+/** A project at a glance ({@link FeatureOverview}). */
+export function overview(ctx: AppCtx, projectId: string): FeatureOverview {
+  const counts = ctx.db
+    .select({
+      total: sql<number>`count(*)`,
+      shipped: sql<number>`coalesce(sum(case when ${features.status} = 'shipped' then 1 else 0 end), 0)`,
+    })
+    .from(features)
+    .where(eq(features.projectId, projectId))
+    .get()
+  return {
+    total: Number(counts?.total ?? 0),
+    shipped: Number(counts?.shipped ?? 0),
+    active: list(ctx, projectId, { activeOnly: true }),
+  }
 }
 
 export { markHumanMessage } from './lead-status'
