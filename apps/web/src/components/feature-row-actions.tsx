@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode, type RefObject } from 'react'
 import { trpc } from '../trpc'
 import { useToast } from '../lib/toast'
-import type { FeatureListItem } from '../lib/api'
+import type { FeatureListItem, ProjectOverview } from '../lib/api'
+import { applyOptimistic, edit, type OptimisticEdit } from '../lib/optimistic'
 import { pathFor } from '../lib/routes'
 import type { FeatureAction } from './FeatureActionsMenu'
 import { DeleteFeatureDialog } from './DeleteFeatureDialog'
@@ -35,17 +37,29 @@ export function useFeatureRowActions({
     onSuccess: invalidate,
     onError: (e) => toast.push(e.message),
   })
+  // Unarchive and Delete move or remove the row on the click, and put it back
+  // with the toast on a refusal (clicks-respond-at-once decision 6).
+  const queryClient = useQueryClient()
   const unarchive = trpc.feature.unarchive.useMutation({
-    onSuccess: invalidate,
-    onError: (e) => toast.push(e.message),
+    onMutate: ({ featureId }) => applyOptimistic(queryClient, unarchiveEdits(featureId)),
+    onSuccess: (feature) => {
+      // The server says where it went back to: in flight or shipped.
+      applyOptimistic(queryClient, unarchiveEdits(feature.id, feature.status))
+    },
+    onError: (e, _vars, change) => {
+      change?.rollback()
+      toast.push(e.message)
+    },
+    onSettled: (_res, _e, _vars, change) => void change?.settle(),
   })
   const del = trpc.feature.delete.useMutation({
-    onSuccess: (_res, vars) => {
-      invalidate()
-      onDeleted?.(vars.featureId)
-      setPendingDelete(null)
+    onMutate: ({ featureId }) => applyOptimistic(queryClient, deleteEdits(projectId, featureId)),
+    onSuccess: (_res, vars) => onDeleted?.(vars.featureId),
+    onError: (e, _vars, change) => {
+      change?.rollback()
+      toast.push(e.message)
     },
-    onError: (e) => toast.push(e.message),
+    onSettled: (_res, _e, _vars, change) => void change?.settle(),
   })
 
   const actionsFor = (f: FeatureListItem): FeatureAction[] => {
@@ -95,12 +109,40 @@ export function useFeatureRowActions({
     <DeleteFeatureDialog
       title={pendingDelete.feature.title}
       slug={pendingDelete.feature.slug}
-      busy={del.isPending}
-      onConfirm={() => del.mutate({ featureId: pendingDelete.feature.id })}
+      busy={false}
+      onConfirm={() => {
+        del.mutate({ featureId: pendingDelete.feature.id })
+        setPendingDelete(null)
+      }}
       onCancel={() => setPendingDelete(null)}
       returnFocusRef={pendingDelete.returnFocusRef}
     />
   )
 
   return { actionsFor, dialog }
+}
+
+/**
+ * An unarchived row, back where it was: the server restores a feature that
+ * merged to shipped and any other to in flight, which only it can tell, so the
+ * row reads in flight until its answer says (`status`).
+ */
+export function unarchiveEdits(featureId: string, status: FeatureListItem['status'] = 'active'): OptimisticEdit<unknown>[] {
+  return [
+    edit<FeatureListItem[]>([['feature', 'list']], (rows) =>
+      rows.map((row) => (row.id === featureId ? { ...row, status } : row)),
+    ),
+  ]
+}
+
+/** A deleted feature of `projectId`, gone from every list that held its row, and from its project's count. */
+export function deleteEdits(projectId: string, featureId: string): OptimisticEdit<unknown>[] {
+  return [
+    edit<FeatureListItem[]>([['feature', 'list']], (rows) => rows.filter((row) => row.id !== featureId)),
+    edit<ProjectOverview>([['feature', 'overview'], { input: { projectId } }], (overview) => ({
+      ...overview,
+      total: Math.max(0, overview.total - 1),
+      active: overview.active.filter((row) => row.id !== featureId),
+    })),
+  ]
 }
