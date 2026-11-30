@@ -792,3 +792,43 @@ export function filterSettings(
   }
   return { counts, matches }
 }
+
+/** One `settings.update` call: `projectId` writes that project's override, else the global. */
+export interface SettingWrite {
+  projectId?: string
+  key: string
+  value: unknown
+}
+
+/**
+ * A settings view with one write applied as the server will resolve it: what
+ * the field shows while the write is out (clicks-respond-at-once decision 6).
+ * A project override takes the value; dropping it (a null) shows the global's
+ * value from `global`, the global view (an empty override is no override). A global write shows in the global
+ * field and in every project twin still inheriting it. What only the server can
+ * resolve — a global unset, whose default this view does not hold, or a dropped
+ * override with no global view to read — leaves the view as it was, and an
+ * env-locked field never changes.
+ */
+export function withSettingWritten(view: SettingsView, write: SettingWrite, global?: SettingsView): SettingsView {
+  const unset = write.value === null || write.value === ''
+  let changed = false
+  const fields = view.fields.map((f): SettingField => {
+    if (f.key !== write.key || f.source === 'env') return f
+    if (write.projectId && f.scope === 'project') {
+      if (view.projectId !== write.projectId) return f
+      if (!unset) {
+        changed = true
+        return { ...f, value: write.value, source: 'project' }
+      }
+      const inherited = global?.fields.find((g) => g.key === write.key)
+      if (!inherited || inherited.source === 'env') return f
+      changed = true
+      return { ...f, value: inherited.value, source: inherited.source === 'default' ? 'default' : 'file' }
+    }
+    if (write.value === null || (f.scope === 'project' && f.source === 'project')) return f
+    changed = true
+    return { ...f, value: write.value, source: 'file' }
+  })
+  return changed ? { ...view, fields } : view
+}

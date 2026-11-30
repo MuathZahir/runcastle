@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryWrapper } from './query-wrapper'
 import type { SettingField, SettingsView } from '../src/lib/api'
 import type { SettingsLocation } from '../src/lib/settings'
 
@@ -147,6 +148,7 @@ function open(location: SettingsLocation = { page: 'general' }) {
       location={location}
       onClose={() => undefined}
     />,
+    { wrapper: QueryWrapper },
   )
 }
 
