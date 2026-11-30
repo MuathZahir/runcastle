@@ -1,6 +1,6 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ThreadEvent, type ThreadEventBody } from '@runcastle/core'
+import { DiffLine, ThreadEvent, type ThreadEventBody } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
 import { publishLive } from '../services/bus'
 
@@ -19,6 +19,49 @@ export function threadLogPath(threadId: string): string {
 /** Whether the thread has a log at all; a terminal-era conversation has none. */
 export function hasThreadLog(threadId: string): boolean {
   return existsSync(threadLogPath(threadId))
+}
+
+type TurnEnded = Extract<ThreadEventBody, { type: 'turn_ended' }>
+
+/**
+ * Where a turn end's diff text lives (chats-open-fast decision 3): one small
+ * file per turn end beside the log, so the log itself stays small enough to
+ * page. `id` is the event's `diffs`.
+ */
+function turnDiffsPath(threadId: string, id: string): string {
+  return join(sessionDir(threadId), 'turn-diffs', `${id}.json`)
+}
+
+/**
+ * A turn end as the log keeps it: its files' diff lines written to their own
+ * file first, the event keeping each file's name and counts and naming that
+ * file. A turn end with no lines is kept as it is.
+ */
+function withDiffsSaved(threadId: string, body: TurnEnded, index: number): TurnEnded {
+  if (!body.files?.some((f) => f.lines?.length)) return body
+  const id = `${index}-${Date.now().toString(36)}`
+  const path = turnDiffsPath(threadId, id)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify({ files: body.files.map((f) => f.lines ?? []) }))
+  return { ...body, files: body.files.map(({ lines: _lines, ...f }) => f), diffs: id }
+}
+
+/**
+ * The diff lines of the `file`th file of a logged turn end: from the event
+ * itself (a log written before the lines moved out), or from the file its
+ * `diffs` names. Null when neither has them.
+ */
+export function turnDiffLines(threadId: string, e: Extract<ThreadEvent, { type: 'turn_ended' }>, file: number): DiffLine[] | null {
+  const inline = e.files?.[file]?.lines
+  if (inline) return inline
+  if (!e.diffs) return null
+  try {
+    const saved = JSON.parse(readFileSync(turnDiffsPath(threadId, e.diffs), 'utf8')) as { files?: unknown[] }
+    const parsed = DiffLine.array().safeParse(saved.files?.[file])
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -111,7 +154,8 @@ export function appendThreadEvent(threadId: string, body: ThreadEventBody): Thre
     return pending.event
   }
   flushThreadLog(threadId)
-  const event = { ...body, i: state.next++, at: Date.now() } as ThreadEvent
+  const kept = body.type === 'turn_ended' ? withDiffsSaved(threadId, body, state.next) : body
+  const event = { ...kept, i: state.next++, at: Date.now() } as ThreadEvent
   if (key) {
     const timer = setTimeout(() => flushThreadLog(threadId), CHUNK_COALESCE_MS)
     timer.unref?.()
@@ -123,11 +167,19 @@ export function appendThreadEvent(threadId: string, body: ThreadEventBody): Thre
 /**
  * Start a new thread's log with `events` (a branch's copy of the conversation
  * it came from), re-indexed from 0 and keeping their times, so the copied turns
- * read back as long as they took.
+ * read back as long as they took. The diff files the copied turn ends name are
+ * copied from `from`, the thread they came from.
  */
-export function seedThreadLog(threadId: string, events: readonly ThreadEvent[]): void {
+export function seedThreadLog(threadId: string, events: readonly ThreadEvent[], from?: string): void {
   const path = threadLogPath(threadId)
   mkdirSync(dirname(path), { recursive: true })
+  for (const e of events) {
+    if (e.type !== 'turn_ended' || !e.diffs || !from) continue
+    const source = turnDiffsPath(from, e.diffs)
+    if (!existsSync(source)) continue
+    mkdirSync(dirname(turnDiffsPath(threadId, e.diffs)), { recursive: true })
+    copyFileSync(source, turnDiffsPath(threadId, e.diffs))
+  }
   writeFileSync(path, events.map((e, i) => `${JSON.stringify({ ...e, i })}\n`).join(''))
   states().set(threadId, { next: events.length })
   tails().delete(path)
