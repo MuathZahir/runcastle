@@ -82,6 +82,8 @@ The folder delete that today falls back to a blocking `rmSync` (and the scenario
 
 On the web, the Merge dialog reads the step for its busy button, the feature header shows "Cleaning up…" while the note says so, and the epic's Merge to main / Complete read their busy state from the list row as well as from their own click.
 
-Tests: the existing merge, archive and epic-complete service tests keep their assertions about what happened, but await the background cleanup through the module before checking the folder and workers are gone. New tests prove the click returns before cleanup finishes, that a failing cleanup step does not stop the next one, and that the busy note shows in a feature's full read mid-merge. Scenario: a feature mid-cleanup, so the "Cleaning up…" label can be seen.
+Tests: the existing merge, archive and epic-complete service tests keep their assertions about what happened, but await the background cleanup through the module before checking the folder and workers are gone. New tests prove the click returns before cleanup finishes, that a failing cleanup step does not stop the next one, and that the busy note shows in a feature's full read mid-merge. No new scenario: the busy note lives in the server's memory and lasts seconds, so no seed can reach it. The existing "Feature ready with scenarios" scenario lands on a feature ready to merge; merging it there shows the steps and the "Cleaning up…" label.
+
+A server restart mid-cleanup: feature folders and workers are collected by the boot and hourly sweeps; an epic's folder and branch after Complete are not (those sweeps skip epic folders), which is rare and harmless, and left as is.
 
 Left out: making the epic's merge to main itself faster (it switches the human's checkout to main and back; merging without a checkout is a separate change), offered as a backlog feature.
