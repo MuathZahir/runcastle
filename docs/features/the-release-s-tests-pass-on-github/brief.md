@@ -47,7 +47,7 @@ Check first: 1, 2
 
 ## Build notes
 
-**Usage-limit test.** The three failing tests render sidebar rows that read the real clock, while the file fixes the resume time at 29 Nov 2026 14:05. The file now freezes the clock at its own "now" (09:30 that day) for every test, faking only `Date`, so it passes on any day. The fixture also gets a recent last-activity time, so the hover line checked is the one a user sees ("… · resumes 14:05 · 1m ago").
+**Usage-limit test.** The three failing tests render sidebar rows that read the real clock, while the file fixes the resume time at 29 Nov 2026 14:05. The file now freezes the clock at its own "now" (09:30 that day) for every test, faking only `Date`, so it passes on any day. Before the fix the three tests failed here exactly as on GitHub, since this machine's clock is already past the resume time. The fixture also gets a recent last-activity time, so the hover line checked is the one a user sees ("… · resumes 14:05 · 1m ago").
 
 **Commit helper.** The shared fake-workers helper that commits a file on a branch now commits inside whichever folder already has the branch checked out, and only checks the branch out in the repo when none does. Reproduced with git 2.56.1 (the runner's version, taken from the git-core PPA into a temp folder and put first on the PATH): fails before the fix, passes after, on both git versions.
 

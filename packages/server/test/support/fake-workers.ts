@@ -192,17 +192,17 @@ function folderHolding(repo: string, branch: string): string | null {
 }
 
 /**
- * Commit `file` on `branch`, leaving `main` checked out. A branch a worktree
- * already holds (the feature's folder, once a test has made one) gets its
- * commit there: git 2.44 and later refuse to check it out a second time, even
- * with `checkout -B`, which older git let through.
+ * Commit `file` on `branch`; the repo ends on `main`, where every caller
+ * starts it. A branch a worktree already holds (the feature's folder, once a
+ * test has made one) gets its commit there: git 2.44 and later refuse to check
+ * it out a second time, even with `checkout -B`, which older git let through.
  */
 export function commitOn(repo: string, branch: string, file: string, body: string, subject: string): void {
   const holder = folderHolding(repo, branch)
-  const at = holder ?? repo
+  const folder = holder ?? repo
   if (holder === null) git(repo, 'checkout', '-q', branch)
-  writeFileSync(join(at, file), body)
-  git(at, 'add', file)
-  git(at, 'commit', '-q', '-m', subject)
+  writeFileSync(join(folder, file), body)
+  git(folder, 'add', file)
+  git(folder, 'commit', '-q', '-m', subject)
   if (holder === null) git(repo, 'checkout', '-q', 'main')
 }
