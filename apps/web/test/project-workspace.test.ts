@@ -14,7 +14,6 @@ const session = (status: 'launching' | 'live' | 'ended'): ProjectSession =>
 
 /** Nothing selected — the resting case every test varies. */
 const state = (over: Partial<Parameters<typeof workspaceView>[0]> = {}) => ({
-  creating: false,
   projectSelected: false,
   selectedFeatureId: null,
   ...over,
@@ -44,13 +43,6 @@ describe('workspaceView', () => {
   it('gives the body to the All features page when it is open', () => {
     const page = { shelf: 'backlog', epicId: null }
     expect(workspaceView(state({ allFeatures: page, projectSelected: true, selectedFeatureId: 'f1' }))).toBe('features')
-    expect(workspaceView(state({ allFeatures: page, creating: true }))).toBe('create')
-  })
-
-    it('lets a creation form own the body outright', () => {
-    expect(
-      workspaceView(state({ creating: true, projectSelected: true, selectedFeatureId: 'f1' })),
-    ).toBe('create')
   })
 })
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { trpc } from '../trpc'
-import { cx, IconButton, Kbd, Skeleton, SkeletonBar } from '../ui'
+import { cx, IconButton, Skeleton, SkeletonBar } from '../ui'
 import type { StatusTone } from '../ui'
 import { useToast } from '../lib/toast'
 import type { FeatureListItem } from '../lib/api'
@@ -30,16 +30,9 @@ import {
   IconBranch,
   IconDoc,
   IconPencil,
-  IconPlus,
   IconSearch,
   IconX,
 } from '../icons'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../ui/dropdown-menu'
 import { copyText } from './workspace/copy-text'
 import { RailResizeHandle } from './RailResizeHandle'
 import type { FeatureAction } from './FeatureActionsMenu'
@@ -83,8 +76,6 @@ export interface SidebarProps {
    * features" on Backlog, each narrowed to that epic.
    */
   onOpenAllFeatures?: (page?: { shelf?: FeatureShelf; epicId?: string }) => void
-  /** Draft — open the overlay that parks an idea without cutting anything. */
-  onDraft: () => void
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
   onOpenNote?: () => void
   onOpenCmdk?: () => void
@@ -145,7 +136,6 @@ export function Sidebar(props: SidebarProps) {
     onOpenChat,
     onOpenConversations,
     onOpenAllFeatures,
-    onDraft,
     onOpenNote,
     onOpenCmdk,
     onOpenWorkerChat,
@@ -373,7 +363,18 @@ export function Sidebar(props: SidebarProps) {
             tooltipSide="bottom"
             onClick={onOpenCmdk}
           />
-          <CreateMenu onNew={() => newEpic()} onDraft={onDraft} onOpenNote={onOpenNote} />
+          {onOpenNote && (
+            // Notes only (the-new-slide-plays-only-on-a-click decision 4): new work
+            // starts from the Ask box below, and the backlog through a chat.
+            <IconButton
+              label="Jot a note"
+              kbd={shortcut('J')}
+              size="sm"
+              icon={<IconPencil />}
+              tooltipSide="bottom"
+              onClick={onOpenNote}
+            />
+          )}
           <CollapseSidebarButton />
         </SidebarHead>
       )}
@@ -434,80 +435,6 @@ export function Sidebar(props: SidebarProps) {
         />
       )}
     </nav>
-  )
-}
-
-/**
- * The Create menu beside the project’s name — the doors onto new work that is
- * not an epic (decisions.md #12): the backlog is where an idea is parked, and a
- * note is a thing you noticed. New work starts from "New", the Ask box atop
- * the list, its one way in (new-work-finds-its-own-home decision 9).
- */
-export function CreateMenu({
-  onNew,
-  onDraft,
-  onOpenNote,
-}: {
-  /** A fresh New screen, whatever waits in the Ask box (new-work-finds-its-own-home decision 15). */
-  onNew?: () => void
-  onDraft: () => void
-  onOpenNote?: () => void
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <IconButton label="Create" size="sm" icon={<IconPencil />} tooltipSide="bottom" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
-        {onNew && (
-          <CreateItem
-            icon={<IconPlus />}
-            label="New"
-            hint="Start new work; it finds its own home"
-            onSelect={onNew}
-          />
-        )}
-        <CreateItem
-          icon={<IconDoc />}
-          label="Add to backlog"
-          hint="Write an idea down now, work it out later"
-          onSelect={onDraft}
-        />
-        {onOpenNote && (
-          <CreateItem
-            icon={<IconPencil />}
-            label="Jot a note"
-            hint="What you just noticed — triage it later"
-            kbd={shortcut('J')}
-            onSelect={onOpenNote}
-          />
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function CreateItem({
-  icon,
-  label,
-  hint,
-  kbd,
-  onSelect,
-}: {
-  icon: ReactNode
-  label: string
-  hint: string
-  kbd?: string
-  onSelect: () => void
-}) {
-  return (
-    <DropdownMenuItem className="items-start py-1.5 [&>svg]:mt-0.5" icon={icon} onSelect={onSelect}>
-      <span className="min-w-0 flex-1">
-        <span className="block">{label}</span>
-        <span className="block text-xs text-pretty text-text-tertiary">{hint}</span>
-      </span>
-      {kbd && <Kbd className="mt-0.5">{kbd}</Kbd>}
-    </DropdownMenuItem>
   )
 }
 

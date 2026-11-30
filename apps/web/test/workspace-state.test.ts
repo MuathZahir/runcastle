@@ -167,12 +167,4 @@ describe('useWorkspace — the All features page', () => {
     act(() => result.current.selectProject())
     expect(result.current.allFeatures).toBeNull()
   })
-
-  it('keeps the page under the Draft overlay, so cancelling goes back to it', () => {
-    const { result } = renderHook(() => useWorkspace('proj_1'))
-    act(() => result.current.openAllFeatures({ shelf: 'archived' }))
-    act(() => result.current.startDraft())
-    act(() => result.current.cancelCreate())
-    expect(result.current.allFeatures).toEqual({ shelf: 'archived', epicId: null })
-  })
 })

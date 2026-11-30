@@ -125,8 +125,6 @@ export interface WorkspaceApi {
    * and drive it (one-chat-layout-everywhere decision 8).
    */
   featureView: FeatureView
-  /** Whether the Draft door's overlay owns the workspace (decisions.md #12). */
-  creating: boolean
   /** Command palette (⌘K) open. */
   cmdkOpen: boolean
   /**
@@ -140,8 +138,7 @@ export interface WorkspaceApi {
   guidance: boolean
 
   /** Select a feature on `view` (the chat alone when omitted), or `null` to return to
-   *  the project home (clears the phase pin, the project row, and closes the
-   *  create form). The view is remembered for that feature. */
+   *  the project home (clears the phase pin and the project row). The view is remembered for that feature. */
   select: (featureId: string | null, view?: FeatureView) => void
   /** Switch the selected feature's view, remembered for that feature. */
   selectView: (view: FeatureView) => void
@@ -152,10 +149,6 @@ export interface WorkspaceApi {
   openConversations: () => void
   /** The All features page: on Backlog over every epic unless told otherwise. */
   openAllFeatures: (page?: { shelf?: FeatureShelf | undefined; epicId?: string | null | undefined }) => void
-  /** Open the Draft door's overlay in the workspace. */
-  startDraft: () => void
-  /** Close the Draft overlay without creating anything. */
-  cancelCreate: () => void
   setCmdk: (open: boolean) => void
   /** Open settings, on General unless the caller names somewhere else. */
   openSettings: (location?: SettingsLocation) => void
@@ -172,7 +165,6 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     const selected = readLS(selectedKey)
     return (selected && parseFeatureView(readLS(featureViewKeyFor(selected)))) || 'chat'
   })
-  const [creating, setCreating] = useState(false)
   // Ephemeral like the phase pin: the pinned row is always in the rail, so a
   // reload landing back on your feature is the right resting state.
   const [projectSelected, setProjectSelected] = useState(false)
@@ -200,7 +192,6 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setSelected(featureId)
     setFeatureView(view)
     if (featureId) writeLS(featureViewKeyFor(featureId), view)
-    setCreating(false)
     setProjectSelected(false)
     setConversations(false)
     setAllFeatures(null)
@@ -213,14 +204,12 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setProjectSelected(true)
     setConversations(false)
     setAllFeatures(null)
-    setCreating(false)
     setCmdk(false)
   }, [])
 
   const showProject = useCallback(() => {
     setProjectSelected(true)
     setAllFeatures(null)
-    setCreating(false)
     setCmdk(false)
   }, [])
 
@@ -228,7 +217,6 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setProjectSelected(true)
     setConversations(true)
     setAllFeatures(null)
-    setCreating(false)
     setCmdk(false)
   }, [])
 
@@ -237,8 +225,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
       setAllFeatures({ shelf: page.shelf ?? 'backlog', epicId: page.epicId ?? null })
       setProjectSelected(false)
       setConversations(false)
-      setCreating(false)
-      setCmdk(false)
+        setCmdk(false)
     },
     [],
   )
@@ -251,20 +238,12 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     [selectedFeatureId],
   )
 
-  // The All features page stays under the Draft overlay: cancelling it goes back there.
-  const startDraft = useCallback(() => {
-    setCreating(true)
-    setProjectSelected(false)
-    setConversations(false)
-    setCmdk(false)
-  }, [])
   // Opening settings closes the palette so only one overlay is up at a time.
   const openSettings = useCallback((location: SettingsLocation = { page: 'general' }) => {
     setSettings(location)
     setCmdk(false)
   }, [])
   const closeSettings = useCallback(() => setSettings(null), [])
-  const cancelCreate = useCallback(() => setCreating(false), [])
   const toggleGuidance = useCallback(() => setGuidance((v) => !v), [])
 
   return {
@@ -273,7 +252,6 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     conversations,
     allFeatures,
     featureView,
-    creating,
     cmdkOpen,
     settings,
     guidance,
@@ -283,8 +261,6 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     showProject,
     openConversations,
     openAllFeatures,
-    startDraft,
-    cancelCreate,
     setCmdk,
     openSettings,
     closeSettings,

@@ -32,7 +32,6 @@ import { FeatureCrash, Workspace } from './Workspace'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import { AllFeaturesView } from './project/AllFeaturesView'
-import { QuickForm } from './QuickForm'
 import { CommandPalette } from './lazy'
 import { NoteCapture } from './NoteCapture'
 import { OpenSettingsProvider } from './settings/MessageWithSettingsLink'
@@ -316,11 +315,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
 
   // The address this shell is showing, and the setters a Back or Forward drives.
   //
-  // Null in the two windows where the shell has no address to state: before the
-  // landing above has run (an address written then would be corrected a render
-  // later, leaving a stray entry behind), and while the Draft form owns the body
-  // — an overlay is not a place, and opening it clears the pinned project row
-  // underneath it (decision 1).
+  // Null before the landing above has run: an address written then would be
+  // corrected a render later, leaving a stray entry behind.
   // The selected feature, read once: the URL wants its slug, the titlebar's
   // third breadcrumb level wants its title (decision 11).
   const selectedFeature = features?.find((f) => f.id === selectedFeatureId)
@@ -328,7 +324,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // A draft has no chat and no panel (decision 11): its body is the page, at the bare address.
   const featureView = selectedFeature?.status === 'draft' ? 'work' : ws.featureView
   const location: AppLocation | null =
-    landed && !ws.creating
+    landed
       ? locationFor({
           projectId,
           projectSelected,
@@ -395,11 +391,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     view === 'feature' ? () => ws.selectView(featureView === 'details' ? 'chat' : 'details') : undefined
 
   const body =
-    view === 'create' ? (
-      <section className="relative flex min-h-0 min-w-0 flex-col">
-        <QuickForm projectId={projectId} onCancel={ws.cancelCreate} onCreated={openFeature} />
-      </section>
-    ) : view === 'features' && ws.allFeatures ? (
+    view === 'features' && ws.allFeatures ? (
       <AllFeaturesView
         projectId={projectId}
         shelf={ws.allFeatures.shelf}
@@ -478,7 +470,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // address, which on a desktop is the project home. Before the landing it
   // trusts the address rather than a stored selection the landing will drop.
   const nothingOpen = landed
-    ? !ws.creating && !projectSelected && !ws.allFeatures && !selectedFeatureId
+    ? !projectSelected && !ws.allFeatures && !selectedFeatureId
     : !insideProject(urlAtMount, projectId)
 
   const shell = (
@@ -500,7 +492,6 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             }}
             onOpenConversations={ws.openConversations}
             onOpenAllFeatures={openAllFeatures}
-            onDraft={ws.startDraft}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}
             onOpenSettings={() => ws.openSettings()}

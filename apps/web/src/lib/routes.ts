@@ -12,8 +12,7 @@ import { isPanelView, panelViewOf, type PanelView } from './feature-ui/panel'
  * agreeing in both directions.
  *
  * This module is the pure half: format and parse, no DOM, no react. Transient
- * overlays — the ⌘K palette, Settings, the Draft form, the read-only
- * phase pin — are deliberately *not* representable here. They stay out of the
+ * overlays — the ⌘K palette, Settings, the read-only phase pin — are deliberately *not* representable here. They stay out of the
  * URL and out of history, so Back never means "close the popup".
  */
 
@@ -221,8 +220,7 @@ export function insideProject(
 
 /**
  * Where the shell currently *is*, from the in-project navigation flags — the
- * same precedence `workspaceView` applies, minus the one case that has no
- * address: the Draft overlay (transient, decision 1).
+ * same precedence `workspaceView` applies.
  */
 export function locationFor(state: {
   projectId: string

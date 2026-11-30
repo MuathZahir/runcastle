@@ -133,8 +133,7 @@ describe('useHistorySync', () => {
   })
 
   /**
-   * The Draft form is the awkward overlay: opening it clears the pinned project
-   * row and any open preparation, so the location genuinely moves underneath it.
+   * The awkward overlay is one whose opening moves the location underneath it.
    * A caller passes `null` for the span the overlay owns the screen, and the
    * address is squared up with a replace when it comes back — one place, no
    * entry, whichever view the form was opened from.

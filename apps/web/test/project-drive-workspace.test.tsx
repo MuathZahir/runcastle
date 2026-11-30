@@ -362,7 +362,6 @@ const SidebarFor = () => (
     onSelect={() => {}}
     onSelectProject={() => {}}
     onNewChat={() => {}}
-    onDraft={() => {}}
   />
 )
 

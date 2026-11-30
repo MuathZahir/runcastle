@@ -71,25 +71,21 @@ export function sessionBranchState(
 }
 
 /** Which surface owns the workspace body. */
-export type WorkspaceView = 'create' | 'features' | 'project' | 'feature'
+export type WorkspaceView = 'features' | 'project' | 'feature'
 
 /**
- * The workspace body's one selector. The Draft overlay owns the body outright;
- * then the All features page; then the pinned project row over the selected feature. (The other creation
- * door, New, is not a view at all any more — it opens a fresh conversation in
- * the project workspace.) Nothing selected is the project home, which a new
+ * The workspace body's one selector. The All features page first; then the pinned project row over the selected feature. (New is not a view:
+ * it opens a fresh conversation in the project workspace.) Nothing selected is the project home, which a new
  * project opens on its Start the project card
  * (the-orchestrator-prepares-the-project decision 1): whether to prepare is the
  * Orchestrator's call, so no view here asks whether the project is prepared.
  */
 export function workspaceView(state: {
-  creating: boolean
   /** The All features page is open (epics-hold-their-own-work decision 2). */
   allFeatures?: unknown
   projectSelected: boolean
   selectedFeatureId: string | null
 }): WorkspaceView {
-  if (state.creating) return 'create'
   if (state.allFeatures) return 'features'
   if (state.projectSelected) return 'project'
   if (state.selectedFeatureId) return 'feature'

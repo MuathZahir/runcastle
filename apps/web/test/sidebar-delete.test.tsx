@@ -86,7 +86,6 @@ describe('Sidebar delete navigation', () => {
           onSelect={onSelect}
           onSelectProject={onSelectProject}
           onNewChat={() => {}}
-          onDraft={() => {}}
         />
       </ToastProvider>,
     )
