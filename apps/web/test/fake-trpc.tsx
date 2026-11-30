@@ -22,12 +22,24 @@ export interface FakeCall {
 
 export function fakeTrpc(handlers: FakeHandlers) {
   const calls: FakeCall[] = []
+  /**
+   * A fake that answers a thread's log and not its page answers the page as the
+   * server does for a short thread: the whole log, from `thread.events`, with no seed.
+   */
+  const fallback = (path: string): FakeHandlers[string] | undefined => {
+    const events = handlers['thread.events']
+    if (path !== 'thread.page' || !events) return undefined
+    return async ({ threadId, before }: { threadId: string; before?: number }) => {
+      if (before !== undefined) throw new Error('a whole thread has nothing before it')
+      return { seed: null, events: ((await events({ threadId })) as { events: unknown[] }).events }
+    }
+  }
   const link: TRPCLink<AppRouter> =
     () =>
     ({ op }) =>
       observable((observer) => {
         calls.push({ path: op.path, input: op.input })
-        const handler = handlers[op.path]
+        const handler = handlers[op.path] ?? fallback(op.path)
         Promise.resolve()
           .then(() => {
             if (!handler) throw new Error(`Not implemented: ${op.path}`)

@@ -164,11 +164,13 @@ describe('ThreadColumn', () => {
     // What `useLiveSync` does on `{ kind: 'thread', threadId: 'th1' }`.
     await act(() => api.queryClient.invalidateQueries({ queryKey: [['thread', 'events'], { input: { threadId: 'th1' } }] }))
     expect(await screen.findByText('And the print button?')).toBeTruthy()
-    expect(api.inputs('thread.events')).toEqual([{ threadId: 'th1' }, { threadId: 'th1', after: 3 }])
+    // It opened at its page (the whole of a short thread), and then read on after it.
+    expect(api.inputs('thread.page')).toEqual([{ threadId: 'th1' }])
+    expect(api.inputs('thread.events')).toEqual([{ threadId: 'th1', after: 3 }])
   })
 
   // The held log sits in a cache entry nothing watches, which the query cache
-  // drops after five minutes, whatever is on screen: a thread watched that long
+  // may drop whatever is on screen: a thread watched that long
   // must keep its history, and a message sent then must show once.
   it('keeps the whole thread on screen when the cached copy of its log expires', async () => {
     const log = [...HISTORY]

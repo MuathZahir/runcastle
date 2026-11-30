@@ -43,6 +43,13 @@ function answer(fakes: TrpcFakes, path: string, input: unknown, isMutation: bool
   ]
   const handler = router?.[path.slice(dot + 1)]
   if (handler) return { result: { data: handler(input) } }
+  // A fake that answers a thread's log and not its page: the page a short
+  // thread is sent, the whole log with no seed (chats-open-fast decision 4).
+  const events = path === 'thread.page' ? router?.events : undefined
+  if (events && (input as { before?: number } | null)?.before === undefined) {
+    const { threadId } = input as { threadId: string }
+    return { result: { data: { seed: null, events: (events({ threadId }) as { events: unknown[] }).events } } }
+  }
   return refuse(path, isMutation ? 'A preview shows states; it does not act.' : `Not faked in this preview: ${path}`)
 }
 

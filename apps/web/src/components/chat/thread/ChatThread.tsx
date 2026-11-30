@@ -1,6 +1,6 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { DragEvent, ReactNode } from 'react'
-import type { FileChange, ThreadItem, ThreadState } from '../../../lib/chat-thread'
+import type { ThreadItem, ThreadState } from '../../../lib/chat-thread'
 import {
   IconAlert,
   IconBranchFrom,
@@ -24,9 +24,14 @@ import { FeaturesCardItem, RuncastleDisplay, WorkersCardItem } from './FeatureCa
 import { SteeredNote } from './FeatureCards'
 import { RAISED, WELL } from './surfaces'
 import { k } from './ComposerParts'
-import { ChangesCard, WorkBlock, duration } from './Work'
+import { ChangesCard, FileDiffContext, type LoadFileDiff, WorkBlock, duration } from './Work'
 import { SettingsLink } from '../../settings/MessageWithSettingsLink'
 import type { SettingsPage } from '../../../lib/settings'
+
+type ChangesItem = Extract<ThreadItem, { kind: 'changes' }>
+
+/** How near the top a reader comes before the part of the thread before it is read. */
+const OLDER_WITHIN_PX = 800
 
 /** What a message's hover actions ask of the thread. */
 export interface MessageActions {
@@ -60,6 +65,8 @@ export function ChatThread({
   tail,
   head,
   home,
+  older,
+  loadDiff,
 }: {
   items: ThreadItem[]
   state: ThreadState
@@ -83,6 +90,14 @@ export function ChatThread({
    * under the heading, a computer's layout. The first message drops all three.
    */
   home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
+  /**
+   * The part of the thread before its first item (chats-open-fast decision 4):
+   * read as the reader scrolls near the top, with a quiet line while it comes,
+   * and the reader's place kept as it lands.
+   */
+  older?: { has: boolean; loading: boolean; load: () => void }
+  /** How a changes card reads a file's lines when it is opened. */
+  loadDiff?: LoadFileDiff
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
@@ -153,6 +168,39 @@ export function ChatThread({
     }
   }, [])
 
+  // The part before lands above the reader: the place they read at stays put,
+  // whatever the browser's own scroll anchoring did. Measured as it was before
+  // the items above it came, during the render they come in.
+  const firstId = items[0]?.id
+  const shownFirst = useRef(firstId)
+  const before = useRef<{ height: number; top: number } | null>(null)
+  if (firstId !== shownFirst.current) {
+    const el = scroller.current
+    before.current = el && shownFirst.current !== undefined ? { height: el.scrollHeight, top: el.scrollTop } : null
+    shownFirst.current = firstId
+  }
+  useLayoutEffect(() => {
+    const el = scroller.current
+    const was = before.current
+    before.current = null
+    if (!el || !was || stick.current) return
+    el.scrollTop = was.top + (el.scrollHeight - was.height)
+    lastTop.current = el.scrollTop
+  }, [firstId])
+
+  // Near the top, the part before is read; and again if what landed still
+  // leaves the reader near it.
+  const olderRef = useRef(older)
+  olderRef.current = older
+  const nearTop = useCallback(() => {
+    const el = scroller.current
+    const o = olderRef.current
+    if (el && o?.has && !o.loading && el.scrollTop < OLDER_WITHIN_PX) o.load()
+  }, [])
+  useEffect(() => {
+    if (!atHome) nearTop()
+  }, [older?.has, older?.loading, firstId, atHome, nearTop])
+
   // Only the reader leaves the foot, by scrolling up: the thread growing
   // beneath them moves no scroll position, so it never unsticks the thread.
   const onScroll = () => {
@@ -161,6 +209,7 @@ export function ChatThread({
     const up = el.scrollTop < lastTop.current
     lastTop.current = el.scrollTop
     if (atHome) return
+    nearTop()
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 32) setAtBottom(true)
     else if (up) setAtBottom(false)
   }
@@ -218,7 +267,20 @@ export function ChatThread({
               {empty ?? <EmptyState icon={<IconMessage />} title="New chat" hint={emptyHint} />}
             </div>
           ) : (
-            <ThreadItems items={items} actions={actions} locked={state !== 'idle'} />
+            <FileDiffContext.Provider value={loadDiff ?? null}>
+              {older?.has && (
+                // Its room is kept while there is more before, so the line coming and going moves nothing.
+                <p
+                  role={older.loading ? 'status' : undefined}
+                  aria-hidden={!older.loading}
+                  className={cx('m-0 flex h-5 items-center justify-center gap-2 mb-6 text-sm text-text-tertiary', !older.loading && 'invisible')}
+                >
+                  <Spinner />
+                  Loading earlier messages…
+                </p>
+              )}
+              <ThreadItems items={items} actions={actions} locked={state !== 'idle'} />
+            </FileDiffContext.Provider>
           )}
           {tail && items.length > 0 && <div className="mt-3 flex min-w-0 flex-col">{tail}</div>}
         </div>
@@ -295,7 +357,7 @@ const ThreadItems = memo(function ThreadItems({
         actions={actions}
         locked={locked}
         {...(item.kind === 'agent' && lastWordsOfTurn(items, i) ? { turnWords: turnWords(items, i) } : {})}
-        {...(item.kind === 'agent' && next?.kind === 'changes' ? { changes: next.files } : {})}
+        {...(item.kind === 'agent' && next?.kind === 'changes' ? { changes: next } : {})}
       />
     )
   })
@@ -310,7 +372,7 @@ const ItemRow = memo(function ItemRow({
   gap: 'mt-10' | 'mt-3' | undefined
   actions: MessageActions | undefined
   locked: boolean
-  changes?: FileChange[]
+  changes?: ChangesItem
   turnWords?: string
 }) {
   // Named for a jump to it: the status's click lands on the lead's newest
@@ -339,7 +401,7 @@ function Item({
   actions?: MessageActions
   locked: boolean
   /** The changes card that follows an answer, drawn inside it. */
-  changes?: FileChange[]
+  changes?: ChangesItem
   /** On a turn's last words: all of the turn's words, for its Copy; they also carry the turn's Branch, model and time. */
   turnWords?: string
 }) {
@@ -370,7 +432,7 @@ function Item({
     case 'agent':
       return <AgentMessage item={item} actions={actions} {...(turnWords !== undefined ? { turnWords } : {})} {...(changes ? { changes } : {})} />
     case 'changes':
-      return <ChangesCard files={item.files} />
+      return <ChangesCard files={item.files} {...(item.at !== undefined ? { at: item.at } : {})} />
     case 'shown':
       return <ShownFiles files={item.files} />
     case 'review_package':
@@ -646,7 +708,7 @@ function AgentMessage({
 }: {
   item: Extract<ThreadItem, { kind: 'agent' }>
   actions?: MessageActions
-  changes?: FileChange[]
+  changes?: ChangesItem
   /** Set on the turn's last words: every word the turn said. */
   turnWords?: string
 }) {
@@ -655,7 +717,7 @@ function AgentMessage({
   return (
     <div className="group/msg relative flex flex-col gap-3 animate-fade-in">
       <Markdown source={item.text} size="base" tone="primary" breaks />
-      {changes && <ChangesCard files={changes} />}
+      {changes && <ChangesCard files={changes.files} {...(changes.at !== undefined ? { at: changes.at } : {})} />}
       <Actions align="start">
         <CopyButton text={turnWords ?? item.text} />
         {lastWords && actions?.onBranch && (

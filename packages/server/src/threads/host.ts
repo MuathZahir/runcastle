@@ -1125,7 +1125,7 @@ class Host implements AgentHost {
     const prefix = events.slice(0, turnEndIndex(events, at)).filter((e) => e.type !== 'process')
     const model = row.model ? { model: { id: row.model, runtime: row.runtime ?? DEFAULT_RUNTIME } } : {}
     const created = assignEpicColor(this.ctx, createSessionRow(this.ctx, { projectId: row.projectId, kind: 'project', worktreePath: row.worktreePath, ...model }))
-    seedThreadLog(created.id, prefix)
+    seedThreadLog(created.id, prefix, row.id)
     appendThreadEvent(created.id, { type: 'branched', from: threadName(row, readThreadEvents(row.id), threadAbout(this.ctx, row.featureId)) })
     const point = lastAgentMessageId(prefix)
     if (point && point !== 'unknown' && row.ccSessionId) writePendingFork(created.id, { open: { from: row.ccSessionId, messageId: point } })
