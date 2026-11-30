@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { parseDesignFrameSignal } from '@runcastle/core'
 import { IconButton, StatusLabel, cx } from '../../ui'
 import { IconExternalLink, IconRefresh, IconSelectArea } from '../../icons'
 import { useToast } from '../../lib/toast'
@@ -51,6 +52,18 @@ function nextStreamFrame(video: HTMLVideoElement): Promise<void> {
     }
     setTimeout(resolve, FRAME_SETTLE_MS)
   })
+}
+
+/**
+ * Where the panel's own frame is while its page loads (the-design-tab-shows-it-is-loading
+ * decision 1): when it began, whether the page is loading again after it had
+ * loaded (a reload after a change), and how many of its files the page says
+ * have arrived (`null` before it says).
+ */
+export interface FrameWait {
+  since: number
+  reloading: boolean
+  files: number | null
 }
 
 /** The words that differ between a drive and the design view. */
@@ -116,6 +129,7 @@ export function DrivePanel({
   keep,
   reload,
   openLabel,
+  loading,
 }: {
   url: string
   agentDriving?: boolean | string
@@ -154,6 +168,12 @@ export function DrivePanel({
   reload?: { label: string; onReload: () => void; busy?: boolean }
   /** The new-tab button's words, over the copy's (decision 5). */
   openLabel?: string
+  /**
+   * Shown over the panel's own frame until its page has loaded, in the page's
+   * place (the design view's waiting look); it carries its own way out, so the
+   * "Can't embed?" note stays away. A drive's kept frame never shows it.
+   */
+  loading?: (wait: FrameWait) => ReactNode
 }) {
   const toast = useToast()
   const words = CAPTURE_COPY[copy]
@@ -204,10 +224,41 @@ export function DrivePanel({
   const [generation, setGeneration] = useState(0)
   const [ownLoaded, setOwnLoaded] = useState(false)
   const [ownStartedAt, setOwnStartedAt] = useState(() => Date.now())
+  const [reloading, setReloading] = useState(false)
+  const [files, setFiles] = useState<number | null>(null)
   useEffect(() => {
     setOwnLoaded(false)
     setOwnStartedAt(Date.now())
+    setReloading(false)
+    setFiles(null)
   }, [url, frameKey, generation])
+  // The page itself says when it starts to go and how far it has loaded, through
+  // the pass-through's frame script: from across origins nothing else shows a
+  // reload until the next page's `load`. Only this frame's own window is heard.
+  const ownFrameRef = useRef<HTMLIFrameElement | null>(null)
+  useEffect(() => {
+    if (keep) return
+    const onMessage = (event: MessageEvent) => {
+      const own = ownFrameRef.current?.contentWindow
+      if (!own || event.source !== own) return
+      const signal = parseDesignFrameSignal(event.data)
+      if (!signal) return
+      if (signal.phase === 'leaving') {
+        setOwnLoaded(false)
+        setOwnStartedAt(Date.now())
+        setReloading(true)
+        setFiles(null)
+      } else if (signal.files !== undefined) {
+        setFiles(signal.files)
+      }
+    }
+    window.addEventListener('message', onMessage)
+    return () => window.removeEventListener('message', onMessage)
+  }, [keep])
+  const setFrame = (node: HTMLIFrameElement | null): void => {
+    ownFrameRef.current = node
+    if (frameRef) (frameRef as { current: HTMLIFrameElement | null }).current = node
+  }
   const loaded = keep ? kept.loaded : ownLoaded
   const startedAt = keep ? kept.startedAt : ownStartedAt
   const reloadFrame = keep ? kept.reload : () => setGeneration((g) => g + 1)
@@ -362,7 +413,7 @@ export function DrivePanel({
           </span>
         )}
         {!cover && onCapture && !canCapture && <span className={notice}>{words.cannotCapture}</span>}
-        {!cover && !loaded && slow && <span className={notice}>{words.cannotEmbed}</span>}
+        {!cover && !loaded && slow && !(loading && !keep) && <span className={notice}>{words.cannotEmbed}</span>}
         <span className="flex-1" />
         {!cover && (
           <div className="flex shrink-0 items-center gap-0.5">
@@ -408,7 +459,7 @@ export function DrivePanel({
         {!keep && (
           <iframe
             key={`${frameKey}:${generation}`}
-            ref={frameRef}
+            ref={setFrame}
             className={look.className}
             style={look.style}
             src={url}
@@ -416,6 +467,11 @@ export function DrivePanel({
             sandbox={look.sandbox}
             onLoad={() => setOwnLoaded(true)}
           />
+        )}
+        {!keep && !ownLoaded && loading && (
+          <div className="absolute inset-0 z-5 flex bg-surface" data-frame-loading="">
+            {loading({ since: ownStartedAt, reloading, files })}
+          </div>
         )}
 
         {selecting && (

@@ -34,6 +34,86 @@ export { DESIGN_OPEN_PREFIX, type WorkerPreviews } from './design-pass-paths'
  */
 export const DESIGN_PING_PATH = '/__runcastle/ping'
 
+/**
+ * Where the pass-through serves its own frame script (the-design-tab-shows-it-is-loading
+ * decision 3): on the design's origin, so a page's `script-src 'self'` allows it.
+ */
+export const DESIGN_FRAME_SCRIPT_PATH = '/__runcastle/frame.js'
+
+/**
+ * The frame script: inside a frame only, it tells the window around the page
+ * how many of the page's files have arrived (`loading`) and when the page
+ * starts to go (`leaving`: a reload after a change, a navigation), so the
+ * Design tab covers the white page in between. It reads nothing of the page
+ * and stops counting once the page has loaded.
+ */
+export const DESIGN_FRAME_SCRIPT = `(function () {
+  if (window.parent === window) return;
+  var post = function (message) { try { window.parent.postMessage(message, '*'); } catch (e) {} };
+  var files = 0, timer = 0, observer = null;
+  var report = function () { timer = 0; post({ type: 'runcastle-frame', phase: 'loading', files: files }); };
+  addEventListener('pagehide', function () { post({ type: 'runcastle-frame', phase: 'leaving' }); });
+  try {
+    observer = new PerformanceObserver(function (list) {
+      files += list.getEntries().length;
+      if (!timer) timer = setTimeout(report, 200);
+    });
+    observer.observe({ type: 'resource', buffered: true });
+  } catch (e) {}
+  addEventListener('load', function () { if (observer) observer.disconnect(); });
+  report();
+})();
+`
+
+/** The tag the pass-through puts in a design page's HTML; async, so the page never waits on it. */
+const FRAME_SCRIPT_TAG = `<script async src="${DESIGN_FRAME_SCRIPT_PATH}"></script>`
+
+/**
+ * A page's HTML with the frame script's tag in it: first in `<head>`, else
+ * after `<html>` or the doctype, else at the very start.
+ */
+export function withFrameScript(html: string): string {
+  const at = /<head(?:\s[^>]*)?>/i.exec(html) ?? /<html(?:\s[^>]*)?>/i.exec(html) ?? /<!doctype[^>]*>/i.exec(html)
+  if (!at) return FRAME_SCRIPT_TAG + html
+  const end = at.index + at[0].length
+  return html.slice(0, end) + FRAME_SCRIPT_TAG + html.slice(end)
+}
+
+/** A request a browser makes to show a page, top-level or in a frame, rather than to fetch some HTML for a script. */
+function opensPage(req: Request): boolean {
+  if (req.method !== 'GET') return false
+  const dest = req.headers.get('sec-fetch-dest')
+  if (dest) return dest === 'document' || dest === 'iframe'
+  return req.headers.get('accept')?.includes('text/html') === true
+}
+
+/** Content worth gzipping: text, scripts, styles, JSON, XML, SVG and WebAssembly; never a stream of events. */
+function isCompressible(contentType: string): boolean {
+  const type = contentType.split(';')[0]?.trim().toLowerCase() ?? ''
+  if (type === 'text/event-stream') return false
+  return (
+    type.startsWith('text/') ||
+    /^application\/(javascript|x-javascript|ecmascript|json|xml|wasm|manifest\+json)$/.test(type) ||
+    type === 'image/svg+xml' ||
+    type.endsWith('+json') ||
+    type.endsWith('+xml')
+  )
+}
+
+/** Whether the browser takes a gzipped body: `gzip` (or `*`) listed without `q=0`. */
+function acceptsGzip(req: Request): boolean {
+  for (const part of req.headers.get('accept-encoding')?.split(',') ?? []) {
+    const [name, ...params] = part.split(';').map((p) => p.trim().toLowerCase())
+    if (name !== 'gzip' && name !== '*') continue
+    const q = params.find((p) => p.startsWith('q='))
+    return !q || Number(q.slice(2)) > 0
+  }
+  return false
+}
+
+/** Bodies smaller than this go as they are: gzip saves nothing worth a header on them. */
+const MIN_COMPRESS_BYTES = 1024
+
 /** The URL a feature's running design server printed, or undefined when none runs. */
 export type DesignLookup = (featureId: string) => string | undefined
 
@@ -161,6 +241,11 @@ export async function designPassFetch(req: Request, lookup: DesignLookup, worker
   if (url.pathname === DESIGN_PING_PATH) {
     return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' } })
   }
+  if (url.pathname === DESIGN_FRAME_SCRIPT_PATH) {
+    return new Response(DESIGN_FRAME_SCRIPT, {
+      headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' },
+    })
+  }
   if (url.pathname.startsWith(DESIGN_OPEN_PREFIX)) {
     return req.method === 'GET' ? open(url) : page(405, 'Not allowed', 'Open the design with a link.')
   }
@@ -199,7 +284,30 @@ export async function designPassFetch(req: Request, lookup: DesignLookup, worker
   // A redirect to the design server's own address stays on this one.
   const location = out.get('location')
   if (location?.startsWith(target.origin)) out.set('location', location.slice(target.origin.length) || '/')
-  return new Response(upstream.body, { status: upstream.status, statusText: upstream.statusText, headers: out })
+
+  let body: ReadableStream<Uint8Array> | string | null = upstream.body
+  const contentType = out.get('content-type') ?? ''
+  // The Design tab hears a page reload through the frame script (decision 3).
+  if (body && upstream.status === 200 && opensPage(req) && /^text\/html\b/i.test(contentType)) {
+    body = withFrameScript(await upstream.text())
+    out.delete('content-length')
+  }
+  // Dev servers send their pages unminified and uncompressed: 13 MB for one of
+  // runcastle's own, which is most of the wait over an SSH tunnel (decision 2).
+  const length = typeof body === 'string' ? body.length : Number(out.get('content-length') ?? Infinity)
+  if (body && req.method !== 'HEAD' && acceptsGzip(req) && isCompressible(contentType) && length >= MIN_COMPRESS_BYTES) {
+    const stream: ReadableStream<Uint8Array> = typeof body === 'string' ? new Response(body).body! : body
+    // Bun's CompressionStream types its input as any BufferSource, which a stream of bytes is.
+    const gzip = new CompressionStream('gzip') as unknown as ReadableWritablePair<Uint8Array, Uint8Array>
+    body = stream.pipeThrough(gzip)
+    out.set('content-encoding', 'gzip')
+    out.delete('content-length')
+    out.append('vary', 'accept-encoding')
+    // The gzipped body is not the bytes a strong tag names; a weak one still revalidates.
+    const etag = out.get('etag')
+    if (etag && !etag.startsWith('W/')) out.set('etag', `W/${etag}`)
+  }
+  return new Response(body, { status: upstream.status, statusText: upstream.statusText, headers: out })
 }
 
 interface PassSocketData {

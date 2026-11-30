@@ -266,7 +266,7 @@ describe('DesignView', () => {
     restart = { isPending: true }
     status = { running: false, hasRecordedCommand: true }
     rerender(<DesignView featureId="f1" path="/preview/invites" />)
-    expect(screen.getByText('Starting the design server…')).toBeTruthy()
+    expect(screen.getByText('Restarting the design server…')).toBeTruthy()
 
     restart = { isPending: false }
     status = RUNNING
@@ -310,5 +310,93 @@ describe('DesignView', () => {
     expect(document.querySelector('iframe')).toBeNull()
     act(() => screen.getByRole('button', { name: 'Restart server' }).click())
     expect(restartMutate).toHaveBeenCalledWith({ featureId: 'f1' }, expect.anything())
+  })
+})
+
+describe('DesignView while the design loads (the-design-tab-shows-it-is-loading)', () => {
+  const cover = () => document.querySelector('[data-frame-loading]')
+  // The frame loads nothing here, so it has no window of its own: it is given one to post from.
+  const frameWindow = (frame: HTMLIFrameElement): Window => {
+    if (!frame.contentWindow) Object.defineProperty(frame, 'contentWindow', { configurable: true, value: {} as Window })
+    return frame.contentWindow!
+  }
+  const signal = (frame: HTMLIFrameElement, data: unknown, source: Window = frameWindow(frame)) =>
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data, source }))
+    })
+
+  it('covers the frame with what it waits for until the page has loaded', () => {
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    expect(screen.getByText('Loading the design…')).toBeTruthy()
+    expect(screen.getByText('Waiting for the design server to send the page')).toBeTruthy()
+
+    act(() => {
+      fireEvent.load(document.querySelector('iframe')!)
+    })
+    expect(cover()).toBeNull()
+  })
+
+  it('counts the files the page says have arrived', () => {
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    signal(document.querySelector('iframe')!, { type: 'runcastle-frame', phase: 'loading', files: 84 })
+    expect(screen.getByText('84 files so far')).toBeTruthy()
+  })
+
+  it('covers a page that reloads itself, until it has loaded again', () => {
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    const frame = document.querySelector('iframe')!
+    act(() => {
+      fireEvent.load(frame)
+    })
+    expect(cover()).toBeNull()
+
+    signal(frame, { type: 'runcastle-frame', phase: 'leaving' })
+    expect(screen.getByText('Reloading the design…')).toBeTruthy()
+    act(() => {
+      fireEvent.load(frame)
+    })
+    expect(cover()).toBeNull()
+  })
+
+  it('hears only its own frame, and only a frame signal', () => {
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    const frame = document.querySelector('iframe')!
+    act(() => {
+      fireEvent.load(frame)
+    })
+    signal(frame, { type: 'runcastle-frame', phase: 'leaving' }, window)
+    signal(frame, { type: 'runcastle-design-report', state: null })
+    signal(frame, { type: 'runcastle-frame', phase: 'gone' })
+    expect(cover()).toBeNull()
+  })
+
+  it('after a slow wait says why and offers a new tab, in place of the "Can’t embed?" note', () => {
+    vi.useFakeTimers()
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    act(() => {
+      vi.advanceTimersByTime(9000)
+    })
+    expect(screen.getByText(/builds the page the first time it opens/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Open it in a new tab' }).getAttribute('href')).toBe(`${PASS}%2Fpreview%2Finvites`)
+    expect(screen.getByText('9 s')).toBeTruthy()
+    expect(screen.queryByText(/Can’t embed/)).toBeNull()
+  })
+
+  it('counts the seconds a start takes', () => {
+    vi.useFakeTimers()
+    const now = Date.now()
+    status = { running: false, hasRecordedCommand: true }
+    start = { isPending: true, isError: false, error: null, submittedAt: now } as typeof start
+    render(<DesignView featureId="f1" />)
+    expect(screen.getByText('Starting the design server…')).toBeTruthy()
+    act(() => {
+      vi.advanceTimersByTime(5000)
+    })
+    expect(screen.getByText('5 s')).toBeTruthy()
   })
 })
