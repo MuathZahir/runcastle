@@ -324,6 +324,14 @@ describe('DesignView while the design loads (the-design-tab-shows-it-is-loading)
     act(() => {
       window.dispatchEvent(new MessageEvent('message', { data, source }))
     })
+  // What Chrome delivers for a message a page sends as it unloads: its window
+  // has gone by then, so there is no source, only the origin it came from.
+  const fromGonePage = (frame: HTMLIFrameElement, data: unknown, origin = new URL(frame.src).origin) => {
+    frameWindow(frame)
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data, source: null, origin }))
+    })
+  }
 
   it('covers the frame with what it waits for until the page has loaded', () => {
     status = RUNNING
@@ -353,7 +361,7 @@ describe('DesignView while the design loads (the-design-tab-shows-it-is-loading)
     })
     expect(cover()).toBeNull()
 
-    signal(frame, { type: 'runcastle-frame', phase: 'leaving' })
+    fromGonePage(frame, { type: 'runcastle-frame', phase: 'leaving' })
     expect(screen.getByText('Reloading the design…')).toBeTruthy()
     act(() => {
       fireEvent.load(frame)
@@ -371,7 +379,20 @@ describe('DesignView while the design loads (the-design-tab-shows-it-is-loading)
     signal(frame, { type: 'runcastle-frame', phase: 'leaving' }, window)
     signal(frame, { type: 'runcastle-design-report', state: null })
     signal(frame, { type: 'runcastle-frame', phase: 'gone' })
+    fromGonePage(frame, { type: 'runcastle-frame', phase: 'leaving' }, 'http://elsewhere.test')
+    fromGonePage(frame, { type: 'runcastle-frame', phase: 'loading', files: 3 })
     expect(cover()).toBeNull()
+  })
+
+  it('also hears a leaving page that still has its window', () => {
+    status = RUNNING
+    render(<DesignView featureId="f1" path="/preview/invites" />)
+    const frame = document.querySelector('iframe')!
+    act(() => {
+      fireEvent.load(frame)
+    })
+    signal(frame, { type: 'runcastle-frame', phase: 'leaving' })
+    expect(screen.getByText('Reloading the design…')).toBeTruthy()
   })
 
   it('after a slow wait says why and offers a new tab, in place of the "Can’t embed?" note', () => {

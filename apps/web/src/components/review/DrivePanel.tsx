@@ -87,6 +87,15 @@ const CAPTURE_COPY = {
  * (design-mode ticket 19). The human's pick is remembered per browser; a width
  * the agent asked for wins for as long as it asks, and is not remembered.
  */
+/** A frame address's origin, resolved against this page; null for one that does not parse. */
+function originOf(url: string): string | null {
+  try {
+    return new URL(url, window.location.href).origin
+  } catch {
+    return null
+  }
+}
+
 function useFrameWidth(asked: number | undefined, stageRef: RefObject<HTMLDivElement | null>) {
   const [chosen, setChosen] = useState<PreviewWidth>(() => asked ?? readPreviewWidth())
   useEffect(() => {
@@ -235,14 +244,23 @@ export function DrivePanel({
   // The page itself says when it starts to go and how far it has loaded, through
   // the pass-through's frame script: from across origins nothing else shows a
   // reload until the next page's `load`. Only this frame's own window is heard.
+  // A page's `leaving`, sent as it unloads, reaches here after its window has
+  // gone, so the browser hands it over with no source: that one is heard by the
+  // frame's origin instead.
   const ownFrameRef = useRef<HTMLIFrameElement | null>(null)
+  const ownOrigin = useRef<string | null>(null)
+  ownOrigin.current = originOf(url)
   useEffect(() => {
     if (keep) return
     const onMessage = (event: MessageEvent) => {
       const own = ownFrameRef.current?.contentWindow
-      if (!own || event.source !== own) return
+      if (!own) return
       const signal = parseDesignFrameSignal(event.data)
       if (!signal) return
+      const fromOwn =
+        event.source === own ||
+        (signal.phase === 'leaving' && event.source === null && event.origin === ownOrigin.current)
+      if (!fromOwn) return
       if (signal.phase === 'leaving') {
         setOwnLoaded(false)
         setOwnStartedAt(Date.now())
