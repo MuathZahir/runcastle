@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { join } from 'node:path'
 import type { Project, SessionRow } from '@runcastle/core'
 import { PROJECT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
@@ -177,6 +178,7 @@ describe("an epic's features (decisions 2, 11)", () => {
 
     const featureId = await epicFeature(e, 'Export CSV', 'export.txt')
     const res = await mergeFeatureFlow(ctx, featureId)
+    await allCleanupsDone()
 
     expect(res).toMatchObject({ ok: true, base: branch })
     expect(await g.raw(['show', `${branch}:export.txt`])).toBe('Export CSV\n')
@@ -194,15 +196,18 @@ describe("an epic's features (decisions 2, 11)", () => {
     expect(entry(e.id)).toMatchObject({ featuresOffMain: 0, notesOffMain: false })
 
     await mergeFeatureFlow(ctx, await epicFeature(e, 'Export CSV', 'export.txt'))
+    await allCleanupsDone()
     expect(entry(e.id)).toMatchObject({ featuresOffMain: 1, notesOffMain: false })
 
     await mergeFeatureFlow(ctx, await epicFeature(e, 'Import CSV', 'import.txt'))
+    await allCleanupsDone()
     await commitIn(folder, 'NOTES.md', 'notes\n')
     expect(entry(e.id)).toMatchObject({ featuresOffMain: 2, notesOffMain: true })
 
     await caller().thread.mergeToMain({ threadId: e.id })
     expect(entry(e.id)).toMatchObject({ featuresOffMain: 0, notesOffMain: false })
-  })
+    // Two merges and a merge to main: close to the default 5 s on a loaded machine.
+  }, 20_000)
 
   it('leaves a lone feature on main', async () => {
     const feature = await createFeature(ctx, { projectId: project.id, title: 'Lone', oneLiner: 'l', baseBranch: 'main' })
@@ -277,8 +282,10 @@ describe('Complete (decision 8)', () => {
   it('merges what is left to main, closes the epic, and removes its branch and folder', async () => {
     const { e, branch, folder } = await epicWithFolder('Billing')
     await mergeFeatureFlow(ctx, await epicFeature(e, 'Export CSV', 'export.txt'))
+    await allCleanupsDone()
 
     const res = await caller().thread.complete({ threadIds: [e.id] })
+    await allCleanupsDone()
 
     expect(res).toEqual({ ok: true, completed: [e.id] })
     expect(await g.raw(['show', 'main:export.txt'])).toBe('Export CSV\n')
@@ -294,6 +301,7 @@ describe('Complete (decision 8)', () => {
   it('only closes an epic whose branch is all on main already', async () => {
     const { e } = await epicWithFolder('Billing')
     expect(await caller().thread.complete({ threadIds: [e.id] })).toEqual({ ok: true, completed: [e.id] })
+    await allCleanupsDone()
     expect(eventsOf(EPIC_MERGED_TO_MAIN)).toHaveLength(0)
     expect(row(e.id).closedAt).toBeTypeOf('number')
   })
@@ -304,6 +312,7 @@ describe('Complete (decision 8)', () => {
     await commitIn(repoPath, 'README.md', 'main moved\n')
 
     const res = await caller().thread.complete({ threadIds: [e.id] })
+    await allCleanupsDone()
 
     expect(res).toMatchObject({ ok: false, kind: 'conflict', threadId: e.id, completed: [], message: EPIC_MAIN_CONFLICT })
     expect(row(e.id).closedAt).toBeUndefined()
@@ -315,6 +324,7 @@ describe('Complete (decision 8)', () => {
     const { e, folder } = await epicWithFolder('Billing')
     writeFileSync(join(folder, 'DRAFT.md'), 'unsaved\n')
     expect(await caller().thread.complete({ threadIds: [e.id] })).toMatchObject({ ok: false, kind: 'dirty', files: ['DRAFT.md'] })
+    await allCleanupsDone()
     expect(row(e.id).closedAt).toBeUndefined()
   })
 })

@@ -1,4 +1,5 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
@@ -95,6 +96,7 @@ describe('merge starts up-next dependents', () => {
     const b = waiting('b', [a])
 
     const res = await caller.feature.merge({ featureId: a.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     const row = getFeatureRow(ctx, b.id)
@@ -119,10 +121,12 @@ describe('merge starts up-next dependents', () => {
     const b = waiting('b', [a, c])
 
     await caller.feature.merge({ featureId: a.id })
+    await allCleanupsDone()
     expect(getFeatureRow(ctx, b.id).status).toBe('draft')
     expect(getFeatureRow(ctx, b.id).upNext).toBe(true)
 
     await caller.feature.merge({ featureId: c.id })
+    await allCleanupsDone()
     expect(getFeatureRow(ctx, b.id).status).toBe('active')
   })
 
@@ -131,6 +135,7 @@ describe('merge starts up-next dependents', () => {
     const b = waiting('b', [a], false)
 
     const res = await caller.feature.merge({ featureId: a.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(getFeatureRow(ctx, b.id).status).toBe('draft')
@@ -143,6 +148,7 @@ describe('merge starts up-next dependents', () => {
     const a = waiting('a', [b])
 
     await caller.feature.merge({ featureId: c.id })
+    await allCleanupsDone()
 
     expect(getFeatureRow(ctx, b.id).status).toBe('active')
     expect(getFeatureRow(ctx, a.id).status).toBe('draft')
@@ -155,7 +161,9 @@ describe('merge starts up-next dependents', () => {
     const b = waiting('b', [a, c])
 
     await caller.feature.merge({ featureId: a.id })
+    await allCleanupsDone()
     const res = await caller.feature.merge({ featureId: c.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     const row = getFeatureRow(ctx, b.id)
@@ -173,6 +181,7 @@ describe('merge starts up-next dependents', () => {
     vi.spyOn(gitService, 'createFeatureBranch').mockRejectedValue(new Error('git refused'))
 
     const res = await caller.feature.merge({ featureId: a.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(getFeatureRow(ctx, a.id).status).toBe('shipped')
