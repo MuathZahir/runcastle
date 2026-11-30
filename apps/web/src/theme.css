@@ -220,18 +220,6 @@
   /* Kept for the surfaces that still name them. */
   --animate-overlay-in: cmdkIn var(--dur-2) var(--ease-out-app);
   --animate-dot-glow: dotGlow 2.2s var(--ease-app) infinite;
-  /* The sidebar's Ask box, a door to New (new-work-finds-its-own-home decision 9):
-     its caret, where an example request lands, and the throw between the box and
-     New's composer: the box leaves through the sidebar's edge and its slot closes,
-     the composer arrives from New's left edge; back from New, the slot opens and
-     the box glides in. An expo-in out, an expo-out in. */
-  --animate-caret: caretBlink 1.1s steps(1) infinite;
-  --animate-land-in: landIn var(--dur-3) var(--ease-out-app) both;
-  --animate-door-out: doorOut 200ms cubic-bezier(0.7, 0, 0.84, 0) both;
-  --animate-slot-close: slotClose 320ms cubic-bezier(0.65, 0, 0.35, 1) 110ms both;
-  --animate-slot-open: slotOpen 260ms cubic-bezier(0.65, 0, 0.35, 1) both;
-  --animate-door-back: doorBack 460ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
-  --animate-composer-in: composerIn 520ms cubic-bezier(0.16, 1, 0.3, 1) 170ms both;
   /* The places routed work went to glow twice in the sidebar (decision 13). */
   --animate-glow-twice: glowTwice 1.4s ease-in-out 450ms 2;
 
@@ -566,16 +554,7 @@
 @keyframes sheenLoop { 0% { transform: translateX(-110%); } 45%, 100% { transform: translateX(210%); } }
 @keyframes nodeBreathe { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
 @keyframes sheen { from { transform: translateX(-120%); } to { transform: translateX(220%); } }
-/* The Ask box and its door (see the tokens). The slot's close and open are the
-   third exception: a height, so the list under the box slides up after it. */
-@keyframes caretBlink { 0%, 45% { opacity: 1; } 55%, 100% { opacity: 0; } }
-@keyframes landIn { from { opacity: 0; transform: translateX(-6px) scale(0.96); } to { opacity: 1; transform: none; } }
-@keyframes doorOut { to { transform: translateX(calc(100% + 16px)); } }
-@keyframes doorBack { from { transform: translateX(calc(100% + 16px)); } }
-@keyframes slotClose { from { height: var(--slot-h); margin-bottom: 0; } to { height: 0; margin-bottom: -10px; } }
-@keyframes slotOpen { from { height: 0; margin-bottom: -10px; } to { height: var(--slot-h); margin-bottom: 0; } }
-@keyframes composerIn { from { transform: translateX(var(--from, -110%)); } }
-/* An outline's colour, the fourth: a ring that comes and goes around a card or a row. */
+/* An outline's colour, the third: a ring that comes and goes around a card or a row. */
 @keyframes glowTwice { 0%, 100% { outline-color: transparent; } 25%, 55% { outline-color: var(--color-accent); } }
 
 /* Motion here is always a garnish — transforms and opacity, never the only way
