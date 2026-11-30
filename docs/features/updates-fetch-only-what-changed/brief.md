@@ -60,7 +60,7 @@ Check first: 3, 4
 
 ## Build notes
 
-**The signal carries its scope and type.** The server's live signal for an event gains the event's type; a turn signal gains its session's project and feature. The stream still flushes every 120 ms but coalesces per project and feature instead of keeping only the last signal of the window, merging the types it saw. A signal without a type (an old server) is treated as touching everything in its scope.
+**The signal carries its scope and type.** The server's live signal for an event gains the event's type; a turn signal gains its session's project and feature. The stream still flushes every 120 ms but coalesces per project and feature instead of keeping only the last signal of the window, merging the types it saw. A signal without types (an old server, or a window that saw more than 24 kinds of change) is treated as touching everything in its scope. The scoping rules live in `apps/web/src/lib/live-scope.ts`.
 
 **The browser invalidates by scope, in one pass over the cache.** A pure function decides, from a query's key and the signal's scope and types, whether that query is affected: feature-keyed reads only for that feature, project-keyed reads only for that project (minus the few that move only on project-wide or specific types: prep, the project chat, project notes, the landing branch, settings), and a short global set. A project-wide signal covers every query of its project and the features the cache knows belong to it. Each scope is serialised the way the full resync is today, so a busy feature cannot cancel its own refetches. Reconnect and a malformed frame still resync everything.
 
