@@ -188,12 +188,20 @@ describe('GET /api/stream', () => {
 })
 
 describe('foldSignal', () => {
-  it('stops growing the type list at its cap', () => {
+  it('names every type up to its cap, and past it drops the list so the client refetches the whole scope', () => {
     let pending = undefined as ReturnType<typeof foldSignal> | undefined
-    for (let i = 0; i < MAX_SIGNAL_TYPES + 5; i++) {
+    for (let i = 0; i < MAX_SIGNAL_TYPES; i++) {
       pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: i, type: `t.${i}` })
     }
-    expect(pending?.kind === 'event' && pending.types.length).toBe(MAX_SIGNAL_TYPES)
+    expect(pending?.kind === 'event' && pending.types?.length).toBe(MAX_SIGNAL_TYPES)
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 99, type: 't.0' })
+    expect(pending?.kind === 'event' && pending.types?.length).toBe(MAX_SIGNAL_TYPES)
+
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 100, type: 'feature.status_changed' })
+    expect(pending).toEqual({ kind: 'event', projectId: 'p', eventId: 100 })
+    // Once dropped, the list stays dropped for the rest of the window.
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 101, type: 't.0' })
+    expect(pending?.kind === 'event' && pending.types).toBeUndefined()
   })
 
   it('passes turn signals through with their scope', () => {

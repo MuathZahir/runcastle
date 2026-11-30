@@ -37,14 +37,16 @@ export const HEARTBEAT_MS = 25_000
 /**
  * What a `live` frame carries: a bus signal, except that an event signal names
  * every type its window saw (`types`) instead of the one type of its last row.
+ * A signal with no `types` means any type may have changed.
  */
 export type StreamSignal =
   | Exclude<LiveSignal, { kind: 'event' }>
-  | (Omit<Extract<LiveSignal, { kind: 'event' }>, 'type'> & { types: string[] })
+  | (Omit<Extract<LiveSignal, { kind: 'event' }>, 'type'> & { types?: string[] })
 
 /**
- * The most types one coalesced event signal names. Past it the list stops
- * growing; the client reads a full list as "anything may have changed".
+ * The most types one coalesced event signal names. A window that sees more
+ * drops the list altogether, which the client reads as "any type may have
+ * changed" and refetches the whole scope.
  */
 export const MAX_SIGNAL_TYPES = 24
 
@@ -65,8 +67,10 @@ export function foldSignal(pending: StreamSignal | undefined, signal: LiveSignal
   if (signal.kind !== 'event') return signal
   const { type, ...rest } = signal
   const before = pending?.kind === 'event' ? pending.types : []
-  const types = before.includes(type) || before.length >= MAX_SIGNAL_TYPES ? before : [...before, type]
-  return { ...rest, types }
+  if (!before) return rest
+  if (before.includes(type)) return { ...rest, types: before }
+  if (before.length >= MAX_SIGNAL_TYPES) return rest
+  return { ...rest, types: [...before, type] }
 }
 
 stream.get('/', (c) =>
