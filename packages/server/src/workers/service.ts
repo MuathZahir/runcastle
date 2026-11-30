@@ -128,19 +128,6 @@ export function listProjectWorkers(ctx: AppCtx, projectId: string): WorkerRow[] 
     .all()
 }
 
-/** How many workers of each feature of the project are working or queued: what the feature list shows as at work. */
-export function workersWorkingByFeature(ctx: AppCtx, projectId: string): Map<string, number> {
-  const rows = ctx.db
-    .select({ featureId: workers.featureId, n: count() })
-    .from(workers)
-    .innerJoin(features, eq(features.id, workers.featureId))
-    .where(and(eq(features.projectId, projectId), inArray(workers.status, ['working', 'queued'])))
-    .groupBy(workers.featureId)
-    .all()
-  // The join keeps feature-owned rows only, so every `featureId` here is set.
-  return new Map(rows.flatMap((r) => (r.featureId ? [[r.featureId, r.n] as const] : [])))
-}
-
 /**
  * Every feature's live workers in the project, oldest first
  * (workers-nest-under-their-feature decision 2): those not handed back, landed

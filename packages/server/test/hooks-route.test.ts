@@ -859,7 +859,7 @@ describe('hooks route', () => {
       const unsubscribe = subscribeLive((s) => signals.push(s))
       try {
         await post(mount(), 'stop', { sessionId, payload: { hook_event_name: 'Stop' } })
-        expect(signals).toEqual([{ kind: 'turn', sessionId }])
+        expect(signals).toEqual([{ kind: 'turn', sessionId, featureId, projectId: expect.any(String) }])
         await post(mount(), 'stop', { sessionId, payload: { hook_event_name: 'Stop' } })
         expect(signals).toHaveLength(1)
         await post(mount(), 'user-prompt', {

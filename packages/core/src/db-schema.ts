@@ -452,7 +452,11 @@ export const sessions = sqliteTable('sessions', {
    * while it is not archived.
    */
   archivedAt: integer('archived_at'),
-})
+},
+  // The feature list and the turn signal look sessions up by feature, and the
+  // project pages by project: without these every lookup scanned the table.
+  (t) => [index('sessions_feature').on(t.featureId), index('sessions_project').on(t.projectId)],
+)
 
 /**
  * Interactive workers (docs/features/interactive-workers): one row per worker,

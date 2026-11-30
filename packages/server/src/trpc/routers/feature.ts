@@ -79,6 +79,17 @@ export const featureRouter = router({
     .input(z.object({ projectId: z.string() }))
     .query(({ ctx, input }) => features.list(ctx, input.projectId)),
 
+  // Some rows of the list, computed as the list computes them: what a live
+  // update that moved only those features fetches to patch the list in place.
+  listRows: publicProcedure
+    .input(z.object({ projectId: z.string(), ids: z.array(z.string()).max(200) }))
+    .query(({ ctx, input }) => features.list(ctx, input.projectId, { ids: input.ids })),
+
+  // A project at a glance, for the screens that show every open project.
+  overview: publicProcedure
+    .input(z.object({ projectId: z.string() }))
+    .query(({ ctx, input }) => features.overview(ctx, input.projectId)),
+
   get: publicProcedure
     .input(z.object({ id: z.string() }))
     .query(async ({ ctx, input }) => {

@@ -47,12 +47,12 @@ import {
   markAwaitingInput,
   markSessionEnded,
   markSessionLive,
+  publishTurn,
   setLimitHold,
   setSessionModel,
   setSessionTitle,
 } from '../launcher/sessions'
 import { OWN_GROUP, stopProcessTree } from '../pty/kill-tree'
-import { publishLive } from '../services/bus'
 import { emitForSession } from '../services/events'
 import { rosterConfig } from '../services/model-discovery'
 import { clearSentMemory } from '../mcp/sent-memory'
@@ -1772,7 +1772,7 @@ class Host implements AgentHost {
     item.logged = true
     // A message moves the turn the header and the sidebar read off the log:
     // they move now, not at the turn's start.
-    publishLive({ kind: 'turn', sessionId: threadId })
+    publishTurn(this.ctx, threadId)
   }
 
   /**
@@ -1784,7 +1784,7 @@ class Host implements AgentHost {
    */
   private logAwaits(threadId: string, body: ThreadEventBody): void {
     appendThreadEvent(threadId, body)
-    publishLive({ kind: 'turn', sessionId: threadId })
+    publishTurn(this.ctx, threadId)
   }
 
   /** Log a held prompt and keep its text, on disk, ahead of the thread's next prompt. */
@@ -2298,7 +2298,7 @@ class Host implements AgentHost {
     if (t.turn || t.turnEndedAt === undefined || t.tasks.length === 0 || t.agents.length > 0) return
     const left = t.turnEndedAt + this.backgroundWindowMs - Date.now()
     if (left <= 0) return
-    t.windowEnds = setTimeout(() => publishLive({ kind: 'turn', sessionId: t.id }), left)
+    t.windowEnds = setTimeout(() => publishTurn(this.ctx, t.id), left)
     t.windowEnds.unref?.()
   }
 
