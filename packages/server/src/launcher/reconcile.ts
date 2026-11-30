@@ -6,7 +6,7 @@ import { emitForSession } from '../services/events'
 import { truncatedFileList, uncommittedPaths } from '../services/git'
 import { rowToSession, tryGetFeature } from '../services/repo'
 import { endSelfPlan } from '../threads/lifecycle'
-import { hasThreadLog } from '../threads/log'
+import { findLastThreadEvent, hasThreadLog, logHasRouting } from '../threads/log'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
 import { getWorker } from '../workers/service'
 import { markSessionEnded } from './sessions'
@@ -39,9 +39,8 @@ export function reconcileStaleSessions(ctx: AppCtx, cutOff: SessionRow[] = []): 
   for (const session of rows) {
     if (host.isRunning(session.id)) continue
     if (hasThreadLog(session.id)) {
-      const events = readThreadEvents(session.id)
       // Cut off by a crash (the log still folds working), or by a normal stop that marked it (a-restart-wakes-the-chats-it-cut-off).
-      if (foldThread(events).state !== 'idle' || stoppedByShutdown(events)) {
+      if (cutOffByRestart(session)) {
         // Also covers the shutdown's mark, so a later boot never wakes it again.
         appendThreadEvent(session.id, { type: 'process', state: 'stopped', restarted: true })
         cutOff.push(session)
@@ -60,6 +59,23 @@ export function reconcileStaleSessions(ctx: AppCtx, cutOff: SessionRow[] = []): 
     reconciled.push(session)
   }
   return reconciled
+}
+
+/**
+ * Whether the restart cut the thread's log off: it still folds working or
+ * waiting, or a normal stop marked it. A log that ends with its process stopped
+ * (most do) answers from its last line alone (the-server-never-freezes decision 2):
+ * the stop closed any turn and ask, so it folds idle unless a routing card stands
+ * open, and only an orchestrator chat (`propose_routing` is a project tool) ever
+ * logs one. Any other log is folded whole, as before.
+ */
+function cutOffByRestart(session: SessionRow): boolean {
+  const last = findLastThreadEvent(session.id, () => true)
+  if (last?.type === 'process' && last.state === 'stopped' && !(session.kind === 'project' && logHasRouting(session.id))) {
+    return last.shutdown === true
+  }
+  const events = readThreadEvents(session.id)
+  return foldThread(events).state !== 'idle' || stoppedByShutdown(events)
 }
 
 /** What a chat a restart cut off mid-turn is told (agents-are-woken-only-when-it-matters decision 24). */

@@ -98,7 +98,7 @@ import { workerStallBounds, workerTurnSlot } from '../workers/service'
 import { acpLaunchFor, resolvedThreadRun } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
-import { appendThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
+import { appendThreadEvent, findLastThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
 import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, threadModels, writeModelCatalog } from './model-catalog'
 import { namesItsSubject, runtimeMayName, threadAbout, threadName } from './naming'
 import { seedFromTranscript } from './read'
@@ -1463,7 +1463,7 @@ class Host implements AgentHost {
     // process event (the idle stop logs one half an hour after the cache last warmed), nor a
     // prompt (the one this start is for is already logged, and a prompt is no model call).
     const reopens = row.kind === 'chat' && !!row.featureId && !!row.ccSessionId && !readPendingFork(row.id).open
-    const lastActiveAt = reopens ? readThreadEvents(row.id).findLast((e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
+    const lastActiveAt = reopens ? findLastThreadEvent(row.id, (e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
     const t: Thread = {
       id: row.id,
       state: 'starting',

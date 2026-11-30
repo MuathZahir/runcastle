@@ -26,7 +26,7 @@ import { featureSessions, getLimitHold, getSessionRow, projectSessions, setSessi
 import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
-import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogPath, turnDiffLines } from './log'
+import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { waitOf } from '../services/waits'
@@ -197,18 +197,22 @@ export function threadView(ctx: AppCtx, threadId: string): ThreadView {
   return foldThread(threadEvents(ctx, threadId))
 }
 
-/** Folds of logged threads, kept until the log file changes. */
-const folds = new Map<string, { key: string; view: ThreadView; events: ThreadEvent[] }>()
+/**
+ * Folds of logged threads, kept until the log file changes: the view without
+ * its items, which no list reads, and without the events, which the log's own
+ * cache holds and drops (the-server-never-freezes decision 3).
+ */
+const folds = new Map<string, { key: string; view: ThreadView }>()
 
-function foldedLog(threadId: string): { view: ThreadView; events: ThreadEvent[] } {
+function foldedLog(threadId: string): { view: ThreadView; events: readonly ThreadEvent[] } {
   const stat = statSync(threadLogPath(threadId))
   const key = `${stat.size}:${stat.mtimeMs}`
+  const events = threadLogEvents(threadId)
   const cached = folds.get(threadId)
-  if (cached?.key === key) return cached
-  const events = readThreadEvents(threadId)
-  const entry = { key, view: foldThread(events), events }
-  folds.set(threadId, entry)
-  return entry
+  if (cached?.key === key) return { view: cached.view, events }
+  const view = { ...foldThread(events), items: [] }
+  folds.set(threadId, { key, view })
+  return { view, events }
 }
 
 function titleFrom(row: SessionRow, said: string[]): string | null {

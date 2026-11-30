@@ -174,6 +174,25 @@ export interface CountedMessage {
 function claudeMessages(jsonl: string): CountedMessage[] {
   const byMessage = new Map<string, CountedMessage>()
   const anonymous: CountedMessage[] = []
+  for (const { id, counted } of claudeResponses(jsonl)) {
+    if (id !== null) {
+      // Re-inserting keeps the map in first-seen order while the last line's figures win.
+      byMessage.delete(id)
+      byMessage.set(id, counted)
+    } else anonymous.push(counted)
+  }
+  return [...anonymous, ...byMessage.values()]
+}
+
+/**
+ * The usage lines of a Claude Code transcript's text, in file order, each with
+ * its response's `message.id` (null when it has none) and not yet counted once
+ * per id: what {@link countedMessages} folds, for a reader that counts a growing
+ * file a part at a time (the-server-never-freezes decision 4). Folding the parts'
+ * lines in order, each id's last line winning, counts what the whole text counts.
+ */
+export function claudeResponses(jsonl: string): Array<{ id: string | null; counted: CountedMessage }> {
+  const out: Array<{ id: string | null; counted: CountedMessage }> = []
   for (const line of lines(jsonl, '"usage"')) {
     if (line.type !== 'assistant') continue
     const message = line.message as { id?: unknown; usage?: Record<string, unknown> } | undefined
@@ -190,13 +209,9 @@ function claudeMessages(jsonl: string): CountedMessage[] {
         output: count(usage.output_tokens),
       }),
     }
-    if (typeof message.id === 'string') {
-      // Re-inserting keeps the map in first-seen order while the last line's figures win.
-      byMessage.delete(message.id)
-      byMessage.set(message.id, counted)
-    } else anonymous.push(counted)
+    out.push({ id: typeof message?.id === 'string' ? message.id : null, counted })
   }
-  return [...anonymous, ...byMessage.values()]
+  return out
 }
 
 /**

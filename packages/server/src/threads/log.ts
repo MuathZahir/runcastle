@@ -1,4 +1,4 @@
-import { appendFileSync, closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { DiffLine, ThreadEvent, type ThreadEventBody } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
@@ -90,12 +90,15 @@ function states(): Map<string, LogState> {
   return g[STATE_KEY]
 }
 
-/** The thread's state, recovering the next index from the file on first use. */
+/**
+ * The thread's state, recovering the next index from the file's last event on
+ * first use: a write never needs the rest of the log.
+ */
 function stateFor(threadId: string): LogState {
   let state = states().get(threadId)
   if (!state) {
-    const events = readThreadEvents(threadId)
-    state = { next: events.length ? events[events.length - 1].i + 1 : 0 }
+    const last = findLastThreadEvent(threadId, () => true)
+    state = { next: last ? last.i + 1 : 0 }
     states().set(threadId, state)
   }
   return state
@@ -195,11 +198,49 @@ interface Tail {
 const TAILS_KEY = Symbol.for('runcastle.threads.log.tails')
 type GlobalWithTails = typeof globalThis & { [TAILS_KEY]?: Map<string, Tail> }
 
-/** Keyed by path: a thread's log is reached by a data dir as well as an id. */
+/**
+ * Keyed by path: a thread's log is reached by a data dir as well as an id.
+ * Least recently read first: {@link loggedEvents} moves a log to the end on
+ * every read and evicts from the front once the logs held pass
+ * {@link threadLogCacheBytes}.
+ */
 function tails(): Map<string, Tail> {
   const g = globalThis as GlobalWithTails
   if (!g[TAILS_KEY]) g[TAILS_KEY] = new Map()
   return g[TAILS_KEY]
+}
+
+/**
+ * How many bytes of log files the parsed-events cache holds before it drops the
+ * least recently read (the-server-never-freezes decision 3). The chats the lists
+ * and watchers read every minute (the orchestrator's and the active features')
+ * fit well inside it; a chat outside it is read again from disk when asked for.
+ */
+export const THREAD_LOG_CACHE_BYTES = 256 * 1024 * 1024
+
+let cacheBytes = THREAD_LOG_CACHE_BYTES
+
+/** Change the cache's size, for a test; `undefined` puts it back. */
+export function setThreadLogCacheBytes(bytes: number | undefined): void {
+  cacheBytes = bytes ?? THREAD_LOG_CACHE_BYTES
+}
+
+/** The logs the cache holds now, least recently read first: for a test. */
+export function cachedThreadLogs(): string[] {
+  return [...tails().keys()]
+}
+
+/** Drop the least recently read logs until the cache fits, never `keep` (the one just read). */
+function evictTails(keep: string): void {
+  const map = tails()
+  let total = 0
+  for (const t of map.values()) total += t.offset
+  for (const [path, t] of map) {
+    if (total <= cacheBytes) break
+    if (path === keep) continue
+    map.delete(path)
+    total -= t.offset
+  }
 }
 
 /** The event on a line, or null for one that does not parse: a write torn by a crash, a hand edit. */
@@ -230,10 +271,10 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
     return []
   }
   let tail = tails().get(path)
-  if (!tail || size < tail.offset) {
-    tail = { events: [], offset: 0 }
-    tails().set(path, tail)
-  }
+  if (!tail || size < tail.offset) tail = { events: [], offset: 0 }
+  // Most recently read last: eviction takes from the front.
+  tails().delete(path)
+  tails().set(path, tail)
   if (size === tail.offset) return tail.events
   const added = Buffer.alloc(size - tail.offset)
   const file = openSync(path, 'r')
@@ -248,6 +289,7 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
     if (event) tail.events.push(event)
   }
   tail.offset += end
+  if (end > 0) evictTails(path)
   const last = end < added.length ? parseLine(added.toString('utf8', end)) : null
   return last ? [...tail.events, last] : tail.events
 }
@@ -261,4 +303,79 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
 export function readThreadEvents(threadId: string, after?: number): ThreadEvent[] {
   const events = loggedEvents(threadId)
   return after === undefined ? [...events] : events.filter((e) => e.i > after)
+}
+
+/**
+ * A thread's log as {@link readThreadEvents} reads it, without the copy: for a
+ * reader that only looks. Never change or keep the array: it is the cache's own.
+ */
+export function threadLogEvents(threadId: string): readonly ThreadEvent[] {
+  return loggedEvents(threadId)
+}
+
+/** How much of a log {@link findLastThreadEvent} reads at a time, from the end. */
+const BACKWARD_CHUNK = 64 * 1024
+
+/**
+ * A log's lines from the last to the first, read from the end a chunk at a
+ * time, so a reader after the last few never reads the rest. The bytes after
+ * the last newline (a line still being written) come first, as
+ * {@link loggedEvents} reads them too.
+ */
+function* linesFromEnd(path: string): Generator<string> {
+  let file: number
+  try {
+    file = openSync(path, 'r')
+  } catch {
+    return
+  }
+  try {
+    let pos = fstatSync(file).size
+    /** The start of a line whose beginning lies before `pos`. */
+    let carry: Buffer = Buffer.alloc(0)
+    while (pos > 0) {
+      const size = Math.min(BACKWARD_CHUNK, pos)
+      pos -= size
+      const chunk = Buffer.alloc(size)
+      readSync(file, chunk, 0, size, pos)
+      const joined = carry.length ? Buffer.concat([chunk, carry]) : chunk
+      // Before the first newline is the end of a line that starts in an earlier chunk.
+      const first = pos === 0 ? -1 : joined.indexOf(0x0a)
+      if (first < 0 && pos > 0) {
+        carry = joined
+        continue
+      }
+      const lines = joined.toString('utf8', first + 1).split('\n')
+      for (let k = lines.length - 1; k >= 0; k--) yield lines[k]
+      carry = pos === 0 ? Buffer.alloc(0) : joined.subarray(0, first)
+    }
+  } finally {
+    closeSync(file)
+  }
+}
+
+/**
+ * The last event of a thread's log that `match` takes, read from the end of the
+ * file without the rest (the-server-never-freezes decision 2): what
+ * `readThreadEvents(id).findLast(match)` answers, for the price of the lines after it.
+ */
+export function findLastThreadEvent(threadId: string, match: (e: ThreadEvent) => boolean): ThreadEvent | undefined {
+  for (const line of linesFromEnd(threadLogPath(threadId))) {
+    const event = parseLine(line)
+    if (event && match(event)) return event
+  }
+  return undefined
+}
+
+/**
+ * Whether a thread's log ever logged a routing card's event, read as raw text:
+ * `JSON.stringify` writes every event's type as `"type":"routing_…"` without
+ * spaces, and an agent's words quoting it are escaped, so they never match.
+ */
+export function logHasRouting(threadId: string): boolean {
+  try {
+    return readFileSync(threadLogPath(threadId)).indexOf('"type":"routing_') >= 0
+  } catch {
+    return false
+  }
 }
