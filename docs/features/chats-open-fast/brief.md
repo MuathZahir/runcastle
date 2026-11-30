@@ -35,3 +35,50 @@ The human finds the whole app slow, and named this first: "when I open a chat it
 Starts now, alongside "Updates fetch only what changed", "Merge answers right away" and "The Design tab shows it is loading". "The server never freezes" waits on this one.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 2, 4
+
+### 1. Opening a chat is fast, whatever its length
+**Decision:** Opening a chat is fast. Behaviour and looks stay the same, only faster. The agreed direction: stop saving the full text of every file change in the chat log and load a "changes" card's lines only when it is opened; open a chat at its most recent part and load older parts on scrolling up; stop re-processing the whole chat on every streamed chunk; stop re-downloading a chat reopened a few minutes later.
+**Why:** The human's own words and the cut they agreed ("Go for it"), copied from the brief.
+
+### 2. Old logs are left as they are
+**Decision:** The 400 MB of diff text already saved in existing chat logs stays on disk untouched. The server simply stops sending it: an old changes card loads a file's lines when you open that file, the same as a new one.
+**Why:** Sending less is what the human feels; rewriting 622 logs risks their history for disk space alone, and "The server never freezes" can still choose to shrink them later.
+**Decided without you.** Alternative: rewrite old logs to move their diff text out, keeping a backup of each.
+
+### 3. New file changes are saved beside the log
+**Decision:** From now on a turn's diff text is saved in its own small file next to the chat log; the log keeps only each file's name and its +/− counts.
+**Why:** It is the agreed "stop saving the full text in the chat log". The diff cannot be rebuilt from git later (it depends on files that were already dirty when the turn started), so it has to be kept somewhere.
+**Decided without you.** Alternative: keep saving it in the log and only strip it when sending.
+
+### 4. A chat opens at its latest part and loads the rest as you scroll up
+**Decision:** A chat opens showing roughly its last 400 events, starting at a message (yours or runcastle's) so the top reads as the start of a turn; one very long turn is always sent whole. Scrolling near the top loads the part before it automatically, with a quiet "Loading earlier messages…" line while it comes. Your place on screen stays put as it lands.
+**Why:** The agreed "open at its most recent part". 400 events is several screens of a normal chat and well under 1 MB; loading on scroll keeps the look unchanged, with no new button.
+**Decided without you.** Alternative: a "Show earlier messages" button at the top instead of loading on scroll.
+
+### 5. A changes card loads a file's lines when you open that file
+**Decision:** The changes card shows its file count and +/− at once, as now. Opening one file in it fetches that file's lines, with a short "Loading…" in the diff's place until they come.
+**Why:** It is the agreed direction; the card's summary needs no diff text, so nothing visible changes until a file is opened.
+**Decided without you.** Alternative: fetch every file's lines when the card itself opens.
+
+### 6. Chats you opened stay ready for an hour
+**Decision:** A chat you opened stays held in the page for an hour after you leave it (was five minutes), so going back to it only fetches what is new.
+**Why:** The agreed "do not re-download a chat reopened a few minutes later". Only each chat's loaded part is held, which is now small.
+**Decided without you.** Alternative: hold it until the page reloads.
+
+## Build notes
+
+Measured before (2026-11-30, on the server machine, no tunnel): opening the longest chat (80.5 MB log, 14,969 events) downloads 14.3 MB gzipped in 1.8–2.2 s; folding its whole log into what the chat shows takes about 30–55 ms in Bun, and the client redoes that fold on every streamed chunk. 66 MB of the log is diff text in turn ends, 8 MB tool output, 2.5 MB repeated slash-command lists.
+
+**Opening at the latest part.** The fold in core learns to start from a "seed": the small state an earlier part of the log leaves behind (model, commands, title, plan, tasks, cost so far, the subagents and calls already shown, and the rest of what crosses a turn). The server picks the cut: the latest message at or before ~400 events from the end where no turn is open, no subagent card is still running and no rewind reaches back past it. It folds up to there once to get the seed and sends the seed plus the events after it. Older parts come the same way, by cut. The client folds only the events it holds onto the seed, so a streamed chunk re-folds the loaded part, not the whole chat. If a rewind (edit-and-resend) reaches past what is held, the client drops it and opens the chat afresh. New events still come by the existing cursor read.
+
+**Diff text.** The server strips diff lines from every turn end it sends. New turn ends write their diffs to a file beside the log, named in the event; a branch copies the files its events name. A new read returns one file's lines for one turn end, from the sidecar or, for old logs, from the event itself.
+
+**Held chats.** The client keeps each chat's loaded part for an hour.
+
+**Tests.** The seam is the fold: a core test that, for real-shaped logs (turns, subagents left running, restarts with cost, rewinds, compactions), folding seed + tail gives the same tail items and header as the full fold. Server tests for the page read (cut placement, rewind rule, stripped lines) and the diff read (sidecar and old-log). Web tests in the thread-column suite for the opening read, loading older and the changes card fetching a file. Measured again after, on the same chat.
+
+**Left out.** The server's log caches, start-up parsing and token counting ("The server never freezes"); which queries a live signal refetches ("Updates fetch only what changed"); tool output and the repeated slash-command lists in old logs (they shrink to the loaded part anyway).
