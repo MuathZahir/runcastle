@@ -1,11 +1,10 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react'
 import { IconPlus, LogoMark } from '../icons'
 import type { FeatureListItem, Project } from '../lib/api'
 import { mutationErrorMessage } from '../lib/mutation-errors'
 import { altShortcut } from '../lib/platform'
-import { applyOptimistic, edit, type Optimistic } from '../lib/optimistic'
+import { applyOptimistic, edit, useOptimisticCache, type Optimistic } from '../lib/optimistic'
 import { moveInList, railShortcutIndex, railTiles, type RailTile } from '../lib/project-rail'
 import { pushToast } from '../lib/toast'
 import type { ProjectNavApi } from '../lib/use-project-nav'
@@ -53,7 +52,7 @@ export function useProjectRail(): ProjectRailApi | null {
   return useContext(ProjectRailContext)
 }
 
-/** The open projects' cached list (`project.list`, no input). */
+/** The open projects' cached list (`project.list`, no input): a key prefix. */
 const PROJECT_LIST = [['project', 'list']]
 
 /** `before` in `ids`' order, positions renumbered: the optimistic answer to a reorder. */
@@ -85,7 +84,7 @@ export function ProjectRailProvider({
   const currentId = nav.currentProjectId
   const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId), [projects, lists, currentId])
 
-  const queryClient = useQueryClient()
+  const queryClient = useOptimisticCache()
   // The drop in flight's change, to put back if the server refuses it.
   const change = useRef<Optimistic | null>(null)
   const { mutate } = trpc.project.reorder.useMutation({
@@ -102,7 +101,8 @@ export function ProjectRailProvider({
   // tiles never flash back to the old order while the request is out.
   const reorder = useCallback(
     (projectIds: string[]) => {
-      if (!queryClient.getQueryData(PROJECT_LIST)) return
+      // Nothing to reorder until the list has loaded.
+      if (!queryClient?.getQueriesData({ queryKey: PROJECT_LIST }).some(([, data]) => data !== undefined)) return
       change.current = applyOptimistic(queryClient, [
         edit<Project[]>(PROJECT_LIST, (before) => reordered(before, projectIds)),
       ])
