@@ -35,3 +35,42 @@ The human said: "the design server sometimes takes forever to start. I would cli
 Starts now, alongside "Chats open fast", "Updates fetch only what changed" and "Merge answers right away". Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 3, 4, 1
+
+### 1. The Design tab says what it is waiting for, at every step
+**Decision:** From the click to the finished page, the tab shows one waiting look (a spinner, a line and a detail) in place of white: "Starting the design server…" with the seconds counted, "Opening the design…", then over the frame "Loading the design…" with how many of the page's files have arrived, and "Reloading the design…" when the page reloads itself after a change. After 8 seconds it adds that a design server's first open can take a minute, with "Open it in a new tab". That replaces the "Can't embed?" note on the Design tab; the test drive keeps its note unchanged.
+**Why:** The human asked that the tab never be white and say what it waits for. Chosen over a bare spinner, which says nothing about progress.
+**Decided without you.**
+
+### 2. The pass-through compresses what it passes on
+**Decision:** Runcastle's pass-through (the proxy between the browser and a feature's design server) gzips text, scripts, styles and JSON for any browser that accepts it. On a 12 Mbit/s link with 50 ms latency, opening runcastle's own designs page took 9.6 s for 13 MB before this change.
+**Why:** The pages are unminified and the proxy sent them raw, which is most of the wait over an SSH tunnel. It works for every project, with no change to the project's own dev-server config. Chosen over asking each project to compress, which most dev servers do not do.
+**Decided without you.**
+
+### 3. Runcastle adds one small script to design pages as they pass through
+**Decision:** When the pass-through sends a design page's HTML, it adds one script tag, served by runcastle itself. The script tells the Design tab when the page starts reloading and how many files have loaded, which is what lets the tab cover a reload instead of going white. It does nothing outside a frame, and it is never added to the project's files.
+**Why:** The page runs on another port, so the tab cannot see it reload. Only the page can say so. Chosen over leaving reloads white, the other half of what the human described.
+**Decided without you.**
+
+### 4. An unwatched design server now stays up 2 hours, not 30 minutes
+**Decision:** A design server stops after 2 hours with no Design tab open on it, up from 30 minutes. The stopped notice says so.
+**Why:** 115 of the last 155 stops were idle stops, so most clicks started a cold server. A Vite dev server holds a few hundred MB while it waits; 2 hours covers a working session. Alternatives: 1 hour (less memory, more cold starts), or no idle stop.
+**Decided without you.**
+
+### 5. The white flash after a tweak: covered and faster, and the design guide warns about it
+**Decision:** I could not reproduce a reload from a tweak itself: runcastle never reloads the frame for one. The white flash comes from the page reloading in full. That happens when Vite cannot swap an edited file in place, or when a design page switches state by setting the address (`location.search = …`, as some of runcastle's own pages do). Decisions 1 to 3 now cover a reload and make it faster. The design guide for leads gains one line: switch states and tweaks in place, never by reloading the page.
+**Why:** It fixes what the human sees whatever caused the reload. Chosen over rewriting each existing design page, which this feature must not swallow.
+**Decided without you.**
+
+## Build notes
+
+The pass-through (`routes/design-pass.ts`) gzips compressible responses with a streaming `CompressionStream`. It weakens a strong ETag when it compresses, so revalidation still answers 304. It injects `<script src="/__runcastle/frame.js">` into HTML that a browser opens as a page or a frame, and serves that script itself, so a page's Content-Security-Policy `'self'` allows it. The script posts `{ type: 'runcastle-frame', phase: 'loading' | 'leaving', files? }` to its parent. The message type lives in core beside the design report.
+
+The Design tab's frame (`DrivePanel`, own-frame branch only; a drive's kept frame is untouched) listens for those messages from its own frame. "Leaving" marks it not loaded again; the frame's `load` event marks it loaded. `DesignView` passes a `loading` cover that renders the waiting look. The starting, looking and opening states use the same look.
+
+Tested at the seams that exist: `design-pass.test.ts` (compression, injection, the script, 304s), `design-view.test.tsx` and `drive-panel` tests (the cover, the reload message, the drive keeping its note), `design-server.test.ts` for the idle value. Measured before and after with Chrome's own throttling at 12 Mbit/s and 50 ms.
+
+Left out: the phone's Design screen keeps its current frame (same proxy, so it gets the compression, but no cover). There is no warm-up request: a cold Vite start added only about 1.7 s locally.
