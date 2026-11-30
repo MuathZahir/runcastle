@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
@@ -123,6 +124,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     const feature = seedFeature(ctx, project.id, { slug: 'clash' })
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res).toEqual({ ok: false, conflict: true, base: 'main', files: ['README.md'] })
 
@@ -151,6 +153,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     } as unknown as AgentHost)
     try {
       await caller.feature.merge({ featureId: feature.id })
+      await allCleanupsDone()
       expect(prompted).toHaveLength(1)
       expect(prompted[0]?.threadId).toBe(lead)
       expect(prompted[0]?.text).toContain('stopped on a conflict in: README.md')
@@ -171,6 +174,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     await makeConflict(project, g, 'clash')
     const feature = seedFeature(ctx, project.id, { slug: 'clash' })
     await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     // A second file starts clashing between the two attempts. The failed merge
     // left the talk worktree holding feature/clash (outcome promotion ensures
@@ -186,6 +190,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     await g.commit('chore: notes on main')
 
     const retry = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(retry).toEqual({
       ok: false,
@@ -213,6 +218,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     const feature = seedFeature(ctx, project.id, { slug: 'happy' })
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(res.conflict).toBeUndefined()
@@ -240,6 +246,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
       const feature = seedFeature(ctx, project.id, { slug, phase })
 
       const res = await caller.feature.merge({ featureId: feature.id })
+      await allCleanupsDone()
 
       expect(res.ok).toBe(true)
       const row = getFeatureRow(ctx, feature.id)
@@ -270,6 +277,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     expect(existsSync(scenarioDataDir(feature.id))).toBe(true)
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(activeTestDriveFeatureId(project.id)).toBeUndefined()
@@ -290,6 +298,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     writeFileSync(join(dataDir, 'copy.sql'), 'select 1;\n')
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(existsSync(dataDir)).toBe(false)
@@ -303,6 +312,7 @@ describe('feature.merge — conflict surfacing (ticket 9)', () => {
     writeFileSync(join(dataDir, 'copy.sql'), 'select 1;\n')
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(false)
     expect(existsSync(join(dataDir, 'copy.sql'))).toBe(true)
@@ -481,6 +491,7 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     ])
     // No talk worktree on disk yet — the merge path has to create one to commit in.
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     const doc = await outcomeAt('main', 'thick')
@@ -504,6 +515,7 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     writeFileSync(join(project.repoPath, 'docs', 'features', 'other', 'draft.md'), 'mine\n')
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(await outcomeAt('main', 'tidy')).toContain('# Outcome')
@@ -516,16 +528,19 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     const feature = await seedShippableFeature('laps')
     seedTickets(feature.id, [{ title: 'First work', status: 'done', digest: '## Work\n- First lap.' }])
     expect((await caller.feature.merge({ featureId: feature.id })).ok).toBe(true)
+    await allCleanupsDone()
 
     // Merging again with nothing changed regenerates identical content, which
     // `commitDocs` swallows — no empty commit on the feature branch.
     const tip = (await g.revparse(['feature/laps'])).trim()
     expect((await caller.feature.merge({ featureId: feature.id })).ok).toBe(true)
+    await allCleanupsDone()
     expect((await g.revparse(['feature/laps'])).trim()).toBe(tip)
 
     // Later work adds a ticket; the merge regenerates the doc around both.
     seedTickets(feature.id, [{ title: 'Later work', status: 'done', digest: '## Work\n- Second lap.' }])
     expect((await caller.feature.merge({ featureId: feature.id })).ok).toBe(true)
+    await allCleanupsDone()
 
     const doc = await outcomeAt('main', 'laps')
     expect(doc).toContain('First lap.')
@@ -543,6 +558,7 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     expect(await detachWorktree(worktree)).toBe(true)
 
     expect((await caller.feature.merge({ featureId: feature.id })).ok).toBe(true)
+    await allCleanupsDone()
     expect(await outcomeAt('main', 'detached')).toContain('Did it.')
   })
 
@@ -552,6 +568,7 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     seedTickets(feature.id, [{ title: 'Clashing work', status: 'done', digest: '## Work\n- Did it.' }])
 
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res).toEqual({ ok: false, conflict: true, base: 'main', files: ['README.md'] })
     await expect(outcomeAt('feature/clash', 'clash')).rejects.toThrow()
@@ -563,6 +580,7 @@ describe('feature.merge — outcome.md promotion (the-work-record ticket 3)', ()
     const feature = await seedShippableFeature('unwritable')
     seedTickets(feature.id, [{ title: 'Some work', status: 'done', digest: 'Did it.' }])
     const res = await caller.feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(await outcomeAt('main', 'unwritable')).toContain('Some work')

@@ -11,6 +11,7 @@ import { mergeEpicToMain, removeEpicBranch, requireEpicRow } from './epic-branch
 import { emitForSession } from './events'
 import { uncommittedPaths, truncatedFileList, type EpicMainMerge } from './git'
 import { clearWait } from './waits'
+import { cleanUpInBackground } from './busy'
 
 export { requireEpicRow } from './epic-branch'
 
@@ -111,8 +112,11 @@ export async function completeEpics(ctx: AppCtx, ids: readonly string[]): Promis
     const merged = await mergeEpicToMain(ctx, row.id)
     if (!merged.ok) return { ...merged, threadId: row.id, completed }
     markCompleted(ctx, row)
-    await agentHost(ctx).stop(row.id, 'idle')
-    await removeEpicBranch(ctx, row.id)
+    // After the answer (merge-answers-right-away decision 7): its agent stops, then its folder and branch go.
+    void cleanUpInBackground(ctx, { threadId: row.id }, [
+      { step: 'Stopping its agent…', run: () => agentHost(ctx).stop(row.id, 'idle') },
+      { step: 'Removing its folder and branch…', run: () => removeEpicBranch(ctx, row.id) },
+    ])
     completed.push(row.id)
   }
   return { ok: true, completed }

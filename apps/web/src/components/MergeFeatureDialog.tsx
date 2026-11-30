@@ -28,6 +28,7 @@ export function MergeFeatureDialog({
   summary,
   waitingDesigns,
   busy,
+  step,
   resolving,
   onConfirm,
   onResolve,
@@ -41,6 +42,8 @@ export function MergeFeatureDialog({
   /** The titles of designs still waiting for the human, which do not ship. */
   waitingDesigns?: readonly string[] | undefined
   busy: boolean
+  /** The merge's step while busy, as the server names it ("Merging…"). */
+  step?: string
   /** A resolve session is being launched — the conflict primary's own pending. */
   resolving?: boolean
   onConfirm: () => void
@@ -66,6 +69,7 @@ export function MergeFeatureDialog({
         summary={summary}
         waitingDesigns={waitingDesigns}
         busy={busy}
+        step={step}
         resolving={resolving}
         onConfirm={onConfirm}
         onResolve={onResolve}
@@ -111,6 +115,7 @@ export function MergeConfirmation({
   summary,
   waitingDesigns = [],
   busy,
+  step,
   resolving,
   onConfirm,
   onResolve,
@@ -122,6 +127,7 @@ export function MergeConfirmation({
   summary: MergeSummary
   waitingDesigns?: readonly string[] | undefined
   busy: boolean
+  step?: string
   resolving?: boolean
   onConfirm: () => void
   onResolve?: () => void
@@ -193,15 +199,15 @@ export function MergeConfirmation({
         {conflicted ? (
           <>
             <Button variant="secondary" icon={<IconRefresh />} onClick={onConfirm} disabled={busy}>
-              {busy ? 'Merging…' : 'Retry merge anyway'}
+              {busy ? (step ?? 'Merging…') : 'Retry merge anyway'}
             </Button>
             <Button variant="primary" icon={<IconAlert />} onClick={onResolve} disabled={resolving}>
               Resolve the merge conflict
             </Button>
           </>
         ) : (
-          <Button variant="primary" icon={<IconGitMerge />} onClick={onConfirm} disabled={busy}>
-            {busy ? 'Merging…' : 'Merge & ship'}
+          <Button variant="primary" icon={<IconGitMerge />} onClick={onConfirm} disabled={busy} loading={busy}>
+            {busy ? (step ?? 'Merging…') : 'Merge & ship'}
           </Button>
         )}
       </DialogFooter>

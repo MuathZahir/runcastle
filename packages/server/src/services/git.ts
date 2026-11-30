@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import type {
@@ -1321,7 +1322,8 @@ export async function discardWorktree(
   }
   if (existsSync(path)) {
     try {
-      rmSync(path, { recursive: true, force: true })
+      // Never the blocking `rmSync`: a large node_modules would freeze the whole server.
+      await rm(path, { recursive: true, force: true })
     } catch {
       // best-effort — a locked file just means the dir survives this pass
     }

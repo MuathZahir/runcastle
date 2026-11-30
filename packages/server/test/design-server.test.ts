@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -324,6 +325,7 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     await startDesignServer(ctx, feature.id, FAKE_DEV)
 
     const res = await createCallerFactory(appRouter)(ctx).feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(stoppedReasons()).toEqual(['shipped'])
