@@ -312,6 +312,8 @@ export function ThreadColumn({
           {...(empty ? { empty } : {})}
           {...(home ? { home } : {})}
           loading={t.loading}
+          older={t.older}
+          loadDiff={t.fileDiff}
           tail={tail}
           {...(head ? { head } : {})}
           footer={

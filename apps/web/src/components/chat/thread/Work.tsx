@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { DiffLine, FileChange, ToolCall, ToolKind, WorkStep } from '../../../lib/chat-thread'
 import {
@@ -645,11 +645,51 @@ export function FilePath({ path }: { path: string }) {
 }
 
 /**
+ * How a changes card reads one file's diff lines (chats-open-fast decision 5):
+ * the turn end's index and the file's path in, its lines out (null when they
+ * were never kept). None outside a thread, where a card's files carry their lines.
+ */
+export type LoadFileDiff = (at: number, path: string) => Promise<DiffLine[] | null>
+export const FileDiffContext = createContext<LoadFileDiff | null>(null)
+
+/** A file's diff in a changes card: its own lines, or read when it is opened, with a line while they come. */
+function FileDiff({ file, at }: { file: FileChange; at: number | undefined }) {
+  const load = useContext(FileDiffContext)
+  const [read, setRead] = useState<DiffLine[] | 'loading' | 'missing'>(file.lines ?? 'loading')
+  useEffect(() => {
+    if (file.lines) return
+    if (at === undefined || !load) return setRead('missing')
+    let left = false
+    load(at, file.path).then(
+      (lines) => !left && setRead(lines ?? 'missing'),
+      () => !left && setRead('missing'),
+    )
+    return () => {
+      left = true
+    }
+  }, [file, at, load])
+  if (Array.isArray(read)) return <DiffView lines={read} />
+  return (
+    <p role="status" className="m-0 mt-1 mb-2 flex items-center gap-2 px-2.5 text-xs text-text-tertiary">
+      {read === 'loading' ? (
+        <>
+          <Spinner />
+          Loading…
+        </>
+      ) : (
+        'This diff could not be loaded.'
+      )}
+    </p>
+  )
+}
+
+/**
  * What a turn changed, under its final words: "2 changed files +29 −12", each
  * file a row that opens to its diff. The one card in a settled turn, because
- * it is the turn's result rather than its narration.
+ * it is the turn's result rather than its narration. A file's lines are read
+ * when it is opened (`at`: the turn end they are asked for by).
  */
-export function ChangesCard({ files }: { files: FileChange[] }) {
+export function ChangesCard({ files, at }: { files: FileChange[]; at?: number }) {
   const [open, setOpen] = useState(false)
   const [file, setFile] = useState<string | null>(null)
   const added = files.reduce((n, f) => n + f.added, 0)
@@ -692,7 +732,7 @@ export function ChangesCard({ files }: { files: FileChange[] }) {
               </button>
               {file === f.path && (
                 <div className="px-1">
-                  <DiffView lines={f.lines} />
+                  <FileDiff file={f} at={at} />
                 </div>
               )}
             </li>

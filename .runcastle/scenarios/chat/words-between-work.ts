@@ -80,7 +80,7 @@ function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
     [12, done('c_2', 'read', 'Read src/server/note-document.tsx')],
     [20, done('c_3', 'search', 'react-markdown')],
     [41, say('m_1', 'The PDF flattens the note because `NoteDocument` renders the whole body as one `<Text>`: the Markdown is never parsed.\n\nThe web app renders Markdown with `react-markdown`, which only targets HTML, so I will parse with `mdast` on the server and map each block to a PDF component myself.')],
-    [44, done('c_4', 'edit', 'Edit src/server/markdown-blocks.ts', { diff: { path: 'src/server/markdown-blocks.ts', lines: changed[1].lines } })],
+    [44, done('c_4', 'edit', 'Edit src/server/markdown-blocks.ts', { diff: { path: 'src/server/markdown-blocks.ts', lines: changed[1].lines ?? [] } })],
     [80, done('c_5', 'edit', 'Edit src/server/note-document.tsx', { diff: { path: 'src/server/note-document.tsx', lines: docDiff } })],
     [116, say('m_2', 'Fixes in; running the full test suite.')],
     [118, done('c_6', 'execute', 'bun run typecheck')],

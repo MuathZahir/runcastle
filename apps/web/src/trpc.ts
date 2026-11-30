@@ -34,6 +34,7 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   // Not slow, but a thread must not wait on what shares its request: its log is
   // what the human came for, and the list is what lets the page open it.
   'thread.events',
+  'thread.page',
   'thread.list',
 ])
 
