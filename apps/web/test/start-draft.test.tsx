@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FeatureFull, FeatureListItem } from '../src/lib/api'
+import { LandOnChatProvider } from '../src/lib/land-on-chat'
 import { useStartDraft } from '../src/components/workspace/use-start-draft'
 import { fakeTrpc, type FakeHandlers } from './fake-trpc'
 
@@ -29,7 +30,13 @@ function setup(handlers: FakeHandlers) {
   const land = vi.fn()
   const report = vi.fn()
   const refresh = vi.fn(async () => undefined)
-  const hook = renderHook(() => useStartDraft(ID, { purpose: undefined, land, refresh, report }), { wrapper: server.Wrapper })
+  const hook = renderHook(() => useStartDraft(ID, { purpose: undefined, refresh, report }), {
+    wrapper: ({ children }) => (
+      <server.Wrapper>
+        <LandOnChatProvider value={land}>{children}</LandOnChatProvider>
+      </server.Wrapper>
+    ),
+  })
   const status = () => ({
     page: server.queryClient.getQueryData<FeatureFull>(getKey)?.feature.status,
     row: server.queryClient.getQueryData<FeatureListItem[]>(listKey)?.[0]?.status,
@@ -54,7 +61,7 @@ describe('Start on a draft', () => {
 
     expect(t.status()).toEqual({ page: 'active', row: 'active' })
     expect(t.server.queryClient.getQueryData<FeatureFull>(getKey)?.feature).toMatchObject({ baseBranch: 'main', upNext: false })
-    expect(t.land).toHaveBeenCalledTimes(1)
+    expect(t.land).toHaveBeenCalledExactlyOnceWith(ID)
     expect(t.hook.result.current).toMatchObject({ starting: true, cutting: true })
 
     cut.resolve({})

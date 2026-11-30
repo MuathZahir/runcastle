@@ -530,7 +530,7 @@ export function Workspace({
   const level: Involvement | undefined = q.data?.feature.involvement
   const startPurpose = level ? startPurposeFor(level) : undefined
   const asLevel = startPurpose ? { purpose: startPurpose } : {}
-  const start = useStartDraft(featureId, { purpose: startPurpose, land: landOnChat, refresh, report: toast.push })
+  const start = useStartDraft(featureId, { purpose: startPurpose, refresh, report: toast.push })
   const launchRefusal = start.refusal
   // The resolve launch, shared with the conflict card below so the two brief the
   // agent identically (decisions #10) — and so the bar's primary can end a live

@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
 import type { SessionPurpose } from '@runcastle/core'
 import type { FeatureFull, FeatureListItem } from '../../lib/api'
+import { useLandOnChat } from '../../lib/land-on-chat'
 import { applyOptimistic, edit } from '../../lib/optimistic'
 import { trpc } from '../../trpc'
 
@@ -44,14 +45,13 @@ export function useStartDraft(
   opts: {
     /** How the lead launches, as the feature's level says (`startPurposeFor`). */
     purpose: SessionPurpose | undefined
-    /** Bring the chat forward. */
-    land: () => void
     /** Refetch what the page reads once the lead is up. */
     refresh: () => Promise<unknown>
     report: (message: string) => void
   },
 ): StartDraft {
   const queryClient = useQueryClient()
+  const land = useLandOnChat(featureId)
   const start = trpc.feature.start.useMutation({ onError: () => undefined })
   // Reported here, inline and as a toast; the handler keeps the global net quiet.
   const launch = trpc.feature.launchSession.useMutation({ onError: () => undefined })
@@ -80,7 +80,7 @@ export function useStartDraft(
           rows.map((row) => (row.id === id ? asStarted(row, baseBranch) : row)),
         ),
       ])
-      latest.current.land()
+      land()
       const run = async () => {
         try {
           await start.mutateAsync({ featureId: id, baseBranch })
@@ -110,7 +110,7 @@ export function useStartDraft(
       })
       flight.current = { featureId: id, done }
     },
-    [featureId, queryClient, start, launch],
+    [featureId, queryClient, land, start, launch],
   )
 
   return {
