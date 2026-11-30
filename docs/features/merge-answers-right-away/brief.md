@@ -34,3 +34,54 @@ The human said: "When I merge a feature, it also takes very long, sometimes it t
 Starts now, alongside "Chats open fast", "Updates fetch only what changed" and "The Design tab shows it is loading". Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 1, 3, 4
+
+### 1. The click answers once the merge has landed
+**Decision:** Merge answers as soon as the branch is merged, the outcome is written and the feature is marked merged. Starting the features waiting on it, stopping its design server, removing its workers, its scenario data and its folder all run after the answer, in the background, in the same order as today.
+**Why:** Those are the steps that must happen before anything is deleted (the brief's "must not swallow"), and they take 0.4-2 s; the 4-15 s is the cleanup after. Chosen over answering before the git merge even starts, which would need a second way to report a conflict.
+**Decided without you.**
+
+### 2. The Merge dialog says which step it is on, and a reload still shows it
+**Decision:** While a merge runs, the dialog's button names the step ("Stopping the test drive…", "Merging…", "Writing the outcome…") instead of only greying out. If the page reloads mid-merge, the feature's Merge button comes back busy, saying "Merging…", until the merge lands.
+**Why:** The brief asks that a reload must show the merge still running. The server keeps a short-lived note of what it is doing for each feature, epic, or archive; it is lost on a server restart, which is fine since the work is too. Chosen over a database column, which would need a migration and a way to clear stale rows.
+**Decided without you.**
+
+### 3. A quiet "Cleaning up…" label after the merge
+**Decision:** Once merged, the feature's header shows a small "Cleaning up…" label with a spinner while its workers and folder are removed; it disappears when they are done. The same label shows after Archive.
+**Why:** It tells the human the app is not stuck without making them wait. Chosen over showing nothing (cleanup is invisible and harmless), which would leave a removed folder or a still-running worker unexplained for a few seconds.
+**Decided without you.**
+
+### 4. A cleanup that fails says so on the timeline only
+**Decision:** If background cleanup cannot remove something, the label goes away and the timeline records what was kept, as it does today ("talk worktree kept — …"). No banner or toast. The server's existing boot and hourly sweeps collect what was left.
+**Why:** The merge already succeeded and a leftover folder harms nothing. Chosen over a warning banner on the merged feature, which would ask the human to act on something the sweeps fix by themselves.
+**Decided without you.**
+
+### 5. A merge conflict answers as it does today
+**Decision:** A conflict still comes back on the click, with the same toast, banner and "resolve with agent" button. Nothing about that path changes.
+**Why:** The conflict is known as soon as git tries the merge, which stays inside the click.
+**Decided without you.**
+
+### 6. Archive answers at once
+**Decision:** Archive marks the feature archived and answers; removing its workers and its folder (only when clean, as today) runs in the background behind the "Cleaning up…" label.
+**Why:** Same reason as merging. If the feature is unarchived while cleanup still runs, its folder is re-made at its next chat launch, as already happens for any missing folder.
+**Decided without you.**
+
+### 7. Completing an epic answers once it is merged to main and closed
+**Decision:** Complete answers once the epic's branch is merged to main and the epic is marked completed. Stopping its agent and removing its folder and branch run in the background. "Merge to main" on its own still waits for the git merge, since that is the merge itself, but its "Merging…" state survives a reload like a feature's.
+**Why:** The merge to main switches the human's own checkout and cannot be moved out of the click without changing what it does.
+**Decided without you.**
+
+## Build notes
+
+One small server module keeps an in-memory note of what is running for a feature or an epic: "merging" with its current step, or "cleaning up". Merge, Archive, Complete and Merge to main set it as they go and emit an event each time it changes, so the open page updates over the existing push stream. A feature's full read and the epic's list row carry it, which is what makes a reload show the merge still running. The same module runs the cleanup after the answer: each piece in the old order, each failure caught and recorded as an event, never thrown, and the note cleared at the end. A chat launch or a worktree re-add on a feature whose cleanup is still running waits for it to finish first, so the two never fight over the folder.
+
+The folder delete that today falls back to a blocking `rmSync` (and the scenario-data delete) become non-blocking deletes, so a large `node_modules` can no longer freeze the server.
+
+On the web, the Merge dialog reads the step for its busy button, the feature header shows "Cleaning up…" while the note says so, and the epic's Merge to main / Complete read their busy state from the list row as well as from their own click.
+
+Tests: the existing merge, archive and epic-complete service tests keep their assertions about what happened, but await the background cleanup through the module before checking the folder and workers are gone. New tests prove the click returns before cleanup finishes, that a failing cleanup step does not stop the next one, and that the busy note shows in a feature's full read mid-merge. Scenario: a feature mid-cleanup, so the "Cleaning up…" label can be seen.
+
+Left out: making the epic's merge to main itself faster (it switches the human's checkout to main and back; merging without a checkout is a separate change), offered as a backlog feature.
