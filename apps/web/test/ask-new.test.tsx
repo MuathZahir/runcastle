@@ -117,13 +117,17 @@ describe('the Ask box', () => {
     expect(onOpen).toHaveBeenCalledWith('A long spec\nwith lines', [shot])
   })
 
-  it('stays plain on hover: no example typed, nothing moving (a-calmer-sidebar-again)', () => {
+  // a-calmer-sidebar-again kept hover plain; the-new-slide-plays-only-on-a-click
+  // decision 3 lets the grid drift, on hover only and never under reduced motion.
+  it('types no example on hover; only the grid drifts, and only on hover', () => {
     vi.useFakeTimers()
     render(<SidebarAskNew epics={epics} open={false} onOpen={() => {}} />)
     fireEvent.mouseEnter(box())
     act(() => vi.advanceTimersByTime(10_000))
     expect(box().textContent).toBe('What are we building?')
-    expect(box().querySelector('[class*="animate"]')).toBeNull()
+    const moving = [...box().querySelectorAll('[class*="animate"]')]
+    expect(moving).toHaveLength(1)
+    expect(moving[0]!.className).toContain('motion-safe:group-hover/ask:animate-ask-drift')
   })
 
   it('holds the words left unsent on New, and steps out of the list while New is open', () => {

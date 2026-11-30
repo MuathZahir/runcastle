@@ -222,6 +222,8 @@
   --animate-dot-glow: dotGlow 2.2s var(--ease-app) infinite;
   /* The places routed work went to glow twice in the sidebar (decision 13). */
   --animate-glow-twice: glowTwice 1.4s ease-in-out 450ms 2;
+  /* The Ask box's grid drifts left while you hover it (the-new-slide-plays-only-on-a-click decision 3). */
+  --animate-ask-drift: askDrift 2.4s linear infinite;
 
   /* ---- metrics ---- Not in a Tailwind namespace, so no utility is generated:
      read them with `var()` / arbitrary values (`h-(--control-h)`).
@@ -553,6 +555,8 @@
 @keyframes nodeBeat { 0%, 100% { opacity: 0.45; } 30% { opacity: 1; } }
 @keyframes sheenLoop { 0% { transform: translateX(-110%); } 45%, 100% { transform: translateX(210%); } }
 @keyframes nodeBreathe { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+/* Moves the grid by two of its 10px cells, so the loop has no seam. */
+@keyframes askDrift { from { background-position: 0 0; } to { background-position: -20px 0; } }
 @keyframes sheen { from { transform: translateX(-120%); } to { transform: translateX(220%); } }
 /* An outline's colour, the third: a ring that comes and goes around a card or a row. */
 @keyframes glowTwice { 0%, 100% { outline-color: transparent; } 25%, 55% { outline-color: var(--color-accent); } }
