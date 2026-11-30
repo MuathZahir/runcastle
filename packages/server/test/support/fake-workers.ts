@@ -181,11 +181,28 @@ export function initRepo(slug: string): string {
   return repo
 }
 
-/** Commit `file` on `branch`, leaving `main` checked out. */
+/** The folder that has `branch` checked out, the repo's own or one of its worktrees; null when none has. */
+function folderHolding(repo: string, branch: string): string | null {
+  let folder: string | null = null
+  for (const line of git(repo, 'worktree', 'list', '--porcelain').split('\n')) {
+    if (line.startsWith('worktree ')) folder = line.slice('worktree '.length)
+    else if (line === `branch refs/heads/${branch}`) return folder
+  }
+  return null
+}
+
+/**
+ * Commit `file` on `branch`, leaving `main` checked out. A branch a worktree
+ * already holds (the feature's folder, once a test has made one) gets its
+ * commit there: git 2.44 and later refuse to check it out a second time, even
+ * with `checkout -B`, which older git let through.
+ */
 export function commitOn(repo: string, branch: string, file: string, body: string, subject: string): void {
-  git(repo, 'checkout', '-q', '-B', branch, branch)
-  writeFileSync(join(repo, file), body)
-  git(repo, 'add', file)
-  git(repo, 'commit', '-q', '-m', subject)
-  git(repo, 'checkout', '-q', 'main')
+  const holder = folderHolding(repo, branch)
+  const at = holder ?? repo
+  if (holder === null) git(repo, 'checkout', '-q', branch)
+  writeFileSync(join(at, file), body)
+  git(at, 'add', file)
+  git(at, 'commit', '-q', '-m', subject)
+  if (holder === null) git(repo, 'checkout', '-q', 'main')
 }

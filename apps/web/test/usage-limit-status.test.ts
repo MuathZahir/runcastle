@@ -1,6 +1,6 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
 import { EpicFeature, waitingWords } from '../src/components/SidebarEpicFeatures'
 import { featureStateWords, SidebarThreadRow } from '../src/components/SidebarParts'
@@ -22,7 +22,17 @@ const at = new Date(2026, 10, 29, 14, 5).getTime()
 const LONG = 'Waiting for the usage limit · resumes 14:05'
 const SHORT = 'Waiting for the usage limit'
 
-const held = (over: Parameters<typeof listItem>[0] = {}) => listItem({ limitUntil: at, ...over })
+const held = (over: Parameters<typeof listItem>[0] = {}) => listItem({ limitUntil: at, lastActivityAt: now - 60_000, ...over })
+
+// The rows read the real clock, so the clock stands at `now`: with the wake at
+// 14:05 still ahead whatever day the suite runs on.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(now)
+})
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('a held feature', () => {
   it('is held only while nothing outranks the limit', () => {
@@ -46,7 +56,7 @@ describe('a held feature', () => {
       createElement(EpicFeature, { item: { feature: held() }, active: false, onSelect: () => {}, actions: [] }),
     )
     expect(html).toContain('aria-label="Waiting for the usage limit"')
-    expect(html).toMatch(/title="Demo — Waiting for the usage limit · resumes [^"]+"/)
+    expect(html).toContain('title="Demo — Waiting for the usage limit · resumes 14:05 · 1m ago"')
     expect(html).not.toContain('aria-label="Working"')
   })
 })

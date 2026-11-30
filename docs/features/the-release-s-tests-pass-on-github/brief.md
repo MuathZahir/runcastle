@@ -30,3 +30,29 @@ Then look for the same trap elsewhere: other tests that hard-code a date near to
 - Timing tests that fail only when the machine is loaded, unless one of them is among these four.
 
 Involve me in: Nothing
+
+## Decisions
+
+Check first: 1, 2
+
+### 1. The app's words for a held row stay as they are
+**Decision:** No change to what the app shows. Once a held row's resume time has passed, it reads "Waiting for the usage limit" with no "resumes …" (the wake is due, there is no time left to give), and its hover line ends in how long ago the feature last did something. "20787d ago" never reaches a user: it came only from the test fixture, whose last-activity time is 0 (1 January 1970). The server always sends a real time, falling back to when the feature was created.
+**Why:** The words already say the honest thing in the short gap before the wake fires; only the test was wrong. Chosen over hiding the "· … ago" tail on a held row, which would change what the human sees for no real case.
+**Decided without you.** Alternative: also drop the "ago" tail when a feature has no activity time, as the worker rows already do.
+
+### 2. The review-worker failure is the test's fault, not the code's
+**Decision:** Fix the test helper that commits on a branch, not the product. The product never runs the git command that newer git refuses.
+**Why:** On GitHub git is 2.56.1; here it is 2.43.0. Since git 2.44, `git checkout -B <branch>` refuses a branch another worktree has checked out; 2.43 let it through. In that test the feature's folder (a worktree) already holds `feature/work`, so the helper's checkout fails on GitHub only. Bun's version, test order and environment variables play no part.
+**Decided without you.** Alternative: pin the runner's git to an older version, which hides the problem instead of fixing it.
+
+## Build notes
+
+**Usage-limit test.** The three failing tests render sidebar rows that read the real clock, while the file fixes the resume time at 29 Nov 2026 14:05. The file now freezes the clock at its own "now" (09:30 that day) for every test, faking only `Date`, so it passes on any day. The fixture also gets a recent last-activity time, so the hover line checked is the one a user sees ("… · resumes 14:05 · 1m ago").
+
+**Commit helper.** The shared fake-workers helper that commits a file on a branch now commits inside whichever folder already has the branch checked out, and only checks the branch out in the repo when none does. Reproduced with git 2.56.1 (the runner's version, taken from the git-core PPA into a temp folder and put first on the PATH): fails before the fix, passes after, on both git versions.
+
+**Other date traps.** None left. Rather than trust a search for hard-coded dates, the whole suite ran with the test process's clock moved 400 days ahead (a throwaway setup file that shifts `Date`, never committed), and the web and core tests again at ten years ahead. Web and core pass both times. Three server tests failed under the shift, and each is the probe's own doing, not a trap: they compare the shifted clock with a real one outside the process (a file's modified time, a child process's clock, a git commit's time). The hard-coded dates elsewhere in the tests either pass `now` in or sit far from today.
+
+**Checked here.** Full suite green at today's date (30 Nov 2026, already past the old resume time) with git 2.56.1 first on the PATH: 5705 passed, 19 skipped. Typecheck green.
+
+**Not checked here.** GitHub itself: the human pushes, so the first green ci run is the real proof. The runner's Bun is 1.3.14 and this machine's is 1.4.4; Bun played no part in either failure, but the suite has not run on 1.3.14 here.
