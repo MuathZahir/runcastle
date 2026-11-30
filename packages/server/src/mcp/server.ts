@@ -3767,7 +3767,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         description:
           'Run the project’s frontend dev server in your worktree so the human can see designs live; one per ' +
           'feature. Returns { url, port, command }. The command is recorded in `.runcastle/design.json`; the server ' +
-          'stops when the chat ends, the feature ships or after 30 minutes unseen, and opening the Design view restarts it.',
+          'stops when the chat ends, the feature ships or after 2 hours unseen, and opening the Design view restarts it.',
         inputSchema: {
           command: z.string().min(1).optional().describe('Serves on $RUNCASTLE_DESIGN_PORT; omit to reuse the recorded one.'),
         },

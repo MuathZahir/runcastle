@@ -329,7 +329,7 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     expect(stoppedReasons()).toEqual(['shipped'])
   }, 20000)
 
-  it('stops after 30 minutes without a heartbeat', async () => {
+  it('stops after 2 hours without a heartbeat', async () => {
     let clock = 1_000_000
     configureDesignServers({ now: () => clock })
     await startDesignServer(ctx, feature.id, FAKE_DEV)
