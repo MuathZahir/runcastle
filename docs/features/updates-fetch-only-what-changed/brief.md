@@ -34,3 +34,26 @@ The human finds the whole app slow and "not as snappy as it needs to be", over a
 Starts now, alongside "Chats open fast", "Merge answers right away" and "The Design tab shows it is loading". "Clicks respond at once" waits on this one.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 3, 4
+
+### 1. What this feature does
+**Decision:** The app stops refetching everything on every event: an event refetches only the queries it affects, and the feature list is fast to build and small. Behaviour and looks stay the same, only faster; nothing on screen may go stale, and the UI still updates at once when something changes. For the human, over an SSH tunnel.
+**Why:** The human's words and the agreed direction, copied from the brief.
+
+### 2. A live update refreshes only its own feature and project
+**Decision:** A change to one feature refetches that feature's data and its own project's lists, never another feature's or another project's. A change in another project refreshes only that project's small summary (decision 3). A project-wide change (settings, a project chat, a rename) still refreshes that whole project, and a reconnect after a dropped stream still refreshes everything.
+**Why:** Today every event, even a token count in another project, refetches about 28 kinds of data for every project. Chosen over keeping the wide refresh and only making each read cheaper, which would still resend everything over the tunnel.
+**Decided without you.**
+
+### 3. The tab title, project rail and Projects home read a small per-project summary
+**Decision:** The shell stops loading every open project's full feature list. Each project gets a small summary instead: how many features it has, how many shipped, and the rows of its features in flight (what waits on you and what is working). The tab title's count, the rail's dots and the Projects home cards read it and look the same. The project you are in still loads its full list for its sidebar.
+**Why:** The full lists of all 10 projects are about 570 KB per event; the summaries are a few KB. This answers the brief's first open question the way the audit suggested. Alternative: keep the full lists and only narrow when they refetch.
+**Decided without you.**
+
+### 4. Shipped features stay in the list; one feature's change resends only its own row
+**Decision:** Shipped features stay in the sidebar's list, so All features, dependencies and duplicate-title warnings keep working as now. Instead, when one feature changes, the browser fetches only that feature's row and swaps it into the list. The whole list is fetched only when its shape can change: a feature is created, deleted, changes status, or its dependencies or up-next mark change, and on reconnect. The list also stops sending fields no screen reads from it (the one-liner and five others), roughly halving it.
+**Why:** Answers the brief's second open question. Loading shipped features on demand would change what several screens show and need its own design. Alternative: load shipped features only when All features opens.
+**Decided without you.**
