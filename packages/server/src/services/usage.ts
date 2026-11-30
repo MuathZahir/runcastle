@@ -3,11 +3,15 @@ import { basename, dirname, join } from 'node:path'
 import {
   type AgentRuntime,
   addUsage,
-  claudeResponses,
+  type ClaudeTally,
+  claudeTallied,
+  copyClaudeTally,
   type CountedMessage,
   countedMessages,
   DEFAULT_RUNTIME,
+  newClaudeTally,
   splitOf,
+  tallyClaude,
   type TokenBreakdown,
   type TokenUsage,
   type UsageSplit,
@@ -59,8 +63,7 @@ function subagentTranscripts(path: string, runtime: AgentRuntime): string[] {
 interface CountedFile {
   ino: number
   offset: number
-  byId: Map<string, CountedMessage>
-  anonymous: CountedMessage[]
+  tally: ClaudeTally
 }
 
 /** How many transcript files {@link countedFiles} remembers, least recently counted dropped first. */
@@ -71,18 +74,6 @@ const countedFiles = new Map<string, CountedFile>()
 /** Forget every file counted so far, for a test. */
 export function forgetCountedTranscripts(): void {
   countedFiles.clear()
-}
-
-function foldResponses(into: Pick<CountedFile, 'byId' | 'anonymous'>, text: string): void {
-  for (const { id, counted } of claudeResponses(text)) {
-    if (id === null) {
-      into.anonymous.push(counted)
-      continue
-    }
-    // As core's count: first-seen order, the last line's figures win.
-    into.byId.delete(id)
-    into.byId.set(id, counted)
-  }
 }
 
 /**
@@ -103,7 +94,7 @@ function fileMessages(path: string, runtime: AgentRuntime): { messages: CountedM
     const stat = fstatSync(file)
     let counted = countedFiles.get(path)
     if (!counted || counted.ino !== stat.ino || stat.size < counted.offset) {
-      counted = { ino: stat.ino, offset: 0, byId: new Map(), anonymous: [] }
+      counted = { ino: stat.ino, offset: 0, tally: newClaudeTally() }
     }
     countedFiles.delete(path)
     countedFiles.set(path, counted)
@@ -115,13 +106,13 @@ function fileMessages(path: string, runtime: AgentRuntime): { messages: CountedM
     readSync(file, added, 0, added.length, counted.offset)
     const end = added.lastIndexOf(0x0a) + 1
     if (end > 0) {
-      foldResponses(counted, added.toString('utf8', 0, end))
+      tallyClaude(counted.tally, added.toString('utf8', 0, end))
       counted.offset += end
     }
-    if (end === added.length) return { messages: [...counted.anonymous, ...counted.byId.values()], mtime: stat.mtimeMs }
-    const withTorn = { byId: new Map(counted.byId), anonymous: [...counted.anonymous] }
-    foldResponses(withTorn, added.toString('utf8', end))
-    return { messages: [...withTorn.anonymous, ...withTorn.byId.values()], mtime: stat.mtimeMs }
+    if (end === added.length) return { messages: claudeTallied(counted.tally), mtime: stat.mtimeMs }
+    const withTorn = copyClaudeTally(counted.tally)
+    tallyClaude(withTorn, added.toString('utf8', end))
+    return { messages: claudeTallied(withTorn), mtime: stat.mtimeMs }
   } finally {
     closeSync(file)
   }

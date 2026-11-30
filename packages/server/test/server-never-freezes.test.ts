@@ -1,4 +1,4 @@
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { foldThread, newId, stoppedByShutdown, sumSessionUsage } from '@runcastle/core'
@@ -11,7 +11,7 @@ import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import {
   cachedThreadLogs,
   findLastThreadEvent,
-  setThreadLogCacheBytes,
+  setThreadLogCache,
   threadLogPath,
 } from '../src/threads/log'
 import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
@@ -28,7 +28,7 @@ import { createFakeAcp, FAKE_LAUNCH } from './support/fake-acp-agent'
  */
 
 describe('the thread log cache', () => {
-  afterEach(() => setThreadLogCacheBytes(undefined))
+  afterEach(() => setThreadLogCache())
 
   function logWith(n: number): string {
     const id = newId('sess')
@@ -37,7 +37,7 @@ describe('the thread log cache', () => {
   }
 
   it('drops the least recently read logs past its size, and reads a dropped one again whole', () => {
-    setThreadLogCacheBytes(10_000)
+    setThreadLogCache({ bytes: 10_000, inUseMs: 0 })
     const a = logWith(20)
     const b = logWith(20)
     const before = readThreadEvents(a)
@@ -49,10 +49,19 @@ describe('the thread log cache', () => {
   })
 
   it('keeps a log larger than the whole cache while it is the one being read', () => {
-    setThreadLogCacheBytes(100)
+    setThreadLogCache({ bytes: 100, inUseMs: 0 })
     const a = logWith(5)
     expect(readThreadEvents(a)).toHaveLength(5)
     expect(cachedThreadLogs()).toEqual([threadLogPath(a)])
+  })
+
+  it('keeps every log read lately past its size, so the lists never read their chats again each pass', () => {
+    setThreadLogCache({ bytes: 10_000 })
+    const a = logWith(20)
+    const b = logWith(20)
+    readThreadEvents(a)
+    readThreadEvents(b)
+    expect(cachedThreadLogs().slice(-2)).toEqual([threadLogPath(a), threadLogPath(b)])
   })
 })
 
@@ -61,7 +70,7 @@ describe('reading a log from its end', () => {
     const id = newId('sess')
     for (let k = 0; k < 400; k++) {
       // Lines of every length, some longer than the chunk read from the end.
-      const long = k % 97 === 0 ? 'y'.repeat(70_000) : 'z'.repeat((k * 37) % 900)
+      const long = k % 97 === 0 ? 'y'.repeat(200_000) : 'z'.repeat((k * 37) % 900)
       appendThreadEvent(id, k % 3 === 0 ? { type: 'turn_started' } : { type: 'error', message: `${k} ${long} ✓ é` })
     }
     appendFileSync(threadLogPath(id), 'not json\n')
@@ -212,6 +221,12 @@ describe('counting a growing transcript', () => {
     // A file the CLI rewrote shorter is counted again from its start.
     text = line('m9', 1, 1)
     writeFileSync(path, text)
+    expect(readTranscriptUsage(path, 'claude-code')).toEqual(whole())
+
+    // A file replaced by another of the same size (a new inode) is counted again too.
+    text = line('m8', 2, 2)
+    writeFileSync(`${path}.new`, text)
+    renameSync(`${path}.new`, path)
     expect(readTranscriptUsage(path, 'claude-code')).toEqual(whole())
   })
 

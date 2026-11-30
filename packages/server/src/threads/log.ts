@@ -193,6 +193,8 @@ export function seedThreadLog(threadId: string, events: readonly ThreadEvent[], 
 interface Tail {
   events: ThreadEvent[]
   offset: number
+  /** When it was last read, so a log in use is never dropped. */
+  readAt: number
 }
 
 const TAILS_KEY = Symbol.for('runcastle.threads.log.tails')
@@ -202,7 +204,7 @@ type GlobalWithTails = typeof globalThis & { [TAILS_KEY]?: Map<string, Tail> }
  * Keyed by path: a thread's log is reached by a data dir as well as an id.
  * Least recently read first: {@link loggedEvents} moves a log to the end on
  * every read and evicts from the front once the logs held pass
- * {@link threadLogCacheBytes}.
+ * {@link THREAD_LOG_CACHE_BYTES}, sparing the logs in use.
  */
 function tails(): Map<string, Tail> {
   const g = globalThis as GlobalWithTails
@@ -218,11 +220,20 @@ function tails(): Map<string, Tail> {
  */
 export const THREAD_LOG_CACHE_BYTES = 256 * 1024 * 1024
 
-let cacheBytes = THREAD_LOG_CACHE_BYTES
+/**
+ * A log read this recently is in use and stays past the size: the lists and
+ * watchers read their chats every minute, and dropping one of those would make
+ * every pass parse it again from disk. Only the logs nothing reads go.
+ */
+export const THREAD_LOG_IN_USE_MS = 10 * 60_000
 
-/** Change the cache's size, for a test; `undefined` puts it back. */
-export function setThreadLogCacheBytes(bytes: number | undefined): void {
-  cacheBytes = bytes ?? THREAD_LOG_CACHE_BYTES
+let cacheBytes = THREAD_LOG_CACHE_BYTES
+let inUseMs = THREAD_LOG_IN_USE_MS
+
+/** Change the cache's size and what counts as in use, for a test; `undefined` puts each back. */
+export function setThreadLogCache(size: { bytes?: number; inUseMs?: number } = {}): void {
+  cacheBytes = size.bytes ?? THREAD_LOG_CACHE_BYTES
+  inUseMs = size.inUseMs ?? THREAD_LOG_IN_USE_MS
 }
 
 /** The logs the cache holds now, least recently read first: for a test. */
@@ -230,13 +241,16 @@ export function cachedThreadLogs(): string[] {
   return [...tails().keys()]
 }
 
-/** Drop the least recently read logs until the cache fits, never `keep` (the one just read). */
+/** Drop the least recently read logs until the cache fits, never `keep` (the one just read) nor a log in use. */
 function evictTails(keep: string): void {
   const map = tails()
   let total = 0
   for (const t of map.values()) total += t.offset
+  const usedSince = Date.now() - inUseMs
   for (const [path, t] of map) {
     if (total <= cacheBytes) break
+    // Least recently read first: from here on every log is in use.
+    if (t.readAt > usedSince) break
     if (path === keep) continue
     map.delete(path)
     total -= t.offset
@@ -271,7 +285,8 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
     return []
   }
   let tail = tails().get(path)
-  if (!tail || size < tail.offset) tail = { events: [], offset: 0 }
+  if (!tail || size < tail.offset) tail = { events: [], offset: 0, readAt: 0 }
+  tail.readAt = Date.now()
   // Most recently read last: eviction takes from the front.
   tails().delete(path)
   tails().set(path, tail)
@@ -331,23 +346,23 @@ function* linesFromEnd(path: string): Generator<string> {
   }
   try {
     let pos = fstatSync(file).size
-    /** The start of a line whose beginning lies before `pos`. */
-    let carry: Buffer = Buffer.alloc(0)
+    /** The pieces, in file order, of a line whose beginning lies before `pos`: joined once, when its start is found. */
+    let carry: Buffer[] = []
     while (pos > 0) {
       const size = Math.min(BACKWARD_CHUNK, pos)
       pos -= size
       const chunk = Buffer.alloc(size)
       readSync(file, chunk, 0, size, pos)
-      const joined = carry.length ? Buffer.concat([chunk, carry]) : chunk
-      // Before the first newline is the end of a line that starts in an earlier chunk.
-      const first = pos === 0 ? -1 : joined.indexOf(0x0a)
+      // Before the first newline is the end of a line that starts in an earlier chunk. The carry holds no newline.
+      const first = pos === 0 ? -1 : chunk.indexOf(0x0a)
       if (first < 0 && pos > 0) {
-        carry = joined
+        carry.unshift(chunk)
         continue
       }
+      const joined = carry.length ? Buffer.concat([chunk, ...carry]) : chunk
       const lines = joined.toString('utf8', first + 1).split('\n')
       for (let k = lines.length - 1; k >= 0; k--) yield lines[k]
-      carry = pos === 0 ? Buffer.alloc(0) : joined.subarray(0, first)
+      carry = pos === 0 ? [] : [chunk.subarray(0, first)]
     }
   } finally {
     closeSync(file)

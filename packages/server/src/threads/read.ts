@@ -202,15 +202,16 @@ export function threadView(ctx: AppCtx, threadId: string): ThreadView {
  * its items, which no list reads, and without the events, which the log's own
  * cache holds and drops (the-server-never-freezes decision 3).
  */
-const folds = new Map<string, { key: string; view: ThreadView }>()
+type FoldedView = Omit<ThreadView, 'items'>
+const folds = new Map<string, { key: string; view: FoldedView }>()
 
-function foldedLog(threadId: string): { view: ThreadView; events: readonly ThreadEvent[] } {
+function foldedLog(threadId: string): { view: FoldedView; events: readonly ThreadEvent[] } {
   const stat = statSync(threadLogPath(threadId))
   const key = `${stat.size}:${stat.mtimeMs}`
   const events = threadLogEvents(threadId)
   const cached = folds.get(threadId)
   if (cached?.key === key) return { view: cached.view, events }
-  const view = { ...foldThread(events), items: [] }
+  const { items: _items, ...view } = foldThread(events)
   folds.set(threadId, { key, view })
   return { view, events }
 }
@@ -224,7 +225,7 @@ function titleFrom(row: SessionRow, said: string[]): string | null {
 }
 
 /** A logged thread's state as the list shows it. */
-function loggedState(ctx: AppCtx, threadId: string, view: ThreadView, events: readonly ThreadEvent[]): ThreadEntry['state'] {
+function loggedState(ctx: AppCtx, threadId: string, view: FoldedView, events: readonly ThreadEvent[]): ThreadEntry['state'] {
   const running = agentHost(ctx).isRunning(threadId)
   const background = running && threadActivity(events, true, Date.now()) === 'background'
   // No process survives a restart: a log cut off mid-turn is not working. An open routing card waits on the human.
