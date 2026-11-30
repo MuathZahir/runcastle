@@ -87,3 +87,5 @@ Tests: the existing merge, archive and epic-complete service tests keep their as
 A server restart mid-cleanup: feature folders and workers are collected by the boot and hourly sweeps; an epic's folder and branch after Complete are not (those sweeps skip epic folders), which is rare and harmless, and left as is.
 
 Left out: making the epic's merge to main itself faster (it switches the human's checkout to main and back; merging without a checkout is a separate change), offered as a backlog feature.
+
+Review stall (finding: "the server stops answering while the folder is removed"): not reproduced. The review ran at load average ~31. On the branch's own server, seeded from "Feature ready with scenarios", with a 20,000-file folder, reads during the removal took 4-63 ms. With the CPU four times oversubscribed they took up to 111 ms. The "Cleaning up…" note was on the feature's read throughout. The removal path itself never blocks: a direct probe saw at most a 25 ms pause. No change made.
