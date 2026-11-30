@@ -8,7 +8,7 @@ import { parsePath, pathFor, samePage, type AppLocation } from './routes'
  * onto the address bar and drives the same setters back when the browser
  * navigates. Nothing else in the app calls `pushState` — which is what keeps
  * the URL from becoming a second source of truth. Overlays are not places:
- * the palette, Settings, the Draft form and the read-only phase pin are not
+ * the palette, Settings and the read-only phase pin are not
  * representable as an {@link AppLocation}, so they cannot reach here. The one
  * exception is the phone, where an open overlay takes a Back step of its own
  * ({@link useBackStep}) at the address already showing.
@@ -325,8 +325,7 @@ export function useThreadInUrl(threadId: string | null | undefined): void {
  * nothing, and the next write once a location returns is a REPLACE — because
  * coming back from "not mine to say" is squaring the address up, not going
  * somewhere. That is what keeps an overlay out of history even when opening it
- * disturbs the navigation flags underneath it (the Draft form clears the pinned
- * project row and any open preparation).
+ * disturbs the navigation flags underneath it.
  *
  * Every write after that first one is a push: by then the user has actually
  * navigated.

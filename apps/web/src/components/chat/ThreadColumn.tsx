@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import type { RouteHome, RouteResult, ThreadView } from '@runcastle/core'
 import type { ThreadEntry } from '../../lib/chat-thread'
@@ -132,8 +132,8 @@ export function ThreadColumn({
   routing?: RoutingDockProps
   /**
    * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
-   * decision 9): the composer arrives from the column's left edge, as the box
-   * leaves the sidebar's, and takes the focus with the caret after what it holds.
+   * decision 9): the composer takes the focus with the caret after what it holds.
+   * No slide (the-new-slide-plays-only-on-a-click): New simply appears.
    */
   door?: boolean
 }) {
@@ -165,14 +165,6 @@ export function ThreadColumn({
     if (!el) return
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
-  }, [])
-  // …and the composer starts just past the column's left edge, wherever the column sits.
-  const arriving = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = arriving.current
-    const edge = root.current?.getBoundingClientRect().left
-    if (!el || edge === undefined) return
-    el.style.setProperty('--from', `${edge - el.getBoundingClientRect().right - 8}px`)
   }, [])
 
   // A phone's composer is the preview's (runcastle-on-your-phone): no quiet line
@@ -318,13 +310,7 @@ export function ThreadColumn({
             <div className="flex flex-col gap-1.5">
               {children && <div className="mb-0.5 empty:hidden">{children}</div>}
               {!docked && !closed && composerStrip}
-              {door && !docked ? (
-                <div ref={arriving} className="animate-composer-in">
-                  {footer}
-                </div>
-              ) : (
-                footer
-              )}
+              {footer}
               {card && !ask && <span className="px-4 text-xs text-text-tertiary">Nothing moves until you accept</span>}
               {!docked && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
