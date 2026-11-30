@@ -41,3 +41,16 @@ Nothing.
 ## Ordering
 
 Nothing waits on it, and it waits on nothing.
+
+## Review summary
+
+- Shipped: 2026-11-30
+- 5 commits · 33 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The message box still fades up 4px every time New opens; its "no animation" class loses to the dock's rise-in** (defect, medium) — fixed: dbbfdd56: the composer wears DOCK_FRAME (the dock frame without animate-rise-in), so New opens with no motion; answer docks still rise in.
+- **The project-switching design preview now fails to load: it imports the deleted CreateMenu** (defect, low) — fixed: dbbfdd56: project-switching/frame.tsx and the four other previews draw a Jot a note IconButton instead of CreateMenu; project-switching.html loads again (the other four stay broken on main for their unrelated missing file).
+- **Hover drift and the send path could not be watched in the drive; a stray indent was left in workspace.ts** (observation, low) — open
