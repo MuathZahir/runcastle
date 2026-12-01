@@ -99,6 +99,7 @@ function rail(
     view?: 'feature' | 'project' | 'features'
     driving?: DriveState | null
     onOpenCmdk?: () => void
+    onOpenNote?: () => void
     onOpenChat?: (threadId: string) => void
     onOpenConversations?: () => void
     onOpenWorkerChat?: (featureId: string, threadId: string) => void
@@ -115,9 +116,9 @@ function rail(
         onSelect={vi.fn()}
         onSelectProject={vi.fn()}
         onNewChat={() => {}}
-        onDraft={() => {}}
         onOpenCmdk={over.onOpenCmdk}
         driving={over.driving ?? null}
+        {...(over.onOpenNote ? { onOpenNote: over.onOpenNote } : {})}
         {...(over.onOpenChat ? { onOpenChat: over.onOpenChat } : {})}
         {...(over.onOpenConversations ? { onOpenConversations: over.onOpenConversations } : {})}
         {...(over.onOpenWorkerChat ? { onOpenWorkerChat: over.onOpenWorkerChat } : {})}
@@ -161,19 +162,21 @@ afterEach(() => {
 })
 
 describe('the head', () => {
-  it('has a Search icon button, the Create menu and close — no search field row', () => {
+  it('has a Search icon button, a Jot a note button and close — no search field row', () => {
     const onOpenCmdk = vi.fn()
     rail({ onOpenCmdk })
     fireEvent.click(screen.getByRole('button', { name: 'Search or jump to' }))
     expect(onOpenCmdk).toHaveBeenCalledOnce()
-    expect(screen.getByRole('button', { name: 'Create' })).toBeTruthy()
     expect(screen.queryByText('Search')).toBeNull()
   })
 
-  it('offers "Add to backlog" in the Create menu', () => {
-    rail()
-    openMenu(screen.getByRole('button', { name: 'Create' }))
-    expect(screen.getByRole('menuitem', { name: /^Add to backlog/ })).toBeTruthy()
+  // the-new-slide-plays-only-on-a-click decision 4: the pencil is notes only, no menu.
+  it('opens the note popup straight from the pencil, with no Create menu', () => {
+    const onOpenNote = vi.fn()
+    rail({ onOpenNote })
+    expect(screen.queryByRole('button', { name: 'Create' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Jot a note' }))
+    expect(onOpenNote).toHaveBeenCalledOnce()
   })
 })
 

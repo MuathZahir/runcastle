@@ -166,7 +166,6 @@ function Page(props: PageProps) {
           onSelect={props.onSelect ?? (() => {})}
           onSelectProject={() => {}}
           onNewChat={() => {}}
-          onDraft={() => {}}
         />
       </div>
       <FeaturePage {...props} />

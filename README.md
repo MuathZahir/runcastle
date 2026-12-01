@@ -496,5 +496,4 @@ free to use, copy, modify, and redistribute for any purpose except offering a
 competing commercial product or service. Each release automatically becomes
 [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0) two years after publication.
 
-Built with runcastle, on Claude Code. Methodology forked and adapted from
-[Matt Pocock](https://github.com/mattpocock)'s skills.
+Built with runcastle.

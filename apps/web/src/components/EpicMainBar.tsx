@@ -1,4 +1,4 @@
-import { Button, IconButton } from '../ui'
+import { Button, IconButton, cx } from '../ui'
 import { Tooltip } from '../ui/tooltip'
 import { IconAlert, IconBranch, IconCheck, IconGitMerge, IconX } from '../icons'
 
@@ -110,25 +110,51 @@ export function EpicMergeButton({
         <span className="@max-[520px]/topbar:sr-only">{merging ? 'Merging…' : 'Merge to main'}</span>
       </Button>
       {refusal && !merging && (
-        <div
-          role="alert"
-          // Not a portalled layer: it sits in the header's own stacking, over the chat under it.
-          className="absolute top-full right-0 z-20 mt-2 flex w-[340px] animate-pop-in items-start gap-2.5 rounded-lg bg-surface-raised p-3 pr-1.5 shadow-popover"
-        >
-          <IconAlert size={14} className="mt-0.5 shrink-0 text-warning" />
-          <div className="flex min-w-0 flex-1 flex-col gap-2">
-            <p className="m-0 text-sm text-pretty text-text">{refusalWords(refusal)}</p>
-            {refusal.kind === 'conflict' && onAskEpic && (
-              <div>
-                <Button size="sm" variant="ghost" onClick={onAskEpic}>
-                  Ask the epic
-                </Button>
-              </div>
-            )}
-          </div>
-          {onDismissRefusal && <IconButton size="sm" label="Dismiss" icon={<IconX />} onClick={onDismissRefusal} />}
-        </div>
+        <EpicRefusalCard
+          refusal={refusal}
+          className="absolute top-full right-0 z-20 mt-2 w-[340px]"
+          {...(onDismissRefusal ? { onDismiss: onDismissRefusal } : {})}
+          {...(onAskEpic ? { onAskEpic } : {})}
+        />
       )}
     </span>
+  )
+}
+
+/**
+ * Why Merge to main was refused, with "Ask the epic" on a conflict. Placed by
+ * its caller: hung under the desktop's button, or under the phone's bar
+ * (merge-from-the-phone decision 2).
+ */
+export function EpicRefusalCard({
+  refusal,
+  className,
+  onDismiss,
+  onAskEpic,
+}: {
+  refusal: EpicMergeRefusal
+  className?: string
+  onDismiss?: () => void
+  onAskEpic?: () => void
+}) {
+  return (
+    <div
+      role="alert"
+      // Not a portalled layer: it sits in the header's own stacking, over the chat under it.
+      className={cx('flex animate-pop-in items-start gap-2.5 rounded-lg bg-surface-raised p-3 pr-1.5 shadow-popover', className)}
+    >
+      <IconAlert size={14} className="mt-0.5 shrink-0 text-warning" />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <p className="m-0 text-sm text-pretty text-text">{refusalWords(refusal)}</p>
+        {refusal.kind === 'conflict' && onAskEpic && (
+          <div>
+            <Button size="sm" variant="ghost" onClick={onAskEpic}>
+              Ask the epic
+            </Button>
+          </div>
+        )}
+      </div>
+      {onDismiss && <IconButton size="sm" label="Dismiss" icon={<IconX />} onClick={onDismiss} />}
+    </div>
   )
 }
