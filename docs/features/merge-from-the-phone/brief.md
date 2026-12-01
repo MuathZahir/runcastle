@@ -17,3 +17,7 @@ This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decis
 - Merge only. Test drive, Start and the other desktop-only controls stay off the phone as before.
 - Check the epic's "Merge to main" too: if it is also hidden on a phone, say so in the chat and ask the human whether it should come along, rather than adding it silently.
 - It must fit a 390px-wide screen and work by touch.
+
+## Decisions
+
+1. **Merge sits in the phone's "⋯" menu**, not as a button in the top bar ("Theres not much space for a button"). The row shows only when the feature can be merged and opens the same Merge & ship confirmation as the computer.
