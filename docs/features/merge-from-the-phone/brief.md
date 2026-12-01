@@ -21,3 +21,4 @@ This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decis
 ## Decisions
 
 1. **Merge sits in the phone's "⋯" menu**, not as a button in the top bar ("Theres not much space for a button"). The row shows only when the feature can be merged and opens the same Merge & ship confirmation as the computer.
+2. **The epic's "Merge to main" comes to the phone too** ("Yes put it on the phone"). The epic's phone bar gets a "⋯" menu, shown while the epic is open, with a "Merge to main" row that behaves as on the computer.
