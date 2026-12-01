@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { RefObject } from 'react'
 import { trpc } from '../trpc'
@@ -90,6 +91,8 @@ import { usePanelShow } from './workspace/use-panel-show'
 import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
 import { FeatureHeader } from './workspace/FeatureHeader'
 import { FeatureSkeleton } from './workspace/FeatureSkeleton'
+import { useStartDraft } from './workspace/use-start-draft'
+import { cachedFeatureRow } from '../lib/prefetch-feature'
 import { ACTION_ICON, NextStepBar } from './workspace/NextStepBar'
 import { FeatureStatusLine, StopAgentDialog } from './workspace/FeatureStatusLine'
 import { DrivePrerequisitesNotice } from './review/DrivePrerequisitesNotice'
@@ -168,6 +171,7 @@ export function Workspace({
 }) {
   const phone = useIsPhone()
   const utils = trpc.useUtils()
+  const queryClient = useQueryClient()
   const toast = useToast()
   const q = trpc.feature.get.useQuery({ id: featureId }, { refetchInterval: useLivePoll() })
   const resumeFailed = useResumeFailedAlert(featureId)
@@ -524,28 +528,13 @@ export function Workspace({
   // on Start with the refusal under it (decision 11).
   // One Start, and the lead launches as the feature's level says (`startPurposeFor`):
   // at "Everything" it opens and asks first; below it, it plans and builds alone.
-  const [launchRefusal, setLaunchRefusal] = useState<string | undefined>(undefined)
+  // The page reads as started and lands on the chat on the click; a refused
+  // start puts the draft back (clicks-respond-at-once decision 4).
   const level: Involvement | undefined = q.data?.feature.involvement
   const startPurpose = level ? startPurposeFor(level) : undefined
   const asLevel = startPurpose ? { purpose: startPurpose } : {}
-  const launchStarted = trpc.feature.launchSession.useMutation({
-    onSuccess: async () => {
-      landOnChat()
-      await refresh()
-    },
-    onError: (e) => {
-      setLaunchRefusal(e.message)
-      toast.push(e.message)
-    },
-  })
-  const start = trpc.feature.start.useMutation({
-    onSuccess: (_res, vars) => {
-      invalidate()
-      setLaunchRefusal(undefined)
-      launchStarted.mutate({ featureId: vars.featureId, kind: 'chat', ...asLevel })
-    },
-    onError: (e) => toast.push(e.message),
-  })
+  const start = useStartDraft(featureId, { purpose: startPurpose, refresh, report: toast.push })
+  const launchRefusal = start.refusal
   // The resolve launch, shared with the conflict card below so the two brief the
   // agent identically (decisions #10) — and so the bar's primary can end a live
   // session on the way in rather than hiding until the human ends it themselves.
@@ -616,9 +605,14 @@ export function Workspace({
     // bringForward is rebuilt each render; the request is what this answers.
   }, [requestedWorker, requestedListed])
   if (q.isLoading) {
+    const cached = cachedFeatureRow(queryClient, featureId)
     return (
       <section className={FRAME}>
-        <FeatureSkeleton />
+        {/* Its title from the list row already read, while the page loads (clicks-respond-at-once decision 3). */}
+        <FeatureSkeleton
+          title={cached?.title}
+          epic={cached && onOpenThread ? epicCrumb(cached, projectThreads.data ?? [], onOpenThread) : null}
+        />
       </section>
     )
   }
@@ -660,8 +654,8 @@ export function Workspace({
   const withMergeStep = (a: NextAction): NextAction => (merging && a.kind === 'merge' ? { ...a, label: mergeStep } : a)
   const busy =
     serverBusy?.kind === 'merging' ||
-    start.isPending ||
-    launchStarted.isPending ||
+    // While the branch is cut; the lead's launch after it holds only the chat's own Start.
+    start.cutting ||
     launch.isPending ||
     testDrive.isPending ||
     merge.isPending ||
@@ -777,7 +771,7 @@ export function Workspace({
         // it falls back to the checkout's current branch server-side, which is
         // not necessarily what the picker has on screen. The bar's Start is
         // disabled while this is empty, so it never sends nothing.
-        start.mutate({ featureId, baseBranch: effectiveDraftBase })
+        start.start(effectiveDraftBase)
         break
       case 'markUpNext':
         setUpNext.mutate({ featureId, upNext: true })
@@ -929,7 +923,7 @@ export function Workspace({
         selfPlanning:
           (!!liveSession && isSelfPlanRun(liveSession)) ||
           (!!startPurpose &&
-            (start.isPending || launchStarted.isPending || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
+            (start.starting || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
         declared,
         limitUntil: full.limitUntil,
       })
@@ -1320,8 +1314,10 @@ export function Workspace({
                   alerts={chatAlerts}
                   standing={standing}
                   hidden={chatHidden}
-                  holdStart={start.isPending || launchStarted.isPending}
+                  holdStart={start.starting}
                   start={async ({ holdOpening, pick }) => {
+                    // A message sent while Start is still out waits for its launch, then joins that chat.
+                    await start.settled()
                     // Started by a message, the opening waits for it: one prompt, one answer.
                     // Started by Start, the lead opens as the level says, on the
                     // composer's model pick (decision 10).

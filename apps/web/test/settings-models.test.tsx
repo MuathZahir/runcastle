@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryWrapper } from './query-wrapper'
 import { pickOption } from './floating'
 import { modelServer, resetModelServer } from './model-table-server'
 
@@ -38,7 +39,7 @@ vi.mock('../src/trpc', async () => {
 const { SettingsDialog } = await import('../src/components/settings/SettingsDialog')
 
 function open() {
-  return render(<SettingsDialog projectId="proj_1" projectName="runcastle" location={{ page: 'models' }} onClose={() => undefined} />)
+  return render(<SettingsDialog projectId="proj_1" projectName="runcastle" location={{ page: 'models' }} onClose={() => undefined} />, { wrapper: QueryWrapper })
 }
 
 const lastWrite = () => modelServer.writes.at(-1)

@@ -1,5 +1,5 @@
 import { PHASE_ORDER } from '../../lib/feature-ui'
-import { Page, PageTopbar, Skeleton, SkeletonBar, cx } from '../../ui'
+import { Page, PageTopbar, Skeleton, SkeletonBar, cx, type Crumb } from '../../ui'
 
 /** Label and value widths for the summary rows: Review · Tickets · Test drive. */
 const SUMMARY_ROWS = [
@@ -14,22 +14,41 @@ const SUMMARY_ROWS = [
  * phase, and the summary rows — laid out on the same metrics as
  * `FeatureHeader` and `PropertyList`, so the real page lands where the bars
  * were.
+ *
+ * `title`, the feature's own from a list row already read, stands in the
+ * header's crumb where the page's will (clicks-respond-at-once decision 3):
+ * the same crumb, its glyph's room kept, so nothing moves when the page lands.
  */
-export function FeatureSkeleton() {
+export function FeatureSkeleton({ title, epic }: { title?: string | undefined; epic?: Crumb | null | undefined }) {
   return (
     <>
       <PageTopbar
-        leading={
-          <Skeleton>
-            {/* The trail: the owner control ("Yours"), then the feature's crumb. */}
-            <div className="flex items-center gap-4 px-1.5">
-              <span data-skeleton="owner">
-                <SkeletonBar className="h-3 w-14" />
-              </span>
-              <SkeletonBar className="h-3 w-40" />
-            </div>
-          </Skeleton>
-        }
+        {...(title
+          ? {
+              crumbs: [
+                // Its epic first, as the page draws it, so the title does not jump right when the page lands.
+                ...(epic ? [{ ...epic, floor: 'min-w-0', narrow: true }] : []),
+                {
+                  label: title,
+                  shrink: true,
+                  floor: 'min-w-22',
+                  icon: <span aria-hidden className="size-3.5" data-skeleton="crumb-glyph" />,
+                },
+              ],
+            }
+          : {
+              leading: (
+                <Skeleton>
+                  {/* The trail: the owner control ("Yours"), then the feature's crumb. */}
+                  <div className="flex items-center gap-4 px-1.5">
+                    <span data-skeleton="owner">
+                      <SkeletonBar className="h-3 w-14" />
+                    </span>
+                    <SkeletonBar className="h-3 w-40" />
+                  </div>
+                </Skeleton>
+              ),
+            })}
       />
       <Page>
         <Skeleton label="Loading feature…">

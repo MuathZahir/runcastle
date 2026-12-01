@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { QueryWrapper } from './query-wrapper'
 import type { ProjectFinding, SettingField, SettingsView } from '../src/lib/api'
 import { pickOption } from './floating'
 import { modelServer, resetModelServer } from './model-table-server'
@@ -129,6 +130,7 @@ function open(onClose: () => void = () => undefined) {
       location={{ page: 'project' }}
       onClose={onClose}
     />,
+    { wrapper: QueryWrapper },
   )
 }
 
@@ -356,6 +358,7 @@ describe('Settings — This project', () => {
         location={{ page: 'project', field: 'dbResetCommand' }}
         onClose={() => undefined}
       />,
+      { wrapper: QueryWrapper },
     )
 
     expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' })

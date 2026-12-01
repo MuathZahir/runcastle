@@ -9,6 +9,7 @@ import type { Project } from '../lib/api'
 import { Button, cx, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
 import { IconTrash } from '../icons'
 import { FeatureActionsMenu } from './FeatureActionsMenu'
+import { usePrefetchProps } from '../lib/prefetch-feature'
 
 /**
  * One project on the All projects page (a-better-way-to-move-between-projects,
@@ -198,6 +199,7 @@ export function ProjectCard({
 }) {
   const { project, stats } = entry
   const { renaming, nameInput, question, menu } = useProjectActions(project)
+  const prefetch = usePrefetchProps()
   if (question) return question
   const lines = cardLines(entry)
 
@@ -236,6 +238,7 @@ export function ProjectCard({
             type="button"
             title={`Open ${feature.title}`}
             onClick={() => onOpenFeature(feature.slug)}
+            {...prefetch(feature.id)}
             className="group/line pointer-events-auto flex min-w-0 cursor-pointer items-center gap-2 text-left text-sm"
           >
             <StatusDot tone="warning" />
@@ -252,6 +255,7 @@ export function ProjectCard({
             type="button"
             title={`Open ${f.title}`}
             onClick={() => onOpenFeature(f.slug)}
+            {...prefetch(f.id)}
             className="pointer-events-auto min-w-0 cursor-pointer truncate text-left text-sm text-text-tertiary hover:text-text-secondary"
           >
             {f.title}

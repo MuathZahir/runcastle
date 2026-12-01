@@ -16,6 +16,7 @@ import { openProject } from '../src/services/projects'
 import { getFeatureRow } from '../src/services/repo'
 import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
 import { routeCard, routeLanding } from '../src/services/routing'
+import { launchLeadByLevel } from '../src/services/lead-start'
 import { __resetTestDriveState, epicFolder } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
@@ -33,6 +34,29 @@ import { promptsOf } from './support/thread-launch'
  * kind of home out, where the human lands, hidden chats, notes triage through
  * the card, and a lead's parked draft joining its feature's epic.
  */
+
+/**
+ * The quick feature's lead launch, called through to the real one, tracked so a
+ * test can wait for the launches Accept no longer waits for, and holdable so a
+ * test can make one slow (clicks-respond-at-once decision 5).
+ */
+const leads = vi.hoisted(() => ({ pending: [] as Promise<unknown>[], hold: null as Promise<void> | null }))
+vi.mock('../src/services/lead-start', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/services/lead-start')>()
+  return {
+    ...actual,
+    launchLeadByLevel: vi.fn((...args: Parameters<typeof actual.launchLeadByLevel>) => {
+      const hold = leads.hold
+      const run = hold ? hold.then(() => actual.launchLeadByLevel(...args)) : actual.launchLeadByLevel(...args)
+      leads.pending.push(run.catch(() => undefined))
+      return run
+    }),
+  }
+})
+/** Wait for every lead launch an accept started (they run after its answer). */
+const leadsLaunched = async () => {
+  while (leads.pending.length) await Promise.all(leads.pending.splice(0))
+}
 
 let ctx: AppCtx
 let host: AgentHost
@@ -59,6 +83,9 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  leads.hold = null
+  await leadsLaunched()
+  vi.mocked(launchLeadByLevel).mockClear()
   await host.stopAll('shutdown')
   setAgentHostForTests(undefined)
   __resetTestDriveState()
@@ -231,12 +258,47 @@ describe('thread.route', () => {
       effort: 'medium',
     })
     expect(getFeatureFull(ctx, featureId).feature.startedInThreadId).toBe(chat.id)
+    await leadsLaunched()
     expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(listedIds()).not.toContain(chat.id)
     // Still opens by id, under its own name, from "Where this started" or its address.
     expect(projectThreadEntry(ctx, project.id, chat.id)).toMatchObject({ id: chat.id, role: 'project', hidden: true })
     expect(projectThreadEntry(ctx, 'proj_other', chat.id)).toBeNull()
+  })
+
+  it('quick: answers Accept once the feature exists, before its lead has launched', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV' })] })
+    let release = () => {}
+    leads.hold = new Promise<void>((resolve) => (release = resolve))
+
+    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+
+    const featureId = out.routed[0]?.featureId as string
+    expect(out.landing).toEqual({ kind: 'feature', featureId })
+    expect(getFeatureRow(ctx, featureId).status).toBe('active')
+    // The launch is under way, held, with the test hook passed through; no lead yet.
+    expect(vi.mocked(launchLeadByLevel)).toHaveBeenCalledWith(ctx, expect.objectContaining({ id: featureId }), { spawn: false })
+    expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(false)
+
+    release()
+    await leadsLaunched()
+    expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
+  })
+
+  it('quick: a lead that does not launch after the answer is logged', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV' })] })
+    leads.hold = Promise.reject(new Error('no runtime'))
+    leads.hold.catch(() => undefined)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+    await leadsLaunched()
+
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/lead did not launch/), expect.any(Error))
+    logged.mockRestore()
   })
 
   it('new, alone: this chat becomes the epic, carries on, and lands on itself', async () => {
