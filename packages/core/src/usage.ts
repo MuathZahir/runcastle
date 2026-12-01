@@ -172,8 +172,37 @@ export interface CountedMessage {
  * written before the CLI split it count every write as 5-minute.
  */
 function claudeMessages(jsonl: string): CountedMessage[] {
-  const byMessage = new Map<string, CountedMessage>()
-  const anonymous: CountedMessage[] = []
+  const tally = newClaudeTally()
+  tallyClaude(tally, jsonl)
+  return claudeTallied(tally)
+}
+
+/**
+ * A Claude Code transcript's count so far: each response by its `message.id`,
+ * and the lines with no id. Tallying a growing file's parts in order into one
+ * tally counts what tallying its whole text counts (the-server-never-freezes decision 4).
+ */
+export interface ClaudeTally {
+  byId: Map<string, CountedMessage>
+  anonymous: CountedMessage[]
+}
+
+export function newClaudeTally(): ClaudeTally {
+  return { byId: new Map(), anonymous: [] }
+}
+
+/** A copy that tallies on without changing `tally`. */
+export function copyClaudeTally(tally: ClaudeTally): ClaudeTally {
+  return { byId: new Map(tally.byId), anonymous: [...tally.anonymous] }
+}
+
+/** What the tally counts: {@link countedMessages}'s answer for the text tallied. */
+export function claudeTallied(tally: ClaudeTally): CountedMessage[] {
+  return [...tally.anonymous, ...tally.byId.values()]
+}
+
+/** Add a part of a Claude Code transcript's text (whole lines) to its tally. */
+export function tallyClaude(tally: ClaudeTally, jsonl: string): void {
   for (const line of lines(jsonl, '"usage"')) {
     if (line.type !== 'assistant') continue
     const message = line.message as { id?: unknown; usage?: Record<string, unknown> } | undefined
@@ -190,13 +219,12 @@ function claudeMessages(jsonl: string): CountedMessage[] {
         output: count(usage.output_tokens),
       }),
     }
-    if (typeof message.id === 'string') {
+    if (typeof message?.id === 'string') {
       // Re-inserting keeps the map in first-seen order while the last line's figures win.
-      byMessage.delete(message.id)
-      byMessage.set(message.id, counted)
-    } else anonymous.push(counted)
+      tally.byId.delete(message.id)
+      tally.byId.set(message.id, counted)
+    } else tally.anonymous.push(counted)
   }
-  return [...anonymous, ...byMessage.values()]
 }
 
 /**

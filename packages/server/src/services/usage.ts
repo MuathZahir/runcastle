@@ -1,14 +1,19 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   type AgentRuntime,
   addUsage,
+  type ClaudeTally,
+  claudeTallied,
+  copyClaudeTally,
+  type CountedMessage,
   countedMessages,
   DEFAULT_RUNTIME,
+  newClaudeTally,
   splitOf,
+  tallyClaude,
   type TokenBreakdown,
   type TokenUsage,
-  sumSessionUsage,
   type UsageSplit,
   ZERO_USAGE,
 } from '@runcastle/core'
@@ -32,13 +37,6 @@ type SessionSelect = typeof sessions.$inferSelect
  * or unreadable is "not counted" (null), never an error.
  */
 
-/** One transcript's text, with its Claude Code subagent transcripts beside it. */
-interface TranscriptTexts {
-  texts: string[]
-  /** The newest mtime among the files read — what "has it grown since" compares. */
-  mtime: number
-}
-
 /**
  * Claude Code keeps a session's subagent transcripts at
  * `<dir>/<session-id>/subagents/agent-*.jsonl`, next to `<dir>/<session-id>.jsonl`.
@@ -56,29 +54,93 @@ function subagentTranscripts(path: string, runtime: AgentRuntime): string[] {
   }
 }
 
-/** The texts of a transcript and its subagents', or null when the main file cannot be read. */
-function readTranscriptTexts(path: string, runtime: AgentRuntime): TranscriptTexts | null {
-  let texts: string[]
-  let mtime: number
+/**
+ * What one Claude Code transcript file has counted so far: the bytes read, and
+ * its usage lines folded once per response (the-server-never-freezes decision 4).
+ * A turn's end then parses only the lines the turn wrote. A file that shrank or
+ * was replaced (another inode) is counted again from its start.
+ */
+interface CountedFile {
+  ino: number
+  offset: number
+  tally: ClaudeTally
+}
+
+/** How many transcript files {@link countedFiles} remembers, least recently counted dropped first. */
+const COUNTED_FILES_MAX = 256
+
+const countedFiles = new Map<string, CountedFile>()
+
+/** Forget every file counted so far, for a test. */
+export function forgetCountedTranscripts(): void {
+  countedFiles.clear()
+}
+
+/**
+ * One transcript file's counted messages, as `countedMessages` over its whole
+ * text answers, and its mtime. A Claude Code file is read from where the last
+ * count stopped; the bytes after its last newline (a line still being written)
+ * are counted each time and kept only once a newline ends them. A Codex file is
+ * read whole: its count carries state from line to line, and its files are small.
+ * Throws when the file cannot be read.
+ */
+function fileMessages(path: string, runtime: AgentRuntime): { messages: CountedMessage[]; mtime: number } {
+  if (runtime === 'codex') {
+    const text = readFileSync(path, 'utf8')
+    return { messages: countedMessages(text, runtime), mtime: statSync(path).mtimeMs }
+  }
+  const file = openSync(path, 'r')
   try {
-    texts = [readFileSync(path, 'utf8')]
-    mtime = statSync(path).mtimeMs
+    const stat = fstatSync(file)
+    let counted = countedFiles.get(path)
+    if (!counted || counted.ino !== stat.ino || stat.size < counted.offset) {
+      counted = { ino: stat.ino, offset: 0, tally: newClaudeTally() }
+    }
+    countedFiles.delete(path)
+    countedFiles.set(path, counted)
+    for (const key of countedFiles.keys()) {
+      if (countedFiles.size <= COUNTED_FILES_MAX) break
+      countedFiles.delete(key)
+    }
+    const added = Buffer.alloc(stat.size - counted.offset)
+    readSync(file, added, 0, added.length, counted.offset)
+    const end = added.lastIndexOf(0x0a) + 1
+    if (end > 0) {
+      tallyClaude(counted.tally, added.toString('utf8', 0, end))
+      counted.offset += end
+    }
+    if (end === added.length) return { messages: claudeTallied(counted.tally), mtime: stat.mtimeMs }
+    const withTorn = copyClaudeTally(counted.tally)
+    tallyClaude(withTorn, added.toString('utf8', end))
+    return { messages: claudeTallied(withTorn), mtime: stat.mtimeMs }
+  } finally {
+    closeSync(file)
+  }
+}
+
+/**
+ * The counted messages of a transcript and its subagents' (the main file's
+ * first), with the newest mtime among them; null when the main file cannot be read.
+ */
+function transcriptMessages(path: string, runtime: AgentRuntime): { messages: CountedMessage[]; mtime: number } | null {
+  let main: { messages: CountedMessage[]; mtime: number }
+  try {
+    main = fileMessages(path, runtime)
   } catch {
     return null
   }
+  const messages = [...main.messages]
+  let mtime = main.mtime
   for (const sub of subagentTranscripts(path, runtime)) {
     try {
-      texts.push(readFileSync(sub, 'utf8'))
-      mtime = Math.max(mtime, statSync(sub).mtimeMs)
+      const read = fileMessages(sub, runtime)
+      messages.push(...read.messages)
+      mtime = Math.max(mtime, read.mtime)
     } catch {
       // A subagent file torn away mid-read only loses its own share.
     }
   }
-  return { texts, mtime }
-}
-
-function sumTexts(texts: string[], runtime: AgentRuntime): TokenUsage {
-  return texts.map((text) => sumSessionUsage(text, runtime)).reduce(addUsage, ZERO_USAGE)
+  return { messages, mtime }
 }
 
 /**
@@ -86,8 +148,8 @@ function sumTexts(texts: string[], runtime: AgentRuntime): TokenUsage {
  * null when the transcript cannot be read at all.
  */
 export function readTranscriptUsage(path: string, runtime: AgentRuntime): TokenUsage | null {
-  const read = readTranscriptTexts(path, runtime)
-  return read ? sumTexts(read.texts, runtime) : null
+  const read = transcriptMessages(path, runtime)
+  return read ? read.messages.reduce((sum, m) => addUsage(sum, m.usage), ZERO_USAGE) : null
 }
 
 /** The split a breakdown stores — the usage without its total. */
@@ -213,9 +275,9 @@ export function countConversation(ctx: AppCtx, transcriptPath: string, mode: Cou
     }
     if (mode === 'lazy' ? mtime < countedAt + LAZY_STALE_MS : mtime <= countedAt) return 'unchanged'
   }
-  const read = readTranscriptTexts(transcriptPath, runtime)
+  const read = transcriptMessages(transcriptPath, runtime)
   if (!read) return 'missing'
-  const messages = read.texts.flatMap((text) => countedMessages(text, runtime))
+  const messages = read.messages
   const total = messages.reduce((n, m) => n + m.usage.total, 0)
   if (total < priorConversationTotal(rows)) return 'shrunk'
 
