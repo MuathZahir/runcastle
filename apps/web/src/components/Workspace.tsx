@@ -43,6 +43,7 @@ import {
   agentDriveRefusal,
   isSelfPlanRun,
   lastTestDriveAt,
+  liveSessionLine,
   mergeSummary,
   nextStep,
   shippedAt,
@@ -1187,6 +1188,21 @@ export function Workspace({
           }}
           onBack={() => backInApp(() => onBackToList?.())}
           {...(involvementOpen(feature) ? { involvement: featureInvolvement(feature, involvement) } : {})}
+          // Merge & ship, a line of the "…" sheet while it can fire (merge-from-the-phone
+          // decision 1): the bar has no room for a button. It opens the same confirmation.
+          {...(headerRow.merge && !headerRow.merge.disabled
+            ? {
+                actions: [
+                  {
+                    key: 'merge',
+                    icon: ACTION_ICON.merge,
+                    label: headerRow.merge.label,
+                    ...(headerRow.merge.hint ? { hint: headerRow.merge.hint } : {}),
+                    onClick: () => runAction('merge'),
+                  },
+                ],
+              }
+            : {})}
         />
       ) : (
       <PageTopbar
@@ -1399,8 +1415,10 @@ export function Workspace({
           onConfirm={runMerge}
           // The same act as the conflict card's button, through the same hook —
           // the dialog cannot brief the resolve agent differently (decision 29).
+          // On a phone a live chat's terminal ends only from the computer, so the
+          // dialog offers no Resolve there, as the conflict card says (standing-notices).
           onResolve={
-            conflict
+            conflict && !(phone && liveSessionLine(full.sessions))
               ? () => void resolveConflict.resolve(conflict, liveSession?.id ?? undefined)
               : undefined
           }

@@ -29,7 +29,7 @@ import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
 import { EpicMainStatus } from './EpicMainBar'
-import { EpicMerge } from './project/EpicMerge'
+import { EpicMerge, EpicPhoneBar } from './project/EpicMerge'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -529,11 +529,20 @@ export function ProjectWorkspace({
           "Epics" on the page that lists them all; at most one action; the
           panel toggle. */}
       {phone ? (
-        <PhoneChatBar
-          title={allChats ? 'Epics' : (inFrontTitle ?? 'Epics')}
-          status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
-          onBack={() => backInApp(() => onBackToList?.())}
-        />
+        epicOpen ? (
+          <EpicPhoneBar
+            epic={epicEntry}
+            title={inFrontTitle ?? 'Epics'}
+            status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
+            onBack={() => backInApp(() => onBackToList?.())}
+          />
+        ) : (
+          <PhoneChatBar
+            title={allChats ? 'Epics' : (inFrontTitle ?? 'Epics')}
+            status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
+            onBack={() => backInApp(() => onBackToList?.())}
+          />
+        )
       ) : (
       <PageTopbar
         crumbs={

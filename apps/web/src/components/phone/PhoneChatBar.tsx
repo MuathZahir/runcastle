@@ -30,6 +30,18 @@ export interface PhoneViewChoice {
   hint?: string
 }
 
+/**
+ * An act the bar has no room for, as a line at the top of its "…" sheet
+ * (merge-from-the-phone decision 1): a feature's Merge & ship, an epic's Merge to main.
+ */
+export interface PhoneBarAction {
+  key: string
+  icon: ReactNode
+  label: string
+  hint?: string
+  onClick: () => void
+}
+
 /** A feature's "Involve me in" on the phone: the level, and the pick that saves a new one. */
 export interface PhoneInvolvement {
   value: Involvement
@@ -54,6 +66,7 @@ export function PhoneChatBar({
   onView,
   onBack,
   involvement,
+  actions = [],
 }: {
   title: string
   status?: PhoneChatStatus
@@ -63,6 +76,8 @@ export function PhoneChatBar({
   onBack: () => void
   /** A feature's level, changeable from the "…" sheet; none, and the sheet has no such line. */
   involvement?: PhoneInvolvement
+  /** Acts listed first in the "…" sheet; any one, and the bar has a "…". */
+  actions?: readonly PhoneBarAction[]
 }) {
   const [sheet, setSheet] = useState<'threads' | 'views' | 'involvement' | null>(null)
   const published = useSidebarThreads()
@@ -113,7 +128,7 @@ export function PhoneChatBar({
             <span className={statusClass}>{statusBody}</span>
           ))}
       </div>
-      {(views.length > 0 || involvement) && <IconButton label="More" size="lg" icon={<IconMore />} onClick={() => setSheet('views')} />}
+      {(actions.length > 0 || views.length > 0 || involvement) && <IconButton label="More" size="lg" icon={<IconMore />} onClick={() => setSheet('views')} />}
       {published && (
         <Sheet open={sheet === 'threads'} onClose={close} title={'featureId' in published.scope ? 'Chats' : 'Epics'}>
           {/* First, so it never needs a scroll however long the list (phone-fixes decision 1). */}
@@ -131,7 +146,10 @@ export function PhoneChatBar({
           ))}
         </Sheet>
       )}
-      <Sheet open={sheet === 'views'} onClose={close} label="Views">
+      <Sheet open={sheet === 'views'} onClose={close} label="More">
+        {actions.map((a) => (
+          <SheetRow key={a.key} icon={a.icon} label={a.label} {...(a.hint ? { hint: a.hint } : {})} onClick={after(a.onClick)} />
+        ))}
         {views.map((v) => (
           <SheetRow key={v.view} icon={PANEL_VIEW_ICON[v.view]} label={v.label} {...(v.hint ? { hint: v.hint } : {})} onClick={after(() => onView?.(v.view))} />
         ))}
