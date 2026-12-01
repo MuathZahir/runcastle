@@ -4,6 +4,7 @@ import { IconPlus, LogoMark } from '../icons'
 import type { FeatureListItem, Project } from '../lib/api'
 import { mutationErrorMessage } from '../lib/mutation-errors'
 import { altShortcut } from '../lib/platform'
+import { applyOptimistic, edit, useOptimisticCache, type Optimistic } from '../lib/optimistic'
 import { moveInList, railShortcutIndex, railTiles, type RailTile } from '../lib/project-rail'
 import { pushToast } from '../lib/toast'
 import type { ProjectNavApi } from '../lib/use-project-nav'
@@ -51,6 +52,9 @@ export function useProjectRail(): ProjectRailApi | null {
   return useContext(ProjectRailContext)
 }
 
+/** The open projects' cached list (`project.list`, no input): a key prefix. */
+const PROJECT_LIST = [['project', 'list']]
+
 /** `before` in `ids`' order, positions renumbered: the optimistic answer to a reorder. */
 function reordered(before: Project[], ids: string[]): Project[] {
   const byId = new Map(before.map((p) => [p.id, p]))
@@ -72,7 +76,7 @@ export function ProjectRailProvider({
   children,
 }: {
   nav: ProjectNavApi
-  /** `nav.projects`' feature lists, in the same order (the tab title's queries). */
+  /** `nav.projects`' features in flight, in the same order (from the tab title's overviews). */
   lists: readonly (FeatureListItem[] | undefined)[]
   children: ReactNode
 }) {
@@ -80,31 +84,31 @@ export function ProjectRailProvider({
   const currentId = nav.currentProjectId
   const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId), [projects, lists, currentId])
 
-  const utils = trpc.useUtils()
-  // What the list was before the drop in flight, to put back if the server refuses it.
-  const rollback = useRef<Project[] | null>(null)
+  const queryClient = useOptimisticCache()
+  // The drop in flight's change, to put back if the server refuses it.
+  const change = useRef<Optimistic | null>(null)
   const { mutate } = trpc.project.reorder.useMutation({
     onError: (error) => {
-      if (rollback.current) utils.project.list.setData(undefined, rollback.current)
+      change.current?.rollback()
       pushToast(mutationErrorMessage(error))
     },
     onSettled: () => {
-      rollback.current = null
-      void utils.project.list.invalidate()
+      void change.current?.settle()
+      change.current = null
     },
   })
   // The new order is written to the cache in the same tick as the drop, so the
   // tiles never flash back to the old order while the request is out.
   const reorder = useCallback(
     (projectIds: string[]) => {
-      const before = utils.project.list.getData()
-      if (!before) return
-      void utils.project.list.cancel()
-      rollback.current = before
-      utils.project.list.setData(undefined, reordered(before, projectIds))
+      // Nothing to reorder until the list has loaded.
+      if (!queryClient?.getQueriesData({ queryKey: PROJECT_LIST }).some(([, data]) => data !== undefined)) return
+      change.current = applyOptimistic(queryClient, [
+        edit<Project[]>(PROJECT_LIST, (before) => reordered(before, projectIds)),
+      ])
       mutate({ projectIds })
     },
-    [utils, mutate],
+    [queryClient, mutate],
   )
 
   const { enterProject, goHome, showOpen } = nav

@@ -12,7 +12,7 @@ import type {
 import { DEFAULT_RUNTIME, IN_PLAY_WORKER_STATUSES, newId, usageLimitWords } from '@runcastle/core'
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
-import { sessions, workers } from '../db/schema'
+import { features, sessions, workers } from '../db/schema'
 import { publishLive } from '../services/bus'
 import { stopDocsWatch } from '../services/docs-watch'
 import { emitForSession, emitProject } from '../services/events'
@@ -145,7 +145,34 @@ function setAwaitingInput(ctx: AppCtx, id: string, awaitingInput: boolean): void
     .where(and(eq(sessions.id, id), ne(sessions.awaitingInput, awaitingInput)))
     .returning({ id: sessions.id })
     .all()
-  if (changed.length > 0) publishLive({ kind: 'turn', sessionId: id })
+  if (changed.length > 0) publishTurn(ctx, id)
+}
+
+/**
+ * Push a `turn` signal for a session, carrying its project and feature so the
+ * browser refreshes only what that session belongs to. A session it cannot
+ * find still pushes, unscoped: the browser then refreshes everything, which is
+ * slower but never stale.
+ */
+export function publishTurn(ctx: AppCtx, sessionId: string): void {
+  let scope: { projectId: string | null; featureId: string | null } | undefined
+  try {
+    // A feature's session carries only its feature id; the project comes from the feature.
+    scope = ctx.db
+      .select({ projectId: sql<string | null>`coalesce(${sessions.projectId}, ${features.projectId})`, featureId: sessions.featureId })
+      .from(sessions)
+      .leftJoin(features, eq(features.id, sessions.featureId))
+      .where(eq(sessions.id, sessionId))
+      .get()
+  } catch {
+    scope = undefined
+  }
+  publishLive({
+    kind: 'turn',
+    sessionId,
+    ...(scope?.projectId ? { projectId: scope.projectId } : {}),
+    ...(scope?.featureId ? { featureId: scope.featureId } : {}),
+  })
 }
 
 export interface MarkLiveInput {

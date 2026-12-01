@@ -35,26 +35,55 @@ const FLUSH_MS = 120
 export const HEARTBEAT_MS = 25_000
 
 /**
- * Signals that collapse onto each other. All event signals share one key: the
- * client re-reads through its own cursors, so it only needs to know that
- * *something* changed, not how many times.
+ * What a `live` frame carries: a bus signal, except that an event signal names
+ * every type its window saw (`types`) instead of the one type of its last row.
+ * A signal with no `types` means any type may have changed.
+ */
+export type StreamSignal =
+  | Exclude<LiveSignal, { kind: 'event' }>
+  | (Omit<Extract<LiveSignal, { kind: 'event' }>, 'type'> & { types?: string[] })
+
+/**
+ * The most types one coalesced event signal names. A window that sees more
+ * drops the list altogether, which the client reads as "any type may have
+ * changed" and refetches the whole scope.
+ */
+export const MAX_SIGNAL_TYPES = 24
+
+/**
+ * Signals that collapse onto each other. Event and turn signals collapse per
+ * project and feature, so the client learns every feature that changed in the
+ * window (and refreshes only those); the count of changes does not matter,
+ * since the client re-reads through its own cursors.
  */
 function dedupeKey(s: LiveSignal): string {
   if (s.kind === 'transcript') return `transcript:${s.ticketId}`
   if (s.kind === 'thread') return `thread:${s.threadId}`
-  return 'event'
+  return `${s.kind}:${s.projectId ?? ''}:${s.featureId ?? ''}`
+}
+
+/** Fold a bus signal into what is already pending under its key. */
+export function foldSignal(pending: StreamSignal | undefined, signal: LiveSignal): StreamSignal {
+  if (signal.kind !== 'event') return signal
+  const { type, ...rest } = signal
+  const before = pending?.kind === 'event' ? pending.types : []
+  if (!before) return rest
+  if (before.includes(type)) return { ...rest, types: before }
+  if (before.length >= MAX_SIGNAL_TYPES) return rest
+  return { ...rest, types: [...before, type] }
 }
 
 stream.get('/', (c) =>
   streamSSE(c, async (sse) => {
-    const pending = new Map<string, LiveSignal>()
+    const pending = new Map<string, StreamSignal>()
     let done = false
 
     const stop = (): void => {
       done = true
     }
     const unsubscribe = subscribeLive((signal) => {
-      pending.set(dedupeKey(signal), signal)
+      const key = dedupeKey(signal)
+      pending.set(key, foldSignal(pending.get(key), signal))
     })
 
     sse.onAbort(stop)

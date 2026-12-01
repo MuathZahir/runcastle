@@ -31,7 +31,9 @@ piece with made-up props, or the whole screen with the server faked at the
 labelled "Design · states", styled apart from the product; each state a visible
 button, the current one marked; the state in the address as `?state=<name>`; a
 theme toggle where the project has themes; the Tweaks folded in. A single-state
-page needs none.
+page needs none. Switch states and tweaks in place, the address updated with
+`history.replaceState`, never by reloading the page: a reload fetches the whole
+page again, and the human waits for it.
 
 A design page is a dead end: intercept links and router navigation and do
 nothing. A flow is one page per screen. In runcastle's own repo start from

@@ -493,18 +493,18 @@ describe('a feature whose lead replied with work left running (threads-open-fast
     const [row] = await caller.feature.list({ projectId })
     const full = await caller.feature.get({ id: featureId })
     const thread = (await caller.thread.list({ featureId }))[0]
-    return { working: [row!.working, full.working], need: [row!.need, full.need], background: row!.leadInBackground, thread: thread!.state }
+    return { working: [row!.working, full.working], need: [row!.need, full.need], thread: thread!.state }
   }
 
   it('reads as working in every status, and the chat still reads its turn as over', async () => {
     const id = await replied('The tests are running, and I will commit once they are green.')
-    expect(await reads()).toEqual({ working: [true, true], need: [null, null], background: true, thread: 'working' })
+    expect(await reads()).toEqual({ working: [true, true], need: [null, null], thread: 'working' })
     expect((await caller.thread.view({ threadId: id })).state).toBe('idle')
   })
 
   it('needs nobody when the reply ends on a question but the lead called no wait_for_you (needs-you decision 2)', async () => {
     await replied('The server is up. Shall I carry on?')
-    expect(await reads()).toEqual({ working: [false, false], need: [null, null], background: false, thread: 'idle' })
+    expect(await reads()).toEqual({ working: [false, false], need: [null, null], thread: 'idle' })
   })
 
   it('needs the human while its work still runs once it calls wait_for_you (needs-you decision 18)', async () => {

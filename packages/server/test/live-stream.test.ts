@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
-import streamApp from '../src/routes/stream'
+import streamApp, { foldSignal, MAX_SIGNAL_TYPES } from '../src/routes/stream'
 import { liveSubscriberCount, publishLive, subscribeLive } from '../src/services/bus'
 import { emit, emitProject } from '../src/services/events'
 import { makeTestCtx } from './helpers/db'
@@ -77,8 +77,8 @@ describe('live bus', () => {
     off()
 
     expect(seen).toEqual([
-      { kind: 'event', projectId, featureId, eventId: e.id },
-      { kind: 'event', projectId, featureId: undefined, eventId: e.id + 1 },
+      { kind: 'event', projectId, featureId, eventId: e.id, type: 'spec.written' },
+      { kind: 'event', projectId, featureId: undefined, eventId: e.id + 1, type: 'project.renamed' },
     ])
   })
 
@@ -157,5 +157,55 @@ describe('GET /api/stream', () => {
     // them onto the single `transcript:t1` dedupe key.
     expect(frames).toBeLessThan(5)
     await sse.disconnect()
+  })
+
+  it('keeps one signal per feature in a window, naming every type it saw', async () => {
+    const projectId = seedProject(ctx).id
+    const other = seedFeature(ctx, projectId).id
+    const res = await mount().request('/api/stream')
+    const sse = sseReader(res)
+    await sse.until((t) => t.includes('event: ready'))
+
+    // Within one flush window: two features of one project, two types each.
+    publishLive({ kind: 'event', projectId, featureId, eventId: 1, type: 'worker.status' })
+    publishLive({ kind: 'event', projectId, featureId: other, eventId: 2, type: 'design.shown' })
+    publishLive({ kind: 'event', projectId, featureId, eventId: 3, type: 'session.tokens_counted' })
+    publishLive({ kind: 'event', projectId, featureId, eventId: 4, type: 'worker.status' })
+
+    const text = await sse.until((t) => t.includes(other) && t.includes('session.tokens_counted'))
+    const frames = text
+      .split('\n')
+      .filter((line) => line.startsWith('data: {"kind":"event"'))
+      .map((line) => JSON.parse(line.slice('data: '.length)))
+    expect(frames).toEqual(
+      expect.arrayContaining([
+        { kind: 'event', projectId, featureId, eventId: 4, types: ['worker.status', 'session.tokens_counted'] },
+        { kind: 'event', projectId, featureId: other, eventId: 2, types: ['design.shown'] },
+      ]),
+    )
+    await sse.disconnect()
+  })
+})
+
+describe('foldSignal', () => {
+  it('names every type up to its cap, and past it drops the list so the client refetches the whole scope', () => {
+    let pending = undefined as ReturnType<typeof foldSignal> | undefined
+    for (let i = 0; i < MAX_SIGNAL_TYPES; i++) {
+      pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: i, type: `t.${i}` })
+    }
+    expect(pending?.kind === 'event' && pending.types?.length).toBe(MAX_SIGNAL_TYPES)
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 99, type: 't.0' })
+    expect(pending?.kind === 'event' && pending.types?.length).toBe(MAX_SIGNAL_TYPES)
+
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 100, type: 'feature.status_changed' })
+    expect(pending).toEqual({ kind: 'event', projectId: 'p', eventId: 100 })
+    // Once dropped, the list stays dropped for the rest of the window.
+    pending = foldSignal(pending, { kind: 'event', projectId: 'p', eventId: 101, type: 't.0' })
+    expect(pending?.kind === 'event' && pending.types).toBeUndefined()
+  })
+
+  it('passes turn signals through with their scope', () => {
+    const turn = { kind: 'turn', sessionId: 's', projectId: 'p', featureId: 'f' } as const
+    expect(foldSignal(undefined, turn)).toEqual(turn)
   })
 })

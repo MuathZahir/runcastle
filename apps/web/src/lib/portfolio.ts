@@ -1,6 +1,6 @@
-import type { FeatureListItem, Project } from './api'
+import type { FeatureListItem, Project, ProjectOverview } from './api'
 import { needsMe } from './feature-ui/sidebar'
-import { projectStats, type ProjectStats } from './projects'
+import { overviewOf, projectStats, type ProjectStats } from './projects'
 
 /**
  * What the All projects page shows for each open project
@@ -32,21 +32,23 @@ export interface PortfolioEntry {
   waiting: WaitingFeature[]
   /** What runs. */
   running: FeatureListItem[]
-  /** The project's feature list has not answered yet. */
+  /** The project's overview has not answered yet. */
   loading: boolean
 }
 
 /**
- * One entry per project, in the given order. `lists[i]` is project i's
- * feature list, `undefined` while it loads (a loading project is a quiet line
- * until it says otherwise).
+ * One entry per project, in the given order. `overviews[i]` is project i's
+ * overview, `undefined` while it loads (a loading project is a quiet line
+ * until it says otherwise). Waiting and running features are all in flight,
+ * so the overview's active rows hold every one of them.
  */
 export function portfolioEntries(
   projects: Project[],
-  lists: Array<FeatureListItem[] | undefined>,
+  overviews: Array<ProjectOverview | undefined>,
 ): PortfolioEntry[] {
   return projects.map((project, i) => {
-    const features = lists[i] ?? []
+    const overview = overviews[i] ?? overviewOf([])
+    const features = overview.active
     const waiting = features.flatMap((feature) => {
       const n = needsMe(feature)
       return n ? [{ feature, words: n.why }] : []
@@ -55,10 +57,10 @@ export function portfolioEntries(
     return {
       project,
       kind: waiting.length > 0 || running.length > 0 ? 'card' : 'line',
-      stats: projectStats(features),
+      stats: projectStats(overview),
       waiting,
       running,
-      loading: lists[i] === undefined,
+      loading: overviews[i] === undefined,
     }
   })
 }

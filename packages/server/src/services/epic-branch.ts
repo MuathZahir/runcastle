@@ -17,6 +17,7 @@ import { claudeTranscriptPath } from '../threads/side-channels'
 import { emitForSession, emitProject } from './events'
 import * as git from './git'
 import { getProjectById, requireProjectById } from './repo'
+import { busyOf, cleanupDone, whileMerging } from './busy'
 
 /**
  * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
@@ -131,6 +132,8 @@ export interface ProjectChatPlace {
  */
 export async function projectChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
   const base = await epicMain(ctx, project)
+  // A Complete's cleanup still removing this epic's folder finishes first.
+  await cleanupDone({ threadId: row.id })
   if (row.epicBranch || isEpic(ctx, row.id)) {
     const branch = await claimEpicBranch(ctx, project, row.id)
     const worktreePath = await git.ensureEpicWorktree(project, branch, base)
@@ -236,7 +239,11 @@ export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.Epic
   const main = await epicMain(ctx, project)
   if (!row.epicBranch) return { ok: true, merged: false, target: main }
   const features = offMainNow(ctx, project, row).features
-  const res = await git.mergeEpicToMain(project, row.epicBranch, main)
+  const owner = { threadId: id }
+  if (busyOf(owner)?.kind === 'merging') throw new GateError('This epic is already merging to main')
+  // The note lets a reload show "Merging…" (merge-answers-right-away decision 7).
+  const branch = row.epicBranch
+  const res = await whileMerging(ctx, owner, 'Merging…', () => git.mergeEpicToMain(project, branch, main))
   const name = chatNameOf(ctx, id)
   if (res.ok && res.merged) {
     emitForSession(ctx, row, {

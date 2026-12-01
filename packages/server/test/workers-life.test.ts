@@ -1,4 +1,5 @@
 import { createServer, type Server } from 'node:net'
+import { allCleanupsDone } from '../src/services/busy'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -560,6 +561,7 @@ describe('cleanup', () => {
     commitIn(folderOf(first), 'header.txt', 'header\n', 'feat: header')
 
     await archiveFeature(ctx, feature.id)
+    await allCleanupsDone()
     expect(existsSync(folder!)).toBe(false)
     expect(git(repo, 'branch', '--list', branch!)).toBe('')
     expect(git(repo, 'log', '--format=%s', feature.branch)).toContain('feat: header')
@@ -587,6 +589,7 @@ describe('cleanup', () => {
     await toolLandWorker(ctx, leadSession(), { workerId: id })
 
     expect(await mergeFeatureFlow(ctx, feature.id)).toMatchObject({ ok: true })
+    await allCleanupsDone()
     expect(getWorker(ctx, id)?.status).toBe('landed')
   })
 

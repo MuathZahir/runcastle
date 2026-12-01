@@ -610,6 +610,13 @@
       "when": 1795848378977,
       "tag": "0086_epic_branch",
       "breakpoints": true
+    },
+    {
+      "idx": 87,
+      "version": "6",
+      "when": 1796042008866,
+      "tag": "0087_sessions_indexes",
+      "breakpoints": true
     }
   ]
 }

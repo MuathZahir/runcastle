@@ -47,12 +47,12 @@ import {
   markAwaitingInput,
   markSessionEnded,
   markSessionLive,
+  publishTurn,
   setLimitHold,
   setSessionModel,
   setSessionTitle,
 } from '../launcher/sessions'
 import { OWN_GROUP, stopProcessTree } from '../pty/kill-tree'
-import { publishLive } from '../services/bus'
 import { emitForSession } from '../services/events'
 import { rosterConfig } from '../services/model-discovery'
 import { clearSentMemory } from '../mcp/sent-memory'
@@ -98,7 +98,7 @@ import { workerStallBounds, workerTurnSlot } from '../workers/service'
 import { acpLaunchFor, resolvedThreadRun } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
-import { appendThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
+import { appendThreadEvent, findLastThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
 import { adapterLists, catalogEntry, labelKey, LONG_CONTEXT, readModelCatalog, threadModels, writeModelCatalog } from './model-catalog'
 import { namesItsSubject, runtimeMayName, threadAbout, threadName } from './naming'
 import { seedFromTranscript } from './read'
@@ -1125,7 +1125,7 @@ class Host implements AgentHost {
     const prefix = events.slice(0, turnEndIndex(events, at)).filter((e) => e.type !== 'process')
     const model = row.model ? { model: { id: row.model, runtime: row.runtime ?? DEFAULT_RUNTIME } } : {}
     const created = assignEpicColor(this.ctx, createSessionRow(this.ctx, { projectId: row.projectId, kind: 'project', worktreePath: row.worktreePath, ...model }))
-    seedThreadLog(created.id, prefix)
+    seedThreadLog(created.id, prefix, row.id)
     appendThreadEvent(created.id, { type: 'branched', from: threadName(row, readThreadEvents(row.id), threadAbout(this.ctx, row.featureId)) })
     const point = lastAgentMessageId(prefix)
     if (point && point !== 'unknown' && row.ccSessionId) writePendingFork(created.id, { open: { from: row.ccSessionId, messageId: point } })
@@ -1463,7 +1463,7 @@ class Host implements AgentHost {
     // process event (the idle stop logs one half an hour after the cache last warmed), nor a
     // prompt (the one this start is for is already logged, and a prompt is no model call).
     const reopens = row.kind === 'chat' && !!row.featureId && !!row.ccSessionId && !readPendingFork(row.id).open
-    const lastActiveAt = reopens ? readThreadEvents(row.id).findLast((e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
+    const lastActiveAt = reopens ? findLastThreadEvent(row.id, (e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
     const t: Thread = {
       id: row.id,
       state: 'starting',
@@ -1772,7 +1772,7 @@ class Host implements AgentHost {
     item.logged = true
     // A message moves the turn the header and the sidebar read off the log:
     // they move now, not at the turn's start.
-    publishLive({ kind: 'turn', sessionId: threadId })
+    publishTurn(this.ctx, threadId)
   }
 
   /**
@@ -1784,7 +1784,7 @@ class Host implements AgentHost {
    */
   private logAwaits(threadId: string, body: ThreadEventBody): void {
     appendThreadEvent(threadId, body)
-    publishLive({ kind: 'turn', sessionId: threadId })
+    publishTurn(this.ctx, threadId)
   }
 
   /** Log a held prompt and keep its text, on disk, ahead of the thread's next prompt. */
@@ -2298,7 +2298,7 @@ class Host implements AgentHost {
     if (t.turn || t.turnEndedAt === undefined || t.tasks.length === 0 || t.agents.length > 0) return
     const left = t.turnEndedAt + this.backgroundWindowMs - Date.now()
     if (left <= 0) return
-    t.windowEnds = setTimeout(() => publishLive({ kind: 'turn', sessionId: t.id }), left)
+    t.windowEnds = setTimeout(() => publishTurn(this.ctx, t.id), left)
     t.windowEnds.unref?.()
   }
 

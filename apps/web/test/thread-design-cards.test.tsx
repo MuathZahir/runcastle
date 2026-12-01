@@ -109,7 +109,7 @@ describe('the plan and design cards in a thread', () => {
 
   it('in an orchestrator chat, draws the cards of the feature each names, the plan card saying which, and opens that feature on its view', async () => {
     const links: FeatureLinks = {
-      features: [{ ...listItem({ id: 'f9', slug: 'f9-slug' }), oneLiner: 'The chat owns this one.' }],
+      features: [listItem({ id: 'f9', slug: 'f9-slug' })],
       openFeature: vi.fn(),
     }
     const items: ThreadItem[] = [

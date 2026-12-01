@@ -1,18 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
-import {
-  createSessionRow,
-  markAgentWorking,
-  markAwaitingInput,
-  markSessionEnded,
-  markSessionLive,
-} from '../src/launcher/sessions'
 import { emit } from '../src/services/events'
-import { list } from '../src/services/features'
+import { list, overview } from '../src/services/features'
+import { featureDependencies } from '../src/db/schema'
 import { listByFeature } from '../src/services/tickets'
 import { storeTickets, updateTicket } from './helpers/tickets'
 import { makeTestCtx } from './helpers/db'
-import { seedFeature, seedHostReview, seedProject } from './helpers/fixtures'
+import { seedFeature, seedProject } from './helpers/fixtures'
 
 /**
  * improve-features-section ticket 2 — the sidebar row's relative activity stamp
@@ -43,17 +37,6 @@ describe('feature.list lastActivityAt', () => {
 
     const [item] = list(ctx, projectId)
     expect(item.lastActivityAt).toBe(1_700_000_000_000)
-  })
-
-  it('counts each feature’s workers at work: working or queued, never one that is done, failed or waiting on you', () => {
-    const busy = seedFeature(ctx, projectId, { slug: 'busy' })
-    const idle = seedFeature(ctx, projectId, { slug: 'idle' })
-    for (const status of ['working', 'queued', 'needs-you', 'handed-back', 'landed', 'failed'] as const) seedHostReview(ctx, busy, '/repo', status)
-    seedHostReview(ctx, idle, '/repo', 'dropped')
-
-    const byId = new Map(list(ctx, projectId).map((f) => [f.id, f.workersWorking]))
-    expect(byId.get(busy.id)).toBe(2)
-    expect(byId.get(idle.id)).toBe(0)
   })
 
   it('scopes activity to its own feature', () => {
@@ -104,77 +87,79 @@ describe('feature.list ticketCounts', () => {
   })
 })
 
-describe('feature.list liveSession', () => {
+/**
+ * updates-fetch-only-what-changed decision 4 — a live update resends only the
+ * rows it moved, and the list leaves out what no screen reads from it.
+ */
+describe('feature.list rows', () => {
   let ctx: AppCtx
   let projectId: string
-  let featureId: string
-
-  const liveSession = (): ReturnType<typeof list>[number]['liveSession'] =>
-    list(ctx, projectId)[0].liveSession
-
-  function openSession(): string {
-    return createSessionRow(ctx, { featureId, kind: 'chat', worktreePath: '/wt' }).id
-  }
 
   beforeEach(async () => {
     ctx = await makeTestCtx()
     projectId = seedProject(ctx).id
-    featureId = seedFeature(ctx, projectId).id
   })
 
-  it('is null for a feature with no session at all', () => {
-    expect(liveSession()).toBeNull()
+  it('narrows to the asked rows, each the row the full list carries', () => {
+    const a = seedFeature(ctx, projectId, { slug: 'a', createdAt: 1_000 })
+    const b = seedFeature(ctx, projectId, { slug: 'b', createdAt: 2_000, status: 'shipped' })
+    seedFeature(ctx, projectId, { slug: 'c', createdAt: 3_000 })
+    emit(ctx, b.id, { type: 'x', message: 'work' })
+
+    const full = new Map(list(ctx, projectId).map((f) => [f.id, f]))
+    const rows = list(ctx, projectId, { ids: [a.id, b.id] })
+    expect(rows.map((f) => f.id)).toEqual([b.id, a.id])
+    for (const row of rows) expect(row).toEqual(full.get(row.id))
   })
 
-  it('reports a terminal that is still launching as working, not waiting', () => {
-    openSession()
-    expect(liveSession()).toEqual({ status: 'launching', awaitingInput: false })
+  it('answers nothing for ids it does not know or another project’s features', () => {
+    const theirs = seedFeature(ctx, seedProject(ctx).id, { slug: 'theirs' })
+    seedFeature(ctx, projectId, { slug: 'mine' })
+    expect(list(ctx, projectId, { ids: ['feat_nope', theirs.id] })).toEqual([])
   })
 
-  it('reports a live session, and whether its agent is waiting on the human', () => {
-    const sessionId = openSession()
-    markSessionLive(ctx, sessionId)
-    expect(liveSession()).toEqual({ status: 'live', awaitingInput: false })
-
-    markAwaitingInput(ctx, sessionId)
-    expect(liveSession()).toEqual({ status: 'live', awaitingInput: true })
-
-    markAgentWorking(ctx, sessionId)
-    expect(liveSession()).toEqual({ status: 'live', awaitingInput: false })
+  it('keeps to the features in flight when asked', () => {
+    const active = seedFeature(ctx, projectId, { slug: 'a' })
+    seedFeature(ctx, projectId, { slug: 'b', status: 'shipped' })
+    seedFeature(ctx, projectId, { slug: 'c', status: 'draft' })
+    expect(list(ctx, projectId, { activeOnly: true }).map((f) => f.id)).toEqual([active.id])
   })
 
-  it('clears entirely when the session ends, whatever the turn was left at', () => {
-    const sessionId = openSession()
-    markSessionLive(ctx, sessionId)
-    markAwaitingInput(ctx, sessionId)
-
-    markSessionEnded(ctx, sessionId)
-    expect(liveSession()).toBeNull()
+  it('leaves out the fields no screen reads from the list', () => {
+    seedFeature(ctx, projectId, { oneLiner: 'a long one-liner', brief: 'a brief' })
+    const [row] = list(ctx, projectId)
+    for (const field of ['oneLiner', 'brief', 'stoppedAt', 'lastHumanMessageAt', 'lastDispatchAt']) {
+      expect(row).not.toHaveProperty(field)
+    }
   })
 
-  it('scopes the session to its own feature', () => {
-    const other = seedFeature(ctx, projectId, { slug: 'other' })
-    createSessionRow(ctx, { featureId: other.id, kind: 'chat', worktreePath: '/wt' })
+  it('still marks a shipped dependency as satisfied for the feature that waits on it', () => {
+    const base = seedFeature(ctx, projectId, { slug: 'base', status: 'shipped' })
+    const next = seedFeature(ctx, projectId, { slug: 'next', status: 'draft' })
+    ctx.db.insert(featureDependencies).values({ dependentId: next.id, dependencyId: base.id, createdAt: 1 }).run()
+    const [row] = list(ctx, projectId, { ids: [next.id] })
+    expect(row.dependsOn).toEqual([expect.objectContaining({ slug: 'base', satisfied: true })])
+  })
+})
 
-    const byId = new Map(list(ctx, projectId).map((f) => [f.id, f.liveSession]))
-    expect(byId.get(other.id)).not.toBeNull()
-    expect(byId.get(featureId)).toBeNull()
+describe('feature.overview', () => {
+  it('counts the project’s features and carries only the rows in flight', async () => {
+    const ctx = await makeTestCtx()
+    const projectId = seedProject(ctx).id
+    const active = seedFeature(ctx, projectId, { slug: 'a' })
+    seedFeature(ctx, projectId, { slug: 'b', status: 'shipped' })
+    seedFeature(ctx, projectId, { slug: 'c', status: 'shipped' })
+    seedFeature(ctx, projectId, { slug: 'd', status: 'draft' })
+
+    const view = overview(ctx, projectId)
+    expect(view.total).toBe(4)
+    expect(view.shipped).toBe(2)
+    expect(view.active.map((f) => f.id)).toEqual([active.id])
+    expect(view.active[0]).toEqual(list(ctx, projectId, { ids: [active.id] })[0])
   })
 
-  it('prefers the session that reached live over one still launching', () => {
-    const first = openSession()
-    markSessionLive(ctx, first)
-    markAwaitingInput(ctx, first)
-    openSession()
-
-    expect(liveSession()).toEqual({ status: 'live', awaitingInput: true })
-  })
-
-  // design-mode ticket 12: a drive's scenario chat is docked to the drive, so
-  // the rail never files the feature under Agent working for it.
-  it('does not count a live scenario chat as the feature’s session', () => {
-    const scenario = createSessionRow(ctx, { featureId, kind: 'scenario', worktreePath: '/wt' }).id
-    markSessionLive(ctx, scenario)
-    expect(liveSession()).toBeNull()
+  it('is empty for a project with no features', async () => {
+    const ctx = await makeTestCtx()
+    expect(overview(ctx, seedProject(ctx).id)).toEqual({ total: 0, shipped: 0, active: [] })
   })
 })

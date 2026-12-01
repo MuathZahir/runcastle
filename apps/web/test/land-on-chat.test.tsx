@@ -184,6 +184,7 @@ describe('every launch site lands', () => {
     expect(sites.map(rel).sort()).toEqual([
       'components/Workspace.tsx',
       'components/review/drive-parts.tsx',
+      'components/workspace/use-start-draft.ts',
       'lib/use-resolve-conflict.ts',
     ])
   })

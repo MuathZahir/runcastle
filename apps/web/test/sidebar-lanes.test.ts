@@ -14,7 +14,7 @@ const failed = listItem({
   id: 'failed',
   ticketCounts: { total: 2, pending: 0, burning: 0, done: 1, failed: 1, cancelled: 0 },
 })
-const burning = listItem({ id: 'burning', workersWorking: 1, working: true })
+const burning = listItem({ id: 'burning', working: true })
 const building = listItem({ id: 'building' })
 const draft = listItem({ id: 'draft', status: 'draft' })
 const shipped = listItem({ id: 'shipped', status: 'shipped' })
@@ -30,7 +30,7 @@ describe('a lead that replied with work left running', () => {
   })
 
   it('needs you once it said so, whatever still runs (decision 18)', () => {
-    const f = listItem({ id: 'tests', working: true, workersWorking: 1, need: need('Plan ready for your yes') })
+    const f = listItem({ id: 'tests', working: true, need: need('Plan ready for your yes') })
     expect(sidebarLanes([f]).inbox.map((x) => x.id)).toEqual(['tests'])
   })
 })

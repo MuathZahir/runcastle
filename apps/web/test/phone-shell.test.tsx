@@ -280,7 +280,9 @@ describe('runcastle on a phone', () => {
       need: null,
     })
     render(<Root path={`/p/${PROJECT_ID}/chat?thread=th_new`} threads={[thread('th_new', 'Plan the export', 2), thread('th_old', 'Audit the journal', 1)]} />)
-    fireEvent.click(await screen.findByRole('button', { name: /— switch chat$/ }))
+    // By the epic's own title: the bar is swapped for the epic's once the chat in front is known,
+    // and a sheet opened on the bar before it would close with it.
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan the export — switch chat' }))
     const sheet = screen.getByRole('dialog', { name: 'Epics' })
     // First, above every thread, so it needs no scroll (phone-fixes decision 1).
     expect(within(sheet).getAllByRole('button')[0]?.textContent).toBe('New')

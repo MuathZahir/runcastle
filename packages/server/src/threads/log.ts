@@ -1,6 +1,6 @@
-import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { ThreadEvent, type ThreadEventBody } from '@runcastle/core'
+import { DiffLine, ThreadEvent, type ThreadEventBody } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
 import { publishLive } from '../services/bus'
 
@@ -19,6 +19,49 @@ export function threadLogPath(threadId: string): string {
 /** Whether the thread has a log at all; a terminal-era conversation has none. */
 export function hasThreadLog(threadId: string): boolean {
   return existsSync(threadLogPath(threadId))
+}
+
+type TurnEnded = Extract<ThreadEventBody, { type: 'turn_ended' }>
+
+/**
+ * Where a turn end's diff text lives (chats-open-fast decision 3): one small
+ * file per turn end beside the log, so the log itself stays small enough to
+ * page. `id` is the event's `diffs`.
+ */
+function turnDiffsPath(threadId: string, id: string): string {
+  return join(sessionDir(threadId), 'turn-diffs', `${id}.json`)
+}
+
+/**
+ * A turn end as the log keeps it: its files' diff lines written to their own
+ * file first, the event keeping each file's name and counts and naming that
+ * file. A turn end with no lines is kept as it is.
+ */
+function withDiffsSaved(threadId: string, body: TurnEnded, index: number): TurnEnded {
+  if (!body.files?.some((f) => f.lines?.length)) return body
+  const id = `${index}-${Date.now().toString(36)}`
+  const path = turnDiffsPath(threadId, id)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify({ files: body.files.map((f) => f.lines ?? []) }))
+  return { ...body, files: body.files.map(({ lines: _lines, ...f }) => f), diffs: id }
+}
+
+/**
+ * The diff lines of the `file`th file of a logged turn end: from the event
+ * itself (a log written before the lines moved out), or from the file its
+ * `diffs` names. Null when neither has them.
+ */
+export function turnDiffLines(threadId: string, e: Extract<ThreadEvent, { type: 'turn_ended' }>, file: number): DiffLine[] | null {
+  const inline = e.files?.[file]?.lines
+  if (inline) return inline
+  if (!e.diffs) return null
+  try {
+    const saved = JSON.parse(readFileSync(turnDiffsPath(threadId, e.diffs), 'utf8')) as { files?: unknown[] }
+    const parsed = DiffLine.array().safeParse(saved.files?.[file])
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -47,12 +90,15 @@ function states(): Map<string, LogState> {
   return g[STATE_KEY]
 }
 
-/** The thread's state, recovering the next index from the file on first use. */
+/**
+ * The thread's state, recovering the next index from the file's last event on
+ * first use: a write never needs the rest of the log.
+ */
 function stateFor(threadId: string): LogState {
   let state = states().get(threadId)
   if (!state) {
-    const events = readThreadEvents(threadId)
-    state = { next: events.length ? events[events.length - 1].i + 1 : 0 }
+    const last = findLastThreadEvent(threadId, () => true)
+    state = { next: last ? last.i + 1 : 0 }
     states().set(threadId, state)
   }
   return state
@@ -111,7 +157,8 @@ export function appendThreadEvent(threadId: string, body: ThreadEventBody): Thre
     return pending.event
   }
   flushThreadLog(threadId)
-  const event = { ...body, i: state.next++, at: Date.now() } as ThreadEvent
+  const kept = body.type === 'turn_ended' ? withDiffsSaved(threadId, body, state.next) : body
+  const event = { ...kept, i: state.next++, at: Date.now() } as ThreadEvent
   if (key) {
     const timer = setTimeout(() => flushThreadLog(threadId), CHUNK_COALESCE_MS)
     timer.unref?.()
@@ -123,11 +170,19 @@ export function appendThreadEvent(threadId: string, body: ThreadEventBody): Thre
 /**
  * Start a new thread's log with `events` (a branch's copy of the conversation
  * it came from), re-indexed from 0 and keeping their times, so the copied turns
- * read back as long as they took.
+ * read back as long as they took. The diff files the copied turn ends name are
+ * copied from `from`, the thread they came from.
  */
-export function seedThreadLog(threadId: string, events: readonly ThreadEvent[]): void {
+export function seedThreadLog(threadId: string, events: readonly ThreadEvent[], from?: string): void {
   const path = threadLogPath(threadId)
   mkdirSync(dirname(path), { recursive: true })
+  for (const e of events) {
+    if (e.type !== 'turn_ended' || !e.diffs || !from) continue
+    const source = turnDiffsPath(from, e.diffs)
+    if (!existsSync(source)) continue
+    mkdirSync(dirname(turnDiffsPath(threadId, e.diffs)), { recursive: true })
+    copyFileSync(source, turnDiffsPath(threadId, e.diffs))
+  }
   writeFileSync(path, events.map((e, i) => `${JSON.stringify({ ...e, i })}\n`).join(''))
   states().set(threadId, { next: events.length })
   tails().delete(path)
@@ -138,16 +193,68 @@ export function seedThreadLog(threadId: string, events: readonly ThreadEvent[]):
 interface Tail {
   events: ThreadEvent[]
   offset: number
+  /** When it was last read, so a log in use is never dropped. */
+  readAt: number
 }
 
 const TAILS_KEY = Symbol.for('runcastle.threads.log.tails')
 type GlobalWithTails = typeof globalThis & { [TAILS_KEY]?: Map<string, Tail> }
 
-/** Keyed by path: a thread's log is reached by a data dir as well as an id. */
+/**
+ * Keyed by path: a thread's log is reached by a data dir as well as an id.
+ * Least recently read first: {@link loggedEvents} moves a log to the end on
+ * every read and evicts from the front once the logs held pass
+ * {@link THREAD_LOG_CACHE_BYTES}, sparing the logs in use.
+ */
 function tails(): Map<string, Tail> {
   const g = globalThis as GlobalWithTails
   if (!g[TAILS_KEY]) g[TAILS_KEY] = new Map()
   return g[TAILS_KEY]
+}
+
+/**
+ * How many bytes of log files the parsed-events cache holds before it drops the
+ * least recently read (the-server-never-freezes decision 3). The chats the lists
+ * and watchers read every minute (the orchestrator's and the active features')
+ * fit well inside it; a chat outside it is read again from disk when asked for.
+ */
+export const THREAD_LOG_CACHE_BYTES = 256 * 1024 * 1024
+
+/**
+ * A log read this recently is in use and stays past the size: the lists and
+ * watchers read their chats every minute, and dropping one of those would make
+ * every pass parse it again from disk. Only the logs nothing reads go.
+ */
+export const THREAD_LOG_IN_USE_MS = 10 * 60_000
+
+let cacheBytes = THREAD_LOG_CACHE_BYTES
+let inUseMs = THREAD_LOG_IN_USE_MS
+
+/** Change the cache's size and what counts as in use, for a test; `undefined` puts each back. */
+export function setThreadLogCache(size: { bytes?: number; inUseMs?: number } = {}): void {
+  cacheBytes = size.bytes ?? THREAD_LOG_CACHE_BYTES
+  inUseMs = size.inUseMs ?? THREAD_LOG_IN_USE_MS
+}
+
+/** The logs the cache holds now, least recently read first: for a test. */
+export function cachedThreadLogs(): string[] {
+  return [...tails().keys()]
+}
+
+/** Drop the least recently read logs until the cache fits, never `keep` (the one just read) nor a log in use. */
+function evictTails(keep: string): void {
+  const map = tails()
+  let total = 0
+  for (const t of map.values()) total += t.offset
+  const usedSince = Date.now() - inUseMs
+  for (const [path, t] of map) {
+    if (total <= cacheBytes) break
+    // Least recently read first: from here on every log is in use.
+    if (t.readAt > usedSince) break
+    if (path === keep) continue
+    map.delete(path)
+    total -= t.offset
+  }
 }
 
 /** The event on a line, or null for one that does not parse: a write torn by a crash, a hand edit. */
@@ -178,10 +285,11 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
     return []
   }
   let tail = tails().get(path)
-  if (!tail || size < tail.offset) {
-    tail = { events: [], offset: 0 }
-    tails().set(path, tail)
-  }
+  if (!tail || size < tail.offset) tail = { events: [], offset: 0, readAt: 0 }
+  tail.readAt = Date.now()
+  // Most recently read last: eviction takes from the front.
+  tails().delete(path)
+  tails().set(path, tail)
   if (size === tail.offset) return tail.events
   const added = Buffer.alloc(size - tail.offset)
   const file = openSync(path, 'r')
@@ -196,6 +304,7 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
     if (event) tail.events.push(event)
   }
   tail.offset += end
+  if (end > 0) evictTails(path)
   const last = end < added.length ? parseLine(added.toString('utf8', end)) : null
   return last ? [...tail.events, last] : tail.events
 }
@@ -209,4 +318,79 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
 export function readThreadEvents(threadId: string, after?: number): ThreadEvent[] {
   const events = loggedEvents(threadId)
   return after === undefined ? [...events] : events.filter((e) => e.i > after)
+}
+
+/**
+ * A thread's log as {@link readThreadEvents} reads it, without the copy: for a
+ * reader that only looks. Never change or keep the array: it is the cache's own.
+ */
+export function threadLogEvents(threadId: string): readonly ThreadEvent[] {
+  return loggedEvents(threadId)
+}
+
+/** How much of a log {@link findLastThreadEvent} reads at a time, from the end. */
+const BACKWARD_CHUNK = 64 * 1024
+
+/**
+ * A log's lines from the last to the first, read from the end a chunk at a
+ * time, so a reader after the last few never reads the rest. The bytes after
+ * the last newline (a line still being written) come first, as
+ * {@link loggedEvents} reads them too.
+ */
+function* linesFromEnd(path: string): Generator<string> {
+  let file: number
+  try {
+    file = openSync(path, 'r')
+  } catch {
+    return
+  }
+  try {
+    let pos = fstatSync(file).size
+    /** The pieces, in file order, of a line whose beginning lies before `pos`: joined once, when its start is found. */
+    let carry: Buffer[] = []
+    while (pos > 0) {
+      const size = Math.min(BACKWARD_CHUNK, pos)
+      pos -= size
+      const chunk = Buffer.alloc(size)
+      readSync(file, chunk, 0, size, pos)
+      // Before the first newline is the end of a line that starts in an earlier chunk. The carry holds no newline.
+      const first = pos === 0 ? -1 : chunk.indexOf(0x0a)
+      if (first < 0 && pos > 0) {
+        carry.unshift(chunk)
+        continue
+      }
+      const joined = carry.length ? Buffer.concat([chunk, ...carry]) : chunk
+      const lines = joined.toString('utf8', first + 1).split('\n')
+      for (let k = lines.length - 1; k >= 0; k--) yield lines[k]
+      carry = pos === 0 ? [] : [chunk.subarray(0, first)]
+    }
+  } finally {
+    closeSync(file)
+  }
+}
+
+/**
+ * The last event of a thread's log that `match` takes, read from the end of the
+ * file without the rest (the-server-never-freezes decision 2): what
+ * `readThreadEvents(id).findLast(match)` answers, for the price of the lines after it.
+ */
+export function findLastThreadEvent(threadId: string, match: (e: ThreadEvent) => boolean): ThreadEvent | undefined {
+  for (const line of linesFromEnd(threadLogPath(threadId))) {
+    const event = parseLine(line)
+    if (event && match(event)) return event
+  }
+  return undefined
+}
+
+/**
+ * Whether a thread's log ever logged a routing card's event, read as raw text:
+ * `JSON.stringify` writes every event's type as `"type":"routing_…"` without
+ * spaces, and an agent's words quoting it are escaped, so they never match.
+ */
+export function logHasRouting(threadId: string): boolean {
+  try {
+    return readFileSync(threadLogPath(threadId)).indexOf('"type":"routing_') >= 0
+  } catch {
+    return false
+  }
 }

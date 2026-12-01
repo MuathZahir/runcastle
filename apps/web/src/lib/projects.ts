@@ -1,4 +1,4 @@
-import type { FeatureListItem, Project } from './api'
+import type { FeatureListItem, Project, ProjectOverview } from './api'
 import type { AppLocation } from './routes'
 import { needsMe } from './feature-ui/sidebar'
 
@@ -142,15 +142,27 @@ export interface ProjectStats {
 }
 
 /**
- * Aggregate a project's feature list into the numbers a home card shows.
+ * A project's overview built from its whole feature list, as the server's
+ * `feature.overview` builds it.
+ */
+export function overviewOf(features: readonly FeatureListItem[]): ProjectOverview {
+  return {
+    total: features.length,
+    shipped: features.filter((f) => f.status === 'shipped').length,
+    active: features.filter((f) => f.status === 'active'),
+  }
+}
+
+/**
+ * Aggregate a project's overview into the numbers a home card shows. Waiting
+ * and working features are all in flight, so its active rows answer both.
  * Health precedence: a human-blocked feature (amber) outranks workers at work, which
  * outranks a steady project; a project with no features reads empty.
  */
-export function projectStats(features: FeatureListItem[]): ProjectStats {
-  const working = features.filter((f) => f.working).length
-  const needsYou = features.filter(waitsOnYou).length
-  const shipped = features.filter((f) => f.status === 'shipped').length
-  const total = features.length
+export function projectStats(overview: ProjectOverview): ProjectStats {
+  const working = overview.active.filter((f) => f.working).length
+  const needsYou = overview.active.filter(waitsOnYou).length
+  const { shipped, total } = overview
   const health: ProjectHealth =
     total === 0
       ? 'empty'

@@ -1,4 +1,5 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
@@ -98,6 +99,7 @@ describe('ship', () => {
     await simpleGit(worktree).add(['feature.txt']).commit('feat: work')
 
     const res = await createCallerFactory(appRouter)(ctx).feature.merge({ featureId: feature.id })
+    await allCleanupsDone()
 
     expect(res.ok).toBe(true)
     expect(getFeatureRow(ctx, feature.id).status).toBe('shipped')
@@ -121,6 +123,7 @@ describe('ship', () => {
       let res
       try {
         res = await createCallerFactory(appRouter)(ctx).feature.merge({ featureId: feature.id })
+        await allCleanupsDone()
       } finally {
         chmodSync(parent, 0o700)
       }
@@ -140,6 +143,7 @@ describe('archive', () => {
     const { feature, worktree } = await featureWithWorktree({ slug: 'tidy' })
 
     await archiveFeature(ctx, feature.id)
+    await allCleanupsDone()
 
     expect(existsSync(worktree)).toBe(false)
     expect(await branchExists('feature/tidy')).toBe(true)
@@ -155,6 +159,7 @@ describe('archive', () => {
     writeFileSync(join(worktree, 'draft.md'), 'not committed\n')
 
     await archiveFeature(ctx, feature.id)
+    await allCleanupsDone()
 
     expect(getFeatureRow(ctx, feature.id).status).toBe('archived')
     expect(existsSync(join(worktree, 'draft.md'))).toBe(true)

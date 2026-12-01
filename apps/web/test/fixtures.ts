@@ -20,7 +20,6 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
     projectId: 'proj_1',
     slug: over.slug ?? 'demo',
     title: 'Demo',
-    oneLiner: '',
     branch: 'feature/demo',
     baseBranch: 'main',
     status: over.status ?? 'active',
@@ -33,10 +32,7 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
       failed: 0,
       cancelled: 0,
     },
-    workersWorking: over.workersWorking ?? 0,
     workerProgress: over.workerProgress ?? { counted: 0, landed: 0 },
-    liveSession: over.liveSession ?? null,
-    leadInBackground: over.leadInBackground ?? false,
     working: over.working ?? false,
     need: over.need ?? null,
     limitUntil: over.limitUntil ?? null,
@@ -54,7 +50,7 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
 /** A feature with nothing on it yet — no tickets, sessions or docs. */
 export function full(over: Partial<FeatureFull['feature']> = {}): FeatureFull {
   return {
-    feature: { ...listItem(over as Partial<FeatureListItem>) } as FeatureFull['feature'],
+    feature: { oneLiner: over.oneLiner ?? '', ...listItem(over as Partial<FeatureListItem>) } as unknown as FeatureFull['feature'],
     tickets: [],
     sessions: [],
     runs: [],

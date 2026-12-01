@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SessionRow } from '@runcastle/core'
 import { AUTOSTART_FAILED, AUTOSTART_SKIPPED, EventRow, FEATURE_NEEDS_YOU, UPNEXT_CHANGED } from '@runcastle/core'
-import { and, asc, desc, eq, gt, inArray, max } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { events, features } from '../db/schema'
 import { NotFoundError } from '../errors'
@@ -150,6 +150,7 @@ function insertEvent(
     projectId: event.projectId,
     featureId: event.featureId,
     eventId: event.id,
+    type: event.type,
   })
   return event
 }
@@ -207,26 +208,32 @@ export function newestProjectEvent(
 }
 
 /**
- * When each feature in a project last did anything, keyed by feature id.
+ * When each feature in a project last did anything, keyed by feature id: the
+ * `ts` of its newest event (ids grow with time, so the newest id is the newest
+ * stamp).
  *
- * One grouped query for the whole project rather than a scan per feature:
- * `feature.list` is polled at 1.5s and already runs a query per row, so the
- * sidebar's activity stamp must not add another. Features with no events are
- * absent from the map — the caller decides what "never" means for it (the list
- * falls back to `createdAt`, so a brand-new feature reads as its own age).
+ * One query for the whole project, each feature answered by its own seek on the
+ * `(feature_id, id)` index. Grouping every event of the project instead read
+ * the whole of a busy project's timeline (98k rows, ~90ms) on every list.
+ * Features with no events are absent from the map — the caller decides what
+ * "never" means for it (the list falls back to `createdAt`, so a brand-new
+ * feature reads as its own age).
  */
 export function latestTsByFeature(ctx: AppCtx, projectId: string): Map<string, number> {
   const rows = ctx.db
-    .select({ featureId: events.featureId, ts: max(events.ts) })
-    .from(events)
-    .where(eq(events.projectId, projectId))
-    .groupBy(events.featureId)
+    .select({
+      featureId: features.id,
+      // Spelled out by hand: drizzle drops table names in a one-table select, which
+      // would turn the correlation into `feature_id = id` on the events table alone.
+      ts: sql<number | null>`(SELECT e.ts FROM events e WHERE e.feature_id = "features"."id" ORDER BY e.id DESC LIMIT 1)`,
+    })
+    .from(features)
+    .where(eq(features.projectId, projectId))
     .all()
 
   const out = new Map<string, number>()
-  // Project-level events (open/close/rename) carry no feature and are skipped.
   for (const row of rows) {
-    if (row.featureId !== null && row.ts !== null) out.set(row.featureId, row.ts)
+    if (row.ts !== null) out.set(row.featureId, row.ts)
   }
   return out
 }

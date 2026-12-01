@@ -180,16 +180,3 @@ describe('an ended side session’s transcript', () => {
     ])
   })
 })
-
-describe('the feature’s live session in the sidebar', () => {
-  it('speaks for the main chat, not a side session', async () => {
-    const f = await feature('sidebar')
-    await mainChat(f.id)
-    const id = side(f.id, 'cc-sidebar')
-    markAwaitingInput(ctx, id)
-
-    const [row] = await caller().feature.list({ projectId: project.id })
-
-    expect(row.liveSession).toBeNull()
-  })
-})

@@ -102,6 +102,8 @@ let handlers: {
   resyncTranscript: ReturnType<typeof vi.fn>
   resyncThread: ReturnType<typeof vi.fn>
   resyncThreadLists: ReturnType<typeof vi.fn>
+  resyncProject: ReturnType<typeof vi.fn>
+  resyncGlobal: ReturnType<typeof vi.fn>
 }
 let stop: () => void
 
@@ -124,7 +126,14 @@ beforeEach(() => {
   globals.EventSource = StubEventSource
   globals.window = windowStub
   globals.document = documentStub
-  handlers = { resyncAll: vi.fn(), resyncTranscript: vi.fn(), resyncThread: vi.fn(), resyncThreadLists: vi.fn() }
+  handlers = {
+    resyncAll: vi.fn(),
+    resyncTranscript: vi.fn(),
+    resyncThread: vi.fn(),
+    resyncThreadLists: vi.fn(),
+    resyncProject: vi.fn(),
+    resyncGlobal: vi.fn(),
+  }
   stop = () => {}
 })
 
@@ -349,7 +358,7 @@ describe('startLiveSync', () => {
     expect(handlers.resyncThreadLists).toHaveBeenCalledTimes(2)
   })
 
-  it('routes a turn signal to the full resync', () => {
+  it('routes a turn signal that names no project to the full resync', () => {
     start()
     current().emit('ready')
     handlers.resyncAll.mockClear()
@@ -368,10 +377,10 @@ describe('startLiveSync', () => {
     handlers.resyncAll.mockImplementation(() => new Promise<void>((resolve) => settle.push(resolve)))
     start()
     current().emit('ready')
-    current().emit('live', JSON.stringify({ kind: 'event', projectId: 'p', eventId: 0 }))
+    current().emit('live', JSON.stringify({ kind: 'turn', sessionId: 's0' }))
     expect(handlers.resyncAll).toHaveBeenCalledTimes(1)
 
-    for (let i = 1; i < 5; i++) current().emit('live', JSON.stringify({ kind: 'event', projectId: 'p', eventId: i }))
+    for (let i = 1; i < 5; i++) current().emit('live', JSON.stringify({ kind: 'turn', sessionId: `s${i}` }))
     expect(handlers.resyncAll).toHaveBeenCalledTimes(1)
 
     settle[0]?.()
@@ -387,12 +396,77 @@ describe('startLiveSync', () => {
     handlers.resyncAll.mockImplementation(() => new Promise<void>(() => {}))
     start()
     current().emit('ready')
-    current().emit('live', JSON.stringify({ kind: 'event', projectId: 'p', eventId: 1 }))
-    current().emit('live', JSON.stringify({ kind: 'event', projectId: 'p', eventId: 2 }))
+    current().emit('live', JSON.stringify({ kind: 'turn', sessionId: 's1' }))
+    current().emit('live', JSON.stringify({ kind: 'turn', sessionId: 's2' }))
     expect(handlers.resyncAll).toHaveBeenCalledTimes(1)
 
     await vi.advanceTimersByTimeAsync(RESYNC_HOLD_MS)
     expect(handlers.resyncAll).toHaveBeenCalledTimes(2)
+  })
+
+  // updates-fetch-only-what-changed decision 2: an event refetches its own
+  // project's reads, never every project's.
+  describe('scoped signals', () => {
+    const event = (projectId: string, eventId: number, over: Record<string, unknown> = {}) =>
+      current().emit('live', JSON.stringify({ kind: 'event', projectId, eventId, ...over }))
+
+    it('routes an event to its project and the machine-wide reads, never the full resync', () => {
+      start()
+      current().emit('ready')
+      event('p1', 1, { featureId: 'f1', types: ['session.tokens_counted'] })
+
+      expect(handlers.resyncAll).not.toHaveBeenCalled()
+      expect(handlers.resyncGlobal).toHaveBeenCalledTimes(1)
+      expect(handlers.resyncProject).toHaveBeenCalledTimes(1)
+      const change = handlers.resyncProject.mock.calls[0]![0]
+      expect(change.projectId).toBe('p1')
+      expect(change.whole).toBe(false)
+      expect([...change.features]).toEqual(['f1'])
+      expect([...change.types]).toEqual(['session.tokens_counted'])
+    })
+
+    it('routes a lead turn to its feature in its project', () => {
+      start()
+      current().emit('ready')
+      current().emit('live', JSON.stringify({ kind: 'turn', sessionId: 's1', projectId: 'p1', featureId: 'f1' }))
+
+      expect(handlers.resyncAll).not.toHaveBeenCalled()
+      const change = handlers.resyncProject.mock.calls[0]![0]
+      expect([...change.features]).toEqual(['f1'])
+      expect(change.whole).toBe(false)
+    })
+
+    it('falls back to the full resync for a machine-wide setting', () => {
+      start()
+      current().emit('ready')
+      event('global', 1, { types: ['settings.changed'] })
+
+      expect(handlers.resyncAll).toHaveBeenCalledTimes(1)
+      expect(handlers.resyncProject).not.toHaveBeenCalled()
+    })
+
+    it('runs each project on its own, and folds a busy project into one trailing refetch carrying every change', async () => {
+      const settle: Array<() => void> = []
+      handlers.resyncProject.mockImplementation(() => new Promise<void>((resolve) => settle.push(resolve)))
+      start()
+      current().emit('ready')
+      event('p1', 1, { featureId: 'f1', types: ['design.reported'] })
+      event('p2', 2, { featureId: 'f9', types: ['design.reported'] })
+      expect(handlers.resyncProject).toHaveBeenCalledTimes(2)
+
+      event('p1', 3, { featureId: 'f2', types: ['session.tokens_counted'] })
+      event('p1', 4, { featureId: 'f3', types: ['feature.status_changed'] })
+      expect(handlers.resyncProject).toHaveBeenCalledTimes(2)
+
+      settle[0]?.()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(handlers.resyncProject).toHaveBeenCalledTimes(3)
+      const trailing = handlers.resyncProject.mock.calls[2]![0]
+      expect(trailing.projectId).toBe('p1')
+      expect([...trailing.features].sort()).toEqual(['f2', 'f3'])
+      expect(trailing.whole).toBe(true)
+      expect([...trailing.types].sort()).toEqual(['feature.status_changed', 'session.tokens_counted'])
+    })
   })
 
   it('releases the stream, its timers and its window listeners on dispose', () => {

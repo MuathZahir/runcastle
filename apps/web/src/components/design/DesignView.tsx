@@ -4,7 +4,7 @@ import { useDesignRecord } from '../../lib/use-designs'
 import { trpc } from '../../trpc'
 import { useLivePoll } from '../../lib/live'
 import { useToast } from '../../lib/toast'
-import { Button, DimLine, EmptyState, IconButton, Spinner } from '../../ui'
+import { Button, EmptyState, IconButton } from '../../ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { IconArrowLeft, IconMore, IconPen, IconRefresh, IconTerminal } from '../../icons'
 import { DrivePanel } from '../review/DrivePanel'
@@ -13,6 +13,7 @@ import { TerminalView } from '../lazy'
 import { mainChatInbox, putInInbox } from '../../lib/composer-inbox'
 import { designAddress, usePassReachable, type PassReach } from '../../lib/design-address'
 import { PassUnreachable } from './PassUnreachable'
+import { DesignFrameLoading, DesignWaiting } from './DesignWaiting'
 
 export interface DesignViewProps {
   featureId: string
@@ -182,6 +183,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
           frameKey={String(homeCount)}
           frameRef={frameRef}
           url={server.address}
+          loading={(wait) => <DesignFrameLoading wait={wait} url={server.address ?? ''} />}
           leading={
             <IconButton
               label={`Back to ${shownPath ?? '/'}`}
@@ -212,11 +214,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
  */
 export function PassCheck({ reach, passPort, onRetry }: { reach: PassReach; passPort: number; onRetry: () => void }) {
   if (reach === 'unreachable') return <PassUnreachable hostname={window.location.hostname} passPort={passPort} onRetry={onRetry} />
-  return (
-    <div className="flex items-center justify-center gap-2 px-6 py-12">
-      <DimLine>Opening the design…</DimLine>
-    </div>
-  )
+  return <DesignWaiting title="Opening the design…" detail="Checking this browser can reach the design server" />
 }
 
 /**
@@ -226,12 +224,15 @@ export function PassCheck({ reach, passPort, onRetry }: { reach: PassReach; pass
 export function DesignServerDown({ server, onRestart }: { server: DesignServer; onRestart: () => void }) {
   const { status, start, restart, seen, startServer } = server
   if (!status || start.isPending || restart.isPending) {
-    const starting = start.isPending || restart.isPending
+    const pending = restart.isPending ? restart : start.isPending ? start : undefined
+    if (!pending) return <DesignWaiting title="Looking for the design server…" />
     return (
-      <div className="flex items-center justify-center gap-2 px-6 py-12">
-        {starting && <Spinner size="sm" />}
-        <DimLine>{starting ? 'Starting the design server…' : 'Looking for the design server…'}</DimLine>
-      </div>
+      <DesignWaiting
+        title={restart.isPending ? 'Restarting the design server…' : 'Starting the design server…'}
+        detail="Running its command and waiting for it to print its address"
+        since={pending.submittedAt || undefined}
+        slow="A first start can take up to a minute. It gives up after one."
+      />
     )
   }
   const { hasRecordedCommand, lastError } = status
@@ -269,7 +270,7 @@ export function DesignServerDown({ server, onRestart }: { server: DesignServer; 
         className="py-16"
         icon={<IconPen />}
         title="The design server stopped"
-        hint="It stops after 30 minutes out of sight, or when the chat ends."
+        hint="It stops after 2 hours out of sight, or when the chat ends."
         action={again}
       />
     )

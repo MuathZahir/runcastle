@@ -526,7 +526,10 @@ describe('the open feature’s workers, nested under its row (workers-nest-under
       /startChat\.mutateAsync\(\{ featureId, kind: 'chat', holdOpening, \.\.\.\(holdOpening \? \{\} : asLevel\), \.\.\.pick \}\)/,
     )
     expect(source).toMatch(/const startPurpose = level \? startPurposeFor\(level\) : undefined/)
-    expect(source).toMatch(/launchStarted\.mutate\(\{ featureId: vars\.featureId, kind: 'chat', \.\.\.asLevel \}\)/)
+    // A draft's Start launches by the level too (clicks-respond-at-once: the chained launch lives in its hook).
+    expect(source).toMatch(/useStartDraft\(featureId, \{ purpose: startPurpose,/)
+    const startDraft = readFileSync(join(import.meta.dirname, '../src/components/workspace/use-start-draft.ts'), 'utf8')
+    expect(startDraft).toMatch(/launch\.mutateAsync\(\{ featureId: id, kind: 'chat', \.\.\.\(purpose \? \{ purpose \} : \{\}\) \}\)/)
   })
 })
 
@@ -723,7 +726,6 @@ describe('the feature header’s status and its sidebar row (decision 15)', () =
         'feature.list': () => [
           listItem({
             id: 'feat_1',
-            liveSession: { status: 'live', awaitingInput: now.state !== 'working' },
             working: now.state === 'working',
             need: now.need,
           }),

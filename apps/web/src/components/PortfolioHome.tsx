@@ -1,5 +1,5 @@
 import { portfolioEntries, portfolioTotals, type PortfolioEntry } from '../lib/portfolio'
-import { useProjectFeatureLists } from '../lib/use-notifications'
+import { useProjectOverviews } from '../lib/use-notifications'
 import { useIsPhone } from '../lib/use-phone'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { Button, cx, Page, PageHeader, PageTopbar } from '../ui'
@@ -29,10 +29,10 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   const phone = useIsPhone()
   const projects = nav.projects ?? []
 
-  // One feature.list per project — the same queries the tab title and the
-  // rail read, so nothing here polls twice.
-  const featureLists = useProjectFeatureLists(projects)
-  const entries = portfolioEntries(projects, featureLists)
+  // One overview per project — the same queries the tab title and the rail
+  // read, so nothing here polls twice.
+  const overviews = useProjectOverviews(projects)
+  const entries = portfolioEntries(projects, overviews)
 
   const content = <PortfolioContent entries={entries} nav={nav} phone={phone} />
 

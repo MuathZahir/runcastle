@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode, Ref } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { trpc } from '../../trpc'
+import type { SettingsView } from '../../lib/api'
+import { applyOptimistic, edit as cacheEdit } from '../../lib/optimistic'
 import { HIGHLIGHT_RING, useHighlight } from './highlight'
 import {
   FIELD_ENV_VAR,
@@ -9,6 +12,7 @@ import {
   type SettingRow as Row,
   type SourceChip as SourceChipKind,
   switchWrite,
+  withSettingWritten,
 } from '../../lib/settings'
 import {
   Button,
@@ -272,7 +276,18 @@ export function SettingRow({
   useEffect(() => setDraft(committed), [committed])
   useEffect(() => () => clearTimeout(savedTimer.current), [])
 
+  const queryClient = useQueryClient()
   const update = trpc.settings.update.useMutation({
+    // The new value shows at once (clicks-respond-at-once decision 6): every
+    // cached settings view takes the write as the server will resolve it, and
+    // the field stays usable while it is out.
+    onMutate: (input) => {
+      const global = queryClient.getQueryData<SettingsView>([['settings', 'get'], { type: 'query' }])
+      const change = applyOptimistic(queryClient, [
+        cacheEdit<SettingsView>([['settings', 'get']], (view) => withSettingWritten(view, input, global)),
+      ])
+      return { change, previous: committed }
+    },
     onSuccess: () => {
       setInvalid(null)
       setSaved(true)
@@ -286,8 +301,11 @@ export function SettingRow({
       // the provenance chip has to be refetched with the value.
       void utils.project.prep.invalidate()
     },
-    onError: (e) => {
-      setDraft(committed)
+    onError: (e, _input, context) => {
+      // The old value goes back, in the cache and in the field.
+      context?.change.rollback()
+      void context?.change.settle()
+      setDraft(context ? context.previous : committed)
       // Beside the field, not in a toast: a rejected value is a question about
       // THIS field, and the draft has just snapped back, so a message that
       // floats away leaves no trace of why.
@@ -355,7 +373,6 @@ export function SettingRow({
           describedBy={describedBy}
           row={row}
           draft={draft}
-          disabled={update.isPending}
           onDraft={edit}
           onCommit={save}
           onToggle={(on) => {
@@ -432,7 +449,6 @@ function RowControl({
   describedBy,
   row,
   draft,
-  disabled,
   onDraft,
   onCommit,
   onToggle,
@@ -442,14 +458,13 @@ function RowControl({
   describedBy?: string
   row: Row
   draft: string
-  disabled: boolean
   onDraft: (value: string) => void
   onCommit: (value: string) => void
   /** A switch writes its boolean at once — there is no draft to leave. */
   onToggle: (on: boolean) => void
   onRevert: () => void
 }) {
-  const wiring = { id, 'aria-describedby': describedBy, disabled }
+  const wiring = { id, 'aria-describedby': describedBy }
   const revertKey = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== 'Escape') return
     onRevert()
@@ -470,7 +485,7 @@ function RowControl({
       <Switch
         id={id}
         checked={draft === 'true'}
-        disabled={disabled || row.readOnly}
+        disabled={row.readOnly}
         onChange={onToggle}
         className="flex min-h-(--control-h) items-center"
       />

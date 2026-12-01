@@ -49,7 +49,8 @@ export function useEpicMerge(epic: ThreadEntry) {
     notes,
     /** Its branch holds something main lacks: only then is there a Merge to main. */
     offered: offMain(features, notes),
-    merging: merge.isPending,
+    // The list row's note keeps "Merging…" across a reload (merge-answers-right-away decision 7).
+    merging: merge.isPending || epic.busy?.kind === 'merging',
     refusal,
     run: () => {
       setEpicRefusal(epic.id, null)

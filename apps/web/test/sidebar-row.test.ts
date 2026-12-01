@@ -40,9 +40,9 @@ const blocker = (slug: string) => ({
 
 const waiting = listItem({ need: need('Which retry policy?') })
 const ready = listItem({ need: need('Ready to test · Checkout') })
-const asksWhileWorking = listItem({ working: true, workersWorking: 1, need: need('May I push?') })
+const asksWhileWorking = listItem({ working: true, need: need('May I push?') })
 const failed = listItem({ ticketCounts: tickets(2, 1, 0, 1) })
-const building = listItem({ working: true, workersWorking: 2, ticketCounts: tickets(8, 3, 1) })
+const building = listItem({ working: true, ticketCounts: tickets(8, 3, 1) })
 const idle = listItem({ ticketCounts: tickets(6, 4) })
 
 describe('featureStateWords (needs-you-is-the-agent-s-call decision 15)', () => {

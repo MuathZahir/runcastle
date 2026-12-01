@@ -61,8 +61,8 @@ export const DESIGN_PORT_ENV = 'RUNCASTLE_DESIGN_PORT'
 /** The recorded command's file, relative to the worktree. */
 const DESIGN_JSON = join('.runcastle', 'design.json')
 
-/** A server silent this long — no heartbeat from a visible design view — is stopped. */
-export const IDLE_MS = 30 * 60_000
+/** A server silent this long — no heartbeat from a visible design view — is stopped (the-design-tab-shows-it-is-loading decision 4: 2 hours, up from 30 minutes, so most clicks find it warm). */
+export const IDLE_MS = 2 * 60 * 60_000
 /** How often the idle sweep looks. */
 const SWEEP_MS = 60_000
 /** How long a start waits for the server to print its URL. */

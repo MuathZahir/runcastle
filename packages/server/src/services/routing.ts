@@ -1,6 +1,7 @@
 import {
   epicIsOpen,
   newId,
+  type Feature,
   type Project,
   type RouteHome,
   type RouteInput,
@@ -137,7 +138,7 @@ function hideChat(ctx: AppCtx, chat: SessionRow, why: 'kept' | 'thrown'): void {
  * `thread.route`: accept the open routing card (decisions 5, 6, 11-13). Each
  * piece goes to the home the human picked, or the one proposed: an open epic
  * gets the human's words as their message, a quick feature is created with no
- * epic and its lead started, a new epic is a new chat seeded with the words (or
+ * epic and its lead started once Accept has answered, a new epic is a new chat seeded with the words (or
  * this chat itself, when it is the only piece not set aside), and notes set
  * aside are dismissed. Routed notes are marked handled. The New chat is then
  * kept hidden behind its quick features, thrown away (hidden, its agent
@@ -169,12 +170,16 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   accepting.add(card.routingId)
   return runAsActor('orchestrator', async () => {
     const routed: RoutedPiece[] = []
+    // The quick features made, whose leads start once the reply is on its way (clicks-respond-at-once decision 5).
+    const leads: Feature[] = []
     for (const [n, { piece, home }] of pieces.entries()) {
       try {
-        const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open, launch)
+        const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open)
         routed.push({ pieceId: piece.id, title: piece.title, home, ...done.place })
+        if (done.lead) leads.push(done.lead)
         if (piece.noteIds?.length) markNotes(ctx, piece.noteIds, home, done.outcome)
       } catch (e) {
+        launchLeads(ctx, leads, launch)
         // What went stays gone; the rest comes back as a fresh card, so Route again never sends a piece twice.
         if (routed.length) {
           appendThreadEvent(chat.id, { type: 'routing_done', routingId: card.routingId, routed })
@@ -195,12 +200,33 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
       hideChat(ctx, chat, 'thrown')
       await agentHost(ctx).stop(chat.id, 'archived')
     }
+    launchLeads(ctx, leads, launch)
     return { landing: routeLanding(routed, becomes ? chat.id : null), routed, notes: card.notes }
   }).finally(() => accepting.delete(card.routingId))
 }
 
 /** The routing cards whose accept is running, by routing id: one accept per card. */
 const accepting = new Set<string>()
+
+/**
+ * Start each quick feature's lead, one after another, without holding up
+ * Accept's answer: the card's results are the features, which exist already,
+ * and a launch is the slow part (clicks-respond-at-once decision 5). A lead that
+ * does not launch is logged, as it always was. Started inside the accept's
+ * actor scope, so the launches still act as the orchestrator.
+ */
+function launchLeads(ctx: AppCtx, leads: readonly Feature[], launch: LaunchSessionOptions): void {
+  if (leads.length === 0) return
+  void (async () => {
+    for (const feature of leads) {
+      try {
+        await launchLeadByLevel(ctx, feature, launch)
+      } catch (e) {
+        console.error(`routing: ${feature.slug}'s lead did not launch`, e)
+      }
+    }
+  })()
+}
 
 /** Send one piece to its home: where it went, and the outcome its notes keep. */
 async function routePiece(
@@ -211,8 +237,12 @@ async function routePiece(
   home: RouteHome,
   becomesThisChat: boolean,
   open: readonly OpenEpic[],
-  launch: LaunchSessionOptions,
-): Promise<{ place: Pick<RoutedPiece, 'chatId' | 'featureId'>; outcome: { name?: string; title?: string; featureId?: string } }> {
+): Promise<{
+  place: Pick<RoutedPiece, 'chatId' | 'featureId'>
+  outcome: { name?: string; title?: string; featureId?: string }
+  /** A quick feature whose lead is still to start. */
+  lead?: Feature
+}> {
   const host = agentHost(ctx)
   switch (home.kind) {
     case 'epic': {
@@ -232,12 +262,7 @@ async function routePiece(
       })
       // The New chat shows what it made, as `create_feature` records it (`recordFeatureAction`).
       appendThreadEvent(chat.id, { type: 'feature_acted', featureId: feature.id, title: feature.title, action: 'created' })
-      try {
-        await launchLeadByLevel(ctx, feature, launch)
-      } catch (e) {
-        console.error(`routing: ${feature.slug}'s lead did not launch`, e)
-      }
-      return { place: { featureId: feature.id }, outcome: { title: feature.title, featureId: feature.id } }
+      return { place: { featureId: feature.id }, outcome: { title: feature.title, featureId: feature.id }, lead: feature }
     }
     case 'new': {
       const name = piece.epicName.replace(/\s+/g, ' ').trim()

@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
+import { allCleanupsDone } from '../src/services/busy'
 import { join } from 'node:path'
 import { type Feature, foldThread, type Project, type SessionRow } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
@@ -119,6 +120,7 @@ describe('a merge tells the feature’s epic', () => {
     seedFeature(ctx, project.id, { slug: 'import-csv', title: 'Import CSV', chatId: epic.id })
 
     expect((await caller.feature.merge({ featureId: merged.id })).ok).toBe(true)
+    await allCleanupsDone()
 
     const prompt = await onePrompt(epic.id)
     const sha = (await g.revparse(['main^'])).trim()
@@ -143,6 +145,7 @@ describe('a merge tells the feature’s epic', () => {
     seedFeature(ctx, project.id, { slug: 'done', chatId: epic.id, status: 'shipped' })
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     const prompt = await onePrompt(epic.id)
     expect(prompt.text).toMatch(/^\[runcastle\] export-csv merged into main by the human\.\n/)
@@ -177,6 +180,7 @@ describe('a merge tells the feature’s epic', () => {
     dismissAsAgent(ctx, merged.id, finding.id, 'only on a second export, out of scope')
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     const prompt = await onePrompt(epic.id)
     expect(prompt.text).toContain('\nDecided without the human:\n- 2. Dates in ISO\n')
@@ -192,6 +196,7 @@ describe('a merge tells the feature’s epic', () => {
     setUpNext(ctx, waiting.id, true)
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     expect(getFeatureRow(ctx, waiting.id).status).toBe('active')
     expect(launches).toHaveBeenCalledTimes(1)
@@ -222,6 +227,7 @@ describe('a merge tells the feature’s epic', () => {
     seedFeature(ctx, project.id, { slug: 'sibling' })
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     await settle()
     expect(promptsOf(holder.id)).toEqual([])
@@ -234,6 +240,7 @@ describe('a merge tells the feature’s epic', () => {
     ctx.db.delete(sessions).where(eq(sessions.id, epic.id)).run()
 
     expect((await caller.feature.merge({ featureId: merged.id })).ok).toBe(true)
+    await allCleanupsDone()
     await settle()
     expect(promptsOf(epic.id)).toEqual([])
   })
@@ -248,6 +255,7 @@ describe('a merge tells the feature’s epic', () => {
     launches.mockRejectedValueOnce(new Error('no runtime'))
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     expect(getFeatureRow(ctx, waiting.id).status).toBe('active')
     const told = await onePrompt(other.id)
@@ -266,6 +274,7 @@ describe('a merge tells the feature’s epic', () => {
     setUpNext(ctx, waiting.id, true)
 
     await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
 
     await onePrompt(epic.id)
     expect(launches).toHaveBeenCalledTimes(1)

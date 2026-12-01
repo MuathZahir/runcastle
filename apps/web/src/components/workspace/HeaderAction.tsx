@@ -16,6 +16,7 @@ export function HeaderAction({
   onAction,
   split,
   quiet = false,
+  loading = false,
 }: {
   action: NextAction
   busy: boolean
@@ -29,6 +30,8 @@ export function HeaderAction({
   split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string; tail?: string | null }
   /** The second button of the row: Merge beside the need's own. */
   quiet?: boolean
+  /** A spinner in place of its icon: the merge it started is still running (merge-answers-right-away decision 2). */
+  loading?: boolean
 }) {
   const variant: ButtonVariant = action.danger ? 'danger' : quiet ? 'secondary' : 'primary'
   const props = {
@@ -36,6 +39,7 @@ export function HeaderAction({
     variant,
     icon: ACTION_ICON[action.kind],
     disabled: busy || !!action.disabled,
+    loading,
     title: action.disabled ?? action.hint,
     onClick: () => onAction(action.kind),
   }

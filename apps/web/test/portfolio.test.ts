@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { cardLines, portfolioEntries, portfolioTotals } from '../src/lib/portfolio'
+import type { FeatureListItem, Project } from '../src/lib/api'
+import { cardLines, portfolioEntries as entriesOf, portfolioTotals } from '../src/lib/portfolio'
+import { overviewOf } from '../src/lib/projects'
 import { listItem, need } from './fixtures'
 
 /**
@@ -12,6 +14,10 @@ const project = (id: string, name = id) => ({ id, name, repoPath: `/code/${name}
 const waits = (id: string, why = 'Plan ready for your yes') => listItem({ id, need: need(why) })
 const runs = (id: string) => listItem({ id, working: true })
 const idle = (id: string) => listItem({ id })
+
+/** The entries for projects whose whole feature lists are these, through the overviews the shell reads. */
+const portfolioEntries = (projects: Project[], lists: Array<FeatureListItem[] | undefined>) =>
+  entriesOf(projects, lists.map((l) => l && overviewOf(l)))
 
 describe('portfolioEntries', () => {
   it('gives a card to a project something waits or runs in, and a line to a quiet one', () => {

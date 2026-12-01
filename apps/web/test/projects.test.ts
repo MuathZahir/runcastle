@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  overviewOf,
   browseFailure,
   initialView,
   launchView,
@@ -285,7 +286,7 @@ describe('launchView', () => {
 
 describe('projectStats', () => {
   it('reports an empty project as empty', () => {
-    expect(projectStats([])).toEqual({
+    expect(projectStats(overviewOf([]))).toEqual({
       total: 0,
       needsYou: 0,
       working: 0,
@@ -295,10 +296,10 @@ describe('projectStats', () => {
   })
 
   it('counts what an agent works on and marks health working', () => {
-    const s = projectStats([
+    const s = projectStats(overviewOf([
       feat({ id: 'a', working: true }),
       feat({ id: 'b', status: 'shipped' }),
-    ])
+    ]))
     expect(s.working).toBe(1)
     expect(s.shipped).toBe(1)
     expect(s.needsYou).toBe(0)
@@ -306,18 +307,18 @@ describe('projectStats', () => {
   })
 
   it('counts needs-you features and prefers attention over working', () => {
-    const s = projectStats([
+    const s = projectStats(overviewOf([
       feat({ id: 'a', need: need('Ready to test · Checkout') }),
       feat({ id: 'b', working: true }),
       feat({ id: 'c' }), // nothing asked: idle, not needs-you
-    ])
+    ]))
     expect(s.needsYou).toBe(1)
     expect(s.working).toBe(1)
     expect(s.health).toBe('attention')
   })
 
   it('is steady when features exist but nothing needs you and no run is live', () => {
-    const s = projectStats([feat({ id: 'a', status: 'shipped' })])
+    const s = projectStats(overviewOf([feat({ id: 'a', status: 'shipped' })]))
     expect(s.health).toBe('steady')
   })
 })

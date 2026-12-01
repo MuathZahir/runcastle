@@ -1,5 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import type { FeatureListItem, Project } from './api'
+import type { Project, ProjectOverview } from './api'
 import { trpc } from '../trpc'
 import { useLivePoll } from './live'
 import { eventToNotification, needPath, type DesktopNotification } from './notifications'
@@ -159,23 +159,24 @@ export function useDesktopNotifications(): NotificationsControl {
 }
 
 /**
- * Every open project's feature list, in the projects' order (undefined while
- * one loads). Run once, in the shell: the tab title and the project rail both
- * read this one set, and the portfolio's own reads share its query keys, so
- * the lists are polled once however many places show them.
+ * Every open project's overview, in the projects' order (undefined while one
+ * loads): its feature counts and the rows of its features in flight, all the
+ * tab title, the rail and the Projects home read (updates-fetch-only-what-
+ * changed decision 3). Run once, in the shell; the portfolio's own reads share
+ * its query keys, so each is polled once however many places show it.
  */
-export function useProjectFeatureLists(projects: Project[]): (FeatureListItem[] | undefined)[] {
+export function useProjectOverviews(projects: Project[]): (ProjectOverview | undefined)[] {
   const poll = useLivePoll()
-  const lists = trpc.useQueries((t) => projects.map((p) => t.feature.list({ projectId: p.id }, { refetchInterval: poll })))
-  return lists.map((q) => q.data)
+  const overviews = trpc.useQueries((t) => projects.map((p) => t.feature.overview({ projectId: p.id }, { refetchInterval: poll })))
+  return overviews.map((q) => q.data)
 }
 
 /**
  * Keep the browser tab's title counting what needs the human across every open
- * project (decision 13), from {@link useProjectFeatureLists}.
+ * project (decision 13), from {@link useProjectOverviews}.
  */
-export function useNeedsYouTitle(lists: (FeatureListItem[] | undefined)[]): void {
-  const title = tabTitle(lists.map((l) => l ?? []))
+export function useNeedsYouTitle(overviews: (ProjectOverview | undefined)[]): void {
+  const title = tabTitle(overviews.map((o) => o?.active ?? []))
   useEffect(() => {
     document.title = title
   }, [title])

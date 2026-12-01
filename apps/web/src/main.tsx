@@ -8,6 +8,7 @@ import { unhandledMutationError } from './lib/mutation-errors'
 import { registerPhoneWorker } from './lib/phone-push'
 import { applyStoredTheme } from './lib/theme'
 import { pushToast, ToastProvider } from './lib/toast'
+import { PrefetchFeatureProvider } from './lib/prefetch-feature'
 import '@fontsource-variable/geist'
 import '@fontsource-variable/geist-mono'
 // theme.css first: it declares the tokens styles.css aliases (apps/web/STYLE.md).
@@ -83,7 +84,9 @@ function Root() {
           <ToastProvider>
             {/* Once, so every Term hint and menu can open the one Glossary. */}
             <GlossaryProvider>
-              <App />
+              <PrefetchFeatureProvider>
+                <App />
+              </PrefetchFeatureProvider>
             </GlossaryProvider>
           </ToastProvider>
         </TooltipProvider>

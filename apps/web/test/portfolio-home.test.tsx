@@ -11,12 +11,12 @@ import type { ProjectNavApi } from '../src/lib/use-project-nav'
 /**
  * All projects (a-better-way-to-move-between-projects, decision 4): a card for
  * each project something waits or runs in, one line for each quiet one, all in
- * the order the projects are given (the rail's). The per-project `feature.list`
+ * the order the projects are given (the rail's). The per-project `feature.overview`
  * queries and the cards' mutations are stubbed — what is asserted here is the
  * shape of the page, not the wire.
  */
 
-/** What each project's `feature.list` answers, in the order the projects are listed. */
+/** Each project's features, in the order the projects are listed; its overview is built from them. */
 const stub = vi.hoisted(() => ({ features: [] as unknown[][] }))
 
 vi.mock('../src/lib/live', () => ({ useLivePoll: () => false as const, useLiveStatus: () => 'live' }))
@@ -24,7 +24,10 @@ vi.mock('../src/lib/live', () => ({ useLivePoll: () => false as const, useLiveSt
 vi.mock('../src/trpc', () => ({
   trpc: {
     useQueries: (build: (t: unknown) => unknown[]) =>
-      build({ feature: { list: () => undefined } }).map((_, i) => ({ data: stub.features[i] ?? [] })),
+      build({ feature: { overview: () => undefined } }).map((_, i) => {
+        const features = (stub.features[i] ?? []) as { status: string }[]
+        return { data: { total: features.length, shipped: 0, active: features.filter((f) => f.status === 'active') } }
+      }),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
       rename: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },

@@ -31,6 +31,7 @@ import { HELD_OPENING_END, tagRuncastlePrompt } from '../services/lead-prompt'
 import { hasThreadLog } from '../threads/log'
 import { assignEpicColor } from '../threads/epic-look'
 import { agentHost, appendThreadEvent } from '../threads/types'
+import { cleanupDone } from '../services/busy'
 import {
   createSessionRow,
   getSessionRow,
@@ -160,6 +161,8 @@ function modelStamp(row: SessionRow): { model: string | null; runtime: AgentRunt
  * Called by the launchers and again when a thread's process starts.
  */
 export async function ensureFeatureWorktree(ctx: AppCtx, project: Project, feature: Feature): Promise<string> {
+  // An archive's cleanup still removing this folder finishes first, so the two never fight over it.
+  await cleanupDone({ featureId: feature.id })
   return git.activeTestDriveFeatureId(project.id) === feature.id
     ? await ensureTalkWorktreeDuringDrive(ctx, project, feature)
     : await git.ensureTalkWorktree(project, feature, () =>
