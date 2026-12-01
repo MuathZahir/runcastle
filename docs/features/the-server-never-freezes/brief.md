@@ -71,3 +71,19 @@ Lead builds it alone; it is a few focused changes in the server, no worker.
 - Tests in `server-never-freezes.test.ts`: eviction and in-use logs, tail reads against full reads, the boot check against a full fold for every log shape, and incremental counting against a fresh full count.
 - Measured on a copy of the live data (boot check, then every project's thread list; base `epic/app-speed` → this branch): boot check 10.8 s → 1.1 s with the same sessions closed; first thread lists 0.7 s → 1.9 s, since boot no longer pre-reads them; time to a usable first page about 11.6 s → 3 s; heap after everything is read 1.9 GB → 0.4 GB. A real reload in the browser was not driven: booting a copy would restart the cut-off agents.
 - Left out: the first list after a restart still parses the orchestrator chats once (1.9 s measured); the quiet-watch timer is cheap once logs are cached; garbage-collection pauses were not measured separately.
+
+## Review summary
+
+- Shipped: 2026-12-01
+- 5 commits · 8 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The hung reload the human reported was never reproduced, so nothing shows it is fixed** (defect, medium) — fixed: Measured on a copy of the live data, base epic/app-speed vs this branch (565575eb, brief build notes): boot check 10.8 s → 1.1 s with the same sessions closed; first thread lists 0.7 s → 1.9 s; time to a usable first page ~11.6 s → ~3 s; heap 1.9 GB → 0.4 GB. A browser reload was not driven: a server booted on a copy still wakes the chats the restart cut off (index.ts wakeCutOffChats has no copy guard).
+- **Orchestrator chats already fill about 70% of the 256 MB log cache; past the cap, list scans would re-read logs every time** (observation, medium) — open
+- **The fold cache stores a full ThreadView with its items quietly emptied** (defect, low) — fixed: 5eb03f99: the fold cache holds Omit<ThreadView, 'items'>, so a caller reading items fails to compile.
+- **Token counting copies core's per-message fold rule instead of sharing it** (defect, low) — fixed: 5eb03f99: core exports the Claude tally (newClaudeTally, tallyClaude, claudeTallied, copyClaudeTally); countedMessages and the incremental count both use it.
+- **Reading a log from its end copies its carry-over buffer on every 64 KB chunk, which is quadratic for one very long line** (defect, low) — fixed: 5eb03f99: linesFromEnd collects a long line's chunks and joins them once; the test's long line now spans several chunks (200 KB).
+- **Smaller gaps: the fold map is still unbounded, the cap counts file bytes, a rewritten transcript keeps stale counts, and boot reads each orchestrator log whole** (observation, low) — open
