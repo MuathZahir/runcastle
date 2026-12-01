@@ -30,3 +30,16 @@ This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decis
 - Epic: `useEpicMerge` holds the Merge to main wiring for both layouts; `EpicPhoneBar` puts it in an open epic's "…" and shows a refusal (`EpicRefusalCard`) full width under the bar.
 - The draft's next-step bar stays hidden on the phone: drafts still start nothing there.
 - Review fixes: a dialog's footer buttons now wrap instead of running off a narrow screen. On a phone with a live chat, the Merge dialog offers no Resolve and says to resolve on the computer, matching the conflict card (a live chat's terminal ends only from the computer). **Decided without you.**
+
+## Review summary
+
+- Shipped: 2026-12-01
+- 6 commits · 12 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **On the phone, the conflict state of Merge & ship pushes "Resolve the merge conflict" off the 390px screen** (defect, medium) — fixed: ea416dc2: DialogFooter's button group wraps (flex-wrap, min-w-0), so the conflict footer's third button drops to its own line at 390px.
+- **Phone gives mixed signals on a conflict: the chat card says "resolve it on your computer" while the Merge dialog offers Resolve** (defect, low) — fixed: ea416dc2: on a phone with a live chat the Merge dialog gets no onResolve (same rule as the conflict card, liveSessionLine) and says "Resolve the conflict on your computer"; test in merge-dialog.test.ts.
+- **No scenario reaches an open epic whose branch is ahead of main** (observation, low) — open
