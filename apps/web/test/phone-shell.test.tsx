@@ -192,6 +192,17 @@ describe('runcastle on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Back to the list' })).toBeNull()
   })
 
+  it('offers Merge in the chat’s “…” sheet, opening the same Merge & ship confirmation (merge-from-the-phone decision 1)', async () => {
+    render(<Root path={CHAT} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    const sheet = screen.getByRole('dialog', { name: 'More' })
+    // First in the sheet, above the views.
+    expect(within(sheet).getAllByRole('button')[0]?.textContent).toMatch(/^Merge/)
+    fireEvent.click(within(sheet).getByRole('button', { name: /^Merge/ }))
+    expect(await screen.findByRole('dialog', { name: /Merge/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Merge & ship/ })).toBeTruthy()
+  })
+
   it('lands a reload at the chat on the chat', async () => {
     render(<Root path={CHAT} />)
     await screen.findByRole('button', { name: 'Back to the list' })
@@ -516,7 +527,7 @@ describe('a design on a phone', () => {
     render(<Root path={CHAT} threads={threads} extra={fakes} over={over} />)
     fireEvent.click(await screen.findByRole('button', { name: 'More' }))
     expect(screen.queryByRole('button', { name: 'Open design' })).toBeNull()
-    const views = screen.getByRole('dialog', { name: 'Views' })
+    const views = screen.getByRole('dialog', { name: 'More' })
     expect(within(views).queryByRole('button', { name: /Details/ })).toBeNull()
     fireEvent.click(within(views).getByRole('button', { name: /^Design/ }))
     await waitFor(() => expect(window.location.pathname).toBe(DESIGN))
@@ -558,7 +569,7 @@ describe('a design on a phone', () => {
       await systemBack(CHAT)
 
       fireEvent.click(await screen.findByRole('button', { name: 'More' }))
-      fireEvent.click(within(screen.getByRole('dialog', { name: 'Views' })).getByRole('button', { name: /^Design/ }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: /^Design/ }))
       await screen.findByRole('region', { name: 'Cart' })
       expect(window.location.pathname).toBe(DESIGN)
       fireEvent.click(await screen.findByRole('button', { name: 'Back to the chat' }))
@@ -572,13 +583,13 @@ describe('a design on a phone', () => {
       const { fakes, over, threads } = withDesigns()
       await onChatFromList(fakes, over, threads)
       fireEvent.click(await screen.findByRole('button', { name: 'More' }))
-      expect(screen.getByRole('dialog', { name: 'Views' })).toBeTruthy()
+      expect(screen.getByRole('dialog', { name: 'More' })).toBeTruthy()
 
       await act(async () => {
         window.history.back()
         await new Promise((settled) => setTimeout(settled, 20))
       })
-      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Views' })).toBeNull())
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'More' })).toBeNull())
       expect(window.location.pathname).toBe(CHAT)
       expect(screen.getByRole('button', { name: 'Back to the list' })).toBeTruthy()
 
@@ -613,7 +624,7 @@ describe('a design on a phone', () => {
       const { fakes, over, threads } = withDesigns()
       await onChatFromList(fakes, over, threads)
       fireEvent.click(await screen.findByRole('button', { name: 'More' }))
-      fireEvent.click(within(screen.getByRole('dialog', { name: 'Views' })).getByRole('button', { name: /^Design/ }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: /^Design/ }))
       await waitFor(() => expect(window.location.pathname).toBe(DESIGN))
       expect(await screen.findByRole('region', { name: 'Cart' })).toBeTruthy()
 

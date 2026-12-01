@@ -22,3 +22,10 @@ This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decis
 
 1. **Merge sits in the phone's "⋯" menu**, not as a button in the top bar ("Theres not much space for a button"). The row shows only when the feature can be merged and opens the same Merge & ship confirmation as the computer.
 2. **The epic's "Merge to main" comes to the phone too** ("Yes put it on the phone"). The epic's phone bar gets a "⋯" menu, shown while the epic is open, with a "Merge to main" row that behaves as on the computer.
+
+## Build notes
+
+- The phone bar (`PhoneChatBar`) takes `actions`: lines listed first in its "…" sheet, and any one gives the bar a "…". The sheet's label is now "More", since it holds more than views.
+- Feature page: Merge is that line while the header's Merge is offered and not refused; it runs the same `merge` action, so the same Merge & ship dialog and conflict path open.
+- Epic: `useEpicMerge` holds the Merge to main wiring for both layouts; `EpicPhoneBar` puts it in an open epic's "…" and shows a refusal (`EpicRefusalCard`) full width under the bar.
+- The draft's next-step bar stays hidden on the phone: drafts still start nothing there.

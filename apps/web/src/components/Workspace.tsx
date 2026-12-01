@@ -1187,6 +1187,21 @@ export function Workspace({
           }}
           onBack={() => backInApp(() => onBackToList?.())}
           {...(involvementOpen(feature) ? { involvement: featureInvolvement(feature, involvement) } : {})}
+          // Merge & ship, a line of the "…" sheet while it can fire (merge-from-the-phone
+          // decision 1): the bar has no room for a button. It opens the same confirmation.
+          {...(headerRow.merge && !headerRow.merge.disabled
+            ? {
+                actions: [
+                  {
+                    key: 'merge',
+                    icon: ACTION_ICON.merge,
+                    label: headerRow.merge.label,
+                    ...(headerRow.merge.hint ? { hint: headerRow.merge.hint } : {}),
+                    onClick: () => runAction('merge'),
+                  },
+                ],
+              }
+            : {})}
         />
       ) : (
       <PageTopbar

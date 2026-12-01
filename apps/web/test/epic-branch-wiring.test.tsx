@@ -57,7 +57,7 @@ vi.mock('../src/trpc', async () => {
   }
 })
 
-import { EpicMerge, askEpicWords } from '../src/components/project/EpicMerge'
+import { EpicMerge, EpicPhoneBar, askEpicWords } from '../src/components/project/EpicMerge'
 import { useEpicActions } from '../src/components/epic-actions'
 import { ConversationsPage } from '../src/components/project/ConversationsPage'
 import { ToastProvider } from '../src/lib/toast'
@@ -104,6 +104,36 @@ afterEach(() => {
   cleanup()
   setEpicRefusal('sess_billing', null)
   writeDraft('sess_billing', '', true)
+})
+
+describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)", () => {
+  const phoneBar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicPhoneBar epic={epic(over)} title="Billing Export" onBack={() => {}} />)
+
+  it('is a line of the “…” sheet that merges, and says what reached main', () => {
+    phoneBar()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Merge to main/ }))
+    expect(server.sent.mergeToMain).toEqual([{ threadId: 'sess_billing' }])
+    act(() => server.answer.mergeToMain!({ ok: true, merged: true, target: 'main', sha: 'abc' }))
+    expect(toasts()).toContain('3 features merged to main')
+  })
+
+  it('shows a refusal under the bar, with Ask the epic on a conflict', () => {
+    phoneBar()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Merge to main/ }))
+    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    act(() => server.answer.mergeToMain!({ ok: false, kind: 'conflict', target: 'main', files: ['src/billing.ts'], message }))
+    expect(screen.getByRole('alert').textContent).toContain(message)
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the epic' }))
+    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts']))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('has no “…” when main already holds everything', () => {
+    phoneBar({ featuresOffMain: 0, notesOffMain: false })
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
+  })
 })
 
 describe("the epic bar's Merge to main", () => {
