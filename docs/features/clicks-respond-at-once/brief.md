@@ -78,3 +78,16 @@ Opening a feature: hover and focus prefetch on every feature row that opens a fe
 Accept: on the server, the routing step stops awaiting each quick feature's lead launch; launches run after the reply, errors logged as now.
 
 Tests: pure tests for the helper (apply, roll back, settle), happy-dom tests for settings rollback and Start's revert, and a server test that Accept answers before a slow lead launch finishes. The drive check is clicking each covered action on the "Project home" and "Feature never run" scenarios.
+
+## Review summary
+
+- Shipped: 2026-12-01
+- 13 commits · 30 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **While Start is still out, the started page reads "Idle" with an empty "New chat", so nothing says the lead is starting** (defect, medium) — fixed: f1a4e19e: while the page's Start is out, the chat shows its waiting screen with Start busy and disabled and the composer locked, instead of an empty "New chat". Test in feature-chat-start.test.tsx.
+- **For a feature in an epic, the loading page's crumb leaves out the epic, so the title jumps right when the page lands** (defect, low) — fixed: f1a4e19e: the loading page puts the epic's crumb before the title, read from the cached list row and thread list, as the page does. Test in feature-skeleton.test.ts.
+- **No scenario reaches a routing card with a quick feature, so Accept's changed path was not driven** (observation, low) — open
