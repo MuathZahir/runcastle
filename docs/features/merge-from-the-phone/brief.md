@@ -1,0 +1,19 @@
+# Merge from the phone
+
+## What the human asked
+
+"I cant merge features on the mobile app.."
+
+## What they get
+
+On the phone, a feature that can be merged shows a Merge button, and tapping it opens the same Merge & ship confirmation the computer uses (including the merge-conflict path). Where: the feature's page on the phone layout. Who: the human, on their own phone.
+
+## Why it is missing today
+
+This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decision 4: "The phone has no Merge button, and drives stay off it", because the orchestrator could merge when asked). The bar that holds Merge (`NextStepBar`) returns nothing on a phone (`apps/web/src/components/workspace/NextStepBar.tsx`, the `if (phone) return null` line). The human now wants Merge on the phone, which reverses that decision for Merge only.
+
+## Boundary
+
+- Merge only. Test drive, Start and the other desktop-only controls stay off the phone as before.
+- Check the epic's "Merge to main" too: if it is also hidden on a phone, say so in the chat and ask the human whether it should come along, rather than adding it silently.
+- It must fit a 390px-wide screen and work by touch.
