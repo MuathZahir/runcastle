@@ -184,6 +184,12 @@ export function MergeConfirmation({
             Nothing here is disabled — if you resolved it by hand, retry lands it.
           </p>
         )}
+        {/* No Resolve offered (a phone with a live chat, as its conflict card says): where to do it. */}
+        {summary.conflictRow && !onResolve && (
+          <p className="m-0 text-sm text-text-tertiary">
+            Resolve the conflict on your computer; if you resolved it by hand, merging again lands it.
+          </p>
+        )}
       </DialogBody>
 
       <DialogFooter className="border-t border-border pt-4">

@@ -139,6 +139,11 @@ describe('MergeFeatureDialog', () => {
       expect(html).toContain('Merge &amp; ship')
       expect(html).not.toContain('Retry merge anyway')
     })
+
+    it('says to resolve on the computer when it offers no resolve act (a phone with a live chat)', () => {
+      expect(render({ summary: summary({ conflict: CONFLICT }) })).toContain('Resolve the conflict on your computer')
+      expect(render(conflicted)).not.toContain('on your computer')
+    })
   })
 })
 

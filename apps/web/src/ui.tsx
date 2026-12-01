@@ -556,7 +556,8 @@ export function DialogFooter({
   return (
     <div className={cx('flex items-center gap-2 px-6 pt-1 pb-5', className)}>
       {start && <div className="mr-auto flex min-w-0 items-center gap-2 text-xs text-text-tertiary">{start}</div>}
-      <div className="ml-auto flex items-center gap-2">{children}</div>
+      {/* Wraps rather than running off a narrow screen (merge-from-the-phone: three buttons at 390px). */}
+      <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">{children}</div>
     </div>
   )
 }

@@ -29,3 +29,4 @@ This was a deliberate call in `runcastle-on-your-phone` (its decisions.md, decis
 - Feature page: Merge is that line while the header's Merge is offered and not refused; it runs the same `merge` action, so the same Merge & ship dialog and conflict path open.
 - Epic: `useEpicMerge` holds the Merge to main wiring for both layouts; `EpicPhoneBar` puts it in an open epic's "…" and shows a refusal (`EpicRefusalCard`) full width under the bar.
 - The draft's next-step bar stays hidden on the phone: drafts still start nothing there.
+- Review fixes: a dialog's footer buttons now wrap instead of running off a narrow screen. On a phone with a live chat, the Merge dialog offers no Resolve and says to resolve on the computer, matching the conflict card (a live chat's terminal ends only from the computer). **Decided without you.**
