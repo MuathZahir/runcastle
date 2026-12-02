@@ -56,6 +56,6 @@ Involve me in: Everything
 
 ## Build notes
 
-One optional `quick` flag on `create_feature`, in both shapes: the epic's full tool and the park-only tool a lead (and a build worker) sees. A quick feature is created as the New chat's quick features are: no epic, cut from the project's checkout branch, so a `baseBranch` alongside it is refused. From an epic it still gets the chat's "created" line, and its facts record the epic's chat as where it started (display only); nothing else ties it back, so the epic's parked list, merge news, Complete offer and parked-in-your-epic note never see it. The project and feature skills each gained one clause naming the option.
+One optional `quick` flag on `create_feature`, in both shapes: the epic's full tool and the park-only tool a lead (and a build worker) sees. A quick feature is created as the New chat's quick features are: no epic, cut from the project's checkout branch, so a `baseBranch` alongside it is refused. From an epic it still gets the chat's "created" line, and its facts record the epic's chat as where it started (display only); nothing else ties it back, so the epic's parked list, merge news, Complete offer and parked-in-your-epic note never see it. The skills stay as they are (both at their size budget); the tool descriptions say when to use it.
 
 Tested at the tool seam (`routing.test.ts`, next to the lead's parked-draft tests). No screen changes, so no scenarios; the review reads the diff.
