@@ -47,3 +47,10 @@ Start-time measurements (2026-12-02, this 12 GB server):
 - Claude CLI to its init message: ~2.0 s with the human's tool servers, ~1.2 s without (`--strict-mcp-config`). The claude.ai connectors are ~0.2 s of that; `MCP_CONNECTION_NONBLOCKING` changed nothing.
 - Adapter module load ~0.4–0.5 s. Each runcastle bun hook ~40–80 ms (an HTTP hook would be ~3 ms).
 - Unmeasured: ~0.8 s of runcastle's own launch work and the ACP session open.
+
+## Review summary
+
+- Shipped: 2026-12-02
+- 4 commits · 1 files
+
+- No review ran
