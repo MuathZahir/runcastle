@@ -480,7 +480,7 @@ describe('a draft a feature lead parks', () => {
       expect.objectContaining({
         source: 'runcastle',
         held: true,
-        text: expect.stringContaining('[runcastle] partial-refunds parked in this epic by the lead of refunds: Partial refunds.'),
+        text: expect.stringContaining('[runcastle] partial-refunds parked in this epic by an agent of refunds: Partial refunds.'),
         display: { news: [{ featureId: out.id, title: 'Partial refunds', events: [{ tone: 'info', words: 'Parked by Refunds' }] }] },
       }),
     ])

@@ -360,7 +360,7 @@ async function deliver(ctx: AppCtx, threadId: string, batch: Gathered[]): Promis
 }
 
 /**
- * Tell an epic that the lead of one of its features parked another in it. Held:
+ * Tell an epic that an agent of one of its features (its lead, a side chat, a build worker) parked another in it. Held:
  * it wakes nothing, and the epic's agent reads it with its next prompt. Best
  * effort, like every line.
  */
@@ -374,7 +374,7 @@ export async function announceParked(ctx: AppCtx, parkedId: string, byFeatureId:
       epicId,
       {
         text:
-          `${PREFIX} ${feature.slug} parked in this epic by the lead of ${by.slug}: ${feature.title}. ` +
+          `${PREFIX} ${feature.slug} parked in this epic by an agent of ${by.slug}: ${feature.title}. ` +
           `It is not built. Read it with get_feature_context({ slug: "${feature.slug}" }).`,
       },
       {
