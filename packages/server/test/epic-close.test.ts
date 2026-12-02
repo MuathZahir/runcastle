@@ -280,6 +280,16 @@ describe('the close offer (decision 8)', () => {
     expect(entry(e.id)?.closeOfferedAt).toBeUndefined()
   })
 
+  it('goes up with features parked, naming them as not built', () => {
+    const e = epic('Payments')
+    seedFeature(ctx, project.id, { slug: 'later', title: 'Later', chatId: e.id, status: 'draft' })
+    seedFeature(ctx, project.id, { slug: 'done', chatId: e.id, status: 'shipped' })
+    const res = toolOfferCloseEpic(ctx, row(e.id))
+    expect(res.notBuilt).toEqual([{ slug: 'later', title: 'Later', upNext: false }])
+    expect(res.note).toContain('NOT built')
+    expect(entry(e.id)?.closeOfferedAt).toBe(res.offeredAt)
+  })
+
   it('is refused while the epic is closed or one of its features is in progress', async () => {
     const closed = epic('Closed')
     await completeEpics(ctx, [closed.id])
