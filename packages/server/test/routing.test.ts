@@ -1,4 +1,6 @@
 import { writeFileSync } from 'node:fs'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { join } from 'node:path'
 import { foldThread, type Project, type RoutePiece, type SessionRow, threadActivity } from '@runcastle/core'
 import { simpleGit } from 'simple-git'
@@ -9,7 +11,9 @@ import { sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError, InvalidInputError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
-import { toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
+import { buildMcpServer, toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
+import { epicParked } from '../src/services/epic-siblings'
+import { mayAct } from '../src/services/epic-acts'
 import { getFeatureFull } from '../src/services/features'
 import { addNote, getNote } from '../src/services/project-notes'
 import { openProject } from '../src/services/projects'
@@ -492,5 +496,86 @@ describe('a draft a feature lead parks', () => {
     const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
     const out = await toolCreateFeature(ctx, lead, { title: 'Later bit', oneLiner: 'later', draft: true, brief: 'later' })
     expect(getFeatureRow(ctx, out.id).chatId).toBeNull()
+  })
+})
+
+describe('a quick feature an epic’s agent or a lead creates (an-epic-s-agent-can-create-a-quick-feature)', () => {
+  it('started by an epic: no epic, cut from the base branch not the epic’s, its "created" line in the epic, said where it started', async () => {
+    const epic = epicChat('Payments')
+    const own = await toolCreateFeature(ctx, epic, { title: 'Refunds', oneLiner: 'refund' }, { spawn: false })
+    expect(getFeatureRow(ctx, own.id).baseBranch).toMatch(/^epic\//)
+
+    const out = await toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', quick: true }, { spawn: false })
+
+    expect(getFeatureRow(ctx, out.id)).toMatchObject({
+      status: 'active',
+      chatId: null,
+      baseBranch: 'main',
+      startedInThreadId: epic.id,
+    })
+    expect(readThreadEvents(epic.id)).toContainEqual(
+      expect.objectContaining({ type: 'feature_acted', featureId: out.id, action: 'created' }),
+    )
+  })
+
+  it('parked by an epic: no epic, so none of its parked lists, merge news or Complete offer name it', async () => {
+    const epic = epicChat('Payments')
+    const kept = await toolCreateFeature(ctx, epic, { title: 'Payouts', oneLiner: 'p', draft: true })
+    const out = await toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
+
+    expect(getFeatureRow(ctx, out.id)).toMatchObject({ status: 'draft', chatId: null })
+    expect(epicParked(ctx, epic.id).map((p) => p.slug)).toEqual([kept.slug])
+  })
+
+  it('parked by a lead: joins no epic, and the epic is not told', async () => {
+    const epic = epicChat('Payments')
+    const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+
+    const out = await toolCreateFeature(ctx, lead, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
+
+    expect(getFeatureRow(ctx, out.id).chatId).toBeNull()
+    expect(promptsOf(epic.id).filter((p) => p.source === 'runcastle')).toEqual([])
+  })
+
+  it('refuses a base branch, so a quick feature is never cut from an epic’s', async () => {
+    const epic = epicChat('Payments')
+    await expect(
+      toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', quick: true, baseBranch: 'main' }, { spawn: false }),
+    ).rejects.toThrow(InvalidInputError)
+  })
+
+  it('refuses a New chat, whose quick features go through its routing card', async () => {
+    await expect(
+      toolCreateFeature(ctx, projectChat(), { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true }),
+    ).rejects.toThrow(/routing card/)
+  })
+
+  it('refuses to wait on an epic’s feature, whose code reaches the base branch only when the epic completes', async () => {
+    const epic = epicChat('Payments')
+    const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+    await expect(
+      toolCreateFeature(ctx, lead, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true, dependsOn: ['refunds'] }),
+    ).rejects.toThrow(/cannot wait on `refunds`/)
+  })
+
+  it('is not the epic’s to start: the refusal sends the human to its page, not to take_feature', async () => {
+    const epic = epicChat('Payments')
+    const out = await toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
+    const verdict = mayAct(ctx, epic.id, getFeatureRow(ctx, out.id), 'start')
+    expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining('is a quick feature you made') })
+    expect(verdict.ok ? '' : verdict.reason).not.toContain('take_feature')
+  })
+
+  it('is offered to an epic’s agent and to a lead', async () => {
+    for (const audience of ['project', 'chat'] as const) {
+      const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+      const client = new Client({ name: 'quick-feature-schema-test', version: '1' })
+      await Promise.all([buildMcpServer(audience).connect(serverTransport), client.connect(clientTransport)])
+      const tool = (await client.listTools()).tools.find((t) => t.name === 'create_feature')
+      await client.close()
+      expect(Object.keys(tool?.inputSchema.properties ?? {}), audience).toContain('quick')
+    }
   })
 })
