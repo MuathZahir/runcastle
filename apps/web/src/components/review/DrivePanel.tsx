@@ -118,6 +118,7 @@ export function DrivePanel({
   reload,
   openLabel,
   loading,
+  onLoadedChange,
 }: {
   url: string
   agentDriving?: boolean | string
@@ -162,6 +163,12 @@ export function DrivePanel({
    * "Can't embed?" note stays away. A drive's kept frame never shows it.
    */
   loading?: (wait: FrameWait) => ReactNode
+  /**
+   * Told whether the panel's own frame has loaded its page, and again each time
+   * it starts loading anew (a reload, a remount): the design view's Approve
+   * waits for it. A drive's kept frame never calls it.
+   */
+  onLoadedChange?: (loaded: boolean) => void
 }) {
   const toast = useToast()
   const words = CAPTURE_COPY[copy]
@@ -212,6 +219,9 @@ export function DrivePanel({
   const [generation, setGeneration] = useState(0)
   const own = useFrameWait(url, `${frameKey}:${generation}`, { enabled: !keep, frameRef })
   const loaded = keep ? kept.loaded : own.loaded
+  useEffect(() => {
+    if (!keep) onLoadedChange?.(own.loaded)
+  }, [keep, own.loaded, onLoadedChange])
   const startedAt = keep ? kept.startedAt : own.wait.since
   const reloadFrame = keep ? kept.reload : () => setGeneration((g) => g + 1)
   const [slowSince, setSlowSince] = useState<number | null>(null)
