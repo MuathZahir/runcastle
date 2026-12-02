@@ -85,6 +85,7 @@ import { appendThreadEvent } from '../threads/log'
 import { seedFromTranscript } from '../threads/read'
 import { showFile, showableFile } from '../threads/shown'
 import { showReviewPackage } from '../threads/review-package'
+import { announceParked } from '../services/orchestrator-notify'
 import { reviewShots, type ReviewShots } from '../services/review-package'
 import { appendSaw, readSaw } from '../services/review-saw'
 import { captureReviewShot } from '../services/review-capture'
@@ -1877,6 +1878,7 @@ export async function toolCreateFeature(
     const epicId = session.featureId ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
     const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : {})
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
+    if (input.draft && epicId && session.featureId) await announceParked(ctx, created.id, session.featureId)
     return created
   }
   return runAsActor('orchestrator', async () => {

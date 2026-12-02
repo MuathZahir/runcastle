@@ -18,7 +18,7 @@ import type { LaunchSessionOptions } from '../launcher/launcher'
 import { activeSessionsForFeature } from '../launcher/sessions'
 import { type EpicAction, requireMayAct } from '../services/epic-acts'
 import { offerCloseEpic } from '../services/epic-close'
-import { type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
+import { type EpicParked, type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
 import { joinEpic } from '../services/epic-take'
 import { emit, runAsActor } from '../services/events'
 import { startDraft } from '../services/features'
@@ -177,6 +177,8 @@ export function toolNameEpic(ctx: AppCtx, session: SessionRow, input: { name: st
 /** What `offer_close_epic` did: when the card went up, and what the agent tells the human. */
 export interface OfferCloseResult {
   offeredAt: number
+  /** The epic's parked features, when it has any: not built. */
+  notBuilt?: EpicParked[]
   note: string
 }
 
@@ -184,14 +186,20 @@ export interface OfferCloseResult {
  * Offer the human to complete this chat's epic (close-and-delete-epics decision
  * 8; an-epic-has-its-own-branch decision 13): runcastle draws the Complete card
  * at the end of the chat. Refused while the epic is completed or one of its
- * features is in progress.
+ * features is in progress. Parked features are named back to the agent, which
+ * tells the human.
  */
 export function toolOfferCloseEpic(ctx: AppCtx, session: SessionRow): OfferCloseResult {
   requireOrchestratorSession(ctx, session)
-  const { offeredAt } = offerCloseEpic(ctx, session.id)
+  const { offeredAt, notBuilt } = offerCloseEpic(ctx, session.id)
+  const card = 'The Complete card is up at the end of this chat. Do not repeat what it says'
+  if (notBuilt.length === 0) return { offeredAt, note: `${card}; end your turn.` }
   return {
     offeredAt,
-    note: 'The Complete card is up at the end of this chat. Do not repeat what it says; end your turn.',
+    notBuilt,
+    note:
+      `${card}. This epic still has parked features that are NOT built (notBuilt): ` +
+      'name each to the human in your reply and say Complete would leave them unbuilt, then end your turn.',
   }
 }
 
@@ -396,10 +404,10 @@ export function registerOrchestratorTools(
     {
       title: 'Offer to complete your epic',
       description:
-        'Show the human runcastle’s Complete card at the end of this chat: Complete merges what is left of your branch ' +
-        'to main and closes the epic. Call it when merge news says nothing of the epic is left in progress and the ' +
-        'conversation reads finished; not when the human said more is coming. Refused while the epic is completed ' +
-        'or one of its features is in progress.',
+        'Show runcastle’s Complete card: Complete merges your branch to main and closes the epic. Call it when ' +
+        'nothing of the epic is in progress and the conversation reads finished, not when the human said more is ' +
+        'coming. Features parked in the epic are not built: ask the human about them first unless they said to ' +
+        'leave them. Refused while the epic is completed or a feature is in progress.',
       inputSchema: {},
     },
     toolOfferCloseEpic,

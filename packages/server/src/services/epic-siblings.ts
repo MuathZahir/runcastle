@@ -39,6 +39,26 @@ export interface EpicSibling {
   title: string
 }
 
+/** One parked feature as the epic reads it: not built, and whether it starts by itself. */
+export interface EpicParked extends EpicSibling {
+  upNext: boolean
+}
+
+/** The epic's parked features (its drafts): what is not built and nothing is building. */
+export function epicParked(ctx: AppCtx, epicId: string): EpicParked[] {
+  return ctx.db
+    .select({ slug: features.slug, title: features.title, upNext: features.upNext })
+    .from(features)
+    .where(and(eq(features.chatId, epicId), eq(features.status, 'draft')))
+    .orderBy(asc(features.createdAt))
+    .all()
+}
+
+/** One line of a parked list. */
+export function parkedLine(p: EpicParked): string {
+  return `- ${p.slug}: ${p.title}${p.upNext ? ' (up next: starts by itself)' : ''}`
+}
+
 /**
  * The `mergedBy` of a merge runcastle made by itself: a feature at "Involve me
  * in: Nothing" whose lead declared it ready (how-involved-am-i).

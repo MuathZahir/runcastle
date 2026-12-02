@@ -12,8 +12,8 @@ import { getSessionRow } from '../launcher/sessions'
 import { agentHost } from '../threads/types'
 import { subscribeLive } from './bus'
 import { mayStartInBackground } from './database-copy'
-import type { EpicSibling } from './epic-siblings'
-import { epicSiblingsInProgress, MERGED_BY_RUNCASTLE, ownerWords } from './epic-siblings'
+import type { EpicParked, EpicSibling } from './epic-siblings'
+import { epicParked, epicSiblingsInProgress, MERGED_BY_RUNCASTLE, ownerWords, parkedLine } from './epic-siblings'
 import { emit, getEventRow } from './events'
 import { chatNameOf } from '../threads/chat-name'
 import { getFeatureRow } from './repo'
@@ -31,6 +31,9 @@ import { listByFeature as listFindings } from './review-findings'
  * ({@link announceMerge}), with the review summary, the decisions marked
  * "Decided without you" and the defects dismissed. The lead's own trouble
  * comes by `hand_back` (`lead-handback.ts`), not through here.
+ *
+ * A feature a lead parks in the epic is said too, held for the epic's next
+ * prompt ({@link announceParked}).
  *
  * | Event type               | When                                                         |
  * |--------------------------|--------------------------------------------------------------|
@@ -69,6 +72,8 @@ export interface MergeNews {
   outcome: string | null
   /** The epic's other features in progress. */
   siblings: EpicSibling[]
+  /** The epic's parked features (drafts), not built. */
+  parked: EpicParked[]
   /** The `## Review summary` text written at the merge; null when none could be composed. */
   reviewSummary: string | null
   /** The decisions the lead settled without the human, as merged. */
@@ -135,7 +140,8 @@ function describeMerge(merge: MergeNews, slug: string): string {
         ]
       : []),
   ]
-  if (merge.siblings.length === 0) return [head, ...settled, NOTHING_TO_CHECK].join('\n')
+  const parked = merge.parked.length ? ['Parked in this epic, not built:', ...merge.parked.map(parkedLine)] : []
+  if (merge.siblings.length === 0) return [head, ...settled, NOTHING_TO_CHECK, ...parked].join('\n')
   const siblings = merge.siblings.map((s) => `- ${s.slug}: ${s.title}`)
   const where = [
     ...(merge.sha ? [`the merge commit ${merge.sha.slice(0, 12)}`] : []),
@@ -146,7 +152,7 @@ function describeMerge(merge: MergeNews, slug: string): string {
     where.length > 0
       ? `Read the change: ${where.join(' and ')}.`
       : `Read the change with get_feature_context({ slug: "${slug}" }).`
-  return [head, ...settled, 'In progress in this epic:', ...siblings, read].join('\n')
+  return [head, ...settled, 'In progress in this epic:', ...siblings, read, ...parked].join('\n')
 }
 
 /** What the human reads of one event: its tone, and plain words with no slug or tool name. */
@@ -236,6 +242,7 @@ function mergeNewsFor(ctx: AppCtx, event: EventRow, feature: Feature): MergeNews
     sha: typeof data.sha === 'string' ? data.sha : null,
     outcome: typeof data.outcome === 'string' ? data.outcome : null,
     siblings,
+    parked: epicParked(ctx, epicId),
     reviewSummary: typeof data.reviewSummary === 'string' ? data.reviewSummary : null,
     decided: Array.isArray(data.decidedWithoutYou) ? data.decidedWithoutYou : [],
     dismissed: listFindings(ctx, feature.id)
@@ -350,6 +357,37 @@ async function deliver(ctx: AppCtx, threadId: string, batch: Gathered[]): Promis
     { text: batch.map((b) => b.line).join('\n') },
     { source: 'runcastle', ...(news.length > 0 ? { display: { news } } : {}) },
   )
+}
+
+/**
+ * Tell an epic that an agent of one of its features (its lead, a side chat, a build worker) parked another in it. Held:
+ * it wakes nothing, and the epic's agent reads it with its next prompt. Best
+ * effort, like every line.
+ */
+export async function announceParked(ctx: AppCtx, parkedId: string, byFeatureId: string): Promise<void> {
+  try {
+    const feature = getFeatureRow(ctx, parkedId)
+    const epicId = epicOf(ctx, feature)
+    if (!epicId) return
+    const by = getFeatureRow(ctx, byFeatureId)
+    await agentHost(ctx).prompt(
+      epicId,
+      {
+        text:
+          `${PREFIX} ${feature.slug} parked in this epic by an agent of ${by.slug}: ${feature.title}. ` +
+          `It is not built. Read it with get_feature_context({ slug: "${feature.slug}" }).`,
+      },
+      {
+        source: 'runcastle',
+        hold: true,
+        display: {
+          news: [{ featureId: feature.id, title: feature.title, events: [{ tone: 'info', words: `Parked by ${by.title}` }] }],
+        },
+      },
+    )
+  } catch (err) {
+    console.error('orchestrator notifier failed', err)
+  }
 }
 
 /** How many notifiers listen: a merge is announced only while one does, as live events are. */
