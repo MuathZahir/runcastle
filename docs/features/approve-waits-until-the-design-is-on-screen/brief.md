@@ -12,3 +12,14 @@ Found by the review of "The phone's Design screen shows it is loading". Approve 
 Both Design screens now gate Approve on the page-load hook's "loaded" as well as on the server and pass-through being up. On the phone that is one more condition on the button. On the desktop the frame lives inside the shared drive panel, so the panel gained an optional "told when my own frame has loaded" callback, which the design view folds into what it tells the Design tab; drives (kept frames) never use it. The desktop view forgets "loaded" whenever its frame goes away, so a server that drops and comes back starts the wait over.
 
 Tested at the existing component tests for the desktop Design tab and the phone Design screen: no Approve while the cover is up, Approve once the frame loads, none again during a reload.
+
+## Review summary
+
+- Shipped: 2026-12-02
+- 2 commits · 7 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- No findings
