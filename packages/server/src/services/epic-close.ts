@@ -8,6 +8,7 @@ import { chatNameOf } from '../threads/chat-name'
 import { threadListWorking } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { mergeEpicToMain, removeEpicBranch, requireEpicRow } from './epic-branch'
+import { type EpicParked, epicParked } from './epic-siblings'
 import { emitForSession } from './events'
 import { uncommittedPaths, truncatedFileList, type EpicMainMerge } from './git'
 import { clearWait } from './waits'
@@ -215,10 +216,11 @@ export function reopenIfClosed(ctx: AppCtx, id: string | null | undefined): void
 /**
  * The epic's agent offers to complete it (`offer_close_epic`, decision 8 of
  * close-and-delete-epics; the card is Complete's): refused while it is
- * completed or one of its features is in progress. Emits
+ * completed or one of its features is in progress. Parked features do not
+ * refuse it; they come back as `notBuilt`. Emits
  * `thread.close_offered`; the web draws the card while the offer stands.
  */
-export function offerCloseEpic(ctx: AppCtx, id: string): { offeredAt: number } {
+export function offerCloseEpic(ctx: AppCtx, id: string): { offeredAt: number; notBuilt: EpicParked[] } {
   const row = requireEpicRow(ctx, id)
   const blocked = offerBlocked(ctx, row)
   if (blocked) throw new GateError(`You cannot offer to complete this epic: ${blocked}.`)
@@ -229,7 +231,7 @@ export function offerCloseEpic(ctx: AppCtx, id: string): { offeredAt: number } {
     message: `the epic "${chatNameOf(ctx, id)}" offered to complete`,
     data: { sessionId: id, offeredAt: at },
   })
-  return { offeredAt: at }
+  return { offeredAt: at, notBuilt: epicParked(ctx, id) }
 }
 
 /** The human's "Not now" on the Complete offer. Emits `thread.close_offer_dismissed`. */

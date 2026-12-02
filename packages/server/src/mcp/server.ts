@@ -85,6 +85,7 @@ import { appendThreadEvent } from '../threads/log'
 import { seedFromTranscript } from '../threads/read'
 import { showFile, showableFile } from '../threads/shown'
 import { showReviewPackage } from '../threads/review-package'
+import { announceParked } from '../services/orchestrator-notify'
 import { reviewShots, type ReviewShots } from '../services/review-package'
 import { appendSaw, readSaw } from '../services/review-saw'
 import { captureReviewShot } from '../services/review-capture'
@@ -124,6 +125,7 @@ import {
 import { emit, emitForSession, emitProject, latestEventTs, runAsActor } from '../services/events'
 import { featureDocsDir } from '../services/feature-docs'
 import { requireMayAct } from '../services/epic-acts'
+import { isEpic } from '../services/epic-branch'
 import { handBackToOrchestrator } from '../services/lead-handback'
 import { involvementLine, involvementView } from '../services/involvement'
 import { isOverwritable, recordFinding } from '../services/findings'
@@ -1865,6 +1867,11 @@ function createFeatureProject(
  * emits carries `actor: 'orchestrator'`, and the calling thread holds what it
  * created (`threads-hold-features` decision 13). `launch` is the start's test
  * hook, as on `toolStartFeature`.
+ *
+ * With `quick` (an-epic-s-agent-can-create-a-quick-feature) none of that
+ * holding applies: the feature belongs to no epic, a started one is cut from
+ * the project's base branch, and only an epic or a feature's agent may make
+ * one; a New chat's quick features go through its routing card.
  */
 export async function toolCreateFeature(
   ctx: AppCtx,
@@ -1872,19 +1879,34 @@ export async function toolCreateFeature(
   input: CreateFeatureInput,
   launch: LaunchSessionOptions = {},
 ): Promise<CreateFeatureResult> {
+  if (input.quick && input.baseBranch) {
+    throw new InvalidInputError(
+      'a quick feature belongs to no epic and is cut from the project’s base branch: leave `baseBranch` out.',
+    )
+  }
+  if (input.quick && session.kind === 'project' && !isEpic(ctx, session.id)) {
+    throw new GateError(
+      'a New chat sends work to a quick feature through its routing card (propose_routing), not create_feature.',
+    )
+  }
   if (session.kind !== 'project') {
-    // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4).
-    const epicId = session.featureId ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
+    // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4),
+    // unless it is quick: then it has no epic, and no epic is told (an-epic-s-agent-can-create-a-quick-feature decisions 3, 4).
+    const epicId =
+      session.featureId && !input.quick ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
     const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : {})
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
+    if (input.draft && epicId && session.featureId) await announceParked(ctx, created.id, session.featureId)
     return created
   }
   return runAsActor('orchestrator', async () => {
+    // A quick feature is not this epic's: no epic, cut from the project's base, and the epic lets go of it
+    // (an-epic-s-agent-can-create-a-quick-feature decisions 2, 3). Its facts still say where it started.
     const created = await createFeatureFor(
       ctx,
       session,
       { ...input, brief: briefWithInvolvement(input) },
-      { chat: { threadId: session.id } },
+      input.quick ? { startedInThreadId: session.id } : { chat: { threadId: session.id } },
     )
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     if (input.draft) return created
@@ -1933,13 +1955,15 @@ interface CreateFeatureInput {
   model?: string
   /** The effort the epic picks with it. */
   effort?: EffortLevel
+  /** A quick feature: standalone, with no epic (an-epic-s-agent-can-create-a-quick-feature). */
+  quick?: boolean
 }
 
 async function createFeatureFor(
   ctx: AppCtx,
   session: SessionRow,
   input: CreateFeatureInput,
-  place: { chat?: { threadId: string }; epicId?: string } = {},
+  place: { chat?: { threadId: string }; epicId?: string; startedInThreadId?: string } = {},
 ): Promise<CreateFeatureResult> {
   const project = createFeatureProject(ctx, session, input)
   const dependsOn = input.dependsOn ?? []
@@ -1967,6 +1991,17 @@ async function createFeatureFor(
   // foreign feature refuses the whole create instead of leaving a half-made draft.
   const dependencyIds = featureIdsBySlug(ctx, project.id, dependsOn)
   validateDependencies(ctx, project.id, null, dependencyIds)
+  if (input.quick) {
+    // An epic's feature reaches the base branch only when its epic completes, so a quick feature
+    // waiting on one would be cut without its code.
+    const inEpic = dependencyIds.map((id) => getFeatureRow(ctx, id)).filter((f) => f.chatId)
+    if (inEpic.length > 0) {
+      throw new InvalidInputError(
+        `a quick feature cannot wait on ${inEpic.map((f) => `\`${f.slug}\``).join(', ')}: an epic's feature reaches ` +
+          'the base branch only when its epic completes. Park it in the epic instead (leave `quick` out).',
+      )
+    }
+  }
   const oneLiner = input.oneLiner?.trim()
   if (!oneLiner) {
     throw new InvalidInputError('create_feature needs a oneLiner — one line saying what this feature is.')
@@ -1983,6 +2018,7 @@ async function createFeatureFor(
     draft: input.draft,
     ...(place.chat ? { chat: place.chat } : {}),
     ...(place.epicId ? { epicId: place.epicId } : {}),
+    ...(place.startedInThreadId ? { startedInThreadId: place.startedInThreadId } : {}),
     ...(input.involvement ? { involvement: input.involvement } : {}),
     ...(model ? { model } : {}),
     ...(input.effort ? { effort: input.effort } : {}),
@@ -3065,6 +3101,13 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
     .optional()
     .describe('Slugs of features that must merge first; only with `draft: true`.')
 
+  const QUICK_SCHEMA = z
+    .boolean()
+    .optional()
+    .describe(
+      'Not your epic’s work: a quick feature, with no epic, cut from the project’s base; your epic lets go of it.',
+    )
+
   // A drafting TALK session may only park a draft (`createFeatureProject`), so
   // it is offered only that shape — the full-create arguments it would be
   // refused are neither described to it nor accepted from it. Same
@@ -3078,7 +3121,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Park a feature draft',
         description:
           'Park scope that belongs elsewhere as a draft: a row and its brief, no branch, until the ' +
-          'human clicks Start. Use `dependsOn` when it builds on this feature.',
+          'human clicks Start. It joins your epic, or with `quick: true` no epic, when it is not your epic’s work. ' +
+          'Use `dependsOn` when it builds on this feature.',
         inputSchema: {
           title: z.string().min(1).describe('The parked feature’s name.'),
           oneLiner: z.string().min(1).describe('One line saying what it is.'),
@@ -3088,6 +3132,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
             .describe('Why you deferred it, and what it must not swallow. Stored verbatim.'),
           draft: z.literal(true).describe('Always true here — parking is the only move.'),
           dependsOn: DEPENDS_ON_SCHEMA,
+          quick: QUICK_SCHEMA,
         },
       },
       async (args, extra) => {
@@ -3106,7 +3151,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           'your epic’s branch, and its lead launches and acts by its level (at Everything it asks the ' +
           'human first). With `draft: true` it is parked instead (up next or backlog) and nothing ' +
           'launches. Never create a started feature the human did not agree to start now. It is your ' +
-          'epic’s feature.',
+          'epic’s feature, unless `quick: true`.',
         inputSchema: {
           title: z.string().min(1).describe('The feature’s name; its slug and branch derive from this.'),
           oneLiner: z.string().min(1).describe('One line saying what this feature is.'),
@@ -3120,6 +3165,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
             .optional()
             .describe('Park it as a draft instead of starting it and launching its lead.'),
           dependsOn: DEPENDS_ON_SCHEMA,
+          quick: QUICK_SCHEMA,
           upNext: z.boolean().optional().describe('With `draft` and `dependsOn`: start by itself once they ship.'),
           involvement: InvolvementSchema.optional().describe(
             'Involve me in: the level you recommend for this feature; default everything.',
