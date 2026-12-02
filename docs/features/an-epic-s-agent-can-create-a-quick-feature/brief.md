@@ -1,0 +1,37 @@
+## Purpose
+
+Work comes up in an epic's chat that does not belong to that epic. Today the epic's agent can only create features of its own epic, so such work lands in the wrong place. In the App Speed epic (2026-12-02) the agent promised the human a feature "outside this epic", then found it could not make one: "An epic always knows its parked features" sits in App Speed though it is not speed work, and it holds up closing the epic.
+
+## Decided with the human (2026-12-02)
+
+- What: an epic's agent can create a quick feature, meaning a standalone feature with no epic. The human's words: "Create another feature that allows epic agents to create quick features (that are standalone features without epics)".
+- Where: the tool an epic's agent creates features with, and whatever follows from a feature having no epic.
+- Who: every epic's agent, for every runcastle user.
+- Nothing else is decided. This changes what agents may do, so the human settles the open points in this feature's chat before anything is built.
+
+## Understood (read from the code — verify)
+
+- Quick features already exist. A New chat's routing card can send a piece of work to `{ kind: "quick" }`: a feature created with no epic, cut from the base branch (`packages/server/src/services/routing.ts:140-260`, `packages/server/src/mcp/routing-tool.ts`). A quick piece carries a model and effort.
+- An epic agent's `create_feature` always makes the feature the epic's and cuts it from the epic's branch; its description says "It is your epic's feature." (`packages/server/src/mcp/server.ts`, around lines 1813-1972 and 3074-3099). `propose_routing` is the only path to a quick feature.
+- `services/features.ts:204` notes which features have no holder: "New feature, a quick feature and a draft a feature's agent parks".
+- Charter decision 18: an epic's agent creates, starts, reads and messages its own features, and never takes another epic's. A feature with no epic is cut from the base branch (decision 6).
+
+## Open (for the human, in this feature's chat)
+
+- Whether the quick feature starts at once or can also be parked.
+- Whether the epic that created it hears anything afterwards (its merge, trouble), or lets go of it completely. With no epic it has nobody following it but the human.
+- Whether the agent must have the human's yes for each one, as it does for starting any feature, or may park one on its own judgement.
+- Whether a feature's lead should get the same choice when it parks a follow-up. Today a lead's parked draft either joins its epic or has none.
+- A new option on `create_feature`, or reuse of the routing card the human already knows.
+
+## Must not swallow
+
+- "An epic always knows its parked features": telling an epic about drafts parked in it.
+- Moving an existing feature out of an epic ("Move to an epic" is the human's).
+- Any change to the routing card or to how a New chat routes work.
+
+## Ordering
+
+Independent. Created by the App Speed epic's agent, so it belongs to that epic until this very feature exists.
+
+Involve me in: Everything
