@@ -129,4 +129,54 @@ describe('the phone’s Design screen', () => {
     expect(await screen.findByTitle('The design')).toBeTruthy()
     expect(pings).toHaveLength(2)
   })
+
+  it('covers the frame with the desktop’s waiting look until the page has loaded, and again while it reloads itself', async () => {
+    const api = server([design('cart', 'Cart', 1)])
+    render(<Screen start="/preview/cart.html" onBack={vi.fn()} />, { wrapper: api.Wrapper })
+    const frame = (await screen.findByTitle('The design')) as HTMLIFrameElement
+    const cover = () => document.querySelector('[data-frame-loading]')
+    expect(screen.getByText('Loading the design…')).toBeTruthy()
+    expect(screen.getByText('Waiting for the design server to send the page')).toBeTruthy()
+
+    // The frame loads nothing here, so it is given a window to post from.
+    Object.defineProperty(frame, 'contentWindow', { configurable: true, value: {} as Window })
+    act(() => {
+      window.dispatchEvent(new MessageEvent('message', { data: { type: 'runcastle-frame', phase: 'loading', files: 12 }, source: frame.contentWindow }))
+    })
+    expect(screen.getByText('12 files so far')).toBeTruthy()
+
+    act(() => {
+      fireEvent.load(frame)
+    })
+    expect(cover()).toBeNull()
+
+    // A page leaving as it reloads: its window is gone, so it is heard by its origin.
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', { data: { type: 'runcastle-frame', phase: 'leaving' }, source: null, origin: `https://${HOST}:4514` }),
+      )
+    })
+    expect(screen.getByText('Reloading the design…')).toBeTruthy()
+    act(() => {
+      fireEvent.load(frame)
+    })
+    expect(cover()).toBeNull()
+  })
+
+  it('after a slow wait says why and offers the design in a new tab', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      const api = server([design('cart', 'Cart', 1)])
+      render(<Screen start="/preview/cart.html" onBack={vi.fn()} />, { wrapper: api.Wrapper })
+      await screen.findByTitle('The design')
+      expect(screen.queryByRole('link', { name: 'Open it in a new tab' })).toBeNull()
+      act(() => {
+        vi.advanceTimersByTime(9000)
+      })
+      const link = screen.getByRole('link', { name: 'Open it in a new tab' })
+      expect(link.getAttribute('href')).toBe(`https://${HOST}:4514/__runcastle/open/f1?path=%2Fpreview%2Fcart.html`)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
