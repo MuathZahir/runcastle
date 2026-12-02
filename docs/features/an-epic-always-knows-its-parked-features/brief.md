@@ -37,3 +37,31 @@ An epic's agent forgets features that other agents parked in it. In the App Spee
 Independent. It was created by the App Speed epic's agent, so it belongs to that epic, though it is not speed work.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 2, 3
+
+### 1. Three places an epic hears of its parked features
+**Decision:** merge news lists them, the Complete offer's answer names them, and the epic is told when a lead parks one in it.
+**Why:** the epic's agent forgot features other agents parked, and offered Complete with three unbuilt.
+
+### 2. Complete can still be offered while features are parked
+**Decision:** the card goes up as before. The answer to the agent names what is not built and tells it to say so to the human.
+**Why:** the human may mean to complete an epic and leave a draft behind; chosen over refusing the offer.
+**Decided without you.**
+
+### 3. Being told about a parked feature does not wake the epic
+**Decision:** the message shows in the epic's chat as a news row, and the agent reads it at its next turn.
+**Why:** parking needs no action right away, and a wake costs a turn; chosen over waking it, and over dropping the message.
+**Decided without you.**
+
+## Build notes
+
+"Parked" is a draft of the epic, up-next ones included (marked so). Archived and shipped features do not count.
+
+Merge news and the offer read one shared list beside the in-progress one. The parked message is a held runcastle prompt sent from the `create_feature` door for non-project sessions, so the epic parking its own drafts says nothing. The offer's tool description tells the agent to settle parked features with the human before offering. No skill change.
+
+Left out: drafts moved or taken into an epic (the human or the epic did that itself), `merge_feature`'s own answer (the merge news follows it), and anything on Complete, the card, or drafts at close.
+
+Seams: the merge-news, epic-close and create-feature server tests.
