@@ -45,3 +45,7 @@ Involve me in: Everything
 ### 2. Same rules as the epic's own features, minus the epic
 **Decision:** A quick feature follows the rules the epic's own features do. The agent may park one as a draft on its own judgement, and needs the human's yes to start one. It is one new option, "standalone, no epic", on the epic's existing create-feature tool. A started one is cut from the project's base branch, not the epic's.
 **Why:** The human knows these rules already, so the agent gains no new power, and the routing card stays untouched. Chosen over quick features that can only be parked, which costs a click every time even after the human said start it.
+
+### 3. The epic lets go of a quick feature completely
+**Decision:** Once made, a quick feature is not the epic's in any way. The epic's chat keeps the one "created" line every created feature gets. After that the epic never hears its merge or its trouble, never waits on it to close, and never lists it with its parked drafts (merge news, the Complete offer, the parked-in-your-epic note). Only the human follows it.
+**Why:** The work is not the epic's, so tracking it would undo the point, as "An epic always knows its parked features" holding up App Speed showed. Chosen over a "created by" link that sends merge news back.
