@@ -33,3 +33,16 @@ An agent's process stops after 30 idle minutes and has to start again on the nex
 Backlog. Independent of the others; starts when the human says.
 
 Involve me in: Everything
+
+## Decisions
+
+- **Idle time stays at 30 minutes** (human, 2026-12-02: "just keep it at 30 minutes"). Instead, look for anything that makes an agent start faster without affecting its quality; if there is nothing, end the feature.
+
+## Build notes
+
+Start-time measurements (2026-12-02, this 12 GB server):
+- An idle agent holds ~450–500 MB (CLI + adapter + tool servers).
+- Process start → running over the last 14 days: ~3 s median, barely affected by conversation length (2.9 s short, 3.4 s very long).
+- Claude CLI to its init message: ~2.0 s with the human's tool servers, ~1.2 s without (`--strict-mcp-config`). The claude.ai connectors are ~0.2 s of that; `MCP_CONNECTION_NONBLOCKING` changed nothing.
+- Adapter module load ~0.4–0.5 s. Each runcastle bun hook ~40–80 ms (an HTTP hook would be ~3 ms).
+- Unmeasured: ~0.8 s of runcastle's own launch work and the ACP session open.
