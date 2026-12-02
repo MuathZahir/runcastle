@@ -469,6 +469,24 @@ describe('a draft a feature lead parks', () => {
     expect(getFeatureRow(ctx, out.id)).toMatchObject({ status: 'draft', chatId: epic.id })
   })
 
+  it('is told to the epic, held for its next prompt and waking nothing', async () => {
+    const epic = epicChat('Payments')
+    const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+
+    const out = await toolCreateFeature(ctx, lead, { title: 'Partial refunds', oneLiner: 'refund part', draft: true, brief: 'later' })
+
+    expect(promptsOf(epic.id).filter((p) => p.source === 'runcastle')).toEqual([
+      expect.objectContaining({
+        source: 'runcastle',
+        held: true,
+        text: expect.stringContaining('[runcastle] partial-refunds parked in this epic by an agent of refunds: Partial refunds.'),
+        display: { news: [{ featureId: out.id, title: 'Partial refunds', events: [{ tone: 'info', words: 'Parked by Refunds' }] }] },
+      }),
+    ])
+    expect(host.isRunning(epic.id)).toBe(false)
+  })
+
   it('joins no epic when its feature has none', async () => {
     const feature = seedFeature(ctx, project.id, { slug: 'solo', title: 'Solo' })
     const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })

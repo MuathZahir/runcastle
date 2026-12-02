@@ -149,7 +149,8 @@ describe('a merge tells the feature’s epic', () => {
 
     const prompt = await onePrompt(epic.id)
     expect(prompt.text).toMatch(/^\[runcastle\] export-csv merged into main by the human\.\n/)
-    expect(prompt.text).toMatch(/\nNothing of this epic is in progress, so there is nothing to check\.$/)
+    expect(prompt.text).toMatch(/\nNothing of this epic is in progress, so there is nothing to check\.\nParked in this epic, not built:\n- later: [^\n]+$/)
+    expect(prompt.text).not.toContain('- done:')
     expect(prompt.held).toBeUndefined()
     const news = { news: [{ featureId: merged.id, title: 'Export CSV', events: [{ tone: 'done', words: 'Merged by you' }] }] }
     expect(prompt.display).toEqual(news)

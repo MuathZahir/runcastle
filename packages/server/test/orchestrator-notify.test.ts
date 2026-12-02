@@ -127,6 +127,7 @@ describe('a merge, said to the feature’s epic (decision 2)', () => {
           { slug: 'import-csv', title: 'Import CSV' },
           { slug: 'phone-cut', title: 'Phone cut' },
         ],
+        parked: [],
         reviewSummary: null,
         decided: [],
         dismissed: [],
@@ -183,6 +184,18 @@ describe('a merge, said to the feature’s epic (decision 2)', () => {
     expect(orchestratorLineFor(shipped, merge({ siblings: [] }))).toBe(
       '[runcastle] export-csv merged into main by the human.\nNothing of this epic is in progress, so there is nothing to check.',
     )
+  })
+
+  it('lists the parked features, in progress or not', () => {
+    const parked = [
+      { slug: 'dark-mode', title: 'Dark mode', upNext: false },
+      { slug: 'ui', title: 'UI', upNext: true },
+    ]
+    const list = 'Parked in this epic, not built:\n- dark-mode: Dark mode\n- ui: UI (up next: starts by itself)'
+    expect(orchestratorLineFor(shipped, merge({ siblings: [], parked }))).toBe(
+      `[runcastle] export-csv merged into main by the human.\nNothing of this epic is in progress, so there is nothing to check.\n${list}`,
+    )
+    expect(orchestratorLineFor(shipped, merge({ parked }))).toContain(`docs/features/export-csv/outcome.md.\n${list}`)
   })
 
   it('points at the feature’s context when neither the merge commit nor an outcome doc is known', () => {
