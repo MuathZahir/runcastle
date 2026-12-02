@@ -53,3 +53,9 @@ Involve me in: Everything
 ### 4. A feature's lead can park a quick feature too
 **Decision:** A feature's lead, when it parks a follow-up, gets the same "standalone, no epic" option. It still only parks; the human clicks Start.
 **Why:** A lead that finds work outside its epic otherwise parks it in the epic, where it holds up closing it. Chosen over keeping this to epic agents only, as the human's first words named.
+
+## Build notes
+
+One optional `quick` flag on `create_feature`, in both shapes: the epic's full tool and the park-only tool a lead (and a build worker) sees. A quick feature is created as the New chat's quick features are: no epic, cut from the project's checkout branch, so a `baseBranch` alongside it is refused. From an epic it still gets the chat's "created" line, and its facts record the epic's chat as where it started (display only); nothing else ties it back, so the epic's parked list, merge news, Complete offer and parked-in-your-epic note never see it. The project and feature skills each gained one clause naming the option.
+
+Tested at the tool seam (`routing.test.ts`, next to the lead's parked-draft tests). No screen changes, so no scenarios; the review reads the diff.
