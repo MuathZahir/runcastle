@@ -65,3 +65,14 @@ Merge news and the offer read one shared list beside the in-progress one. The pa
 Left out: drafts moved or taken into an epic (the human or the epic did that itself), `merge_feature`'s own answer (the merge news follows it), and anything on Complete, the card, or drafts at close.
 
 Seams: the merge-news, epic-close and create-feature server tests.
+
+## Review summary
+
+- Shipped: 2026-12-02
+- 4 commits · 10 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The "parked" message always says "by the lead of X", even when a side chat or build worker parked it** (defect, low) — fixed: 5181ffa5: the message now says "by an agent of <feature>".
