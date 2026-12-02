@@ -61,3 +61,18 @@ One optional `quick` flag on `create_feature`, in both shapes: the epic's full t
 Guards: only an epic or a feature's agent may pass `quick` (a New chat keeps its routing card), and a quick feature may not wait on an epic's feature, whose code reaches the base branch only when the epic completes. An epic asked to start or edit a quick feature it made is refused with a pointer to the feature's own page, not to `take_feature`.
 
 Tested at the tool seam (`routing.test.ts`, next to the lead's parked-draft tests). One screen shows something new: the feature's details list the existing "Where this started" row, opening the epic's chat, for an epic-made quick feature. It is the row the New chat's quick features already show; check it on the test drive. The review reads the diff.
+
+## Review summary
+
+- Shipped: 2026-12-02
+- 8 commits · 4 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **An epic cannot start a quick draft it parked; the refusal tells it to take the draft into the epic, which undoes decision 3** (defect, medium) — fixed: d68734e0: an epic asked to act on a quick feature it made is refused with a pointer to the feature's page (Start for a draft), not to take_feature, keeping decision 3. Letting the epic start it would undo "lets go completely".
+- **A quick draft can wait on an epic's feature, then is cut from the base branch without that feature's code** (defect, low) — fixed: d68734e0: a quick feature may not depend on a feature in an epic; refused, telling the agent to park it in the epic instead. Tested.
+- **A screen changes and was not driven: an epic's quick feature now shows "Where this started", which opens the epic's chat** (defect, low) — fixed: d68734e0: build notes corrected. It is the existing "Where this started" row New-chat quick features already show, now set for epic-made ones; deliberate, and named to the human to check on the test drive.
+- **The doc comment on the create-feature tool still says a started create is always cut from the epic's branch** (defect, low) — fixed: d68734e0: toolCreateFeature's doc comment now describes the quick path.
+- **New chats get `quick` on create_feature too: a second way to make a quick feature, outside the routing card** (observation, low) — open
