@@ -22,9 +22,9 @@ export interface DesignViewProps {
   /** The screen width the design was shown at; else the width the human last picked. */
   width?: number
   /**
-   * Told whether the design is on screen: the server up and its pass-through
-   * reachable. The bar above shows Approve only then, so nothing is approved
-   * unseen (decision 8), as the phone does.
+   * Told whether the design is on screen: the server up, its pass-through
+   * reachable and its page loaded, the loading cover gone. The bar above shows
+   * Approve only then, so nothing is approved unseen (decision 8), as the phone does.
    */
   onShowingChange?: (showing: boolean) => void
 }
@@ -139,7 +139,12 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
   const [showOutput, setShowOutput] = useState(false)
   const restartServer = () => server.restartServer(home)
   const pass = usePassReachable(server.address ? server.passPort : undefined)
-  const showing = !!server.address && server.passPort !== undefined && pass.reach === 'reachable'
+  // Whether the frame's page has loaded; false again while it reloads, under its cover.
+  // A frame that goes away (server down, pass-through lost) loads afresh when it comes back.
+  const [frameLoaded, setFrameLoaded] = useState(false)
+  const framed = !!server.address && server.passPort !== undefined && pass.reach === 'reachable'
+  if (!framed && frameLoaded) setFrameLoaded(false)
+  const showing = framed && frameLoaded
   useEffect(() => {
     onShowingChange?.(showing)
   }, [showing, onShowingChange])
@@ -184,6 +189,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
           frameRef={frameRef}
           url={server.address}
           loading={(wait) => <DesignFrameLoading wait={wait} url={server.address ?? ''} />}
+          onLoadedChange={setFrameLoaded}
           leading={
             <IconButton
               label={`Back to ${shownPath ?? '/'}`}

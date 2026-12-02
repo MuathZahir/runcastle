@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DimLine, LINK, Spinner } from '../../ui'
-import type { FrameWait } from '../review/DrivePanel'
+import type { FrameWait } from '../../lib/use-frame-wait'
 
 /** How long the Design tab waits before it says a slow first open is normal and offers a new tab. */
 export const DESIGN_SLOW_MS = 8000

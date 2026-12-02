@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { parseDesignFrameSignal } from '@runcastle/core'
 import { IconButton, StatusLabel, cx } from '../../ui'
 import { IconExternalLink, IconRefresh, IconSelectArea } from '../../icons'
 import { useToast } from '../../lib/toast'
@@ -13,6 +12,7 @@ import {
 import { frameSize, readPreviewWidth, writePreviewWidth, type PreviewWidth } from '../../lib/preview-width'
 import { WidthMenu } from './WidthMenu'
 import { useKeptFrame, type FrameKeep } from '../../lib/kept-frame'
+import { useFrameWait, type FrameWait } from '../../lib/use-frame-wait'
 
 /**
  * The app itself, in the drive's window, with the video's annotate-and-attach
@@ -54,18 +54,6 @@ function nextStreamFrame(video: HTMLVideoElement): Promise<void> {
   })
 }
 
-/**
- * Where the panel's own frame is while its page loads (the-design-tab-shows-it-is-loading
- * decision 1): when it began, whether the page is loading again after it had
- * loaded (a reload after a change), and how many of its files the page says
- * have arrived (`null` before it says).
- */
-export interface FrameWait {
-  since: number
-  reloading: boolean
-  files: number | null
-}
-
 /** The words that differ between a drive and the design view. */
 const CAPTURE_COPY = {
   note: {
@@ -87,15 +75,6 @@ const CAPTURE_COPY = {
  * (design-mode ticket 19). The human's pick is remembered per browser; a width
  * the agent asked for wins for as long as it asks, and is not remembered.
  */
-/** A frame address's origin, resolved against this page; null for one that does not parse. */
-function originOf(url: string): string | null {
-  try {
-    return new URL(url, window.location.href).origin
-  } catch {
-    return null
-  }
-}
-
 function useFrameWidth(asked: number | undefined, stageRef: RefObject<HTMLDivElement | null>) {
   const [chosen, setChosen] = useState<PreviewWidth>(() => asked ?? readPreviewWidth())
   useEffect(() => {
@@ -139,6 +118,7 @@ export function DrivePanel({
   reload,
   openLabel,
   loading,
+  onLoadedChange,
 }: {
   url: string
   agentDriving?: boolean | string
@@ -183,6 +163,12 @@ export function DrivePanel({
    * "Can't embed?" note stays away. A drive's kept frame never shows it.
    */
   loading?: (wait: FrameWait) => ReactNode
+  /**
+   * Told whether the panel's own frame has loaded its page, and again each time
+   * it starts loading anew (a reload, a remount): the design view's Approve
+   * waits for it. A drive's kept frame never calls it.
+   */
+  onLoadedChange?: (loaded: boolean) => void
 }) {
   const toast = useToast()
   const words = CAPTURE_COPY[copy]
@@ -231,54 +217,12 @@ export function DrivePanel({
   // Without `keep` (the design view) the panel renders its own frame, which
   // reloads by remount.
   const [generation, setGeneration] = useState(0)
-  const [ownLoaded, setOwnLoaded] = useState(false)
-  const [ownStartedAt, setOwnStartedAt] = useState(() => Date.now())
-  const [reloading, setReloading] = useState(false)
-  const [files, setFiles] = useState<number | null>(null)
+  const own = useFrameWait(url, `${frameKey}:${generation}`, { enabled: !keep, frameRef })
+  const loaded = keep ? kept.loaded : own.loaded
   useEffect(() => {
-    setOwnLoaded(false)
-    setOwnStartedAt(Date.now())
-    setReloading(false)
-    setFiles(null)
-  }, [url, frameKey, generation])
-  // The page itself says when it starts to go and how far it has loaded, through
-  // the pass-through's frame script: from across origins nothing else shows a
-  // reload until the next page's `load`. Only this frame's own window is heard.
-  // A page's `leaving`, sent as it unloads, reaches here after its window has
-  // gone, so the browser hands it over with no source: that one is heard by the
-  // frame's origin instead.
-  const ownFrameRef = useRef<HTMLIFrameElement | null>(null)
-  const ownOrigin = useRef<string | null>(null)
-  ownOrigin.current = originOf(url)
-  useEffect(() => {
-    if (keep) return
-    const onMessage = (event: MessageEvent) => {
-      const own = ownFrameRef.current?.contentWindow
-      if (!own) return
-      const signal = parseDesignFrameSignal(event.data)
-      if (!signal) return
-      const fromOwn =
-        event.source === own ||
-        (signal.phase === 'leaving' && event.source === null && event.origin === ownOrigin.current)
-      if (!fromOwn) return
-      if (signal.phase === 'leaving') {
-        setOwnLoaded(false)
-        setOwnStartedAt(Date.now())
-        setReloading(true)
-        setFiles(null)
-      } else if (signal.files !== undefined) {
-        setFiles(signal.files)
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }, [keep])
-  const setFrame = (node: HTMLIFrameElement | null): void => {
-    ownFrameRef.current = node
-    if (frameRef) (frameRef as { current: HTMLIFrameElement | null }).current = node
-  }
-  const loaded = keep ? kept.loaded : ownLoaded
-  const startedAt = keep ? kept.startedAt : ownStartedAt
+    if (!keep) onLoadedChange?.(own.loaded)
+  }, [keep, own.loaded, onLoadedChange])
+  const startedAt = keep ? kept.startedAt : own.wait.since
   const reloadFrame = keep ? kept.reload : () => setGeneration((g) => g + 1)
   const [slowSince, setSlowSince] = useState<number | null>(null)
   const slow = !loaded && slowSince === startedAt
@@ -477,18 +421,18 @@ export function DrivePanel({
         {!keep && (
           <iframe
             key={`${frameKey}:${generation}`}
-            ref={setFrame}
+            ref={own.ref}
             className={look.className}
             style={look.style}
             src={url}
             title={look.title}
             sandbox={look.sandbox}
-            onLoad={() => setOwnLoaded(true)}
+            onLoad={own.onLoad}
           />
         )}
-        {!keep && !ownLoaded && loading && (
+        {!keep && !own.loaded && loading && (
           <div className="absolute inset-0 z-5 flex bg-surface" data-frame-loading="">
-            {loading({ since: ownStartedAt, reloading, files })}
+            {loading(own.wait)}
           </div>
         )}
 

@@ -3,10 +3,12 @@ import { IconCheck } from '../../icons'
 import { designAddress, usePassReachable, type PageAddress } from '../../lib/design-address'
 import { DEFAULT_PREVIEW_WIDTH, frameSize } from '../../lib/preview-width'
 import { useDesignReport } from '../../lib/use-design-report'
+import { useFrameWait } from '../../lib/use-frame-wait'
 import { useApproveAndNext, useDesignRecord, useMarkSeen } from '../../lib/use-designs'
 import { trpc } from '../../trpc'
 import { Button } from '../../ui'
 import { DesignServerDown, PassCheck, useDesignServer } from '../design/DesignView'
+import { DesignFrameLoading } from '../design/DesignWaiting'
 import { PhoneViewScreen } from './PhoneChatBar'
 
 /**
@@ -30,7 +32,12 @@ export function phoneDesignSrc(page: PageAddress, passPort: number, featureId: s
  * 24) opens at its own width under its own title, is marked seen, and while it
  * waits offers Approve in the bar — "Approve & next" while others wait, which
  * moves on to the next of them (`onOpen`), plain "Approve" on the last, which
- * goes back to the chat. There is no list on the phone.
+ * goes back to the chat, and only once its page has loaded. There is no list
+ * on the phone.
+ *
+ * Until its page has loaded, or while it reloads itself, the frame is covered
+ * by the desktop Design tab's waiting look (the-phone-s-design-screen-shows-it-is-loading
+ * decision 1), never left white.
  */
 export function PhoneDesignView({
   featureId,
@@ -78,8 +85,13 @@ export function PhoneDesignView({
     return () => observer.disconnect()
   }, [server.url, pass.reach])
   const size = frameSize(wide ? (open?.width ?? width ?? DEFAULT_PREVIEW_WIDTH) : 'fit', pane)
-  // Approve is only ever on a design the human can see (decision 8).
   const showing = !!server.url && server.passPort !== undefined && pass.reach === 'reachable'
+  // The frame mounts only while showing, so each time it comes back its page loads afresh.
+  const src = server.passPort === undefined ? '' : phoneDesignSrc(window.location, server.passPort, featureId, server.shownPath)
+  const own = useFrameWait(src, showing ? 'shown' : 'hidden', { frameRef: frame })
+  // Approve is only ever on a design the human can see (decision 8): its page
+  // loaded and the loading cover gone, and gone again while it reloads.
+  const onScreen = showing && own.loaded
 
   return (
     <PhoneViewScreen
@@ -92,7 +104,7 @@ export function PhoneDesignView({
             <Button variant="ghost" onClick={() => setWide(!wide)} aria-label={wide ? 'Show at the phone’s width' : 'Show at desktop width'}>
               {wide ? 'Desktop' : 'Phone'}
             </Button>
-            {showing && open?.state === 'waiting' && (
+            {onScreen && open?.state === 'waiting' && (
               <Button variant="primary" icon={<IconCheck />} disabled={approving} onClick={() => approve(open)}>
                 {othersWaiting > 0 ? 'Approve & next' : 'Approve'}
               </Button>
@@ -107,12 +119,18 @@ export function PhoneDesignView({
         <>
           <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden bg-fill">
             <iframe
-              ref={frame}
+              ref={own.ref}
               title="The design"
-              src={phoneDesignSrc(window.location, server.passPort, featureId, server.shownPath)}
+              src={src}
               className="absolute top-0 left-0 origin-top-left border-0 bg-surface"
               style={{ width: size.width, height: size.height, transform: `scale(${size.scale})` }}
+              onLoad={own.onLoad}
             />
+            {!own.loaded && (
+              <div className="absolute inset-0 z-5 flex bg-surface" data-frame-loading="">
+                <DesignFrameLoading wait={own.wait} url={src} />
+              </div>
+            )}
           </div>
           <p className="m-0 shrink-0 border-t border-border bg-surface px-4 py-2.5 text-xs text-text-tertiary">
             Tap around it. Say what to change in the chat.
