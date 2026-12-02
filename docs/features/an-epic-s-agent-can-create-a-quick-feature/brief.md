@@ -35,3 +35,13 @@ Work comes up in an epic's chat that does not belong to that epic. Today the epi
 Independent. Created by the App Speed epic's agent, so it belongs to that epic until this very feature exists.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. What, where and who
+**Decision:** An epic's agent can create a quick feature: a standalone feature with no epic. It lives in the tool the epic's agent creates features with, and in whatever follows from a feature having no epic. Every epic's agent gets it, for every runcastle user.
+**Why:** The human's words: "Create another feature that allows epic agents to create quick features (that are standalone features without epics)".
+
+### 2. Same rules as the epic's own features, minus the epic
+**Decision:** A quick feature follows the rules the epic's own features do. The agent may park one as a draft on its own judgement, and needs the human's yes to start one. It is one new option, "standalone, no epic", on the epic's existing create-feature tool. A started one is cut from the project's base branch, not the epic's.
+**Why:** The human knows these rules already, so the agent gains no new power, and the routing card stays untouched. Chosen over quick features that can only be parked, which costs a click every time even after the human said start it.
