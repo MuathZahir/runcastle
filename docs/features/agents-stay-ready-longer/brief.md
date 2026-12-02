@@ -37,6 +37,7 @@ Involve me in: Everything
 ## Decisions
 
 - **Idle time stays at 30 minutes** (human, 2026-12-02: "just keep it at 30 minutes"). Instead, look for anything that makes an agent start faster without affecting its quality; if there is nothing, end the feature.
+- **Closed with no code change** (human, 2026-12-02: "Just close the feature"), after the start-time measurements below found no cut that leaves quality alone. Faster hooks were not parked.
 
 ## Build notes
 
