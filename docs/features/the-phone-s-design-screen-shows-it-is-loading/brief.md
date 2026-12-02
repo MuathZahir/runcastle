@@ -11,3 +11,15 @@ Parked by "The Design tab shows it is loading", which covered only the desktop D
 The desktop panel's page-load tracking (listening for the frame script's "loading" and "leaving" messages, and the frame's own `load`) moved out of the drive panel into one shared hook. The desktop Design tab and the phone's Design screen both use it, so their covers cannot drift apart. The phone puts the same cover over its frame. Its screen stays mounted while the frame comes and goes (server stopped, connection check), so the wait starts again each time the frame returns.
 
 Tested in the phone's Design screen tests (cover until load, files counted, reload heard by origin, the slow note's link) beside the existing desktop ones, which pass unchanged. The "Slow design server" scenario reaches every state on the phone too.
+
+## Review summary
+
+- Shipped: 2026-12-02
+- 3 commits · 6 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The 8-second "first open can take a minute" note is seen only in text; both pictures of it caught the page already loaded** (observation, low) — open
+- **Approve is offered while the loading cover still hides the design, on phone and desktop alike** (observation, low) — open
