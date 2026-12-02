@@ -58,4 +58,6 @@ Involve me in: Everything
 
 One optional `quick` flag on `create_feature`, in both shapes: the epic's full tool and the park-only tool a lead (and a build worker) sees. A quick feature is created as the New chat's quick features are: no epic, cut from the project's checkout branch, so a `baseBranch` alongside it is refused. From an epic it still gets the chat's "created" line, and its facts record the epic's chat as where it started (display only); nothing else ties it back, so the epic's parked list, merge news, Complete offer and parked-in-your-epic note never see it. The skills stay as they are (both at their size budget); the tool descriptions say when to use it.
 
-Tested at the tool seam (`routing.test.ts`, next to the lead's parked-draft tests). No screen changes, so no scenarios; the review reads the diff.
+Guards: only an epic or a feature's agent may pass `quick` (a New chat keeps its routing card), and a quick feature may not wait on an epic's feature, whose code reaches the base branch only when the epic completes. An epic asked to start or edit a quick feature it made is refused with a pointer to the feature's own page, not to `take_feature`.
+
+Tested at the tool seam (`routing.test.ts`, next to the lead's parked-draft tests). One screen shows something new: the feature's details list the existing "Where this started" row, opening the epic's chat, for an epic-made quick feature. It is the row the New chat's quick features already show; check it on the test drive. The review reads the diff.

@@ -125,6 +125,7 @@ import {
 import { emit, emitForSession, emitProject, latestEventTs, runAsActor } from '../services/events'
 import { featureDocsDir } from '../services/feature-docs'
 import { requireMayAct } from '../services/epic-acts'
+import { isEpic } from '../services/epic-branch'
 import { handBackToOrchestrator } from '../services/lead-handback'
 import { involvementLine, involvementView } from '../services/involvement'
 import { isOverwritable, recordFinding } from '../services/findings'
@@ -1866,6 +1867,11 @@ function createFeatureProject(
  * emits carries `actor: 'orchestrator'`, and the calling thread holds what it
  * created (`threads-hold-features` decision 13). `launch` is the start's test
  * hook, as on `toolStartFeature`.
+ *
+ * With `quick` (an-epic-s-agent-can-create-a-quick-feature) none of that
+ * holding applies: the feature belongs to no epic, a started one is cut from
+ * the project's base branch, and only an epic or a feature's agent may make
+ * one; a New chat's quick features go through its routing card.
  */
 export async function toolCreateFeature(
   ctx: AppCtx,
@@ -1876,6 +1882,11 @@ export async function toolCreateFeature(
   if (input.quick && input.baseBranch) {
     throw new InvalidInputError(
       'a quick feature belongs to no epic and is cut from the project’s base branch: leave `baseBranch` out.',
+    )
+  }
+  if (input.quick && session.kind === 'project' && !isEpic(ctx, session.id)) {
+    throw new GateError(
+      'a New chat sends work to a quick feature through its routing card (propose_routing), not create_feature.',
     )
   }
   if (session.kind !== 'project') {
@@ -1980,6 +1991,17 @@ async function createFeatureFor(
   // foreign feature refuses the whole create instead of leaving a half-made draft.
   const dependencyIds = featureIdsBySlug(ctx, project.id, dependsOn)
   validateDependencies(ctx, project.id, null, dependencyIds)
+  if (input.quick) {
+    // An epic's feature reaches the base branch only when its epic completes, so a quick feature
+    // waiting on one would be cut without its code.
+    const inEpic = dependencyIds.map((id) => getFeatureRow(ctx, id)).filter((f) => f.chatId)
+    if (inEpic.length > 0) {
+      throw new InvalidInputError(
+        `a quick feature cannot wait on ${inEpic.map((f) => `\`${f.slug}\``).join(', ')}: an epic's feature reaches ` +
+          'the base branch only when its epic completes. Park it in the epic instead (leave `quick` out).',
+      )
+    }
+  }
   const oneLiner = input.oneLiner?.trim()
   if (!oneLiner) {
     throw new InvalidInputError('create_feature needs a oneLiner — one line saying what this feature is.')

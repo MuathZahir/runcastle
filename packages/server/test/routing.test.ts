@@ -13,6 +13,7 @@ import { GateError, InvalidInputError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
 import { buildMcpServer, toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
 import { epicParked } from '../src/services/epic-siblings'
+import { mayAct } from '../src/services/epic-acts'
 import { getFeatureFull } from '../src/services/features'
 import { addNote, getNote } from '../src/services/project-notes'
 import { openProject } from '../src/services/projects'
@@ -542,6 +543,29 @@ describe('a quick feature an epic’s agent or a lead creates (an-epic-s-agent-c
     await expect(
       toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', quick: true, baseBranch: 'main' }, { spawn: false }),
     ).rejects.toThrow(InvalidInputError)
+  })
+
+  it('refuses a New chat, whose quick features go through its routing card', async () => {
+    await expect(
+      toolCreateFeature(ctx, projectChat(), { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true }),
+    ).rejects.toThrow(/routing card/)
+  })
+
+  it('refuses to wait on an epic’s feature, whose code reaches the base branch only when the epic completes', async () => {
+    const epic = epicChat('Payments')
+    const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
+    await expect(
+      toolCreateFeature(ctx, lead, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true, dependsOn: ['refunds'] }),
+    ).rejects.toThrow(/cannot wait on `refunds`/)
+  })
+
+  it('is not the epic’s to start: the refusal sends the human to its page, not to take_feature', async () => {
+    const epic = epicChat('Payments')
+    const out = await toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
+    const verdict = mayAct(ctx, epic.id, getFeatureRow(ctx, out.id), 'start')
+    expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining('is a quick feature you made') })
+    expect(verdict.ok ? '' : verdict.reason).not.toContain('take_feature')
   })
 
   it('is offered to an epic’s agent and to a lead', async () => {
