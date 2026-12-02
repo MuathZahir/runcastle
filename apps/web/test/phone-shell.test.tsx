@@ -520,6 +520,17 @@ describe('a design on a phone', () => {
     expect(screen.queryByRole('button', { name: /Design tab/ })).toBeNull()
     await waitFor(() => expect(window.location.pathname).toBe(DESIGN))
     expect(await screen.findByRole('region', { name: 'Invite' })).toBeTruthy()
+    // Approve waits for the design's page to load.
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+    const frame = await screen.findByTitle('The design')
+    // Loaded until the cover lifts: a load heard before the frame's wait has
+    // started over for its page is undone by that start, which no browser does.
+    await waitFor(() => {
+      act(() => {
+        fireEvent.load(frame)
+      })
+      expect(document.querySelector('[data-frame-loading]')).toBeNull()
+    })
     expect(await screen.findByRole('button', { name: 'Approve & next' })).toBeTruthy()
     await waitFor(() => expect(seen).toEqual([{ designId: 'newer' }]))
   })

@@ -79,6 +79,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/**
+ * Approve waits until the design's page has loaded and its cover is gone
+ * (approve-waits-until-the-design-is-on-screen): none while the cover is up,
+ * then the button once the frame loads.
+ */
+async function approveOnceLoaded(name: RegExp | string): Promise<HTMLElement> {
+  const frame = await screen.findByTitle('The design')
+  const cover = () => document.querySelector('[data-frame-loading]')
+  await waitFor(() => expect(cover()).toBeTruthy())
+  expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+  act(() => {
+    fireEvent.load(frame)
+  })
+  expect(cover()).toBeNull()
+  return screen.findByRole('button', { name })
+}
+
 describe('the phone’s Design screen', () => {
   it('opens a design through the pass-through on the page’s own host, under its title, and marks it seen', async () => {
     const api = server([design('cart', 'Cart', 1)])
@@ -96,11 +113,13 @@ describe('the phone’s Design screen', () => {
     const api = server([design('a', 'Alpha', 3), design('b', 'Beta', 2), design('c', 'Gamma', 1, 'approved')])
     const onBack = vi.fn()
     render(<Screen start="/preview/a.html" onBack={onBack} />, { wrapper: api.Wrapper })
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /Approve & next/ })))
+    const next = await approveOnceLoaded(/Approve & next/)
+    await act(async () => fireEvent.click(next))
 
     await screen.findByRole('region', { name: 'Beta' })
     expect(api.inputs('design.approve')).toEqual([{ designId: 'a' }])
-    const last = await screen.findByRole('button', { name: 'Approve' })
+    // The next design's page loads afresh, and Approve waits for it again.
+    const last = await approveOnceLoaded('Approve')
     expect(onBack).not.toHaveBeenCalled()
     await act(async () => fireEvent.click(last))
 
@@ -130,7 +149,7 @@ describe('the phone’s Design screen', () => {
     expect(pings).toHaveLength(2)
   })
 
-  it('covers the frame with the desktop’s waiting look until the page has loaded, and again while it reloads itself', async () => {
+  it('covers the frame with the desktop’s waiting look, and holds Approve back, until the page has loaded, and again while it reloads itself', async () => {
     const api = server([design('cart', 'Cart', 1)])
     render(<Screen start="/preview/cart.html" onBack={vi.fn()} />, { wrapper: api.Wrapper })
     const frame = (await screen.findByTitle('The design')) as HTMLIFrameElement
@@ -145,10 +164,12 @@ describe('the phone’s Design screen', () => {
     })
     expect(screen.getByText('12 files so far')).toBeTruthy()
 
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
     act(() => {
       fireEvent.load(frame)
     })
     expect(cover()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
 
     // A page leaving as it reloads: its window is gone, so it is heard by its origin.
     act(() => {
@@ -157,10 +178,13 @@ describe('the phone’s Design screen', () => {
       )
     })
     expect(screen.getByText('Reloading the design…')).toBeTruthy()
+    // Under the cover again, so no Approve until it is back.
+    expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
     act(() => {
       fireEvent.load(frame)
     })
     expect(cover()).toBeNull()
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
   })
 
   it('after a slow wait says why and offers the design in a new tab', async () => {

@@ -13,8 +13,8 @@ import { fakeTrpc } from './fake-trpc'
  * bar, and Approve & next walking the human through what still waits until the
  * last Approve returns to the list. Tier 2: it is clicks over a live record.
  * The server is faked at the tRPC edge and the pass-through's probe at `fetch`.
- * Approve shows only once the design is on screen: its server up and the
- * pass-through reachable (decision 8).
+ * Approve shows only once the design is on screen: its server up, the
+ * pass-through reachable and its page loaded (decision 8).
  */
 
 const design = (id: string, title: string, shownAt: number, state: DesignEntry['state'] = 'waiting'): DesignEntry => ({
@@ -65,6 +65,23 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+/**
+ * Approve waits until the design's page has loaded and its cover is gone
+ * (approve-waits-until-the-design-is-on-screen): none while the cover is up,
+ * then the button once the frame loads.
+ */
+async function approveOnceLoaded(name: RegExp | string): Promise<HTMLElement> {
+  const frame = await screen.findByTitle('the design preview')
+  const cover = () => document.querySelector('[data-frame-loading]')
+  await waitFor(() => expect(cover()).toBeTruthy())
+  expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
+  act(() => {
+    fireEvent.load(frame)
+  })
+  expect(cover()).toBeNull()
+  return screen.findByRole('button', { name })
+}
+
 describe('DesignTab', () => {
   it('opens on the list, waiting designs first, with no Approve on its rows', async () => {
     const api = server([design('cart', 'Cart', 1, 'approved'), design('menu', 'Menu', 2), design('invite', 'Invite', 3)])
@@ -88,11 +105,12 @@ describe('DesignTab', () => {
     await screen.findByRole('button', { name: 'All designs' })
     expect(screen.getByText('1 of 3')).toBeTruthy()
     await waitFor(() => expect(api.inputs('design.seen')).toEqual([{ designId: 'a' }]))
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: /Approve & next/ })))
+    const next = await approveOnceLoaded(/Approve & next/)
+    await act(async () => fireEvent.click(next))
 
-    // On the next design still waiting, now the last: plain Approve.
+    // On the next design still waiting, now the last: plain Approve, once its own page loads.
     await waitFor(() => expect(screen.getByText('Beta')).toBeTruthy())
-    const approve = await screen.findByRole('button', { name: /^Approve$/ })
+    const approve = await approveOnceLoaded(/^Approve$/)
     await act(async () => fireEvent.click(approve))
 
     await screen.findByText('All 3 designs approved.')
