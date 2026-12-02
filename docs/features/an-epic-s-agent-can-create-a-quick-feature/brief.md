@@ -49,3 +49,7 @@ Involve me in: Everything
 ### 3. The epic lets go of a quick feature completely
 **Decision:** Once made, a quick feature is not the epic's in any way. The epic's chat keeps the one "created" line every created feature gets. After that the epic never hears its merge or its trouble, never waits on it to close, and never lists it with its parked drafts (merge news, the Complete offer, the parked-in-your-epic note). Only the human follows it.
 **Why:** The work is not the epic's, so tracking it would undo the point, as "An epic always knows its parked features" holding up App Speed showed. Chosen over a "created by" link that sends merge news back.
+
+### 4. A feature's lead can park a quick feature too
+**Decision:** A feature's lead, when it parks a follow-up, gets the same "standalone, no epic" option. It still only parks; the human clicks Start.
+**Why:** A lead that finds work outside its epic otherwise parks it in the epic, where it holds up closing it. Chosen over keeping this to epic agents only, as the human's first words named.
