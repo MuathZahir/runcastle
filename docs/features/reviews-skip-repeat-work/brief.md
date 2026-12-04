@@ -32,3 +32,48 @@ The human agreed ("Alright, do it") to these four trims:
 Nothing before it. Sibling "Leads may hand code reading to a helper" edits the lead's skill (`packages/skills/packs/runcastle/skills/feature/`), not the review assignments; no overlap expected.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 6, 7
+
+### 1. Drive reviews read only the code a requirement points to
+**Decision:** The drive assignment steers the reviewer to read code only where a requirement or a defect needs it, not the whole diff up front. Coding-standards and brief-vs-code checks belong in code-only ("gates") reviews.
+**Why:** About a third of a drive review's effort went on reading the diff the lead already read; the drive itself is the check.
+
+### 2. Code-only reviews use one checker on small changes
+**Decision:** On a small diff, the gates reviewer covers Standards and Spec itself in one pass, with no sub-agents and no re-verify step.
+**Why:** Two sub-agents plus a re-check is repeat work on a diff one reader can hold.
+
+### 3. The picture rule says one thing
+**Decision:** `review-drive.md` gets one consistent picture rule.
+**Why:** It told the reviewer both never to look at screenshots and to open every picture.
+
+### 4. Scenarios share one setup helper
+**Decision:** Every scenario uses the shared `_fixtures/drive-seed.ts` for database setup, so a setup change touches one place.
+**Why:** 17 of 21 scenario files copied the same setup lines.
+
+### 5. "Small" means under 300 changed lines
+**Decision:** A gates review counts as small when `git diff --shortstat` against the base shows under 300 lines added plus removed, outside the feature's own docs folder. Larger diffs keep the two sub-agents.
+**Why:** 300 lines is about what one careful reader checks for both standards and the brief in one go. The human left the threshold to the lead.
+**Decided without you.** Alternative: a file count (say 8 files), or a lower line bar such as 150.
+
+### 6. The reviewer checks by text and opens each picture once
+**Decision:** The reviewer reads every result off the page's text, never its own screenshot. The pictures it captures are the human's evidence, and before handing back it opens each one once to confirm it shows what its caption says.
+**Why:** The text check is cheaper and exact; a blank or wrong picture would mislead the human, so one look per picture stays.
+**Decided without you.** Alternative: never open the pictures at all (cheaper, but a blank picture reaches the human unnoticed).
+
+### 7. Code is read in a drive only for a cause or an unreachable requirement
+**Decision:** A drive reviewer reads code only to name the cause of a defect it saw, or to check a requirement no screen or command reaches. It still falls back to reading the diff when the drive cannot start.
+**Why:** Keeps the one useful kind of code reading (a defect the lead can act on) and drops the up-front read of the whole diff.
+**Decided without you.** Alternative: forbid code reading in drive reviews entirely.
+
+## Build notes
+
+The review assignments are prompt text the server fills and sends (`packages/skills/review/`); the edits there are wording only and keep each file at or under its current size. The lead does these.
+
+The scenario move is mechanical and spans 16 files, so one "on its own" worker on the mechanical-work model does it. The proof is behaviour, not reading: run every scenario in a fresh throwaway drive data dir before and after, and the printed `ENTRY_URL` (or the error a fresh dir gives) must match. Helpers several scenarios still copy (finding a registered project by name, for one) move into the shared file too.
+
+Left out, as the brief says: when a review runs, drive-vs-gates choice, the second-review rule, screenshot and video handling. Three scenarios were never run by any review (`chat/long-chat`, `epics/epic-ahead-of-main`, `workers/feature-held-by-the-usage-limit`); they stay, and the ready message names them.
+
+The review of this feature is a gates review: it changes prompt text and test seed scripts, nothing a user drives.
