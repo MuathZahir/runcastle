@@ -49,6 +49,14 @@ describe.each([
     expect(text).not.toContain('git diff --quiet')
   })
 
+  it('pins a gates diff to the local base, which may never have been pushed', async () => {
+    const text = await renderReviewAssignment(ctx, { ...feature, baseBranch: 'epic/local-only' }, project, site, v)
+    expect(text).toContain('git diff epic/local-only...HEAD')
+    expect(text).toContain('git diff --shortstat epic/local-only...HEAD')
+    expect(text).not.toContain('origin/')
+    expect(text).not.toContain('git fetch')
+  })
+
   it('tells the review how to cite the lead’s pass, and when it may not', async () => {
     const text = await renderReviewAssignment(ctx, feature, project, site, v, checksPassed)
     expect(text).not.toMatch(/\{\{[A-Z_]+\}\}/)
