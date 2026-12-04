@@ -7,7 +7,7 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionKind } from '@runcastle/core'
 import { PROJECT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
-import { features, runs } from '../src/db/schema'
+import { features, runs, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, getSessionRow, markSessionEnded } from '../src/launcher/sessions'
@@ -147,6 +147,38 @@ describe('hooks route', () => {
     expect(resumed.startsWith('[runcastle] ')).toBe(true)
     const compacted = (await start('compact')).json.hookSpecificOutput.additionalContext as string
     expect(compacted).toBe(`Your context was just compacted. Before acting on the summary, call get_feature_context.\n${resumed}`)
+  })
+
+  /** workers-compact-like-leads: a compacted worker is handed its own assignment again, which no feature read returns. */
+  it('opens a compacted worker’s start context with its assignment', async () => {
+    const project = getProjectById(ctx, ctx.db.select().from(features).where(eq(features.id, featureId)).get()!.projectId)!
+    const row = createSessionRow(ctx, { featureId, kind: 'worker', worktreePath: '/wt' })
+    const now = Date.now()
+    ctx.db
+      .insert(workers)
+      .values({
+        id: row.id, featureId, projectId: project.id, label: 'Header', purpose: 'p', kind: 'on-its-own', model: 'm', runtime: 'claude-code',
+        startedBy: 'lead', status: 'working', engine: 'host', featureBranch: 'feature/dark-mode', createdAt: now, updatedAt: now,
+        goal: 'Build the header', doneWhen: 'the header shows',
+      })
+      .run()
+    const app = mount()
+    const start = (source: string) =>
+      post(app, 'session-start', { sessionId: row.id, payload: { session_id: 'cc-w', hook_event_name: 'SessionStart', source } })
+    const resumed = (await start('resume')).json.hookSpecificOutput.additionalContext as string
+    const compacted = (await start('compact')).json.hookSpecificOutput.additionalContext as string
+    expect(compacted).toBe(
+      [
+        'Your context was just compacted. Before acting on the summary, re-read your assignment below: it is the one you are working on, not a new one.',
+        '--- your assignment ---',
+        'Build the header',
+        '',
+        'Done when: the header shows',
+        '--- end of assignment ---',
+        'Then call get_feature_context.',
+        resumed,
+      ].join('\n'),
+    )
   })
 
   /** lead-chats-stay-small decision 14: runcastle's compaction command is no human message, so the lead's wait stays. */

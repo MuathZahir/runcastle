@@ -20,6 +20,8 @@ import { evaluateLeadGuard } from '../launcher/lead-guard'
 import { evaluateRemoteGuard } from '../launcher/remote-guard'
 import { evaluateWorkerGuard } from '../launcher/worker-guard'
 import { guardKindOf } from '../workers/drive'
+import { reviewAssignment } from '../workers/review'
+import { getWorker } from '../workers/service'
 import { getRuntimeCtx } from '../launcher/runtime'
 import { sessionAudience, toolsForAudience } from '../mcp/server'
 import { clearSentMemoryOnStart } from '../mcp/sent-memory'
@@ -201,18 +203,47 @@ function handleSessionStart(
 
   const session = getSessionRow(ctx, sessionId)
   // After a compaction the agent holds only its own summary: it re-reads the
-  // record before acting on it (lead-chats-stay-small decision 15).
+  // record before acting on it (lead-chats-stay-small decision 15). A worker
+  // is handed its own assignment again, which no feature read returns.
   const context = sessionStartContext(ctx, feature, session)
+  const afterCompaction = session ? workerAfterCompaction(ctx, session) ?? AFTER_COMPACTION : AFTER_COMPACTION
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext: source === 'compact' ? `${AFTER_COMPACTION}\n${context}` : context,
+      additionalContext: source === 'compact' ? `${afterCompaction}\n${context}` : context,
     },
   }
 }
 
 /** What a feature session's start context opens with when the start is a compaction's. */
 export const AFTER_COMPACTION = 'Your context was just compacted. Before acting on the summary, call get_feature_context.'
+
+/** What a worker's start context opens with after a compaction, above its assignment (workers-compact-like-leads). */
+export const WORKER_AFTER_COMPACTION =
+  'Your context was just compacted. Before acting on the summary, re-read your assignment below: it is the one you are working on, not a new one.'
+
+/**
+ * A worker's after-compaction opening: the line, then its assignment as it was
+ * given (a Review worker's kept assignment, a builder's goal and done-when).
+ * Undefined for a session that is no worker, or a worker with no assignment.
+ */
+function workerAfterCompaction(ctx: AppCtx, session: SessionRow): string | undefined {
+  if (session.kind !== 'worker') return undefined
+  const w = getWorker(ctx, session.id)
+  if (!w || w.kind === 'unassigned') return undefined
+  const assignment =
+    w.kind === 'review'
+      ? reviewAssignment(w.id)
+      : [w.goal ?? w.purpose, ...(w.doneWhen ? ['', `Done when: ${w.doneWhen}`] : [])].join('\n')
+  const readsFeature = toolsForAudience(sessionAudience(ctx, session)).includes('get_feature_context')
+  return [
+    WORKER_AFTER_COMPACTION,
+    '--- your assignment ---',
+    assignment,
+    '--- end of assignment ---',
+    ...(readsFeature ? ['Then call get_feature_context.'] : []),
+  ].join('\n')
+}
 
 /** What an orchestrator chat's start context opens with after a compaction (agents-are-woken-only-when-it-matters decision 26). */
 export const ORCHESTRATOR_AFTER_COMPACTION =

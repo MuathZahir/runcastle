@@ -24,6 +24,20 @@ The cause: the human's own Claude Code settings say `autoCompactEnabled: false`.
 
 - Nothing for the human.
 
+## Decisions
+
+Check first: 2.
+
+1. **Decided without you.** "Every worker" includes drive workers (the fix and scenario workers started from a test drive), not only builders and Review workers. They are the same kind of session, and the brief says every worker. Alternative: keep drive workers out, which needs a special case.
+2. **Decided without you.** When a worker's conversation compacts, runcastle hands it its own assignment again (a builder's goal and "done when", a Review worker's full assignment), with a line saying to re-read it before acting on the summary. The feature read tools never return a worker's own assignment, so a plain "call get_feature_context" would not get it back. Alternative: one line telling it to re-read, with nothing to re-read from.
+
+## Build notes
+
+- `autoCompactWindow()` (`launcher/runtimes/types.ts`) now includes `kind === 'worker'`; that one switch gives workers the Claude Code window env var, `autoCompactEnabled: true` in their settings, and Codex's `model_auto_compact_token_limit`.
+- The after-compaction start context for a worker is built in `routes/hooks.ts` (`workerAfterCompaction`). It adds "Then call get_feature_context." only when that session can reach the tool (scenario workers cannot). A worker with no assignment (the human's "+") gets the lead's line unchanged.
+- Comments that said only leads compact are updated (`launcher/sessions.ts`, `launcher/artifacts.ts`).
+- Built by the lead alone; no workers.
+
 ## Ordering
 
 Nothing before it. Sibling features in this epic: "Reviews skip repeat work" and "Leads may hand code reading to a helper" (both skill text; no overlap with this launcher change).

@@ -705,7 +705,7 @@ interface CommandHook {
 
 export interface SessionSettings {
   /**
-   * A feature lead's compaction, on whatever the human's own settings say
+   * A feature lead's, orchestrator chat's or worker's compaction, on whatever the human's own settings say
    * (lead-chats-stay-small decision 16): their `autoCompactEnabled: false`
    * would otherwise switch off the 200k ceiling. This file reaches Claude Code
    * as `--settings`, which outranks user settings, and only for this session.
