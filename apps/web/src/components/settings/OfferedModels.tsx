@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type FocusEvent, useEffect, useState } from 'react'
 import { AGENT_RUNTIMES, type AgentRuntime } from '@runcastle/core'
 import { IconPlus, IconRefresh, IconTrash, IconUndo, IconX } from '../../icons'
 import { RUNTIME_LABEL } from '../../lib/settings'
@@ -184,11 +184,18 @@ function AddRow({ models, onAdd, first }: { models: TableModel[]; onAdd: (entry:
     setId(model)
     add(model, note)
   }
+  // Leaving the row saves it; moving between its note, its picker and the
+  // picker's open list does not, so the model can still change after the note.
+  const leave = (e: FocusEvent<HTMLDivElement>) => {
+    const to = e.relatedTarget
+    if (to && (e.currentTarget.contains(to) || to.closest('[role="listbox"]'))) return
+    add(id, note)
+  }
   // A picked model waits only on its note: say so where the note goes.
   const placeholder =
     id !== '' ? 'Add a note to offer it' : first ? 'When should agents use it? e.g. “Simple, mechanical work”' : 'When should agents use it?'
   return (
-    <div className={cx(ROW, 'group min-h-12 border-b border-border px-2 py-1.5')}>
+    <div className={cx(ROW, 'group min-h-12 border-b border-border px-2 py-1.5')} onBlur={leave}>
       <span className="-ml-2 min-w-0">
         <ModelPicker label="Model to offer" value={id} models={models} placeholder={first ? 'Choose a model' : 'Offer another model'} onPick={pick} />
       </span>
@@ -200,7 +207,6 @@ function AddRow({ models, onAdd, first }: { models: TableModel[]; onAdd: (entry:
           className={NOTE_INPUT}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          onBlur={() => add(id, note)}
           onKeyDown={(e) => e.key === 'Enter' && add(id, note)}
         />
       </span>

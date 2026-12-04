@@ -185,6 +185,33 @@ describe('OfferedRows', () => {
     expect(h.onAdd).toHaveBeenLastCalledWith({ id: 'claude-haiku-4-5', note: 'Mechanical work' })
   })
 
+  it('lets the model change after the note is written, saving only the one finally picked', () => {
+    const h = offered([{ id: 'claude-sonnet-5-5', note: 'Most work' }])
+    fireEvent.click(screen.getByLabelText('Model to offer'))
+    fireEvent.click(screen.getByRole('option', { name: 'Opus 5.5' }))
+    const note = screen.getByLabelText('When agents should use it')
+    fireEvent.change(note, { target: { value: 'Hard work' } })
+    fireEvent.blur(note, { relatedTarget: screen.getByLabelText('Model to offer') })
+    expect(h.onAdd).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('Model to offer'))
+    fireEvent.click(screen.getByRole('option', { name: 'Haiku 4.5' }))
+    expect(h.onAdd).toHaveBeenCalledTimes(1)
+    expect(h.onAdd).toHaveBeenCalledWith({ id: 'claude-haiku-4-5', note: 'Hard work' })
+  })
+
+  it('saves when focus leaves the row from the picker, not only from the note', () => {
+    const h = offered([{ id: 'claude-sonnet-5-5', note: 'Most work' }])
+    fireEvent.click(screen.getByLabelText('Model to offer'))
+    fireEvent.click(screen.getByRole('option', { name: 'Opus 5.5' }))
+    const note = screen.getByLabelText('When agents should use it')
+    fireEvent.change(note, { target: { value: 'Hard work' } })
+    const picker = screen.getByLabelText('Model to offer')
+    fireEvent.blur(note, { relatedTarget: picker })
+    expect(h.onAdd).not.toHaveBeenCalled()
+    fireEvent.blur(picker, { relatedTarget: document.body })
+    expect(h.onAdd).toHaveBeenCalledWith({ id: 'claude-opus-5-5', note: 'Hard work' })
+  })
+
   it('in a project, shows the global note it follows, a hidden model, and resets either', () => {
     const h = offered(
       [
