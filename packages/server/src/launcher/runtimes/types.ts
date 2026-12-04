@@ -66,8 +66,8 @@ export function assertHeadlessKickoff(headless: boolean | undefined, line: strin
 }
 
 /**
- * The context size at which a feature lead's runtime compacts on its own inside
- * a long turn (lead-chats-stay-small decision 8): Claude Code's
+ * The context size at which a long-lived session's runtime compacts on its own
+ * inside a long turn (lead-chats-stay-small decision 8): Claude Code's
  * `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, Codex's `model_auto_compact_token_limit`.
  * `RUNCASTLE_AUTOCOMPACT_WINDOW` moves it for the install; `0` leaves each
  * runtime's own. The quiet-moment compactions sit beside the idle stop in
@@ -77,11 +77,13 @@ export const AUTOCOMPACT_WINDOW_TOKENS = envInt('RUNCASTLE_AUTOCOMPACT_WINDOW', 
 
 /**
  * The auto-compact window a session launches with: a feature lead's (its main
- * chat) and an orchestrator chat's (agents-are-woken-only-when-it-matters
- * decision 26), and nobody else's.
+ * chat), an orchestrator chat's (agents-are-woken-only-when-it-matters
+ * decision 26) and every worker's, builders, Review and drive workers alike
+ * (workers-compact-like-leads), and nobody else's. Workers get only this
+ * ceiling, never the lead's quiet-moment compactions.
  */
 export function autoCompactWindow(session: Pick<SessionRow, 'kind' | 'featureId'>): number | undefined {
-  const compacts = (session.kind === 'chat' && !!session.featureId) || session.kind === 'project'
+  const compacts = (session.kind === 'chat' && !!session.featureId) || session.kind === 'project' || session.kind === 'worker'
   return compacts && AUTOCOMPACT_WINDOW_TOKENS > 0 ? AUTOCOMPACT_WINDOW_TOKENS : undefined
 }
 

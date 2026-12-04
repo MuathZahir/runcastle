@@ -411,9 +411,10 @@ export function clearSessionTitle(ctx: AppCtx, id: string): void {
  * How large a restored transcript may get before a relaunch stops resuming it
  * and starts FRESH instead, in bytes and in re-entries.
  *
- * Runcastle compacts only feature leads' chats (lead-chats-stay-small: at quiet
- * moments, see `threads/host.ts`, and with a 200k auto-compact window, see
- * `runtimes/types.ts`); nothing compacts, prunes or summarises any other
+ * Runcastle compacts feature leads' and orchestrator chats (lead-chats-stay-small:
+ * at quiet moments, see `threads/host.ts`, and with a 200k auto-compact window,
+ * see `runtimes/types.ts`) and workers (the same window only,
+ * workers-compact-like-leads); nothing compacts, prunes or summarises any other
  * session, so for them `--resume` is monotonic: every re-entry restores
  * everything the last one had plus whatever it added. Measured on real
  * transcripts, a `prepare` conversation resumed across four session rows
