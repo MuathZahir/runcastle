@@ -44,3 +44,21 @@ The one real risk: a grill is valuable because later questions build on earlier 
 Nothing before it; nothing waits on it. The only feature of the epic "Async Grilling" so far.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. A tool, not a phase
+**Decision:** An agent pushes a question whenever it has one and keeps working; the human pushes answers back in any order and each reaches the agent at once. The chat never enters a "grilling" mode.
+**Why:** The human: "I think it shouldn't be a grilling "phase". Maybe we just give a push question tool or something."
+
+### 2. Questions show in a dock in place of the message box
+**Decision:** Pushed questions show where the message box is, one question in view at a time, with room for each question's context. Not a vertical board of questions.
+**Why:** The human found a board "overwhelming" and asked for "something similar to the question UI we already have that appears in place of the input text box".
+
+### 3. For the human, in feature chats and epic chats
+**Decision:** Feature leads and epic (orchestrator) agents can push questions. Workers cannot.
+**Why:** Decided with the human in the brief.
+
+### 4. A pushed question is prose first
+**Decision:** Each question carries a short title, a few sentences of context, and the agent's recommendation with its reason. The human answers with one key for "go with your pick", or types their own words. Numbered choices appear only when the question really is one of a few.
+**Why:** Most grill questions are "here is my pick, agree or correct me", and the human prefers a recommendation in prose over a pick-one widget. Chosen over today's dock shape, always numbered choices, with a body text added.
