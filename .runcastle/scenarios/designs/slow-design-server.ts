@@ -20,18 +20,12 @@
  *
  * `SCENARIO_PROJECT` names a different project to seed.
  */
-import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
-import { dbPath, worktreeDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
-import type { AppCtx } from '../../../packages/server/src/db/types.ts'
+import { dirname, join } from 'node:path'
+import { worktreeDir } from '../../../packages/core/src/paths.ts'
 import { recordDesign } from '../../../packages/server/src/services/designs.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
-import { listProjects } from '../../../packages/server/src/services/projects.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
@@ -94,65 +88,29 @@ ${links}
 </script></body></html>
 `
 
-/**
- * Only ever the drive's own tree. Every path helper reads `RUNCASTLE_DATA_DIR`
- * lazily, so this check runs before the first one is called; unset, they would
- * fall back to the developer's real `~/.runcastle`.
- */
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) {
-    throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
+await runScenario('slow-design-server', async (ctx) => {
+  const project = registeredProject(ctx, PROJECT)
+
+  const run = scenarioRun()
+  const feature = await createFeature(ctx, {
+    projectId: project.id,
+    title: `Slow design ${run}`,
+    oneLiner: 'Seeded by the Slow design server scenario.',
+    brief: BRIEF,
+  })
+
+  const worktree = worktreeDir(project.id, feature.slug)
+  const write = (rel: string, text: string): void => {
+    const file = join(worktree, rel)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, text)
   }
-  return resolve(dir)
-}
+  write('preview/slow-page.html', SLOW_PAGE)
+  for (let i = 0; i < ASSETS; i++) write(`preview/assets/s${i}.css`, `.s${i} { color: inherit; }\n`)
+  write('.runcastle/slow-design-server.py', SERVER)
+  write('.runcastle/design.json', `${JSON.stringify({ command: DESIGN_COMMAND }, null, 2)}\n`)
 
-async function main(): Promise<void> {
-  process.env.RUNCASTLE_DATA_DIR = driveDataDir()
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
+  recordDesign(ctx, feature.id, { path: '/preview/slow-page.html', title: 'Slow page' })
 
-    const project = listProjects(ctx).find(
-      (p) => p.name === PROJECT || basename(p.repoPath) === PROJECT,
-    )
-    if (!project) throw new Error(`${PROJECT} is not registered in this drive's data dir`)
-
-    const run = process.env.RUNCASTLE_SCENARIO_RUN || randomBytes(3).toString('hex')
-    const feature = await createFeature(ctx, {
-      projectId: project.id,
-      title: `Slow design ${run}`,
-      oneLiner: 'Seeded by the Slow design server scenario.',
-      brief: BRIEF,
-    })
-
-    const worktree = worktreeDir(project.id, feature.slug)
-    const write = (rel: string, text: string): void => {
-      const file = join(worktree, rel)
-      mkdirSync(dirname(file), { recursive: true })
-      writeFileSync(file, text)
-    }
-    write('preview/slow-page.html', SLOW_PAGE)
-    for (let i = 0; i < ASSETS; i++) write(`preview/assets/s${i}.css`, `.s${i} { color: inherit; }\n`)
-    write('.runcastle/slow-design-server.py', SERVER)
-    write('.runcastle/design.json', `${JSON.stringify({ command: DESIGN_COMMAND }, null, 2)}\n`)
-
-    recordDesign(ctx, feature.id, { path: '/preview/slow-page.html', title: 'Slow page' })
-
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us (see feature-never-run.ts).
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
-  }
-}
-
-try {
-  await main()
-} catch (e) {
-  console.error(`[slow-design-server] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`
+})

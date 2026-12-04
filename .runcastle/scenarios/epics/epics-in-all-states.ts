@@ -36,62 +36,21 @@
  * drive. A second run reuses the project and finds its features by name,
  * seeding nothing twice.
  */
-import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
-import { dbPath, worktreeDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
+import { worktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
-import { listProjects, openProject } from '../../../packages/server/src/services/projects.ts'
 import { createSessionRow, markSessionEnded, projectSessions } from '../../../packages/server/src/launcher/sessions.ts'
 import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, MINUTE, HOUR, demoProject, exec, runScenario, timedLog } from '../_fixtures/drive-seed.ts'
 
 const NAME = 'epics-demo'
-const FIXTURE = resolve(import.meta.dirname, '..', '_fixtures', 'tiny-notes')
-const MODEL = { id: 'claude-opus-5-5', runtime: 'claude-code' as const }
-const MINUTE = 60_000
-const HOUR = 60 * MINUTE
 
 /** The feature the drive opens on. */
 const ENTRY = 'Conflict handling'
-
-/** Only ever the drive's own tree — see feature-with-workers.ts. */
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  return resolve(dir)
-}
-
-function git(cwd: string, args: string[]): void {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
-  if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`)
-}
-
-/** The project, in its own one-commit repo under the drive (never a registered namesake: features cut branches in it). */
-async function demoProject(ctx: AppCtx, root: string): Promise<Project> {
-  const repo = join(root, NAME)
-  const known = listProjects(ctx).find((p) => resolve(p.repoPath) === resolve(repo))
-  if (known) return known
-  if (!existsSync(join(repo, '.git'))) {
-    mkdirSync(repo, { recursive: true })
-    cpSync(FIXTURE, repo, { recursive: true })
-    // The drive's global git config is empty by design, so the identity is explicit.
-    git(repo, ['init', '-b', 'main'])
-    git(repo, ['add', '-A'])
-    git(repo, ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com', 'commit', '-m', 'Initial commit'])
-  }
-  return openProject(ctx, repo)
-}
 
 /** What each seeded feature becomes. */
 type FeatureSeed =
@@ -252,11 +211,6 @@ async function seedLoose(ctx: AppCtx, project: Project, now: number): Promise<vo
   }
 }
 
-/** A log from `[seconds after at, body]` pairs. */
-function log(at: number, bodies: [number, ThreadEventBody][]): ThreadEvent[] {
-  return bodies.map(([seconds, body], i) => ({ ...body, i, at: at + seconds * 1000 }) as ThreadEvent)
-}
-
 /** The epic's log: each of the human's messages and the orchestrator's answer, and the features it cut. */
 function epicLog(epic: EpicSeed, at: number, featureIds: Map<string, string>): ThreadEvent[] {
   const bodies: [number, ThreadEventBody][] = []
@@ -269,12 +223,7 @@ function epicLog(epic: EpicSeed, at: number, featureIds: Map<string, string>): T
     }
     bodies.push([t + 30, { type: 'agent_text', messageId: `m_${k + 1}`, text: turn.answered }], [t + 31, { type: 'turn_ended', reason: 'end_turn' }])
   })
-  return log(at, bodies)
-}
-
-/** One write straight to the drive's database: the backdating and states no service sets by itself. */
-function exec(ctx: AppCtx, sql: string, ...params: (string | number | null)[]): void {
-  ;(ctx.db as unknown as { $client: { run(sql: string, params: (string | number | null)[]): void } }).$client.run(sql, params)
+  return timedLog(at, bodies)
 }
 
 /** One read straight from the drive's database. */
@@ -324,34 +273,15 @@ async function seedEpic(ctx: AppCtx, project: Project, epic: EpicSeed, now: numb
   if (epic.offered) exec(ctx, 'UPDATE sessions SET close_offered_at = ? WHERE id = ?', now - epic.wroteAgo + 11 * MINUTE, row.id)
 }
 
-async function main(): Promise<void> {
-  const dataDir = driveDataDir()
-  process.env.RUNCASTLE_DATA_DIR = dataDir
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
-    const project = await demoProject(ctx, join(dataDir, 'epics-in-all-states'))
-    const seeded = projectSessions(ctx, project.id, 'project').length > 0
-    if (!seeded) {
-      const now = Date.now()
-      for (const epic of EPICS) await seedEpic(ctx, project, epic, now)
-      await seedLoose(ctx, project, now)
-    }
-    const slug = one<{ slug: string }>(ctx, 'SELECT slug FROM features WHERE project_id = ? AND title = ?', project.id, ENTRY)?.slug
-    if (!slug) throw new Error(`${ENTRY} is missing from a project seeded before`)
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(slug)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us (see feature-with-workers.ts).
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
+await runScenario('epics-in-all-states', async (ctx, dataDir) => {
+  const project = await demoProject(ctx, dataDir, NAME, 'epics-in-all-states')
+  const seeded = projectSessions(ctx, project.id, 'project').length > 0
+  if (!seeded) {
+    const now = Date.now()
+    for (const epic of EPICS) await seedEpic(ctx, project, epic, now)
+    await seedLoose(ctx, project, now)
   }
-}
-
-try {
-  await main()
-} catch (e) {
-  console.error(`[epics-in-all-states] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  const slug = one<{ slug: string }>(ctx, 'SELECT slug FROM features WHERE project_id = ? AND title = ?', project.id, ENTRY)?.slug
+  if (!slug) throw new Error(`${ENTRY} is missing from a project seeded before`)
+  return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(slug)}`
+})

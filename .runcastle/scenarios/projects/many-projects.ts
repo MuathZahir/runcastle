@@ -24,21 +24,17 @@
  * `SCENARIO_PROJECT` names the project whose page is the entry (default
  * runcastle-demo); it is opened if it is not already.
  */
-import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { dbPath, worktreeDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
+import { worktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createFeature, list as listFeatures } from '../../../packages/server/src/services/features.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
 import { closeProject, listProjects, openProject } from '../../../packages/server/src/services/projects.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, MINUTE, git, runScenario } from '../_fixtures/drive-seed.ts'
 
 const ENTRY = process.env.SCENARIO_PROJECT || 'runcastle-demo'
 const NAMES = [
@@ -52,24 +48,6 @@ const NAMES = [
   'tiny-notes',
 ]
 const FIXTURE = resolve(import.meta.dirname, '..', '_fixtures', 'tiny-notes')
-const MODEL = 'claude-opus-5-5'
-const MINUTE = 60_000
-
-/** Only ever the drive's own tree — see feature-with-workers.ts. */
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) {
-    throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  }
-  return resolve(dir)
-}
-
-function git(cwd: string, args: string[]): void {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
-  if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`)
-}
 
 /** A one-commit repo at `repo`, unless it is one already. */
 function makeRepo(repo: string, name: string): void {
@@ -112,95 +90,76 @@ async function featureIn(ctx: AppCtx, project: Project, title: string) {
 /** The projects this scenario creates features in; each gets its own repo under the drive. */
 const SEEDED = new Set(['clawflow', 'JanaLearn_Updated', 'terminal-wait-game'])
 
-async function main(): Promise<void> {
-  const dataDir = driveDataDir()
-  process.env.RUNCASTLE_DATA_DIR = dataDir
+await runScenario('many-projects', async (ctx, dataDir) => {
   const root = join(dataDir, 'many-projects')
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
+  const opened: Record<string, Project> = {}
+  for (const name of NAMES) opened[name] = await projectNamed(ctx, root, name, SEEDED.has(name))
 
-    const opened: Record<string, Project> = {}
-    for (const name of NAMES) opened[name] = await projectNamed(ctx, root, name, SEEDED.has(name))
-
-    // On a copy of the owner's database, a seeded project's namesake (their real
-    // repo) is open too, so the rail would show it twice. Close the namesake in
-    // this drive's database only: closing writes a row here and touches no repo.
-    for (const name of SEEDED) {
-      const own = opened[name]!.id
-      for (const p of listProjects(ctx)) {
-        if (p.id === own || (p.name !== name && basename(p.repoPath) !== name)) continue
-        try {
-          closeProject(ctx, p.id)
-        } catch {
-          // A run in flight keeps it open; a duplicate tile beats a failed scenario.
-        }
+  // On a copy of the owner's database, a seeded project's namesake (their real
+  // repo) is open too, so the rail would show it twice. Close the namesake in
+  // this drive's database only: closing writes a row here and touches no repo.
+  for (const name of SEEDED) {
+    const own = opened[name]!.id
+    for (const p of listProjects(ctx)) {
+      if (p.id === own || (p.name !== name && basename(p.repoPath) !== name)) continue
+      try {
+        closeProject(ctx, p.id)
+      } catch {
+        // A run in flight keeps it open; a duplicate tile beats a failed scenario.
       }
     }
-
-    // Needs you: an active feature whose lead has asked something and waits.
-    for (const [name, title, ask] of [
-      ['clawflow', 'Retry failed claws', 'Retry once, or keep going until it works?'],
-      ['JanaLearn_Updated', 'Lesson streaks', 'Should a missed day reset the streak?'],
-    ] as const) {
-      const f = await featureIn(ctx, opened[name]!, title)
-      if (f.fresh) {
-        const lead = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: opened[name]!.repoPath })
-        markSessionEnded(ctx, lead.id)
-        setWait(ctx, lead.id, ask)
-      }
-    }
-
-    // Running: a feature with a worker at work, as a row only.
-    const wait = opened['terminal-wait-game']!
-    const running = await featureIn(ctx, wait, 'Wait screen animation')
-    if (running.fresh && running.feature) {
-      const feature = running.feature
-      const now = Date.now()
-      const session = createSessionRow(ctx, {
-        featureId: feature.id,
-        kind: 'worker',
-        worktreePath: join(dataDir, 'many-projects', 'worktree-not-started'),
-        model: { id: MODEL, runtime: 'claude-code' },
-      })
-      setSessionTitle(ctx, session.id, 'Animation')
-      markSessionEnded(ctx, session.id)
-      db.insert(workers)
-        .values({
-          id: session.id,
-          featureId: feature.id,
-          projectId: wait.id,
-          label: 'Animation',
-          purpose: 'Animate the waiting screen',
-          kind: 'on-its-own',
-          goal: 'Animate the waiting screen',
-          doneWhen: 'Its tests pass',
-          model: MODEL,
-          runtime: 'claude-code',
-          startedBy: 'lead',
-          status: 'working',
-          failure: null,
-          folder: worktreeDir(wait.id, feature.slug),
-          featureBranch: feature.branch,
-          createdAt: now - 20 * MINUTE,
-          updatedAt: now - MINUTE,
-        })
-        .run()
-    }
-
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(opened[ENTRY]!.id)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us (see feature-with-workers.ts).
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
   }
-}
 
-try {
-  await main()
-} catch (e) {
-  console.error(`[many-projects] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  // Needs you: an active feature whose lead has asked something and waits.
+  for (const [name, title, ask] of [
+    ['clawflow', 'Retry failed claws', 'Retry once, or keep going until it works?'],
+    ['JanaLearn_Updated', 'Lesson streaks', 'Should a missed day reset the streak?'],
+  ] as const) {
+    const f = await featureIn(ctx, opened[name]!, title)
+    if (f.fresh) {
+      const lead = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: opened[name]!.repoPath })
+      markSessionEnded(ctx, lead.id)
+      setWait(ctx, lead.id, ask)
+    }
+  }
+
+  // Running: a feature with a worker at work, as a row only.
+  const wait = opened['terminal-wait-game']!
+  const running = await featureIn(ctx, wait, 'Wait screen animation')
+  if (running.fresh && running.feature) {
+    const feature = running.feature
+    const now = Date.now()
+    const session = createSessionRow(ctx, {
+      featureId: feature.id,
+      kind: 'worker',
+      worktreePath: join(dataDir, 'many-projects', 'worktree-not-started'),
+      model: MODEL,
+    })
+    setSessionTitle(ctx, session.id, 'Animation')
+    markSessionEnded(ctx, session.id)
+    ctx.db
+      .insert(workers)
+      .values({
+        id: session.id,
+        featureId: feature.id,
+        projectId: wait.id,
+        label: 'Animation',
+        purpose: 'Animate the waiting screen',
+        kind: 'on-its-own',
+        goal: 'Animate the waiting screen',
+        doneWhen: 'Its tests pass',
+        model: MODEL.id,
+        runtime: 'claude-code',
+        startedBy: 'lead',
+        status: 'working',
+        failure: null,
+        folder: worktreeDir(wait.id, feature.slug),
+        featureBranch: feature.branch,
+        createdAt: now - 20 * MINUTE,
+        updatedAt: now - MINUTE,
+      })
+      .run()
+  }
+
+  return `/p/${encodeURIComponent(opened[ENTRY]!.id)}`
+})
