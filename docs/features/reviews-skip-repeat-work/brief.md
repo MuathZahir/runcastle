@@ -77,3 +77,19 @@ The scenario move is mechanical and spans 16 files, so one "on its own" worker o
 Left out, as the brief says: when a review runs, drive-vs-gates choice, the second-review rule, screenshot and video handling. Three scenarios were never run by any review (`chat/long-chat`, `epics/epic-ahead-of-main`, `workers/feature-held-by-the-usage-limit`); they stay, and the ready message names them.
 
 The review of this feature is a gates review: it changes prompt text and test seed scripts, nothing a user drives.
+
+## Review summary
+
+- Shipped: 2026-12-04
+- 8 commits · 22 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **Scenario move left copied repo-setup helpers in four files, though the shared file now says there are none** (defect, medium) — fixed: Fixed in "refactor(scenarios): the last copied repo setup moves to the shared helper; one turn helper": the shared file now exports TINY_NOTES, AUTHOR, oneCommitRepo, goesBy/findRegistered, and demoProject takes an extra-files hook. The four files use them; the grep finds no copies. The nine affected scenarios print the same results before and after, in fresh drive folders.
+- **The "small diff" size check skips every feature's docs folder, not only this feature's** (defect, low) — fixed: Fixed in "fix(skills): review assignments back within their size…": the size command now leaves out only docs/features/<slug>.
+- **Both edited review assignments grew, against the build note "at or under its current size"** (defect, low) — fixed: Same fix commit: review-drive.md 3766 → 3760 bytes, review-gates.md 3164 → 3163; the unopened-picture sentence is restored as well.
+- **Unrequested wording cuts dropped "never call a requirement verified on a picture you have not opened"** (observation, low) — open
+- **New thread helpers duplicate each other, and two scenarios still write the quietTurn events by hand** (observation, low) — open
+- **Gates commands assume the base is on origin; this feature's epic base exists only locally** (observation, low) — open
