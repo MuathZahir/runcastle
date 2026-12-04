@@ -26,3 +26,7 @@ The Efficiency Audit epic (2026-12-04) found feature leads are ~60% of all spend
 Nothing before it. Sibling "Reviews skip repeat work" edits the Review worker's assignments under `packages/skills/review/`, not the lead's skill.
 
 Involve me in: Result only
+
+## Build notes
+
+- Rule 7 of the lead skill now says long code reading "can go to your own cheaper subagents ... keeping only their conclusions" — a suggestion, replacing the old "wide reading" clause. Net 3 bytes shorter; SKILL.md stays under its 6,000-byte test budget.
