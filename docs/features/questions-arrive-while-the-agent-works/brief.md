@@ -62,3 +62,7 @@ Involve me in: Everything
 ### 4. A pushed question is prose first
 **Decision:** Each question carries a short title, a few sentences of context, and the agent's recommendation with its reason. The human answers with one key for "go with your pick", or types their own words. Numbered choices appear only when the question really is one of a few.
 **Why:** Most grill questions are "here is my pick, agree or correct me", and the human prefers a recommendation in prose over a pick-one widget. Chosen over today's dock shape, always numbered choices, with a body text added.
+
+### 5. Open questions mark the chat at once; the phone is pinged only when the agent has stopped
+**Decision:** The first open question marks the chat in the sidebar as needing the human, with a count of open questions, until none is open. The phone is pinged once, only when the agent has run out of work and stopped with questions still open. Nothing pings while it keeps working.
+**Why:** A ping is worth the human's attention only when work has stopped for them; a grill of eight questions must not be eight pings. Chosen over a ping on every question, and over a ping on the first question of a batch.
