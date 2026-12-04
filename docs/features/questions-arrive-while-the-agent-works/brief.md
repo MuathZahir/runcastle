@@ -66,3 +66,7 @@ Involve me in: Everything
 ### 5. Open questions mark the chat at once; the phone is pinged only when the agent has stopped
 **Decision:** The first open question marks the chat in the sidebar as needing the human, with a count of open questions, until none is open. The phone is pinged once, only when the agent has run out of work and stopped with questions still open. Nothing pings while it keeps working.
 **Why:** A ping is worth the human's attention only when work has stopped for them; a grill of eight questions must not be eight pings. Chosen over a ping on every question, and over a ping on the first question of a batch.
+
+### 6. No withdrawing; the human can skip a question
+**Decision:** The agent cannot take a question back or rewrite it. It pushes only questions that do not hang on an unanswered one. A question that no longer applies, the human skips with a Skip button; the agent is told it was skipped, so it stops waiting on it.
+**Why:** The human: "The agent should be asking questions that don't depend on the unanswered ones. If there's a question that's not applicable the user can just choose not to answer the question (maybe we add a button to skip a question or something). Isn't that simpler?" Chosen over a withdraw and rewrite tool for the agent.
