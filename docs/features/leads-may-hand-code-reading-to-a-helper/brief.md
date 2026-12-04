@@ -29,4 +29,4 @@ Involve me in: Result only
 
 ## Build notes
 
-- Rule 7 of the lead skill now says long code reading "can go to your own cheaper subagents ... keeping only their conclusions" — a suggestion, replacing the old "wide reading" clause. Net 3 bytes shorter; SKILL.md stays under its 6,000-byte test budget.
+- Rule 7 keeps its old firm clause (screenshot loops and drives go to subagents on a model the human's notes fit) and adds "long code reading may go to a cheaper one, keeping just its conclusions". Bytes were found by tightening wording in rules 1, 4, 9, 10, the link line and the Pages intro; SKILL.md is exactly 6,000 bytes. Run the size test with RUNCASTLE_* env unset, or it reads the installed skill.
