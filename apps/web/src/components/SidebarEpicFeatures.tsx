@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { isReadyToTestWhy, USAGE_LIMIT_WORDS, usageLimitResumes, usageLimitWords } from "@runcastle/core";
 import { cx, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
-import { limitHeldUntil, needsMe, triageOf, upNextProblem } from "../lib/feature-ui";
+import { limitHeldUntil, needsMe, triageOf, unseenNeed, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
 import {
   workerGroups,
@@ -168,9 +168,29 @@ export function NeedMark({
   );
 }
 
-/** How many rows in a list need you: the head's count. */
+/** How many rows in a list need you and are not seen yet: the head's count (dots-go-when-you-ve-seen-them decision 8). */
 export function needCount(items: readonly EpicFeatureItem[]): number {
-  return items.filter((x) => triageOf(x.feature) === "needsYou").length;
+  return items.filter((x) => triageOf(x.feature) === "needsYou" && unseenNeed(x.feature.need)).length;
+}
+
+/**
+ * A chat's own needs-you dot, on a feature row or at an epic's name: the
+ * epic's colour (`--need`) until opened, then a quiet gray while the question
+ * stays open (dots-go-when-you-ve-seen-them decision 2, the human's pick).
+ */
+export function NeedDot({ label, seen }: { label: string; seen: boolean }): ReactNode {
+  return (
+    <span
+      role="img"
+      aria-label={seen ? `${label} · seen` : label}
+      className={cx(
+        "size-1.5 shrink-0 rounded-full",
+        seen
+          ? "bg-[color-mix(in_oklab,var(--color-text-tertiary)_65%,transparent)]"
+          : "bg-(--need)",
+      )}
+    />
+  );
 }
 
 /** A working row's mark: a small spinner, the one thing in the block that moves. */
@@ -201,10 +221,9 @@ function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
   const need = needsMe(f);
   if (need)
     return (
-      <span
-        role="img"
-        aria-label={NEED_LABEL[isReadyToTestWhy(need.why) ? "ready" : "question"]}
-        className="size-1.5 rounded-full bg-(--need)"
+      <NeedDot
+        label={NEED_LABEL[isReadyToTestWhy(need.why) ? "ready" : "question"]}
+        seen={!!need.seen}
       />
     );
   if (failed || upNextProblem(f))
@@ -339,7 +358,8 @@ function EpicFeatureRow({
   failed?: boolean;
 }) {
   const lane = triageOf(f);
-  const asking = lane === "needsYou";
+  // Once seen, the title goes quiet with its gray dot (decision 2).
+  const asking = lane === "needsYou" && !f.need?.seen;
   const quiet = lane === "upNext" || lane === "drafts";
   const live = workers ?? [];
   const arrow = live.length > 0 && !!onToggleWorkers;

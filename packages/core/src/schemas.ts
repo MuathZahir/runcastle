@@ -1138,11 +1138,12 @@ export type ShownWorkerStatus = WorkerStatus | 'idle' | 'usage-limit'
  */
 export function shownWorkerStatus(w: {
   status: WorkerStatus
-  need?: { why: string } | null
+  need?: { why: string; busy?: boolean | undefined } | null
   turnRunning?: boolean
   limitUntil?: number | null
 }): ShownWorkerStatus {
-  if (w.need) return 'needs-you'
+  // A need whose chat has a turn running reads Working until the turn ends (dots-go-when-you-ve-seen-them decisions 4, 12).
+  if (w.need && !w.need.busy) return 'needs-you'
   if (w.status === 'working' || w.status === 'needs-you') {
     if (w.turnRunning) return 'working'
     return w.limitUntil !== null && w.limitUntil !== undefined ? 'usage-limit' : 'idle'
