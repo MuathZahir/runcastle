@@ -23,6 +23,7 @@ import {
   upNextProblem,
 } from '../lib/feature-ui'
 import { relTime } from '../lib/format'
+import { standingNeed } from '../lib/feature-ui/sidebar'
 import type { NotifyState } from '../lib/notifications'
 import {
   IconActivity,
@@ -725,10 +726,12 @@ export function SidebarThreadRow({
   const bare = mark === null
   // A chat that needs you says why under its title, in its agent's own line
   // (needs-you-is-the-agent-s-call decisions 3, 6); its amber mark is the one dot.
-  const state = thread.need ? 'waiting' : thread.state
+  // While its turn runs it reads working, not a stale wait (dots-go-when-you-ve-seen-them decision 4).
+  const need = standingNeed(thread.need)
+  const state = need ? 'waiting' : thread.state
   // A chat the usage limit holds says so the same way, quietly, with when it resumes.
   const held = state === 'idle' ? thread.limitUntil : undefined
-  const about = thread.need ? `Needs you · ${thread.need.why}` : held !== undefined ? usageLimitWords(held) : null
+  const about = need ? `Needs you · ${need.why}` : held !== undefined ? usageLimitWords(held) : null
   const line = (
     <>
       <ThreadGlyph state={state} limitUntil={held} />

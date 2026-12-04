@@ -1,7 +1,7 @@
-import { type Feature, type Need, newestNeed } from '@runcastle/core'
+import type { Feature, Need } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { featureSessions } from '../launcher/sessions'
-import { leadState, openAskNeed, type LeadState } from '../threads/read'
+import { leadState, needLook, openAskNeed, type LeadState } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { hasActiveRun } from './repo'
 import { waitsByFeature } from './waits'
@@ -37,5 +37,21 @@ export function needOf(ctx: AppCtx, feature: Feature, waits?: readonly Need[]): 
   if (feature.status !== 'active') return null
   const own = waits ?? waitsByFeature(ctx, [feature.id]).get(feature.id) ?? []
   const asks = featureSessions(ctx, feature.id, [...ASK_KINDS]).map((row) => openAskNeed(ctx, row.id))
-  return newestNeed([...own, ...asks])
+  return shownFirst([...own, ...asks].map((need) => needLook(ctx, need)))
+}
+
+/**
+ * The need a feature shows (dots-go-when-you-ve-seen-them decisions 10, 12):
+ * one not seen and not busy first, then one seen, then one whose chat works;
+ * the newest within each. So the row lights while any of its chats holds a
+ * need the human has not opened, and clicking it opens that chat.
+ */
+function shownFirst(needs: readonly (Need | null)[]): Need | null {
+  const rank = (n: Need) => (n.busy ? 2 : n.seen ? 1 : 0)
+  let best: Need | null = null
+  for (const need of needs) {
+    if (!need) continue
+    if (!best || rank(need) < rank(best) || (rank(need) === rank(best) && need.since > best.since)) best = need
+  }
+  return best
 }

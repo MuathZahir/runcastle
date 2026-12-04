@@ -51,6 +51,15 @@ describe('railTiles', () => {
     expect(railTiles(projects, [[waiting], [], []], null)[0]!.needsYou).toBe(true)
   })
 
+  it('drops a project’s dot once its waits are seen or its agents work, and lights it for an epic chat (dots-go-when-you-ve-seen-them)', () => {
+    const seen = listItem({ need: need('Plan ready for your yes', { seen: true }) })
+    const busy = listItem({ need: need('Plan ready for your yes', { busy: true }) })
+    expect(railTiles(projects, [[seen], [busy], []], null).map((t) => t.needsYou)).toEqual([false, false, false])
+    expect(railTiles(projects, [[seen], [], []], null, [0, 1, 0]).map((t) => t.needsYou)).toEqual([false, true, false])
+    // Never the project in front: its sidebar already says so.
+    expect(railTiles(projects, [[], [], []], 'p2', [0, 1, 0])[1]!.needsYou).toBe(false)
+  })
+
   it('reads a list still loading as nothing waiting', () => {
     expect(railTiles(projects, [undefined, undefined], null).map((t) => t.needsYou)).toEqual([false, false, false])
   })

@@ -7,6 +7,7 @@ import type { ThreadEntry } from '../../lib/chat-thread'
 import { ThreadStateMark, threadStateWords } from '../chat/thread/ThreadState'
 import { openRowMenu, SidebarBackdrop } from '../SidebarParts'
 import { EpicGlyph } from '../SidebarEpics'
+import { standingNeed } from '../../lib/feature-ui/sidebar'
 
 /** The groups a conversation can fall in, in the order they list. */
 type Group = 'Active' | 'Today' | 'Yesterday' | 'This week' | 'This month' | 'Earlier'
@@ -99,11 +100,12 @@ function ConversationRow({
   onToggle: () => void
 }) {
   // A chat its agent says needs you reads so, its line on hover (needs-you decision 6).
-  const state = thread.need ? 'waiting' : thread.state
+  const need = standingNeed(thread.need)
+  const state = need ? 'waiting' : thread.state
   const shelf = shelfOf(thread)
   const closed = shelf !== 'open'
   const menu = !selecting && actions.length > 0
-  const title = selecting && blocked ? `${thread.title} — ${blocked}` : thread.need ? `${thread.title} — Needs you · ${thread.need.why}` : thread.title
+  const title = selecting && blocked ? `${thread.title} — ${blocked}` : need ? `${thread.title} — Needs you · ${need.why}` : thread.title
   return (
     <div
       className={cx(

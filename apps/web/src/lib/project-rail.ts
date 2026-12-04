@@ -46,12 +46,14 @@ export function railTiles(
   projects: readonly Project[],
   featureLists: readonly (readonly FeatureListItem[] | undefined)[],
   currentProjectId: string | null,
+  /** `projects[i]`'s epic chats waiting on the human unseen (the overview's `chatsNeedYou`). */
+  chatsNeedYou: readonly (number | undefined)[] = [],
 ): RailTile[] {
   return projects.map((p, i) => ({
     id: p.id,
     name: p.name,
     initials: initialsOf(p.name),
-    needsYou: p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? []),
+    needsYou: p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0),
     shortcut: i < RAIL_SHORTCUTS ? i + 1 : null,
   }))
 }
