@@ -3,3 +3,14 @@ Found by the gates review of reviews-skip-repeat-work. `packages/skills/review/r
 ## Build notes
 
 - The Gates assignment (`packages/skills/review/review-gates.md`) now reads the diff against the local base (`<base>...HEAD`) with no `git fetch origin`. The origin form was left from when gates reviews ran in a sandboxed clone with no local branches (ADR-0020 removed sandboxes). Runcastle merges into the local base and never pushes, so the local base is always the right fixed point, as the drive review and the server's own counts already use. Chosen over a server-side "whichever ref resolves" because a remote base could lag the local one and pull already-merged commits into the diff.
+
+## Review summary
+
+- Shipped: 2026-12-04
+- 2 commits · 3 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- No findings
