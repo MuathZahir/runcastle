@@ -239,7 +239,7 @@ export function renderCodexConfig(input: CodexConfigInput): string {
     // A synthetic home otherwise stops at Codex's blocking update dialog,
     // whose highlighted default performs a global npm install.
     'check_for_update_on_startup = false',
-    // A feature lead compacts a long turn at the same ceiling as on Claude Code
+    // A feature lead, an orchestrator chat or a worker compacts a long turn at the same ceiling as on Claude Code
     // (lead-chats-stay-small decision 8). A top-level key of Codex's config,
     // pinned against codex-cli 0.164.0; the app server codex-acp starts reads
     // this home's config like the CLI does.

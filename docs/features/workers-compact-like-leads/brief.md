@@ -36,6 +36,8 @@ Check first: 2.
 - `autoCompactWindow()` (`launcher/runtimes/types.ts`) now includes `kind === 'worker'`; that one switch gives workers the Claude Code window env var, `autoCompactEnabled: true` in their settings, and Codex's `model_auto_compact_token_limit`.
 - The after-compaction start context for a worker is built in `routes/hooks.ts` (`workerAfterCompaction`). It adds "Then call get_feature_context." only when that session can reach the tool (scenario workers cannot). A worker with no assignment (the human's "+") gets the lead's line unchanged.
 - Comments that said only leads compact are updated (`launcher/sessions.ts`, `launcher/artifacts.ts`).
+- Drive workers (fix and scenario) get no assignment block after a compaction, since their work is the human's asks under a briefing that is rebuilt each launch. They get a line saying their briefing still holds. A project drive's workers belong to no feature, so their start goes through the project path, which now adds the same line.
+- A worker's assignment text comes from one function (`workerAssignment` in `workers/service.ts`), shared with its first prompt.
 - Built by the lead alone; no workers.
 
 ## Ordering

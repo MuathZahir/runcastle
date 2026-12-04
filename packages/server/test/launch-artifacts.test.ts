@@ -1254,7 +1254,7 @@ describe('codexRuntime.writeArtifacts', () => {
     expect(toml).toContain('http_headers = { "X-Runcastle-Session" = "sess_codex_chat" }')
   })
 
-  it("gives a feature's lead and its workers the auto-compact limit, and nobody else", () => {
+  it("gives a feature's lead and its workers the auto-compact limit, and not side or qa sessions", () => {
     const render = (kind: SessionKind) => renderCodexConfig({ session: session({ id: `sess_codex_${kind}`, kind }), config, model: 'gpt-5.6-sol', worktreePath: worktree })
     expect(render('chat')).toContain('model_auto_compact_token_limit = 200000')
     expect(render('worker')).toContain('model_auto_compact_token_limit = 200000')

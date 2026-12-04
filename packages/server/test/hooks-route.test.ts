@@ -22,7 +22,9 @@ import { keysToPrepare } from '../src/services/prep'
 import { getProjectById } from '../src/services/repo'
 import { storeTickets } from './helpers/tickets'
 import { makeTestCtx } from './helpers/db'
-import { seedFeature, seedProject } from './helpers/fixtures'
+import { seedDriveWorker, seedFeature, seedHostReview, seedProject } from './helpers/fixtures'
+import { keepReviewAssignment } from '../src/workers/review'
+import { rowToFeature } from '../src/services/repo'
 import { setWait, waitOf } from '../src/services/waits'
 
 function mount(): Hono {
@@ -41,6 +43,7 @@ async function post(app: Hono, event: string, body: unknown): Promise<{ status: 
 }
 
 describe('hooks route', () => {
+  const rowToFeatureOf = (id: string) => rowToFeature(ctx.db.select().from(features).where(eq(features.id, id)).get()!)
   let ctx: AppCtx
   let featureId: string
   let sessionId: string
@@ -178,6 +181,36 @@ describe('hooks route', () => {
         'Then call get_feature_context.',
         resumed,
       ].join('\n'),
+    )
+  })
+
+  it('hands a compacted Review worker its kept assignment', async () => {
+    const feature = rowToFeatureOf(featureId)
+    const review = seedHostReview(ctx, feature, '/wt')
+    keepReviewAssignment(review.id, 'Review dark mode: read the diff and hand back.')
+    const compacted = (await post(mount(), 'session-start', { sessionId: review.id, payload: { session_id: 'cc-r', hook_event_name: 'SessionStart', source: 'compact' } }))
+      .json.hookSpecificOutput.additionalContext as string
+    expect(compacted).toContain('--- your assignment ---\nReview dark mode: read the diff and hand back.\n--- end of assignment ---\nThen call get_feature_context.')
+  })
+
+  it('tells a compacted drive worker its briefing holds, with no stock label posing as an assignment', async () => {
+    const fix = seedDriveWorker(ctx, { feature: rowToFeatureOf(featureId) }, 'fix-drive', '/repo')
+    const compacted = (await post(mount(), 'session-start', { sessionId: fix.id, payload: { session_id: 'cc-f', hook_event_name: 'SessionStart', source: 'compact' } }))
+      .json.hookSpecificOutput.additionalContext as string
+    expect(compacted.startsWith('Your context was just compacted. Your briefing still holds;')).toBe(true)
+    expect(compacted).not.toContain('your assignment')
+  })
+
+  it('opens a project drive’s compacted Scenarios worker with the same line, without the feature re-read it cannot make', async () => {
+    const project = getProjectById(ctx, rowToFeatureOf(featureId).projectId)!
+    const scen = seedDriveWorker(ctx, { project }, 'scenario', '/repo')
+    const start = async (source: string) =>
+      (await post(mount(), 'session-start', { sessionId: scen.id, payload: { session_id: 'cc-s', hook_event_name: 'SessionStart', source } }))
+        .json.hookSpecificOutput.additionalContext as string
+    const resumed = await start('resume')
+    const compacted = await start('compact')
+    expect(compacted).toBe(
+      `Your context was just compacted. Your briefing still holds; before acting on the summary, make sure what the human last asked you is done, or say what is left.\n${resumed}`,
     )
   })
 

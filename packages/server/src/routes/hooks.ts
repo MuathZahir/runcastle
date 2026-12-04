@@ -20,8 +20,7 @@ import { evaluateLeadGuard } from '../launcher/lead-guard'
 import { evaluateRemoteGuard } from '../launcher/remote-guard'
 import { evaluateWorkerGuard } from '../launcher/worker-guard'
 import { guardKindOf } from '../workers/drive'
-import { reviewAssignment } from '../workers/review'
-import { getWorker } from '../workers/service'
+import { getWorker, workerAssignment } from '../workers/service'
 import { getRuntimeCtx } from '../launcher/runtime'
 import { sessionAudience, toolsForAudience } from '../mcp/server'
 import { clearSentMemoryOnStart } from '../mcp/sent-memory'
@@ -222,25 +221,26 @@ export const AFTER_COMPACTION = 'Your context was just compacted. Before acting 
 export const WORKER_AFTER_COMPACTION =
   'Your context was just compacted. Before acting on the summary, re-read your assignment below: it is the one you are working on, not a new one.'
 
+/** What a drive worker's start context opens with after a compaction: its work is the human's asks under its briefing. */
+export const DRIVE_WORKER_AFTER_COMPACTION =
+  'Your context was just compacted. Your briefing still holds; before acting on the summary, make sure what the human last asked you is done, or say what is left.'
+
 /**
  * A worker's after-compaction opening: the line, then its assignment as it was
- * given (a Review worker's kept assignment, a builder's goal and done-when).
- * Undefined for a session that is no worker, or a worker with no assignment.
+ * given ({@link workerAssignment}), then the feature re-read when the session
+ * can reach it. Undefined for a session that is no worker, or a worker the
+ * human started with no assignment (it takes the lead's line).
  */
 function workerAfterCompaction(ctx: AppCtx, session: SessionRow): string | undefined {
   if (session.kind !== 'worker') return undefined
   const w = getWorker(ctx, session.id)
   if (!w || w.kind === 'unassigned') return undefined
-  const assignment =
-    w.kind === 'review'
-      ? reviewAssignment(w.id)
-      : [w.goal ?? w.purpose, ...(w.doneWhen ? ['', `Done when: ${w.doneWhen}`] : [])].join('\n')
+  const assignment = workerAssignment(w)
   const readsFeature = toolsForAudience(sessionAudience(ctx, session)).includes('get_feature_context')
   return [
-    WORKER_AFTER_COMPACTION,
-    '--- your assignment ---',
-    assignment,
-    '--- end of assignment ---',
+    ...(assignment === undefined
+      ? [DRIVE_WORKER_AFTER_COMPACTION]
+      : [WORKER_AFTER_COMPACTION, '--- your assignment ---', assignment, '--- end of assignment ---']),
     ...(readsFeature ? ['Then call get_feature_context.'] : []),
   ].join('\n')
 }
@@ -310,12 +310,20 @@ async function handleProjectScopedSessionStart(
   return {
     hookSpecificOutput: {
       hookEventName: 'SessionStart',
-      additionalContext:
-        source === 'compact' && session.kind === 'project'
-          ? `${ORCHESTRATOR_AFTER_COMPACTION}\n${await projectScopedStartContext(ctx, session)}`
-          : await projectScopedStartContext(ctx, session),
+      additionalContext: await projectScopedStartAfter(ctx, session, source),
     },
   }
+}
+
+/**
+ * A project-scoped session's start context, opened after a compaction with the
+ * orchestrator's re-read, or a project drive worker's ({@link workerAfterCompaction}).
+ */
+async function projectScopedStartAfter(ctx: AppCtx, session: SessionRow, source: string | undefined): Promise<string> {
+  const context = await projectScopedStartContext(ctx, session)
+  if (source !== 'compact') return context
+  const opening = session.kind === 'project' ? ORCHESTRATOR_AFTER_COMPACTION : workerAfterCompaction(ctx, session)
+  return opening ? `${opening}\n${context}` : context
 }
 
 /** Every turn of a project-scoped session is labelled. */
