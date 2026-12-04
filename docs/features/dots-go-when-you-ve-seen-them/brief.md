@@ -110,3 +110,19 @@ Check first: 6, 7, 8, 11, 12
 **Decision:** Phone pings when a wait is set are unchanged. Runcastle's ten-minute "nothing is moving" alert still counts a seen wait as waiting on you, so seeing a question never sets off that alert.
 **Why:** The brief keeps both.
 **Decided without you.** Alternative: none worth weighing.
+
+## Build notes
+
+**Seen.** One new column on a chat's session row: when the human last had it on screen. The web tells the server through a new "seen" call whenever the chat on screen changes, the tab becomes visible, or a wait arrives in the chat already open. The server stamps the time and emits an event so every device refetches. A need carries two new flags the sidebar reads: `seen` (the chat was opened after the need began) and `busy` (its own chat has a turn running). `designs.seenAt` and its `design.seen` call are the pattern to copy.
+
+**What does not change.** The stored wait, who sets or clears it, quiet-watch, need-watch pings and their keys all keep reading the need as today. The flags only change what the web draws. Quiet-watch therefore still counts a seen wait as one waiting on the human.
+
+**Rollups.** A feature's need prefers its newest unseen wait. It is `seen` only when every wait in the feature is seen, and `busy` only when the chat holding it has a turn running. The epic's count, the projects rail and the tab title count only unseen, not-busy needs. The projects overview gains epic chats' own waits. A worker's shown status reads working before needs-you while its turn runs.
+
+**Sidebar.** The design page `apps/web/preview/seen-dots` drives the real sidebar components. The feature-row and epic-head dot share one component; the human's pick of stays, gray or goes is written into it and the Tweaks switch is removed.
+
+**Tests.** Server: the feature-need, thread-router and quiet-watch suites (a seen wait still counts there). Web: the sidebar-row, epics and project-rail suites. One scenario shows a project where an epic chat, a feature and a quick feature each wait on you, one of them already seen.
+
+**Who builds.** I build it alone, in this folder, since it is a few small connected changes. One drive review follows.
+
+**Left out.** A sibling plan, [Questions arrive while the agent works](feature:questions-arrive-while-the-agent-works), wants a chat to show it needs you while its agent keeps working. That clashes with decision 4 and is for that feature to settle.
