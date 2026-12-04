@@ -1,0 +1,46 @@
+## Purpose
+
+Grilling is slow for the human. Their words: "usually during a grilling session, I answer one question from the agent, then have to wait till it asks the next (I go doomscrolling). What if we can make this a little more async. The agent just "pushes" questions to the user, the user "pushes" the answers. The agent can ask more questions as he's receiving the answers. So the value of the grilling session isn't gone but the user is constantly working and things move faster."
+
+Today an agent asks one question, ends its turn and sits idle until the answer comes. It cannot post a question and keep working, because text it writes in the middle of a turn folds away. Half the mechanism already exists: the human's typing already reaches a busy agent mid-turn (steering; see `epic-messages-reach-a-busy-agent-at-once` and `test-drive-notes-reach-a-busy-agent-right-away`).
+
+The one real risk: a grill is valuable because later questions build on earlier answers. A pushed question must not hang on a still-open one, and the agent must be able to withdraw a question an answer made moot, so the human never answers a stale question.
+
+## Decided with the human (2026-12-04)
+
+- **What:** a way for the agent to push questions as it has them and keep working; the human pushes answers back, in any order, and each reaches the agent at once. The agent adds questions as answers come in.
+- **Not a grilling phase.** The human: "I think it shouldn't be a grilling "phase". Maybe we just give a push question tool or something. We can explore this in the feature." So it is a tool an agent can use whenever it has a question, not a mode the chat enters.
+- **Where it shows:** not a vertical board ("which would be overwhelming"). The human: "I want something similar to the question UI we already have that appears in place of the input text box. Maybe we can even reuse it.. But for grilling there might be more context to each question, so maybe it needs some body text or something for each. Not sure.. You can create designs and I'll see what works." So: a dock in place of the message box, one question in view at a time, with room for each question's context.
+- **Designs:** make several dock designs in design mode; the human picks.
+- **Who:** the human, in feature chats and epic (orchestrator) chats. Workers are out.
+- Level Everything; it changes how agents behave and the human picks the design.
+
+## Understood (orchestrator's reading, 2026-12-04 — verify)
+
+- The existing dock is `apps/web/src/components/chat/thread/AskDock.tsx`: it docks where the composer is, shows numbered choices, already pages between questions with arrows, and its last choice takes the human's own words. It has no body text per question, no way for questions to arrive mid-turn, and no withdraw.
+- "One question at a time" is only a written rule, in the lead's skill (rule 3) and the orchestrator's skill (rule 3), both in `packages/skills/packs/runcastle/skills/`. Both need rewording to use the new tool.
+- `questions-are-written-in-the-reply` decided every question is written in full where the human reads it, and `wait_for_you`'s `why` stays a short label. A pushed question must carry the full question and its recommendation; keep that decision true.
+- The human prefers questions with a recommendation in prose over pick-one widgets during grilling.
+
+## Must not swallow
+
+- How runcastle's own notices (handbacks, news, restarts) reach agents.
+- Removing or renaming `wait_for_you` or its `why` label, or how "needs you" shows in the sidebar.
+- Workers' way of asking.
+- A general redesign of the message box.
+
+## Open (for this feature's grill)
+
+- The dock's design: body text, recommendation, how several pending questions show without overwhelming, how the human still sends a free message while questions wait.
+- How questions reach the human's attention: does a pushed question raise "needs you" and ping the phone, and when.
+- How the agent withdraws or rewrites a question an answer made moot, and what the human sees.
+- What the agent does when it runs out of work while questions are open (end its turn; each answer wakes it).
+- Whether answers are delivered one by one or can be sent together.
+- How it behaves on the phone and on runtimes that cannot steer (Codex).
+- Whether to reuse the AskUserQuestion dock or build a sibling beside it.
+
+## Ordering
+
+Nothing before it; nothing waits on it. The only feature of the epic "Async Grilling" so far.
+
+Involve me in: Everything
