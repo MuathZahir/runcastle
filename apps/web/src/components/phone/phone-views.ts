@@ -4,6 +4,7 @@ import type { FeatureStatus } from '../../lib/feature-ui/status-line'
 import { ticketCount, ticketCountText } from '../../lib/feature-ui/tickets'
 import type { DesignEntry } from '../../lib/feature-ui/designs'
 import type { ThreadState } from '../../lib/chat-thread'
+import { standingNeed } from '../../lib/feature-ui/sidebar'
 import type { PhoneChatStatus, PhoneViewChoice } from './PhoneChatBar'
 
 /** The views a phone opens from a chat, read-only and full screen (decision 3): never Details, never a drive. */
@@ -59,7 +60,8 @@ export function featurePhoneStatus(status: FeatureStatus | undefined, onOpen?: (
 export function threadPhoneStatus(
   thread: { state: ThreadState; need: Need | null; limitUntil?: number | undefined } | undefined,
 ): PhoneChatStatus | undefined {
-  if (thread?.need) return { words: `Needs you · ${thread.need.why}`, tone: 'waiting' }
+  const need = standingNeed(thread?.need)
+  if (need) return { words: `Needs you · ${need.why}`, tone: 'waiting' }
   if (thread?.state === 'working') return { words: 'Working', tone: 'working' }
   if (thread?.limitUntil !== undefined) return { words: USAGE_LIMIT_WORDS, tone: 'quiet' }
   return undefined

@@ -31,7 +31,7 @@ import { listThreads, projectThreadEntry, threadEvents, threadFileDiff, threadPa
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
-import { clearWait } from '../../services/waits'
+import { clearWait, markSeen } from '../../services/waits'
 import { routeCard } from '../../services/routing'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
 import { mergeEpicToMain } from '../../services/epic-branch'
@@ -153,6 +153,13 @@ export const threadRouter = router({
       if (row.kind === 'worker') workerTypedTo(ctx, id)
       return sent
     }),
+
+  /**
+   * The human has this chat on screen (dots-go-when-you-ve-seen-them decisions
+   * 5, 6): what it waits on them for is seen, so its dots go up the tree. It
+   * answers nothing: the need stands until the agent or the human ends it.
+   */
+  seen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => ({ ok: markSeen(ctx, input.threadId) })),
 
   /** Stop the running turn (Stop, Esc). */
   stop: publicProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {

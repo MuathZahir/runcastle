@@ -143,7 +143,7 @@ export function SidebarEpicRow({
   actions?: FeatureAction[];
 }) {
   const words = epicWords(chat);
-  const asking = !!chat.need;
+  const asking = !!standingNeed(chat.need);
   return (
     <div
       data-epic={chat.id}

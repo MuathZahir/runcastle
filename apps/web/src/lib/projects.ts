@@ -1,6 +1,6 @@
 import type { FeatureListItem, Project, ProjectOverview } from './api'
 import type { AppLocation } from './routes'
-import { needsMe } from './feature-ui/sidebar'
+import { needsMe, unseenNeed } from './feature-ui/sidebar'
 
 /**
  * Multi-project navigation + portfolio derivations (issue #45).
@@ -121,11 +121,22 @@ function waitsOnYou(f: FeatureListItem): boolean {
 }
 
 /**
- * Whether anything in a project waits on the human — the tab title's and the
- * sidebar's rule, per project: the project rail's amber dot.
+ * Whether a feature waits on the human for something they have not opened yet,
+ * and not while its chat works (dots-go-when-you-ve-seen-them decisions 4, 11):
+ * what the rail's dot and the tab title count. Opening the chat that needs you
+ * takes it off both.
  */
-export function projectNeedsYou(features: readonly FeatureListItem[]): boolean {
-  return features.some(waitsOnYou)
+function unseenByYou(f: FeatureListItem): boolean {
+  return f.status === 'active' && unseenNeed(f.need)
+}
+
+/**
+ * Whether anything in a project waits on the human unseen — a feature, or one
+ * of its epic chats (`chatsNeedYou`, the server's count): the project rail's
+ * amber dot.
+ */
+export function projectNeedsYou(features: readonly FeatureListItem[], chatsNeedYou = 0): boolean {
+  return chatsNeedYou > 0 || features.some(unseenByYou)
 }
 
 /** Coarse health lens for a portfolio card, most-urgent first. */
@@ -150,6 +161,7 @@ export function overviewOf(features: readonly FeatureListItem[]): ProjectOvervie
     total: features.length,
     shipped: features.filter((f) => f.status === 'shipped').length,
     active: features.filter((f) => f.status === 'active'),
+    chatsNeedYou: 0,
   }
 }
 
@@ -182,8 +194,10 @@ export const APP_TITLE = 'runcastle'
  * runcastle" with the features under Needs you across every open project
  * counted, plain "runcastle" when none are — a pinned tab shows it unasked.
  */
-export function tabTitle(featureLists: FeatureListItem[][]): string {
-  const count = featureLists.reduce((n, features) => n + features.filter(waitsOnYou).length, 0)
+export function tabTitle(featureLists: FeatureListItem[][], chatsNeedYou: readonly number[] = []): string {
+  const count =
+    featureLists.reduce((n, features) => n + features.filter(unseenByYou).length, 0) +
+    chatsNeedYou.reduce((n, chats) => n + chats, 0)
   return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE
 }
 

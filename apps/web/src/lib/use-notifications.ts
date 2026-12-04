@@ -176,7 +176,10 @@ export function useProjectOverviews(projects: Project[]): (ProjectOverview | und
  * project (decision 13), from {@link useProjectOverviews}.
  */
 export function useNeedsYouTitle(overviews: (ProjectOverview | undefined)[]): void {
-  const title = tabTitle(overviews.map((o) => o?.active ?? []))
+  const title = tabTitle(
+    overviews.map((o) => o?.active ?? []),
+    overviews.map((o) => o?.chatsNeedYou ?? 0),
+  )
   useEffect(() => {
     document.title = title
   }, [title])

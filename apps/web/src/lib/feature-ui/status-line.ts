@@ -1,6 +1,7 @@
 import { isReadyToTestWhy, usageLimitWords, type Feature, type Need, type ThreadEntry } from '@runcastle/core'
 import { CHAT_ACTION } from './next-step/chat'
 import type { ActionKind, NextAction, NextStep } from './next-step/types'
+import { standingNeed } from './sidebar'
 
 /**
  * The feature's one status (a-simpler-feature-top-bar decision 2): a dot and
@@ -76,7 +77,9 @@ export function mainChatWorking(
  * reading Idle. Merged and a shelf are final.
  */
 function statusOf(input: FeatureStatusInput): FeatureStatus {
-  const { feature, need } = input
+  const { feature } = input
+  // A need whose chat has a turn running reads Working until the turn ends (dots-go-when-you-ve-seen-them decision 4).
+  const need = standingNeed(input.need)
   if (feature.status === 'shipped') return { kind: 'merged', label: 'Merged' }
   if (feature.status === 'archived') return { kind: 'shelf', label: 'Archived' }
   if (need && isReadyToTestWhy(need.why)) {
