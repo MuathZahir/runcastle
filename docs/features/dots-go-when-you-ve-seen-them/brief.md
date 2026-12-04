@@ -130,3 +130,15 @@ Check first: 6, 7, 8, 11, 12
 **Who builds.** I build it alone, in this folder, since it is a few small connected changes. One drive review follows.
 
 **Left out.** A sibling plan, [Questions arrive while the agent works](feature:questions-arrive-while-the-agent-works), wants a chat to show it needs you while its agent keeps working. That clashes with decision 4 and is for that feature to settle.
+
+## Review summary
+
+- Shipped: 2026-12-04
+- 8 commits · 40 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **A question runcastle raises on a chat already open and idle is not marked seen, so the chat you are reading grows a dot** (defect, low) — fixed: ebe94f73: a small live query (thread.need) gives the chat's need start; the open chat re-sends seen whenever it moves, so a quiet alert or failed wake on the chat being read is marked seen at once. Typecheck and full suite green.
+- **"Working hides the dot" was not driven: it needs a live agent turn on a chat that waits** (observation, low) — open
