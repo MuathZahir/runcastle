@@ -45,3 +45,20 @@ Check first: 2.
 Nothing before it. Sibling features in this epic: "Reviews skip repeat work" and "Leads may hand code reading to a helper" (both skill text; no overlap with this launcher change).
 
 Involve me in: Result only
+
+## Review summary
+
+- Shipped: 2026-12-04
+- 4 commits · 10 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The worker's assignment text is built twice, in the hooks route and in the worker's first prompt** (defect, low) — fixed: 90b5e4b8: one function (workerAssignment / goalText in workers/service.ts) builds the text for both the first prompt and the after-compaction context.
+- **No test covers a Review worker's or a no-feature-tools worker's after-compaction text** (defect, low) — fixed: 90b5e4b8: hook tests added for a Review worker, a feature fix-drive worker and a project Scenarios worker (no feature tools).
+- **Renamed Codex test says workers and leads get the limit "and nobody else", but orchestrator chats get it too** (observation, low) — open
+- **A project drive's Scenarios or Fix-drive worker compacts but gets no after-compaction line at all** (defect, medium) — fixed: 90b5e4b8: the project start path now adds the worker's after-compaction line; tested with a project drive's Scenarios worker.
+- **After a compaction a drive worker is told to re-read "your assignment" but gets only a stock label** (defect, low) — fixed: 90b5e4b8: drive workers get no assignment block; they get a line saying their briefing still holds and to finish the human's last ask. Tested.
+- **Two comments still say only a feature lead compacts** (defect, low) — fixed: 90b5e4b8: the Claude and Codex launch comments now name leads, orchestrator chats and workers.
+- **The review's base branch exists only locally; origin has no epic/efficiency-audit** (observation, low) — open
