@@ -111,6 +111,10 @@ Check first: 6, 7, 8, 11, 12
 **Why:** The brief keeps both.
 **Decided without you.** Alternative: none worth weighing.
 
+### 15. A seen dot turns gray
+**Decision:** Once you open the chat, its own dot (on a feature row or an epic's head) turns a quiet gray and stays until the question closes. Its title goes back to normal weight.
+**Why:** The human approved the design with "Seen dot = gray", over "stays" and "goes".
+
 ## Build notes
 
 **Seen.** One new column on a chat's session row: when the human last had it on screen. The web tells the server through a new "seen" call whenever the chat on screen changes, the tab becomes visible, or a wait arrives in the chat already open. The server stamps the time and emits an event so every device refetches. A need carries two new flags the sidebar reads: `seen` (the chat was opened after the need began) and `busy` (its own chat has a turn running). `designs.seenAt` and its `design.seen` call are the pattern to copy.
@@ -119,7 +123,7 @@ Check first: 6, 7, 8, 11, 12
 
 **Rollups.** A feature's need prefers its newest unseen wait. It is `seen` only when every wait in the feature is seen, and `busy` only when the chat holding it has a turn running. The epic's count, the projects rail and the tab title count only unseen, not-busy needs. The projects overview gains epic chats' own waits. A worker's shown status reads working before needs-you while its turn runs.
 
-**Sidebar.** The design page `apps/web/preview/seen-dots` drives the real sidebar components. The feature-row and epic-head dot share one component; the human's pick of stays, gray or goes is written into it and the Tweaks switch is removed.
+**Sidebar.** The approved design page `apps/web/preview/seen-dots` drives the real sidebar components. The feature-row and epic-head dot share one component, gray once seen (decision 15).
 
 **Tests.** Server: the feature-need, thread-router and quiet-watch suites (a seen wait still counts there). Web: the sidebar-row, epics and project-rail suites. One scenario shows a project where an epic chat, a feature and a quick feature each wait on you, one of them already seen.
 
