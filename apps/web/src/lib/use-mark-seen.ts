@@ -10,15 +10,18 @@ import { trpc } from '../trpc'
  *
  * It tells again whenever `moment` changes while on screen, so a wait that
  * arrives in the chat already open (its turn ending, a question box or
- * routing card docking) is seen at once.
+ * routing card docking) is seen at once, and whenever a new need begins on it,
+ * so one runcastle raises on an idle chat (the quiet alert, a failed wake) is
+ * seen too.
  */
 export function useMarkSeen(threadId: string | null | undefined, root: RefObject<HTMLElement | null>, moment: string): void {
   const { mutate } = trpc.thread.seen.useMutation()
   const laidOut = useLaidOut(root)
   const pageShown = usePageShown()
+  const since = trpc.thread.need.useQuery({ threadId: threadId ?? '' }, { enabled: !!threadId }).data?.since
   useEffect(() => {
     if (threadId && laidOut && pageShown) mutate({ threadId })
-  }, [threadId, laidOut, pageShown, moment, mutate])
+  }, [threadId, laidOut, pageShown, moment, since, mutate])
 }
 
 /** Whether the element is laid out in the viewport; true where the browser cannot say. */

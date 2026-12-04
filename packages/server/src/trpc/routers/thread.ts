@@ -31,7 +31,7 @@ import { listThreads, projectThreadEntry, threadEvents, threadFileDiff, threadPa
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
-import { clearWait, markSeen } from '../../services/waits'
+import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
 import { mergeEpicToMain } from '../../services/epic-branch'
@@ -154,6 +154,15 @@ export const threadRouter = router({
       return sent
     }),
 
+  /**
+   * When what this chat waits on the human for began, or null: an open chat
+   * tells `seen` again when it moves, so a need runcastle raises on a chat the
+   * human is reading (the quiet alert, a failed wake) never dots it.
+   */
+  need: publicProcedure.input(threadId).query(({ ctx, input }): { since: number } | null => {
+    const need = waitOf(ctx, input.threadId)
+    return need ? { since: need.since } : null
+  }),
   /**
    * The human has this chat on screen (dots-go-when-you-ve-seen-them decisions
    * 5, 6): what it waits on them for is seen, so its dots go up the tree. It
