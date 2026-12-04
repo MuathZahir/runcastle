@@ -14,27 +14,28 @@ import { ChatThread } from '../src/components/chat/thread/ChatThread'
 import { Composer } from '../src/components/chat/thread/Composer'
 import { ContextMeter, ModelControls } from '../src/components/chat/thread/ComposerParts'
 import {
-  QuestionsDock,
+  QuestionCard,
   QuestionsWaiting,
-  type DockLayout,
+  answerPrompt,
+  optionOf,
   type PushedQuestion,
   type QuestionAnswer,
 } from '../src/components/chat/thread/QuestionsDock'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
-import { useDesignReport, useDesignTweaks } from '../../../.runcastle/preview/design-report'
+import { useDesignReport } from '../../../.runcastle/preview/design-report'
 import { stateFromAddress, writeState } from './epics-hold-work-kit'
 import { LIMITS, MODELS, MOMENTS } from './chat-data'
 import { ARRIVING, FILE_NAME, IMAGES, LONG_NOTES, PAGE_SIZE, SEVERAL } from './pushed-questions-data'
 
 /**
  * Questions the agent pushes while it keeps working
- * (docs/features/questions-arrive-while-the-agent-works): the dock in place of
- * the message box, in a working feature chat. Answer, skip, page between
- * questions and write a message instead, all live on canned replies; after an
- * answer the agent pushes a new question, as it would.
+ * (docs/features/questions-arrive-while-the-agent-works): the question sits at
+ * the top of the message box and the box answers it. Enter takes the agent's
+ * pick, words answer in your own, Skip passes, the counter lists the rest, and
+ * the chevron sets them aside to write a plain message. All live on canned
+ * replies; after an answer the agent pushes a new question, as it would.
  *
- * States: ?state=one | several | stopped | choices | writing | phone.
- * Tweaks: Layout (pager, tabs, stack).
+ * States: ?state=one | several | stopped | choices | aside | phone.
  */
 
 applyStoredTheme()
@@ -47,14 +48,14 @@ document.addEventListener(
   true,
 )
 
-type StateKey = 'one' | 'several' | 'stopped' | 'choices' | 'writing' | 'phone'
+type StateKey = 'one' | 'several' | 'stopped' | 'choices' | 'aside' | 'phone'
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
-  { key: 'one', label: 'One question', hint: 'The agent pushed one question and keeps working; Stop stays in the dock.' },
-  { key: 'several', label: 'Several', hint: 'Four open while it works. Answer one: it reaches the agent at once, and a new question arrives a moment later.' },
-  { key: 'stopped', label: 'Agent stopped', hint: 'It ran out of work with three open: the chat is marked and your phone pinged (decision 5).' },
-  { key: 'choices', label: 'One of a few', hint: 'A question that is truly one of a few: numbered choices, 1–3 picks.' },
-  { key: 'writing', label: 'Writing a message', hint: 'You put the questions aside to write; the box shows how many wait. Send and the dock comes back.' },
+  { key: 'one', label: 'One question', hint: 'Pushed while the agent works. Enter on an empty box takes its pick; typing answers in your words.' },
+  { key: 'several', label: 'Several', hint: 'Four open. "1 of 4" lists them to answer in any order. Answer one: it reaches the agent at once and the next slides in; a new one arrives a moment later.' },
+  { key: 'stopped', label: 'Agent stopped', hint: 'It ran out of work with three open: no Stop, the chat is marked and your phone pinged (decision 5).' },
+  { key: 'choices', label: 'One of a few', hint: 'Numbered choices: click one, or type its number and Enter.' },
+  { key: 'aside', label: 'Set aside', hint: 'You folded the questions to write something else; a new one has arrived. Click the line to go back.' },
   { key: 'phone', label: 'Phone', hint: 'Several questions at 390px.' },
 ]
 
@@ -63,18 +64,18 @@ const IDLE_ITEMS: ThreadItem[] = [
   ...MOMENTS.find((m) => m.key === 'idle')!.items,
 ]
 
-function sample(state: StateKey): { items: ThreadItem[]; working: boolean; questions: PushedQuestion[]; writing: boolean } {
+function sample(state: StateKey): { items: ThreadItem[]; working: boolean; questions: PushedQuestion[]; aside: boolean } {
   switch (state) {
     case 'one':
-      return { items: WORKING_ITEMS, working: true, questions: [LONG_NOTES], writing: false }
+      return { items: WORKING_ITEMS, working: true, questions: [{ ...LONG_NOTES, fresh: true }], aside: false }
     case 'stopped':
-      return { items: IDLE_ITEMS, working: false, questions: [IMAGES, PAGE_SIZE, FILE_NAME], writing: false }
+      return { items: IDLE_ITEMS, working: false, questions: [IMAGES, PAGE_SIZE, FILE_NAME], aside: false }
     case 'choices':
-      return { items: WORKING_ITEMS, working: true, questions: [PAGE_SIZE, FILE_NAME], writing: false }
-    case 'writing':
-      return { items: WORKING_ITEMS, working: true, questions: SEVERAL, writing: true }
+      return { items: WORKING_ITEMS, working: true, questions: [PAGE_SIZE, FILE_NAME], aside: false }
+    case 'aside':
+      return { items: WORKING_ITEMS, working: true, questions: [...SEVERAL, { ...ARRIVING, fresh: true }], aside: true }
     default:
-      return { items: WORKING_ITEMS, working: true, questions: SEVERAL, writing: false }
+      return { items: WORKING_ITEMS, working: true, questions: SEVERAL, aside: false }
   }
 }
 
@@ -82,26 +83,30 @@ let seq = 0
 const nextId = () => `live${++seq}`
 
 function answerLine(q: PushedQuestion, a: QuestionAnswer): ThreadItem {
-  const answer = a.kind === 'pick' ? `Your pick — ${q.recommendation ?? ''}` : a.kind === 'words' ? a.text : a.kind === 'option' ? a.label : 'Skipped'
+  const answer = a.kind === 'pick' ? `Your pick: ${q.recommendation ?? ''}` : a.kind === 'words' ? a.text : a.kind === 'option' ? a.label : 'Skipped'
   return { kind: 'answered', id: nextId(), what: `${q.title}:`, answer, ...(a.kind === 'skip' ? { denied: true } : {}) }
 }
 
-function ChatColumn({ state, layout }: { state: StateKey; layout: DockLayout }) {
+function ChatColumn({ state }: { state: StateKey }) {
   const start = sample(state)
   const [items, setItems] = useState(start.items)
   const [threadState, setThreadState] = useState<ThreadState>(start.working ? 'working' : 'idle')
   const [questions, setQuestions] = useState(start.questions)
-  const [writing, setWriting] = useState(start.writing)
+  const [at, setAt] = useState(0)
+  const [aside, setAside] = useState(start.aside)
   const [draft, setDraft] = useState('')
   const [since] = useState(() => Date.now() - 74_000)
   const pushed = useRef(false)
   const timers = useRef<number[]>([])
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const working = threadState === 'working'
+  const q = !aside ? questions[Math.min(at, questions.length - 1)] : undefined
 
   const answer = (q: PushedQuestion, a: QuestionAnswer) => {
     setItems((xs) => [...xs, answerLine(q, a)])
-    setQuestions((qs) => qs.filter((x) => x.id !== q.id).map((x) => ({ ...x, fresh: false })))
+    // The next question slides into the same place; looking at one clears its New.
+    setQuestions((qs) => qs.filter((x) => x.id !== q.id).map((x, i) => (i === at ? { ...x, fresh: false } : x)))
+    setDraft('')
     // An answer wakes a stopped agent; a working one takes it in its running turn.
     setThreadState('working')
     if (!pushed.current && state !== 'one') {
@@ -113,10 +118,15 @@ function ChatColumn({ state, layout }: { state: StateKey; layout: DockLayout }) 
   const send = () => {
     const text = draft.trim()
     if (!text) return
+    if (q) {
+      const option = optionOf(q, text)
+      answer(q, option ? { kind: 'option', label: option } : { kind: 'words', text })
+      return
+    }
     setItems((xs) => [...xs, { kind: 'user', id: nextId(), text, steered: working }])
     setDraft('')
     setThreadState('working')
-    if (questions.length) setWriting(false)
+    if (questions.length) setAside(false)
   }
 
   const stop = () => {
@@ -126,41 +136,45 @@ function ChatColumn({ state, layout }: { state: StateKey; layout: DockLayout }) 
   }
 
   const meter = <ContextMeter context={{ used: 180_000, size: 1_000_000 }} limits={LIMITS} plan="Claude Max" onCompact={() => {}} />
-  const clock = (
-    <span className="px-1.5 text-xs text-text-tertiary">
-      <span className="text-shimmer">Working</span>
-    </span>
-  )
+  const takesPick = q?.recommendation && !q.options
 
-  const foot =
-    questions.length && !writing ? (
-      <QuestionsDock
-        questions={questions}
-        onAnswer={answer}
-        layout={layout}
-        working={working}
-        onStop={stop}
-        onWrite={() => setWriting(true)}
-        workingLabel={clock}
-      />
-    ) : (
-      <Composer
-        value={draft}
-        onChange={setDraft}
-        state={threadState}
-        onSend={send}
-        onStop={stop}
-        autoFocus={writing}
-        workingSince={since}
-        top={
-          questions.length ? (
-            <QuestionsWaiting count={questions.length} fresh={questions.some((q) => q.fresh)} onOpen={() => setWriting(false)} />
-          ) : undefined
-        }
-        meter={meter}
-        footer={<ModelControls runtime="claude-code" models={MODELS} model={MODELS[0].id} onModel={() => {}} effort="high" onEffort={() => {}} fast={false} onFast={() => {}} />}
-      />
-    )
+  const foot = (
+    <Composer
+      value={draft}
+      onChange={setDraft}
+      state={threadState}
+      onSend={send}
+      onStop={stop}
+      autoFocus
+      workingSince={since}
+      {...(q
+        ? {
+            answering: {
+              ...answerPrompt(q),
+              ...(takesPick ? { onTakePick: () => answer(q, { kind: 'pick' }) } : {}),
+            },
+          }
+        : {})}
+      top={
+        q ? (
+          <QuestionCard
+            questions={questions}
+            index={at}
+            onIndex={(i) => {
+              setAt(i)
+              setQuestions((qs) => qs.map((x, n) => (n === i ? { ...x, fresh: false } : x)))
+            }}
+            onAnswer={answer}
+            onAside={() => setAside(true)}
+          />
+        ) : questions.length ? (
+          <QuestionsWaiting questions={questions} onOpen={() => setAside(false)} />
+        ) : undefined
+      }
+      meter={meter}
+      footer={<ModelControls runtime="claude-code" models={MODELS} model={MODELS[0].id} onModel={() => {}} effort="high" onEffort={() => {}} fast={false} onFast={() => {}} />}
+    />
+  )
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col bg-surface">
@@ -174,23 +188,13 @@ function ChatColumn({ state, layout }: { state: StateKey; layout: DockLayout }) 
   )
 }
 
-const LAYOUTS: { key: DockLayout; label: string }[] = [
-  { key: 'pager', label: 'Pager' },
-  { key: 'tabs', label: 'Tabs' },
-  { key: 'stack', label: 'Stack' },
-]
-
 /** "Design · states", with the Tweaks folded in. */
 function DesignPanel({
   state,
   onPick,
-  layout,
-  onLayout,
 }: {
   state: StateKey
   onPick: (s: StateKey) => void
-  layout: DockLayout
-  onLayout: (l: DockLayout) => void
 }) {
   const theme = useTheme()
   const phone = useIsPhone()
@@ -230,29 +234,20 @@ function DesignPanel({
         ))}
       </div>
       <p className="m-0 px-2 leading-4">{STATES.find((s) => s.key === state)!.hint}</p>
-      <div className="flex items-center gap-1 border-t border-dashed border-border-strong px-1.5 pt-1.5">
-        <span className="mr-1 font-mono text-text-secondary">Tweaks · Layout</span>
-        {LAYOUTS.map((l) => (
-          <button key={l.key} type="button" aria-pressed={l.key === layout} onClick={() => onLayout(l.key)} className={pill(l.key === layout)}>
-            {l.label}
-          </button>
-        ))}
-      </div>
     </div>
   )
 }
 
 function Page() {
   const [state, setState] = useState<StateKey>(() => stateFromAddress(STATES))
-  const [tweaks, setTweak] = useDesignTweaks({ Layout: 'pager' as DockLayout })
-  useDesignReport(state, tweaks)
+  useDesignReport(state)
   const isPhone = useIsPhone()
   const go = (next: StateKey) => {
     setState(next)
     writeState(next)
   }
   const phoneFrame = state === 'phone' || isPhone
-  const column = <ChatColumn key={`${state}:${tweaks.Layout}`} state={state} layout={tweaks.Layout} />
+  const column = <ChatColumn key={state} state={state} />
   return (
     <>
       {phoneFrame ? (
@@ -269,7 +264,7 @@ function Page() {
           <section className="flex min-h-0 flex-1 flex-col overflow-clip rounded-lg border border-border bg-canvas">{column}</section>
         </div>
       )}
-      <DesignPanel state={state} onPick={go} layout={tweaks.Layout} onLayout={(l) => setTweak('Layout', l)} />
+      <DesignPanel state={state} onPick={go} />
     </>
   )
 }

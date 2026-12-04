@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type { ClipboardEvent, KeyboardEvent, ReactNode } from 'react'
 import { rankNames, rankPaths } from '@runcastle/core'
 import type { Attachment, SlashCommand, ThreadState } from '../../../lib/chat-thread'
-import { IconDoc, IconPaperclip, IconSend, IconStop, IconX } from '../../../icons'
-import { BARE_BUTTON, IconButton, Kbd, cx } from '../../../ui'
+import { IconCheck, IconDoc, IconPaperclip, IconSend, IconStop, IconX } from '../../../icons'
+import { BARE_BUTTON, Button, IconButton, Kbd, cx } from '../../../ui'
 import { useIsPhone } from '../../../lib/use-phone'
 // The global push, not `useToast()`: the composer also renders outside the
 // toast provider (bare in its own tests), where a skipped-file toast simply drops.
@@ -73,6 +73,7 @@ export function Composer({
   multiple = true,
   inputRef,
   locked = false,
+  answering,
 }: {
   value: string
   onChange: (v: string) => void
@@ -114,6 +115,12 @@ export function Composer({
    * puts in `footer` and `meter` (the model and effort pickers) still works.
    */
   locked?: boolean
+  /**
+   * The box answers a question the agent pushed
+   * (questions-arrive-while-the-agent-works): its own prompt, and, when the
+   * agent has a pick, an empty Enter or Send takes it.
+   */
+  answering?: { prompt: string; phonePrompt?: string; onTakePick?: () => void; pickLabel?: string }
 }) {
   const phone = useIsPhone()
   // The guess is taken with Tab, which a phone has not got.
@@ -141,10 +148,16 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`
   }, [value])
 
-  const canSend = !locked && (value.trim() !== '' || attachments.length > 0)
+  const typed = value.trim() !== '' || attachments.length > 0
+  const takesPick = !locked && !typed && !!answering?.onTakePick
+  const canSend = !locked && typed
   const working = state === 'working'
   const prompt = locked
     ? (placeholder ?? 'Start the agent first — it opens the chat')
+    : answering
+    ? phone
+      ? (answering.phonePrompt ?? answering.prompt)
+      : answering.prompt
     : working
     ? phone
       ? 'Steer the agent'
@@ -193,6 +206,7 @@ export function Composer({
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) {
       e.preventDefault()
       if (canSend) onSend()
+      else if (takesPick) answering?.onTakePick?.()
       return
     }
     if (e.key === 'Escape' && working) {
@@ -314,7 +328,8 @@ export function Composer({
           {footer}
           {/* Never squeezed: where the row is tight, the model name shortens first. */}
           <span className={cx('ml-auto flex shrink-0 items-center', phone ? 'gap-0.5' : 'gap-1')}>
-            {working && <WorkingClock since={workingSince} bare={phone} />}
+            {/* A phone's row has no room for the clock beside the pick. */}
+            {working && !(phone && takesPick) && <WorkingClock since={workingSince} bare={phone} />}
             {meter}
             <IconButton label="Attach images" icon={<IconPaperclip />} size={control} disabled={locked} onClick={() => picker.current?.click()} />
             <input
@@ -331,15 +346,22 @@ export function Composer({
             {working && (
               <IconButton label="Stop" {...(phone ? {} : { kbd: 'Esc' })} icon={<IconStop />} size={control} variant="secondary" onClick={onStop} />
             )}
-            <IconButton
-              label={working ? 'Send into the running turn' : sendLabel}
-              {...(phone ? {} : { kbd: 'Enter' })}
-              icon={sendIcon}
-              size={control}
-              variant={canSend ? 'primary' : 'ghost'}
-              disabled={!canSend}
-              onClick={onSend}
-            />
+            {takesPick ? (
+              <Button variant="primary" size={control} icon={<IconCheck />} onClick={answering?.onTakePick} className="ml-0.5">
+                {phone ? 'My pick' : (answering?.pickLabel ?? 'Go with my pick')}
+                {!phone && <Kbd className="ml-1">Enter</Kbd>}
+              </Button>
+            ) : (
+              <IconButton
+                label={answering ? 'Send your answer' : working ? 'Send into the running turn' : sendLabel}
+                {...(phone ? {} : { kbd: 'Enter' })}
+                icon={sendIcon}
+                size={control}
+                variant={canSend ? 'primary' : 'ghost'}
+                disabled={!canSend}
+                onClick={onSend}
+              />
+            )}
           </span>
         </div>
       </div>
