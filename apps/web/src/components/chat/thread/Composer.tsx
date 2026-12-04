@@ -2,8 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import type { ClipboardEvent, KeyboardEvent, ReactNode } from 'react'
 import { rankNames, rankPaths } from '@runcastle/core'
 import type { Attachment, SlashCommand, ThreadState } from '../../../lib/chat-thread'
-import { IconCheck, IconDoc, IconPaperclip, IconSend, IconStop, IconX } from '../../../icons'
-import { BARE_BUTTON, Button, IconButton, Kbd, cx } from '../../../ui'
+import { IconDoc, IconPaperclip, IconSend, IconStop, IconX } from '../../../icons'
+import { BARE_BUTTON, IconButton, Kbd, cx } from '../../../ui'
 import { useIsPhone } from '../../../lib/use-phone'
 // The global push, not `useToast()`: the composer also renders outside the
 // toast provider (bare in its own tests), where a skipped-file toast simply drops.
@@ -120,7 +120,7 @@ export function Composer({
    * (questions-arrive-while-the-agent-works): its own prompt, and, when the
    * agent has a pick, an empty Enter or Send takes it.
    */
-  answering?: { prompt: string; phonePrompt?: string; onTakePick?: () => void; pickLabel?: string }
+  answering?: { prompt: string; phonePrompt?: string; onTakePick?: () => void; ghost?: ReactNode }
 }) {
   const phone = useIsPhone()
   // The guess is taken with Tab, which a phone has not got.
@@ -309,7 +309,7 @@ export function Composer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            placeholder={suggestion ? '' : prompt}
+            placeholder={suggestion || (answering?.ghost && takesPick) ? '' : prompt}
             aria-label={label}
             // 16px on a phone, or iOS zooms the page in when the box takes the focus.
             className={cx(
@@ -317,6 +317,11 @@ export function Composer({
               phone ? 'text-lg' : 'text-base',
             )}
           />
+          {answering?.ghost && takesPick && (
+            <div aria-hidden className="pointer-events-none absolute inset-x-4 top-3.5 flex flex-col gap-0.5 animate-fade-in">
+              {answering.ghost}
+            </div>
+          )}
           {suggestion && !value && (
             <span aria-hidden className="pointer-events-none absolute top-3.5 right-4 left-4 flex items-center gap-2 truncate text-base text-text-tertiary">
               <span className="truncate">{suggestion}</span>
@@ -328,8 +333,7 @@ export function Composer({
           {footer}
           {/* Never squeezed: where the row is tight, the model name shortens first. */}
           <span className={cx('ml-auto flex shrink-0 items-center', phone ? 'gap-0.5' : 'gap-1')}>
-            {/* A phone's row has no room for the clock beside the pick. */}
-            {working && !(phone && takesPick) && <WorkingClock since={workingSince} bare={phone} />}
+            {working && <WorkingClock since={workingSince} bare={phone} />}
             {meter}
             <IconButton label="Attach images" icon={<IconPaperclip />} size={control} disabled={locked} onClick={() => picker.current?.click()} />
             <input
@@ -347,10 +351,14 @@ export function Composer({
               <IconButton label="Stop" {...(phone ? {} : { kbd: 'Esc' })} icon={<IconStop />} size={control} variant="secondary" onClick={onStop} />
             )}
             {takesPick ? (
-              <Button variant="primary" size={control} icon={<IconCheck />} onClick={answering?.onTakePick} className="ml-0.5">
-                {phone ? 'My pick' : (answering?.pickLabel ?? 'Go with my pick')}
-                {!phone && <Kbd className="ml-1">Enter</Kbd>}
-              </Button>
+              <IconButton
+                label="Send my pick"
+                {...(phone ? {} : { kbd: 'Enter' })}
+                icon={sendIcon}
+                size={control}
+                variant="primary"
+                onClick={answering?.onTakePick}
+              />
             ) : (
               <IconButton
                 label={answering ? 'Send your answer' : working ? 'Send into the running turn' : sendLabel}
