@@ -30,3 +30,17 @@ Involve me in: Result only
 ## Build notes
 
 - Rule 7 keeps its old firm clause (screenshot loops and drives go to subagents on a model the human's notes fit) and adds "long code reading may go to a cheaper one, keeping just its conclusions". Bytes were found by tightening wording in rules 1, 4, 9, 10, the link line and the Pages intro; SKILL.md is exactly 6,000 bytes. Run the size test with RUNCASTLE_* env unset, or it reads the installed skill.
+
+## Review summary
+
+- Shipped: 2026-12-04
+- 3 commits · 2 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Rule 7 also makes screenshot loops and drives optional to delegate, not just code reading** (defect, medium) — fixed: 163ffc02 restores the firm clause; only long code reading is "may".
+- **Rule 7 drops "each on a model the human's notes fit", replacing it with "cheaper"** (defect, medium) — fixed: 163ffc02 restores "each on a model the human's notes fit".
+- **Rule 7 drops "commits" from "trust the commits and diff over its summary"** (defect, low) — fixed: 163ffc02 restores "trust the commits and diff".
+- **Lead skill is at 5,997 of its 6,000-byte budget, and omits the tool hints the orchestrator rule has** (observation, low) — open
