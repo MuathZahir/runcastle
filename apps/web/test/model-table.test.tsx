@@ -153,16 +153,36 @@ describe('OfferedRows', () => {
     expect(h.onRemove).toHaveBeenCalledTimes(2)
   })
 
-  it('offers another model only once both a model and a note are given, from those not yet offered', () => {
+  it('offers another model on its own once both a model and a note are given, from those not yet offered', () => {
     const h = offered([{ id: 'claude-sonnet-5-5', note: 'Most work' }])
-    const add = screen.getByLabelText('Offer to agents') as HTMLButtonElement
-    expect(add.disabled).toBe(true)
+    expect(screen.queryByLabelText('Offer to agents')).toBeNull()
     expect(options('Model to offer')).toEqual(['Offer another model', 'Opus 5.5', 'Haiku 4.5', '5.6 SolNew'])
     fireEvent.click(screen.getByLabelText('Model to offer'))
     fireEvent.click(screen.getByRole('option', { name: 'Haiku 4.5' }))
-    fireEvent.change(screen.getByLabelText('When agents should use it'), { target: { value: 'Mechanical work' } })
-    fireEvent.click(screen.getByLabelText('Offer to agents'))
+    const note = screen.getByLabelText('When agents should use it') as HTMLInputElement
+    expect(h.onAdd).not.toHaveBeenCalled()
+    expect(note.placeholder).toBe('Add a note to offer it')
+    fireEvent.change(note, { target: { value: 'Mechanical work' } })
+    fireEvent.blur(note)
     expect(h.onAdd).toHaveBeenCalledWith({ id: 'claude-haiku-4-5', note: 'Mechanical work' })
+  })
+
+  it('offers it when the model is picked after the note is written, and saves once on Enter', () => {
+    const h = offered([{ id: 'claude-sonnet-5-5', note: 'Most work' }])
+    const note = screen.getByLabelText('When agents should use it')
+    fireEvent.change(note, { target: { value: 'Hard work' } })
+    fireEvent.blur(note)
+    expect(h.onAdd).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByLabelText('Model to offer'))
+    fireEvent.click(screen.getByRole('option', { name: 'Opus 5.5' }))
+    expect(h.onAdd).toHaveBeenCalledWith({ id: 'claude-opus-5-5', note: 'Hard work' })
+    fireEvent.click(screen.getByLabelText('Model to offer'))
+    fireEvent.click(screen.getByRole('option', { name: 'Haiku 4.5' }))
+    fireEvent.change(note, { target: { value: 'Mechanical work' } })
+    fireEvent.keyDown(note, { key: 'Enter' })
+    fireEvent.blur(note)
+    expect(h.onAdd).toHaveBeenCalledTimes(2)
+    expect(h.onAdd).toHaveBeenLastCalledWith({ id: 'claude-haiku-4-5', note: 'Mechanical work' })
   })
 
   it('in a project, shows the global note it follows, a hidden model, and resets either', () => {
