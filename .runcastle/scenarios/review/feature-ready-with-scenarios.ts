@@ -17,7 +17,7 @@
  * review, so the package says its pictures may be out of date. The Review
  * worker is a row only: no agent runs.
  */
-import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
@@ -25,15 +25,12 @@ import { reviewSawDir, reviewShotPath, worktreeDir } from '../../../packages/cor
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature, declareReady } from '../../../packages/server/src/services/features.ts'
-import { listProjects, openProject } from '../../../packages/server/src/services/projects.ts'
 import { appendSaw, startSaw } from '../../../packages/server/src/services/review-saw.ts'
 import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
-import { MODEL, MINUTE, exec, git, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
+import { AUTHOR, MODEL, MINUTE, demoProject, exec, git, quietTurn, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 const NAME = 'tiny-notes-ready'
-const FIXTURE = resolve(import.meta.dirname, '..', '_fixtures', 'tiny-notes')
 const SHOTS = resolve(import.meta.dirname, '..', '_fixtures', 'review-shots')
-const AUTHOR = ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com']
 
 /** The notes scenarios the feature branch carries: file under `.runcastle/scenarios/`, and the notes it seeds. */
 const NOTES_SCENARIOS: { file: string; notes: string[] }[] = [
@@ -70,20 +67,10 @@ const ACCOUNT =
   'With no notes the page says so and points at the box; twelve notes list newest first.'
 
 /** The project, in its own one-commit repo under the drive, with a dev command and a scenario runner. */
-async function notesProject(ctx: AppCtx, root: string): Promise<Project> {
-  const repo = join(root, NAME)
-  let project = listProjects(ctx).find((p) => resolve(p.repoPath) === resolve(repo))
-  if (!project) {
-    if (!existsSync(join(repo, '.git'))) {
-      mkdirSync(repo, { recursive: true })
-      cpSync(FIXTURE, repo, { recursive: true })
-      writeFileSync(join(repo, '.gitignore'), 'data/\n')
-      git(repo, ['init', '-b', 'main'])
-      git(repo, ['add', '-A'])
-      git(repo, [...AUTHOR, 'commit', '-m', 'Initial commit'])
-    }
-    project = await openProject(ctx, repo)
-  }
+async function notesProject(ctx: AppCtx, dataDir: string): Promise<Project> {
+  const project = await demoProject(ctx, dataDir, NAME, 'feature-ready-with-scenarios', (repo) =>
+    writeFileSync(join(repo, '.gitignore'), 'data/\n'),
+  )
   // Straight to the row: no service sets a project's dev command or runner from a script.
   exec(ctx, 'UPDATE projects SET dev_command = ?, scenario_runner = ? WHERE id = ?', 'bun run dev', 'bun {file}', project.id)
   return project
@@ -98,7 +85,7 @@ function commitIn(dir: string, message: string, write: (dir: string) => void): s
 }
 
 await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
-  const project = await notesProject(ctx, join(dataDir, 'feature-ready-with-scenarios'))
+  const project = await notesProject(ctx, dataDir)
 
   const run = scenarioRun()
   const feature = await createFeature(ctx, {
@@ -151,10 +138,7 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
   })
   setSessionTitle(ctx, review.id, 'Review')
   markSessionEnded(ctx, review.id)
-  appendThreadEvent(review.id, { type: 'prompt', id: 'p_1', text: '# Review this feature', source: 'runcastle' })
-  appendThreadEvent(review.id, { type: 'turn_started' })
-  appendThreadEvent(review.id, { type: 'agent_text', messageId: 'm_1', text: 'Reviewed and handed back.' })
-  appendThreadEvent(review.id, { type: 'turn_ended', reason: 'end_turn' })
+  quietTurn(review.id, 1, '# Review this feature', 'Reviewed and handed back.')
   ctx.db
     .insert(workers)
     .values({

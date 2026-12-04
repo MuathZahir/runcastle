@@ -24,8 +24,8 @@
  * `SCENARIO_PROJECT` names the project whose page is the entry (default
  * runcastle-demo); it is opened if it is not already.
  */
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
+import { cpSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
 import { worktreeDir } from '../../../packages/core/src/paths.ts'
@@ -34,7 +34,7 @@ import { createFeature, list as listFeatures } from '../../../packages/server/sr
 import { setWait } from '../../../packages/server/src/services/waits.ts'
 import { closeProject, listProjects, openProject } from '../../../packages/server/src/services/projects.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
-import { MODEL, MINUTE, git, runScenario } from '../_fixtures/drive-seed.ts'
+import { MODEL, MINUTE, findRegistered, goesBy, oneCommitRepo, runScenario, TINY_NOTES } from '../_fixtures/drive-seed.ts'
 
 const ENTRY = process.env.SCENARIO_PROJECT || 'runcastle-demo'
 const NAMES = [
@@ -47,20 +47,6 @@ const NAMES = [
   'mlNotebookSync',
   'tiny-notes',
 ]
-const FIXTURE = resolve(import.meta.dirname, '..', '_fixtures', 'tiny-notes')
-
-/** A one-commit repo at `repo`, unless it is one already. */
-function makeRepo(repo: string, name: string): void {
-  if (existsSync(join(repo, '.git'))) return
-  mkdirSync(repo, { recursive: true })
-  if (name === 'tiny-notes') cpSync(FIXTURE, repo, { recursive: true })
-  else writeFileSync(join(repo, 'README.md'), `# ${name}\n\nSeeded by the Many projects scenario.\n`)
-  // The drive's global git config is empty by design, so the identity is explicit.
-  git(repo, ['init', '-b', 'main'])
-  git(repo, ['add', '-A'])
-  git(repo, ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com', 'commit', '-m', 'Initial commit'])
-}
-
 /**
  * The project called `name`. A project that gets seeded features always lives
  * in its own repo under `root`: a drive's database may be a copy of the
@@ -71,11 +57,13 @@ function makeRepo(repo: string, name: string): void {
  */
 async function projectNamed(ctx: AppCtx, root: string, name: string, seeded: boolean): Promise<Project> {
   const repo = join(root, name)
-  const known = listProjects(ctx).find((p) =>
-    seeded ? resolve(p.repoPath) === resolve(repo) : p.name === name || basename(p.repoPath) === name,
-  )
+  const known = seeded ? listProjects(ctx).find((p) => resolve(p.repoPath) === resolve(repo)) : findRegistered(ctx, name)
   if (known) return known
-  makeRepo(repo, name)
+  oneCommitRepo(repo, (r) =>
+    name === 'tiny-notes'
+      ? cpSync(TINY_NOTES, r, { recursive: true })
+      : writeFileSync(join(r, 'README.md'), `# ${name}\n\nSeeded by the Many projects scenario.\n`),
+  )
   return openProject(ctx, repo)
 }
 
@@ -101,7 +89,7 @@ await runScenario('many-projects', async (ctx, dataDir) => {
   for (const name of SEEDED) {
     const own = opened[name]!.id
     for (const p of listProjects(ctx)) {
-      if (p.id === own || (p.name !== name && basename(p.repoPath) !== name)) continue
+      if (p.id === own || !goesBy(p, name)) continue
       try {
         closeProject(ctx, p.id)
       } catch {

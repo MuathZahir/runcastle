@@ -12,15 +12,13 @@
  * `ENTRY_URL=/`.
  */
 import { cpSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { driveDataDir, git } from '../_fixtures/drive-seed.ts'
-
-const FIXTURE = resolve(import.meta.dirname, '..', '_fixtures', 'tiny-notes')
+import { join } from 'node:path'
+import { driveDataDir, git, TINY_NOTES } from '../_fixtures/drive-seed.ts'
 
 function main(): void {
   const repo = join(driveDataDir(), 'tiny-notes')
   rmSync(repo, { recursive: true, force: true })
-  cpSync(FIXTURE, repo, { recursive: true })
+  cpSync(TINY_NOTES, repo, { recursive: true })
 
   // The drive's global git config is empty by design, so the identity is explicit.
   git(repo, ['init', '-b', 'main'])

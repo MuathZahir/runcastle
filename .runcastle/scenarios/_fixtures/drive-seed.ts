@@ -27,7 +27,10 @@ export const MODEL = { id: 'claude-opus-5-5', runtime: 'claude-code' as const }
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
 
-const FIXTURE = resolve(import.meta.dirname, 'tiny-notes')
+/** The tiny-notes app every demo project copies. */
+export const TINY_NOTES = resolve(import.meta.dirname, 'tiny-notes')
+/** The commit identity: the drive's global git config is empty by design, so it is explicit. */
+export const AUTHOR = ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com']
 
 /** The drive's data dir; refuses anything that is not a drive's own tree. */
 export function driveDataDir(): string {
@@ -75,30 +78,48 @@ export function git(cwd: string, args: string[]): string {
   return result.stdout.trim()
 }
 
-/** The project already registered under `name` (its name or repo folder); throws when there is none. */
+/** Whether `project` goes by `name`: its own name or its repo folder's. */
+export const goesBy = (project: Project, name: string): boolean => project.name === name || basename(project.repoPath) === name
+
+/** The project registered under `name`, if any. */
+export function findRegistered(ctx: AppCtx, name: string): Project | undefined {
+  return listProjects(ctx).find((p) => goesBy(p, name))
+}
+
+/** The project already registered under `name`; throws when there is none. */
 export function registeredProject(ctx: AppCtx, name: string): Project {
-  const project = listProjects(ctx).find((p) => p.name === name || basename(p.repoPath) === name)
+  const project = findRegistered(ctx, name)
   if (!project) throw new Error(`${name} is not registered in this drive's data dir`)
   return project
 }
 
 /**
- * A project named `name` in its own one-commit copy of the tiny-notes fixture
- * under `<dataDir>/<folder>` (`folder` defaults to `name`), opened once. Never a registered namesake: features
- * seeded in it cut branches and worktrees in its repo.
+ * A one-commit git repo at `repo`, unless it is one already: `fill` writes its
+ * files, committed as `author`.
  */
-export async function demoProject(ctx: AppCtx, dataDir: string, name: string, folder = name): Promise<Project> {
+export function oneCommitRepo(repo: string, fill: (repo: string) => void, author = AUTHOR): void {
+  if (existsSync(join(repo, '.git'))) return
+  mkdirSync(repo, { recursive: true })
+  fill(repo)
+  git(repo, ['init', '-b', 'main'])
+  git(repo, ['add', '-A'])
+  git(repo, [...author, 'commit', '-m', 'Initial commit'])
+}
+
+/**
+ * A project named `name` in its own one-commit copy of the tiny-notes fixture
+ * under `<dataDir>/<folder>` (`folder` defaults to `name`), opened once. Never a
+ * registered namesake: features seeded in it cut branches and worktrees in its
+ * repo. `extra` adds files to the copy before its commit.
+ */
+export async function demoProject(ctx: AppCtx, dataDir: string, name: string, folder = name, extra?: (repo: string) => void): Promise<Project> {
   const repo = join(dataDir, folder, name)
   const known = listProjects(ctx).find((p) => resolve(p.repoPath) === resolve(repo))
   if (known) return known
-  if (!existsSync(join(repo, '.git'))) {
-    mkdirSync(repo, { recursive: true })
-    cpSync(FIXTURE, repo, { recursive: true })
-    // The drive's global git config is empty by design, so the identity is explicit.
-    git(repo, ['init', '-b', 'main'])
-    git(repo, ['add', '-A'])
-    git(repo, ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com', 'commit', '-m', 'Initial commit'])
-  }
+  oneCommitRepo(repo, (r) => {
+    cpSync(TINY_NOTES, r, { recursive: true })
+    extra?.(r)
+  })
   return openProject(ctx, repo)
 }
 
@@ -122,21 +143,17 @@ export const swap = (from: string, to: string): DiffLine[] => [
   { op: '+', text: to },
 ]
 
-/** A finished exchange appended to a thread's log: the human's words, then the agent's answer. */
-export function exchange(threadId: string, n: number, human: string, agent: string): void {
-  appendThreadEvent(threadId, { type: 'prompt', id: `p_${n}`, text: human, source: 'human' })
+/** A finished turn appended to a thread's log: a prompt from `source` (default the human), then the agent's answer. */
+export function exchange(threadId: string, n: number, prompt: string, agent: string, source: 'human' | 'runcastle' = 'human', display?: PromptDisplay): void {
+  appendThreadEvent(threadId, { type: 'prompt', id: `p_${n}`, text: prompt, source, ...(display ? { display } : {}) })
   appendThreadEvent(threadId, { type: 'turn_started' })
   appendThreadEvent(threadId, { type: 'agent_text', messageId: `m_${n}`, text: agent })
   appendThreadEvent(threadId, { type: 'turn_ended', reason: 'end_turn' })
 }
 
 /** One finished turn in a worker's chat: runcastle's prompt, then the agent's words, ending with no handback. */
-export function quietTurn(threadId: string, n: number, text: string, agent: string, display?: PromptDisplay): void {
-  appendThreadEvent(threadId, { type: 'prompt', id: `p_${n}`, text, source: 'runcastle', ...(display ? { display } : {}) })
-  appendThreadEvent(threadId, { type: 'turn_started' })
-  appendThreadEvent(threadId, { type: 'agent_text', messageId: `m_${n}`, text: agent })
-  appendThreadEvent(threadId, { type: 'turn_ended', reason: 'end_turn' })
-}
+export const quietTurn = (threadId: string, n: number, text: string, agent: string, display?: PromptDisplay): void =>
+  exchange(threadId, n, text, agent, 'runcastle', display)
 
 /** One write straight to the drive's database: the backdating and states no service sets by itself. */
 export function exec(ctx: AppCtx, sql: string, ...params: (string | number | null)[]): void {

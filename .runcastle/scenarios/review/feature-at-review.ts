@@ -28,7 +28,7 @@ import { createFeature, declareReady } from '../../../packages/server/src/servic
 import { reportFinding } from '../../../packages/server/src/services/review-findings.ts'
 import { appendSaw, startSaw } from '../../../packages/server/src/services/review-saw.ts'
 import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
-import { MODEL, MINUTE, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
+import { MODEL, MINUTE, quietTurn, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
 
@@ -89,10 +89,7 @@ await runScenario('feature-at-review', async (ctx) => {
   })
   setSessionTitle(ctx, review.id, 'Review')
   markSessionEnded(ctx, review.id)
-  appendThreadEvent(review.id, { type: 'prompt', id: 'p_1', text: '# Review this feature', source: 'runcastle' })
-  appendThreadEvent(review.id, { type: 'turn_started' })
-  appendThreadEvent(review.id, { type: 'agent_text', messageId: 'm_1', text: 'Reviewed and handed back.' })
-  appendThreadEvent(review.id, { type: 'turn_ended', reason: 'end_turn' })
+  quietTurn(review.id, 1, '# Review this feature', 'Reviewed and handed back.')
   ctx.db
     .insert(workers)
     .values({
