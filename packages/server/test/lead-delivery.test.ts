@@ -297,6 +297,59 @@ describe('news to a lead (agents-are-woken-only-when-it-matters decision 10)', (
     expect(sentToAgent()[0].startsWith('[runcastle] something happened\n\n[runcastle] notes')).toBe(true)
   })
 
+  it('steers steered news into a running turn, and holds it for an idle lead (level-changes-reach-the-lead decision 1)', async () => {
+    let release!: () => void
+    const released = new Promise<void>((r) => {
+      release = r
+    })
+    let heard = ''
+    fake.script.turn = async (t) => {
+      if (t.prompt[0].type === 'text' && t.prompt[0].text.startsWith('[runcastle] first')) {
+        const steer = await t.nextSteer()
+        heard = steer[0].type === 'text' ? steer[0].text : ''
+        await released
+      }
+    }
+    const f = feature()
+    const id = chat(f.id)
+
+    await deliverToLead(ctx, f, { text: 'first', source: 'runcastle' })
+    await logUntil(id, (e) => e.some((x) => x.type === 'turn_started'))
+    await deliverToLead(ctx, f, { text: 'level changed', source: 'runcastle', reason: 'news', steer: true })
+
+    expect(promptsOf(id).at(-1)).toMatchObject({ text: '[runcastle] level changed', steered: true })
+    expect(promptsOf(id).at(-1)).not.toHaveProperty('held')
+    await vi.waitFor(() => expect(heard).toBe('[runcastle] level changed'))
+    release()
+    await logUntil(id, turnsEnded(1))
+
+    // The lead is idle now: the same news is held for its next prompt and starts nothing.
+    await deliverToLead(ctx, f, { text: 'level changed again', source: 'runcastle', reason: 'news', steer: true })
+    expect(promptsOf(id).at(-1)).toMatchObject({ text: '[runcastle] level changed again', held: true })
+    expect(readThreadEvents(id).filter((e) => e.type === 'turn_started')).toHaveLength(1)
+  })
+
+  it('gives steered news to a runtime that cannot steer at its turn’s end (level-changes-reach-the-lead decision 1)', async () => {
+    let release!: () => void
+    const released = new Promise<void>((r) => {
+      release = r
+    })
+    fake.script.steering = false
+    fake.script.turn = async (t) => {
+      if (t.prompt[0].type === 'text' && t.prompt[0].text.startsWith('[runcastle] first')) await released
+    }
+    const f = feature()
+    const id = chat(f.id)
+
+    await deliverToLead(ctx, f, { text: 'first', source: 'runcastle' })
+    await logUntil(id, (e) => e.some((x) => x.type === 'turn_started'))
+    await deliverToLead(ctx, f, { text: 'level changed', source: 'runcastle', reason: 'news', steer: true })
+    release()
+
+    await logUntil(id, turnsEnded(2))
+    expect(sentToAgent()).toEqual(['[runcastle] first', '[runcastle] level changed'].map((t) => expect.stringContaining(t)))
+  })
+
   it('still wakes the lead when news follows a handback it could not deliver', async () => {
     // A feature with no chat thread and no checkout to open one in: the round's return is kept.
     const f = feature()

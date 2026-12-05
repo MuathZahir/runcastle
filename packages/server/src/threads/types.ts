@@ -34,7 +34,9 @@ export interface PromptOptions {
   /**
    * Log the prompt but send nothing and start nothing: its text goes ahead of
    * the thread's next prompt, of any source, as one prompt in one turn (a
-   * chat's opening held for the human's first message, decision 12).
+   * chat's opening held for the human's first message, decision 12). With
+   * `steer`, held only while no turn runs: a running turn gets it now
+   * (level-changes-reach-the-lead decision 1).
    */
   hold?: boolean
   /**
