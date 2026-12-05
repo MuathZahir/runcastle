@@ -21,43 +21,21 @@
  */
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { basename, join, resolve } from 'node:path'
-import type { DiffLine, FileChange, ShownFile, ThreadEvent, ThreadEventBody, ToolCall } from '../../../packages/core/src/thread.ts'
-import { dbPath, sessionDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
-import type { AppCtx } from '../../../packages/server/src/db/types.ts'
+import { join } from 'node:path'
+import type { FileChange, ShownFile, ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
+import { sessionDir } from '../../../packages/core/src/paths.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
-import { listProjects } from '../../../packages/server/src/services/projects.ts'
 import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, HOUR, done, registeredProject, runScenario, say, scenarioRun, swap, think } from '../_fixtures/drive-seed.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
-const MODEL = { id: 'claude-opus-5-5', label: 'Opus 5.5' }
+const MODEL_LABEL = 'Opus 5.5'
 
 /** A PDF page, drawn: the picture the long turn shows mid-turn. */
 const PAGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300"><rect width="640" height="300" fill="#f4f4f2"/><rect x="40" y="24" width="560" height="276" fill="#fff" stroke="#ddd"/><rect x="72" y="52" width="220" height="16" rx="2" fill="#222"/><rect x="72" y="84" width="460" height="8" rx="2" fill="#999"/><rect x="72" y="100" width="420" height="8" rx="2" fill="#999"/><rect x="72" y="126" width="160" height="12" rx="2" fill="#444"/><rect x="72" y="150" width="496" height="74" rx="4" fill="#eef0f3"/><rect x="88" y="166" width="260" height="7" rx="2" fill="#6b7280"/><rect x="88" y="182" width="320" height="7" rx="2" fill="#6b7280"/><rect x="88" y="198" width="200" height="7" rx="2" fill="#6b7280"/><rect x="72" y="244" width="440" height="8" rx="2" fill="#999"/></svg>`
 
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  return resolve(dir)
-}
-
-const done = (id: string, kind: ToolCall['kind'], title: string, extra: Partial<ToolCall> = {}): ThreadEventBody => ({
-  type: 'tool',
-  call: { id, kind, title, status: 'completed', ...extra },
-})
-const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
-const think = (thoughtId: string, text: string): ThreadEventBody => ({ type: 'thought', thoughtId, text })
 /** Marks a thought as reasoning, so it stays folded on Opus 5.5 (the-agent-s-progress-updates-stay-in-view). */
 const reasoning = (thoughtId: string): ThreadEventBody => ({ type: 'thought_marked', thoughtId, updates: [] })
-const swap = (from: string, to: string): DiffLine[] => [
-  { op: '-', text: from },
-  { op: '+', text: to },
-]
 
 /** The chat's log: each body with how many seconds into the chat it happened. */
 function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
@@ -70,7 +48,7 @@ function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
   ]
   const renamed = ['src/server/export.ts', 'src/server/routes.ts', 'src/server/export.test.ts', 'src/app/NoteMenu.tsx', 'src/app/api.ts', 'src/app/NoteView.tsx']
   return [
-    [0, { type: 'model', model: MODEL.id, label: MODEL.label }],
+    [0, { type: 'model', model: MODEL.id, label: MODEL_LABEL }],
     // The long multi-step turn.
     [1, { type: 'prompt', id: 'p_1', text: 'Can notes keep their headings and code blocks in the PDF? Right now everything comes out as one paragraph.', source: 'human' }],
     [2, { type: 'turn_started' }],
@@ -122,56 +100,37 @@ function conversation(picture: ShownFile): Array<[number, ThreadEventBody]> {
   ]
 }
 
-async function main(): Promise<void> {
-  process.env.RUNCASTLE_DATA_DIR = driveDataDir()
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
-    const project = listProjects(ctx).find((p) => p.name === PROJECT || basename(p.repoPath) === PROJECT)
-    if (!project) throw new Error(`${PROJECT} is not registered in this drive's data dir`)
+await runScenario('words-between-work', async (ctx) => {
+  const project = registeredProject(ctx, PROJECT)
 
-    const run = process.env.RUNCASTLE_SCENARIO_RUN || randomBytes(3).toString('hex')
-    const chat = createSessionRow(ctx, {
-      projectId: project.id,
-      kind: 'project',
-      worktreePath: project.repoPath,
-      model: { id: MODEL.id, runtime: 'claude-code' },
-    })
-    setSessionTitle(ctx, chat.id, `Words between work ${run}`)
-    markSessionEnded(ctx, chat.id)
+  const run = scenarioRun()
+  const chat = createSessionRow(ctx, {
+    projectId: project.id,
+    kind: 'project',
+    worktreePath: project.repoPath,
+    model: MODEL,
+  })
+  setSessionTitle(ctx, chat.id, `Words between work ${run}`)
+  markSessionEnded(ctx, chat.id)
 
-    // The picture, kept with the thread as a shown file's copy is.
-    const file = `file_${randomBytes(6).toString('hex')}.svg`
-    const shownDir = join(sessionDir(chat.id), 'shown')
-    mkdirSync(shownDir, { recursive: true })
-    writeFileSync(join(shownDir, file), PAGE_SVG)
-    const picture: ShownFile = {
-      id: file.slice(0, -'.svg'.length),
-      src: `/api/threads/${chat.id}/files/${file}`,
-      name: 'sample-note.svg',
-      path: 'tmp/sample-note.svg',
-      size: PAGE_SVG.length,
-      as: 'image',
-      caption: 'Page 1 of the sample note: a heading, a paragraph and a code block',
-    }
-
-    const start = Date.now() - 2 * 60 * 60_000
-    const events = conversation(picture).map(([seconds, body], i) => ({ ...body, i, at: start + seconds * 1000 }) as ThreadEvent)
-    seedThreadLog(chat.id, events)
-
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat.id)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us (see feature-at-review.ts).
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
+  // The picture, kept with the thread as a shown file's copy is.
+  const file = `file_${randomBytes(6).toString('hex')}.svg`
+  const shownDir = join(sessionDir(chat.id), 'shown')
+  mkdirSync(shownDir, { recursive: true })
+  writeFileSync(join(shownDir, file), PAGE_SVG)
+  const picture: ShownFile = {
+    id: file.slice(0, -'.svg'.length),
+    src: `/api/threads/${chat.id}/files/${file}`,
+    name: 'sample-note.svg',
+    path: 'tmp/sample-note.svg',
+    size: PAGE_SVG.length,
+    as: 'image',
+    caption: 'Page 1 of the sample note: a heading, a paragraph and a code block',
   }
-}
 
-try {
-  await main()
-} catch (e) {
-  console.error(`[words-between-work] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  const start = Date.now() - 2 * HOUR
+  const events = conversation(picture).map(([seconds, body], i) => ({ ...body, i, at: start + seconds * 1000 }) as ThreadEvent)
+  seedThreadLog(chat.id, events)
+
+  return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat.id)}`
+})

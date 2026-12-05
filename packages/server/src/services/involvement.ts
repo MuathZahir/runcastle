@@ -186,5 +186,7 @@ async function tellLead(ctx: AppCtx, feature: Feature, to: Involvement, by: Chan
     reason: 'news',
     text: `${who} changed "${INVOLVEMENT_NAME}" to ${label}. From now on: ${INVOLVEMENT_STOPS_FOR[to]}`,
     background: true,
+    // A busy lead hears it inside its running turn, not after (level-changes-reach-the-lead decision 1).
+    steer: true,
   })
 }

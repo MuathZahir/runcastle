@@ -1,18 +1,18 @@
 /**
- * The rungs the newer scenarios share: the drive's own data dir, its database
- * opened and checkpointed, a demo project in its own repo, a log from timed
- * bodies, and an epic with its colour and opening turn. The older scenarios
- * carry their own copies of these; new ones import them from here.
+ * The rungs the scenarios share: the drive's own data dir, its database opened
+ * and checkpointed, a registered or demo project, git, thread-log bodies and
+ * turns, and an epic with its colour and opening turn. Scenarios import these
+ * rather than carry copies, so a setup change touches this file only.
  *
  * Every helper writes only inside the drive's data dir (`runcastle-drive-*`),
  * never the owner's.
  */
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
-import type { ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
+import type { DiffLine, PromptDisplay, ThreadEvent, ThreadEventBody, ToolCall } from '../../../packages/core/src/thread.ts'
 import { dbPath } from '../../../packages/core/src/paths.ts'
 import { loadConfig } from '../../../packages/core/src/config-load.ts'
 import { createDb } from '../../../packages/server/src/db/client.ts'
@@ -20,14 +20,17 @@ import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { listProjects, openProject } from '../../../packages/server/src/services/projects.ts'
 import { createSessionRow, markSessionEnded } from '../../../packages/server/src/launcher/sessions.ts'
-import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
+import { appendThreadEvent, seedThreadLog } from '../../../packages/server/src/threads/log.ts'
 import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
 
 export const MODEL = { id: 'claude-opus-5-5', runtime: 'claude-code' as const }
 export const MINUTE = 60_000
 export const HOUR = 60 * MINUTE
 
-const FIXTURE = resolve(import.meta.dirname, 'tiny-notes')
+/** The tiny-notes app every demo project copies. */
+export const TINY_NOTES = resolve(import.meta.dirname, 'tiny-notes')
+/** The commit identity: the drive's global git config is empty by design, so it is explicit. */
+export const AUTHOR = ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com']
 
 /** The drive's data dir; refuses anything that is not a drive's own tree. */
 export function driveDataDir(): string {
@@ -67,29 +70,56 @@ export async function runScenario(name: string, seed: (ctx: AppCtx, dataDir: str
   }
 }
 
-function git(cwd: string, args: string[]): void {
+/** Run git in `cwd`; returns its trimmed stdout, throws on failure. */
+export function git(cwd: string, args: string[]): string {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`)
+  return result.stdout.trim()
+}
+
+/** Whether `project` goes by `name`: its own name or its repo folder's. */
+export const goesBy = (project: Project, name: string): boolean => project.name === name || basename(project.repoPath) === name
+
+/** The project registered under `name`, if any. */
+export function findRegistered(ctx: AppCtx, name: string): Project | undefined {
+  return listProjects(ctx).find((p) => goesBy(p, name))
+}
+
+/** The project already registered under `name`; throws when there is none. */
+export function registeredProject(ctx: AppCtx, name: string): Project {
+  const project = findRegistered(ctx, name)
+  if (!project) throw new Error(`${name} is not registered in this drive's data dir`)
+  return project
+}
+
+/**
+ * A one-commit git repo at `repo`, unless it is one already: `fill` writes its
+ * files, committed as `author`.
+ */
+export function oneCommitRepo(repo: string, fill: (repo: string) => void, author = AUTHOR): void {
+  if (existsSync(join(repo, '.git'))) return
+  mkdirSync(repo, { recursive: true })
+  fill(repo)
+  git(repo, ['init', '-b', 'main'])
+  git(repo, ['add', '-A'])
+  git(repo, [...author, 'commit', '-m', 'Initial commit'])
 }
 
 /**
  * A project named `name` in its own one-commit copy of the tiny-notes fixture
- * under `<dataDir>/<name>`, opened once. Never a registered namesake: features
- * seeded in it cut branches and worktrees in its repo.
+ * under `<dataDir>/<folder>` (`folder` defaults to `name`), opened once. Never a
+ * registered namesake: features seeded in it cut branches and worktrees in its
+ * repo. `extra` adds files to the copy before its commit.
  */
-export async function demoProject(ctx: AppCtx, dataDir: string, name: string): Promise<Project> {
-  const repo = join(dataDir, name, name)
+export async function demoProject(ctx: AppCtx, dataDir: string, name: string, folder = name, extra?: (repo: string) => void): Promise<Project> {
+  const repo = join(dataDir, folder, name)
   const known = listProjects(ctx).find((p) => resolve(p.repoPath) === resolve(repo))
   if (known) return known
-  if (!existsSync(join(repo, '.git'))) {
-    mkdirSync(repo, { recursive: true })
-    cpSync(FIXTURE, repo, { recursive: true })
-    // The drive's global git config is empty by design, so the identity is explicit.
-    git(repo, ['init', '-b', 'main'])
-    git(repo, ['add', '-A'])
-    git(repo, ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com', 'commit', '-m', 'Initial commit'])
-  }
+  oneCommitRepo(repo, (r) => {
+    cpSync(TINY_NOTES, r, { recursive: true })
+    extra?.(r)
+  })
   return openProject(ctx, repo)
 }
 
@@ -97,6 +127,33 @@ export async function demoProject(ctx: AppCtx, dataDir: string, name: string): P
 export function timedLog(at: number, bodies: [number, ThreadEventBody][]): ThreadEvent[] {
   return bodies.map(([seconds, body], i) => ({ ...body, i, at: at + seconds * 1000 }) as ThreadEvent)
 }
+
+/** A completed tool call. */
+export const done = (id: string, kind: ToolCall['kind'], title: string, extra: Partial<ToolCall> = {}): ThreadEventBody => ({
+  type: 'tool',
+  call: { id, kind, title, status: 'completed', ...extra },
+})
+/** The agent's words. */
+export const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
+/** The agent's thinking. */
+export const think = (thoughtId: string, text: string): ThreadEventBody => ({ type: 'thought', thoughtId, text })
+/** A one-line change. */
+export const swap = (from: string, to: string): DiffLine[] => [
+  { op: '-', text: from },
+  { op: '+', text: to },
+]
+
+/** A finished turn appended to a thread's log: a prompt from `source` (default the human), then the agent's answer. */
+export function exchange(threadId: string, n: number, prompt: string, agent: string, source: 'human' | 'runcastle' = 'human', display?: PromptDisplay): void {
+  appendThreadEvent(threadId, { type: 'prompt', id: `p_${n}`, text: prompt, source, ...(display ? { display } : {}) })
+  appendThreadEvent(threadId, { type: 'turn_started' })
+  appendThreadEvent(threadId, { type: 'agent_text', messageId: `m_${n}`, text: agent })
+  appendThreadEvent(threadId, { type: 'turn_ended', reason: 'end_turn' })
+}
+
+/** One finished turn in a worker's chat: runcastle's prompt, then the agent's words, ending with no handback. */
+export const quietTurn = (threadId: string, n: number, text: string, agent: string, display?: PromptDisplay): void =>
+  exchange(threadId, n, text, agent, 'runcastle', display)
 
 /** One write straight to the drive's database: the backdating and states no service sets by itself. */
 export function exec(ctx: AppCtx, sql: string, ...params: (string | number | null)[]): void {

@@ -1,6 +1,6 @@
 import type { FeatureListItem } from '../api'
 import type { ThreadEntry } from '../chat-thread'
-import { triageOf, type TriageKey } from './sidebar'
+import { standingNeed, triageOf, type TriageKey } from './sidebar'
 import type { EpicColor, EpicIconId } from '../epic-look'
 import { relTime } from '../format'
 
@@ -61,7 +61,7 @@ export function featureIsYellow(f: FeatureListItem): boolean {
 
 /** Something in the epic is yellow: its chat needs you, or one of its features does (decision 8). */
 export function epicIsYellow(epic: Pick<Epic, 'chat' | 'features'>): boolean {
-  return !!epic.chat.need || epic.features.some((x) => featureIsYellow(x.feature))
+  return !!standingNeed(epic.chat.need) || epic.features.some((x) => featureIsYellow(x.feature))
 }
 
 /** Inside an epic: needs you first, then working, idle, up next; ties keep their order. */
@@ -107,7 +107,7 @@ export function orderLone(features: readonly FeatureListItem[]): FeatureListItem
  */
 export function epicIsIdle(epic: Pick<Epic, 'chat' | 'features'>): boolean {
   // A chat the usage limit holds is not at rest: it carries on by itself when the limit resets.
-  return epic.chat.state !== 'working' && !epic.chat.need && epic.chat.limitUntil === undefined && epic.features.length === 0
+  return epic.chat.state !== 'working' && !standingNeed(epic.chat.need) && epic.chat.limitUntil === undefined && epic.features.length === 0
 }
 
 /**

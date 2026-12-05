@@ -382,6 +382,7 @@ export const LIVE_COVERED_PATHS: readonly string[] = [
   'feature.commitCount',
   'feature.mergeDelta',
   'thread.list',
+  'thread.need',
   'thread.events',
   'worker.list',
   'thread.working',
@@ -485,6 +486,8 @@ export function useLiveSync(): LiveStatus {
       // The thread list (the sidebar's threads, the Conversations page): a
       // thread opened by `thread.new` or a launch is a `session.*` event.
       refetches.push(u.thread.list.invalidate())
+      // When an open chat's need began (`session.waiting`): it re-marks the chat seen.
+      refetches.push(u.thread.need.invalidate())
       // The feature's workers (interactive-workers): every status change, start,
       // handback, land and drop is a `worker.*` event, and the sidebar's lanes,
       // the worker's header and the lead's handback cards read them; and the

@@ -28,6 +28,10 @@ export const Need = z.object({
    * (questions-arrive-while-the-agent-works decision 5).
    */
   quiet: z.boolean().optional(),
+  /** The human has had its chat on screen since it began (dots-go-when-you-ve-seen-them decision 5): its rolled-up dots go. */
+  seen: z.boolean().optional(),
+  /** Its chat has a turn running (decisions 4, 12): its row shows working, not the dot, until the turn ends. */
+  busy: z.boolean().optional(),
 })
 export type Need = z.infer<typeof Need>
 

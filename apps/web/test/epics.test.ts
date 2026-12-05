@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { SidebarEpics } from '../src/components/SidebarEpics'
+import { needCount } from '../src/components/SidebarEpicFeatures'
 import type { FeatureListItem } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
@@ -239,6 +240,22 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(html).toContain('title="Payment System — Needs you · Which provider first?"')
     expect(html).toContain('aria-label="Asks you"')
     expect(html).not.toContain('bg-warning')
+  })
+
+  it('grays the epic’s dot once its chat is seen, and shows none while its turn runs (dots-go-when-you-ve-seen-them)', () => {
+    const seen = chat('pay', 'Payment System', { need: need('Which provider first?', { threadId: 'pay', seen: true }) })
+    expect(render(epicsFrom([pay], [], everyone).epics)).not.toContain('Asks you · seen')
+    expect(render(epicsFrom([seen], [], everyone).epics)).toContain('aria-label="Asks you · seen"')
+    const busy = chat('pay', 'Payment System', { state: 'working', need: need('Which provider first?', { threadId: 'pay', busy: true }) })
+    const html = render(epicsFrom([busy], [], everyone).epics)
+    expect(html).not.toContain('Asks you')
+    expect(html).toContain('Working')
+  })
+
+  it('counts only the features whose need the human has not opened (decision 8)', () => {
+    const asks = (id: string, over = {}) => feature(id, 'pay', { need: need('Which?', { threadId: id, ...over }) })
+    const [epic] = epicsFrom([chat('pay', 'Payment System')], [asks('a'), asks('b', { seen: true }), asks('c', { busy: true })], everyone).epics
+    expect(needCount(epic!.features)).toBe(1)
   })
 
   it('reads a chat that only works or waits on a guess as no need: no amber, no "Asking"', () => {

@@ -19,27 +19,18 @@
  * `SCENARIO_PROJECT` names a different project to seed (tests register a temp
  * repo under its own name).
  */
-import { randomBytes } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
 import type { ReviewFindingInput } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { dbPath, reviewSawDir, reviewShotPath, worktreeDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
-import type { AppCtx } from '../../../packages/server/src/db/types.ts'
+import { reviewSawDir, reviewShotPath, worktreeDir } from '../../../packages/core/src/paths.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature, declareReady } from '../../../packages/server/src/services/features.ts'
-import { listProjects } from '../../../packages/server/src/services/projects.ts'
 import { reportFinding } from '../../../packages/server/src/services/review-findings.ts'
 import { appendSaw, startSaw } from '../../../packages/server/src/services/review-saw.ts'
 import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, MINUTE, quietTurn, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
-const MODEL = 'claude-opus-5-5'
-const MINUTE = 60_000
 
 /** The review's account: its first line leads the package. */
 const ACCOUNT =
@@ -69,123 +60,82 @@ const FINDINGS: ReviewFindingInput[] = [
 /** A 1×1 PNG: the package's one screenshot, a picture the card can draw. */
 const SHOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 
-/**
- * Only ever the drive's own tree. Every path helper reads `RUNCASTLE_DATA_DIR`
- * lazily, so this check runs before the first one is called; unset, they would
- * fall back to the developer's real `~/.runcastle`.
- */
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) {
-    throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  }
-  return resolve(dir)
-}
+await runScenario('feature-at-review', async (ctx) => {
+  const project = registeredProject(ctx, PROJECT)
 
-async function main(): Promise<void> {
-  process.env.RUNCASTLE_DATA_DIR = driveDataDir()
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
+  const run = scenarioRun()
+  const feature = await createFeature(ctx, {
+    projectId: project.id,
+    title: `Scenario feature ${run}`,
+    oneLiner: 'Seeded by the Feature at review scenario.',
+  })
+  const now = Date.now()
 
-    const project = listProjects(ctx).find(
-      (p) => p.name === PROJECT || basename(p.repoPath) === PROJECT,
-    )
-    if (!project) throw new Error(`${PROJECT} is not registered in this drive's data dir`)
+  const lead = createSessionRow(ctx, {
+    featureId: feature.id,
+    kind: 'chat',
+    worktreePath: worktreeDir(project.id, feature.slug),
+    model: MODEL,
+  })
+  markSessionEnded(ctx, lead.id)
 
-    const run = process.env.RUNCASTLE_SCENARIO_RUN || randomBytes(3).toString('hex')
-    const feature = await createFeature(ctx, {
-      projectId: project.id,
-      title: `Scenario feature ${run}`,
-      oneLiner: 'Seeded by the Feature at review scenario.',
-    })
-    const now = Date.now()
-
-    const lead = createSessionRow(ctx, {
+  // The Review worker: a drive review, on the host in the project's checkout, handed back.
+  const review = createSessionRow(ctx, {
+    featureId: feature.id,
+    kind: 'worker',
+    worktreePath: project.repoPath,
+    model: MODEL,
+    openedBeside: lead.id,
+  })
+  setSessionTitle(ctx, review.id, 'Review')
+  markSessionEnded(ctx, review.id)
+  quietTurn(review.id, 1, '# Review this feature', 'Reviewed and handed back.')
+  ctx.db
+    .insert(workers)
+    .values({
+      id: review.id,
       featureId: feature.id,
-      kind: 'chat',
-      worktreePath: worktreeDir(project.id, feature.slug),
-      model: { id: MODEL, runtime: 'claude-code' },
+      projectId: feature.projectId,
+      label: 'Review',
+      purpose: 'Drives the feature for review',
+      kind: 'review',
+      goal: 'Drives the feature for review',
+      doneWhen: null,
+      model: MODEL.id,
+      runtime: 'claude-code',
+      startedBy: 'lead',
+      status: 'handed-back',
+      folder: worktreeDir(feature.projectId, feature.slug),
+      featureBranch: feature.branch,
+      handbackSummary: ACCOUNT,
+      handbackCommits: [],
+      handbackFiles: [],
+      reviewMode: 'drive',
+      createdAt: now - 20 * MINUTE,
+      updatedAt: now - 5 * MINUTE,
     })
-    markSessionEnded(ctx, lead.id)
+    .run()
 
-    // The Review worker: a drive review, on the host in the project's checkout, handed back.
-    const review = createSessionRow(ctx, {
-      featureId: feature.id,
-      kind: 'worker',
-      worktreePath: project.repoPath,
-      model: { id: MODEL, runtime: 'claude-code' },
-      openedBeside: lead.id,
-    })
-    setSessionTitle(ctx, review.id, 'Review')
-    markSessionEnded(ctx, review.id)
-    appendThreadEvent(review.id, { type: 'prompt', id: 'p_1', text: '# Review this feature', source: 'runcastle' })
-    appendThreadEvent(review.id, { type: 'turn_started' })
-    appendThreadEvent(review.id, { type: 'agent_text', messageId: 'm_1', text: 'Reviewed and handed back.' })
-    appendThreadEvent(review.id, { type: 'turn_ended', reason: 'end_turn' })
-    ctx.db
-      .insert(workers)
-      .values({
-        id: review.id,
-        featureId: feature.id,
-        projectId: feature.projectId,
-        label: 'Review',
-        purpose: 'Drives the feature for review',
-        kind: 'review',
-        goal: 'Drives the feature for review',
-        doneWhen: null,
-        model: MODEL,
-        runtime: 'claude-code',
-        startedBy: 'lead',
-        status: 'handed-back',
-        folder: worktreeDir(feature.projectId, feature.slug),
-        featureBranch: feature.branch,
-        handbackSummary: ACCOUNT,
-        handbackCommits: [],
-        handbackFiles: [],
-        reviewMode: 'drive',
-        createdAt: now - 20 * MINUTE,
-        updatedAt: now - 5 * MINUTE,
-      })
-      .run()
+  // What it left: its findings, against itself, and one screenshot in its log.
+  const worker = ctx.db.select().from(workers).all().find((w) => w.id === review.id)!
+  const reported = FINDINGS.map((input) => reportFinding(ctx, { featureId: feature.id, reviewWorker: worker, input }).finding)
+  startSaw(review.id)
+  mkdirSync(reviewSawDir(review.id), { recursive: true })
+  writeFileSync(reviewShotPath(review.id, 'shot-1.png'), SHOT)
+  appendSaw(review.id, { kind: 'shot', at: now - 10 * MINUTE, caption: 'The list after saving a new item', image: 'shot-1.png' })
 
-    // What it left: its findings, against itself, and one screenshot in its log.
-    const worker = ctx.db.select().from(workers).all().find((w) => w.id === review.id)!
-    const reported = FINDINGS.map((input) => reportFinding(ctx, { featureId: feature.id, reviewWorker: worker, input }).finding)
-    startSaw(review.id)
-    mkdirSync(reviewSawDir(review.id), { recursive: true })
-    writeFileSync(reviewShotPath(review.id, 'shot-1.png'), SHOT)
-    appendSaw(review.id, { kind: 'shot', at: now - 10 * MINUTE, caption: 'The list after saving a new item', image: 'shot-1.png' })
+  // Its handback in the lead's chat: the Review Package card.
+  appendThreadEvent(lead.id, {
+    type: 'prompt',
+    id: 'r_1',
+    text: `[runcastle] Review worker "Review" handed back (worker ${review.id}). Findings: ${reported.map((f) => f.title).join('; ')}`,
+    source: 'runcastle',
+    display: { reviewPackage: { workerId: review.id, label: 'Review' } },
+  })
 
-    // Its handback in the lead's chat: the Review Package card.
-    appendThreadEvent(lead.id, {
-      type: 'prompt',
-      id: 'r_1',
-      text: `[runcastle] Review worker "Review" handed back (worker ${review.id}). Findings: ${reported.map((f) => f.title).join('; ')}`,
-      source: 'runcastle',
-      display: { reviewPackage: { workerId: review.id, label: 'Review' } },
-    })
+  // The lead's own last word before the human drives: the declaration sets
+  // the waiting reason to "ready to test", which is what puts it under Needs you.
+  await declareReady(ctx, feature.id, { scenarios: [] })
 
-    // The lead's own last word before the human drives: the declaration sets
-    // the waiting reason to "ready to test", which is what puts it under Needs you.
-    await declareReady(ctx, feature.id, { scenarios: [] })
-
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us. Closing alone
-    // is not enough: with drizzle's statements still open, bun defers the close
-    // and the process can exit with the rows only in the WAL.
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
-  }
-}
-
-try {
-  await main()
-} catch (e) {
-  console.error(`[feature-at-review] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`
+})

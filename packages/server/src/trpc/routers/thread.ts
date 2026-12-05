@@ -32,7 +32,7 @@ import { listThreads, projectThreadEntry, threadEvents, threadFileDiff, threadPa
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
-import { clearWait } from '../../services/waits'
+import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
 import { answerQuestion } from '../../services/questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
@@ -155,6 +155,22 @@ export const threadRouter = router({
       if (row.kind === 'worker') workerTypedTo(ctx, id)
       return sent
     }),
+
+  /**
+   * When what this chat waits on the human for began, or null: an open chat
+   * tells `seen` again when it moves, so a need runcastle raises on a chat the
+   * human is reading (the quiet alert, a failed wake) never dots it.
+   */
+  need: publicProcedure.input(threadId).query(({ ctx, input }): { since: number } | null => {
+    const need = waitOf(ctx, input.threadId)
+    return need ? { since: need.since } : null
+  }),
+  /**
+   * The human has this chat on screen (dots-go-when-you-ve-seen-them decisions
+   * 5, 6): what it waits on them for is seen, so its dots go up the tree. It
+   * answers nothing: the need stands until the agent or the human ends it.
+   */
+  seen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => ({ ok: markSeen(ctx, input.threadId) })),
 
   /** Stop the running turn (Stop, Esc). */
   stop: publicProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {

@@ -33,6 +33,7 @@ export function Shell() {
   useNeedsYouTitle(overviews)
   // The rail reads only what waits on you, which is all in the features in flight.
   const featureLists = overviews.map((o) => o?.active)
+  const chatsNeedYou = overviews.map((o) => o?.chatsNeedYou)
 
   let content
   let overlay: ReactNode = null
@@ -110,7 +111,7 @@ export function Shell() {
       {/* Desktop pings watch every project, so they live above any one of them. */}
       <NotificationsProvider>
         {/* The project rail (and its Alt+1…9) over every screen with a sidebar. */}
-        <ProjectRailProvider nav={nav} lists={featureLists}>
+        <ProjectRailProvider nav={nav} lists={featureLists} chatsNeedYou={chatsNeedYou}>
           <div className="h-full bg-canvas">
             {content}
             {overlay}

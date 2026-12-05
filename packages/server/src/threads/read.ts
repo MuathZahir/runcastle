@@ -31,7 +31,7 @@ import { withRelativePaths } from './acp-map'
 import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
-import { waitOf } from '../services/waits'
+import { seenAtOf, waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
 import { offMainFields } from '../services/epic-branch'
 import { busyOf } from '../services/busy'
@@ -401,10 +401,41 @@ export function questionsNeed(threadId: string): Need | null {
 
 /**
  * What the thread needs from the human: the newest of its agent's wait, its
- * open ask, its open routing card and its open pushed questions; null when nothing.
+ * open ask, its open routing card and its open pushed questions, with how it shows ({@link needLook});
+ * null when nothing. The newest is enough: a chat opened after it began was
+ * opened after every older one too.
  */
 export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | null {
-  return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id), questionsNeed(row.id)])
+  return needLook(ctx, newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id), questionsNeed(row.id)]))
+}
+
+/**
+ * A need with how the sidebar shows it (dots-go-when-you-ve-seen-them): `seen`
+ * once the human had its chat on screen after it began (decision 5), `busy`
+ * while its own chat has a turn running (decisions 4, 12). Neither ends the
+ * need: the quiet watch, the pings and the agents still read it as standing.
+ */
+export function needLook(ctx: AppCtx, need: Need | null): Need | null {
+  if (!need) return null
+  const seenAt = seenAtOf(ctx, need.threadId)
+  const seen = seenAt !== null && seenAt >= need.since
+  const busy = turnRuns(ctx, need.threadId)
+  return { ...need, ...(seen ? { seen: true } : {}), ...(busy ? { busy: true } : {}) }
+}
+
+/**
+ * Whether a turn of the chat runs on, past its need: its process is up and its
+ * log is mid-turn, with no question box, routing card or pushed question open
+ * (those are the need itself, waiting on the human mid-turn: pushed questions
+ * mark the chat at once while the agent works on,
+ * questions-arrive-while-the-agent-works decision 5). Background work after the turn
+ * ended does not count: the agent ended its turn on the question.
+ */
+function turnRuns(ctx: AppCtx, threadId: string): boolean {
+  if (!agentHost(ctx).isRunning(threadId) || !hasThreadLog(threadId)) return false
+  const { view, events } = foldedLog(threadId)
+  if (view.ask || view.routing || openQuestions(view.questions).length > 0) return false
+  return threadActivity(events, true, Date.now()) === 'turn'
 }
 
 /**
@@ -448,7 +479,7 @@ function freshEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEnt
     title: threadName(row, [], about),
     role: ROLE[row.kind],
     state: 'idle',
-    need: waitOf(ctx, row.id),
+    need: needLook(ctx, waitOf(ctx, row.id)),
     createdAt: row.createdAt ?? 0,
     updatedAt: row.createdAt ?? 0,
     runtime: row.runtime ?? DEFAULT_RUNTIME,
@@ -471,7 +502,7 @@ function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): Thre
     title: title ?? NEW_CHAT_NAME,
     role: ROLE[row.kind],
     state: 'idle',
-    need: waitOf(ctx, row.id),
+    need: needLook(ctx, waitOf(ctx, row.id)),
     createdAt: row.createdAt ?? 0,
     updatedAt: row.endedAt ?? row.createdAt ?? 0,
     runtime: row.runtime ?? DEFAULT_RUNTIME,

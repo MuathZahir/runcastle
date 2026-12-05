@@ -73,16 +73,19 @@ function reordered(before: Project[], ids: string[]): Project[] {
 export function ProjectRailProvider({
   nav,
   lists,
+  chatsNeedYou,
   children,
 }: {
   nav: ProjectNavApi
   /** `nav.projects`' features in flight, in the same order (from the tab title's overviews). */
   lists: readonly (FeatureListItem[] | undefined)[]
+  /** `nav.projects`' epic chats waiting on the human unseen, in the same order. */
+  chatsNeedYou: readonly (number | undefined)[]
   children: ReactNode
 }) {
   const projects = nav.projects
   const currentId = nav.currentProjectId
-  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId), [projects, lists, currentId])
+  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou), [projects, lists, currentId, chatsNeedYou])
 
   const queryClient = useOptimisticCache()
   // The drop in flight's change, to put back if the server refuses it.

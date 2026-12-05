@@ -88,6 +88,15 @@ describe('tabTitle', () => {
     expect(tabTitle([[feature(plan), feature(null)], [feature(plan)]])).toBe('(2) runcastle')
   })
 
+  it('counts only what the human has not opened, and nothing whose chat works (dots-go-when-you-ve-seen-them)', () => {
+    expect(tabTitle([[feature({ ...plan, seen: true }), feature({ ...plan, busy: true }), feature(plan)]])).toBe('(1) runcastle')
+  })
+
+  it('counts each project’s epic chats waiting unseen (decision 11)', () => {
+    expect(tabTitle([[feature(plan)], []], [1, 2])).toBe('(4) runcastle')
+    expect(tabTitle([[], []], [0, 0])).toBe('runcastle')
+  })
+
   it('reads plain at zero', () => {
     expect(tabTitle([[feature(null)], []])).toBe('runcastle')
     expect(tabTitle([])).toBe('runcastle')

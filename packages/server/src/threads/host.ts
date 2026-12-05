@@ -819,7 +819,9 @@ class Host implements AgentHost {
     const row = this.row(threadId)
     seedFromTranscript(this.ctx, threadId)
     if (opts.source === 'human') this.hook(() => this.lifecycle.humanPrompted?.(row))
-    if (opts.hold) return this.hold(threadId, input.text, opts.source, opts.display)
+    // Held, unless it is also steered and a turn runs: then it goes in now (a level change,
+    // level-changes-reach-the-lead decision 1).
+    if (opts.hold && !(opts.steer && this.threads.get(threadId)?.turn)) return this.hold(threadId, input.text, opts.source, opts.display)
     // While the account is over its usage limit, runcastle's own messages wait
     // instead of starting turns that fail: for the reset when the human chose to
     // carry on then, else for their next message (decision 25).

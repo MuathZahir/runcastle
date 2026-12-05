@@ -22,22 +22,16 @@
  * `SCENARIO_PROJECT` names a different project to seed (tests register a temp
  * repo under its own name).
  */
-import { randomBytes } from 'node:crypto'
-import { basename, resolve } from 'node:path'
 import type { Feature, WorkerKind, WorkerRow, WorkerStatus } from '../../../packages/core/src/schemas.ts'
 import type { PromptDisplay } from '../../../packages/core/src/thread.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { dbPath, worktreeDir } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
+import { worktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
-import { listProjects } from '../../../packages/server/src/services/projects.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
 import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, MINUTE, exchange, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
 /**
@@ -46,8 +40,6 @@ const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
  * decision 13.
  */
 const AT_WORK_ONLY = process.env.SCENARIO_WORKERS_AT_WORK === '1'
-const MODEL = 'claude-opus-5-5'
-const MINUTE = 60_000
 
 /** One seeded worker: what its row says, and the human's and its own first words. */
 interface SeededWorker {
@@ -119,28 +111,6 @@ const ALL_WORKERS: SeededWorker[] = [
 const WORKERS = AT_WORK_ONLY ? ALL_WORKERS.filter((w) => w.status === 'working') : ALL_WORKERS
 
 /**
- * Only ever the drive's own tree. Every path helper reads `RUNCASTLE_DATA_DIR`
- * lazily, so this check runs before the first one is called; unset, they would
- * fall back to the developer's real `~/.runcastle`.
- */
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) {
-    throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  }
-  return resolve(dir)
-}
-
-/** A finished exchange in a thread's log: the human's words, then the agent's answer. */
-function exchange(threadId: string, n: number, human: string, agent: string): void {
-  appendThreadEvent(threadId, { type: 'prompt', id: `p_${n}`, text: human, source: 'human' })
-  appendThreadEvent(threadId, { type: 'turn_started' })
-  appendThreadEvent(threadId, { type: 'agent_text', messageId: `m_${n}`, text: agent })
-  appendThreadEvent(threadId, { type: 'turn_ended', reason: 'end_turn' })
-}
-
-/**
  * A lead's turn that starts workers: its `start_worker` calls, its words, then a
  * `worker_started` event per worker, as the worker service appends them — the
  * chat folds them into one "Started N workers" card (calmer-worker-chats decision 6).
@@ -169,7 +139,7 @@ function seedWorker(ctx: AppCtx, feature: Feature, leadId: string, w: SeededWork
     featureId: feature.id,
     kind: 'worker',
     worktreePath: worktreeDir(feature.projectId, feature.slug),
-    model: { id: MODEL, runtime: 'claude-code' },
+    model: MODEL,
     openedBeside: leadId,
   })
   setSessionTitle(ctx, session.id, w.label)
@@ -189,7 +159,7 @@ function seedWorker(ctx: AppCtx, feature: Feature, leadId: string, w: SeededWork
       kind: w.kind,
       goal: w.purpose,
       doneWhen: w.kind === 'with-you' ? 'The human is happy with it' : 'Its tests pass',
-      model: MODEL,
+      model: MODEL.id,
       runtime: 'claude-code',
       startedBy: 'lead',
       status: w.status,
@@ -208,80 +178,55 @@ function seedWorker(ctx: AppCtx, feature: Feature, leadId: string, w: SeededWork
   return session.id
 }
 
-async function main(): Promise<void> {
-  process.env.RUNCASTLE_DATA_DIR = driveDataDir()
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
+await runScenario('feature-with-workers', async (ctx) => {
+  const project = registeredProject(ctx, PROJECT)
 
-    const project = listProjects(ctx).find(
-      (p) => p.name === PROJECT || basename(p.repoPath) === PROJECT,
-    )
-    if (!project) throw new Error(`${PROJECT} is not registered in this drive's data dir`)
+  const run = scenarioRun()
+  const feature = await createFeature(ctx, {
+    projectId: project.id,
+    title: AT_WORK_ONLY ? `Workers at work ${run}` : `Workers feature ${run}`,
+    oneLiner: AT_WORK_ONLY ? 'Seeded by the Lead replied, workers at work scenario.' : 'Seeded by the Feature with workers scenario.',
+  })
+  const worktree = worktreeDir(project.id, feature.slug)
+  const now = Date.now()
 
-    const run = process.env.RUNCASTLE_SCENARIO_RUN || randomBytes(3).toString('hex')
-    const feature = await createFeature(ctx, {
-      projectId: project.id,
-      title: AT_WORK_ONLY ? `Workers at work ${run}` : `Workers feature ${run}`,
-      oneLiner: AT_WORK_ONLY ? 'Seeded by the Lead replied, workers at work scenario.' : 'Seeded by the Feature with workers scenario.',
-    })
-    const worktree = worktreeDir(project.id, feature.slug)
-    const now = Date.now()
+  // The lead's chat: the plan the human said yes to, which started the workers.
+  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktree, model: MODEL })
+  markSessionEnded(ctx, lead.id)
+  const seeded = WORKERS.map((w) => ({ id: seedWorker(ctx, feature, lead.id, w, now), w }))
+  // The plan's turn started all but the newest; a later turn, after the handbacks, started that one.
+  const later = seeded.filter(({ w }) => w.startedLater)
+  leadStarts(
+    lead.id,
+    1,
+    'The plan looks right. Go.',
+    'Started the workers: the header and the thread list with you, the data changes on their own. I will land each handback as it comes.',
+    seeded.filter((s) => !later.includes(s)),
+  )
 
-    // The lead's chat: the plan the human said yes to, which started the workers.
-    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktree, model: { id: MODEL, runtime: 'claude-code' } })
-    markSessionEnded(ctx, lead.id)
-    const seeded = WORKERS.map((w) => ({ id: seedWorker(ctx, feature, lead.id, w, now), w }))
-    // The plan's turn started all but the newest; a later turn, after the handbacks, started that one.
-    const later = seeded.filter(({ w }) => w.startedLater)
-    leadStarts(
-      lead.id,
-      1,
-      'The plan looks right. Go.',
-      'Started the workers: the header and the thread list with you, the data changes on their own. I will land each handback as it comes.',
-      seeded.filter((s) => !later.includes(s)),
-    )
-
-    let line = 0
-    for (const { id, w } of seeded) {
-      if (w.handback) {
-        toLead(lead.id, ++line, `Worker "${w.label}" handed back.`, {
-          handback: { workerId: id, label: w.label, kind: w.kind, ...w.handback, threadId: id },
-        })
-      }
-      if (w.failure) {
-        toLead(lead.id, ++line, `Worker "${w.label}" failed: ${w.failure}`, {
-          workerFailed: { workerId: id, label: w.label, failure: w.failure },
-        })
-      }
+  let line = 0
+  for (const { id, w } of seeded) {
+    if (w.handback) {
+      toLead(lead.id, ++line, `Worker "${w.label}" handed back.`, {
+        handback: { workerId: id, label: w.label, kind: w.kind, ...w.handback, threadId: id },
+      })
     }
-    leadStarts(lead.id, 2, 'What about the empty page?', 'Started one more worker for the empty states; it waits for a slot.', later)
-
-    if (AT_WORK_ONLY) {
-      console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`)
-      return
+    if (w.failure) {
+      toLead(lead.id, ++line, `Worker "${w.label}" failed: ${w.failure}`, {
+        workerFailed: { workerId: id, label: w.label, failure: w.failure },
+      })
     }
-    // A side chat from before workers: listed in Done, read-only (decision 23).
-    const side = createSessionRow(ctx, { featureId: feature.id, kind: 'side', worktreePath: worktree, openedBeside: lead.id })
-    setSessionTitle(ctx, side.id, 'Why is the PDF font blurry?')
-    markSessionEnded(ctx, side.id)
-    exchange(side.id, 1, 'Why is the PDF font blurry?', 'The export rasterises at 72 dpi; rendering at 2x fixes it.')
-
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us. Closing alone
-    // is not enough: with drizzle's statements still open, bun defers the close
-    // and the process can exit with the rows only in the WAL.
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
   }
-}
+  leadStarts(lead.id, 2, 'What about the empty page?', 'Started one more worker for the empty states; it waits for a slot.', later)
 
-try {
-  await main()
-} catch (e) {
-  console.error(`[feature-with-workers] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  if (AT_WORK_ONLY) {
+    return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`
+  }
+  // A side chat from before workers: listed in Done, read-only (decision 23).
+  const side = createSessionRow(ctx, { featureId: feature.id, kind: 'side', worktreePath: worktree, openedBeside: lead.id })
+  setSessionTitle(ctx, side.id, 'Why is the PDF font blurry?')
+  markSessionEnded(ctx, side.id)
+  exchange(side.id, 1, 'Why is the PDF font blurry?', 'The export rasterises at 72 dpi; rendering at 2x fixes it.')
+
+  return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`
+})

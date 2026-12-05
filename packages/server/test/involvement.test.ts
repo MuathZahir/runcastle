@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DECIDED_WITHOUT_YOU_MARK, type Feature, type Project, readyToTestWhy, type ReviewFindingInput, type SessionRow } from '@runcastle/core'
 import { simpleGit, type SimpleGit } from 'simple-git'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
@@ -23,7 +23,7 @@ import { getWorker } from '../src/workers/service'
 import { withTempDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, seedHostReview, seedProject, tmpRepo } from './helpers/fixtures'
-import { createFakeAcp, FAKE_LAUNCH } from './support/fake-acp-agent'
+import { createFakeAcp, FAKE_LAUNCH, type FakeAcp } from './support/fake-acp-agent'
 import { promptsOf } from './support/thread-launch'
 
 /**
@@ -34,12 +34,14 @@ import { promptsOf } from './support/thread-launch'
 
 let ctx: AppCtx
 let host: AgentHost
+let fake: FakeAcp
 let restoreDataDir: () => void
 
 beforeEach(async () => {
   restoreDataDir = withTempDataDir()
   ctx = await makeTestCtx()
-  host = createAgentHost({ ctx, transport: createFakeAcp().transport, launch: FAKE_LAUNCH })
+  fake = createFakeAcp()
+  host = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH })
   setAgentHostForTests(host)
 })
 
@@ -122,6 +124,32 @@ describe('setInvolvement', () => {
     expect(prompt?.held).toBe(true)
     expect(prompt?.text).toContain('"Involve me in" to Nothing. From now on:')
     expect(prompt?.text).not.toContain('decide your open question')
+  })
+
+  it('tells a busy lead inside its running turn (level-changes-reach-the-lead decision 1)', async () => {
+    let release!: () => void
+    const released = new Promise<void>((r) => {
+      release = r
+    })
+    let heard = ''
+    fake.script.turn = async (t) => {
+      if (t.prompt[0].type === 'text' && t.prompt[0].text.startsWith('build')) {
+        const steer = await t.nextSteer()
+        heard = steer[0].type === 'text' ? steer[0].text : ''
+        await released
+      }
+    }
+    const f = seedFeature(ctx, projectId, { slug: 'cart' })
+    const lead = leadOf(f)
+    await host.prompt(lead.id, { text: 'build' }, { source: 'human' })
+    await vi.waitFor(() => expect(readThreadEvents(lead.id).some((e) => e.type === 'turn_started')).toBe(true))
+
+    await setInvolvement(ctx, f.id, 'nothing')
+
+    await vi.waitFor(() => expect(heard).toContain('"Involve me in" to Nothing. From now on:'))
+    expect(promptsOf(lead.id).at(-1)).toMatchObject({ steered: true })
+    expect(promptsOf(lead.id).at(-1)).not.toHaveProperty('held')
+    release()
   })
 
   it('leaves a notice row in the lead’s chat naming the level and what it now means', async () => {

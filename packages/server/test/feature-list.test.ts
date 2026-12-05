@@ -160,6 +160,6 @@ describe('feature.overview', () => {
 
   it('is empty for a project with no features', async () => {
     const ctx = await makeTestCtx()
-    expect(overview(ctx, seedProject(ctx).id)).toEqual({ total: 0, shipped: 0, active: [] })
+    expect(overview(ctx, seedProject(ctx).id)).toEqual({ total: 0, shipped: 0, active: [], chatsNeedYou: 0 })
   })
 })

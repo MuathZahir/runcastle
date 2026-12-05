@@ -6,6 +6,7 @@ import { trpc } from '../../trpc'
 import { useToast } from '../../lib/toast'
 import { subscribeInbox, takeFromInbox } from '../../lib/composer-inbox'
 import { useIsPhone } from '../../lib/use-phone'
+import { useMarkSeen } from '../../lib/use-mark-seen'
 import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner } from '../../ui'
@@ -142,6 +143,8 @@ export function ThreadColumn({
   const root = useRef<HTMLElement>(null)
   const { view } = t
   const onRuntime = t.runtime ?? runtime ?? 'claude-code'
+  // On screen, what this chat waits on the human for is seen: its dots go (dots-go-when-you-ve-seen-them).
+  useMarkSeen(threadId, root, `${view.state}:${view.ask?.id ?? ''}:${view.routing?.routingId ?? ''}`)
 
   // A crop from the design pane: its images join the next message, and the
   // composer takes focus so the human writes it there.

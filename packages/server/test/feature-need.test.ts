@@ -218,3 +218,93 @@ describe('an orchestrator chat', () => {
     expect(await need()).toBeNull()
   })
 })
+
+describe('seen and busy (dots-go-when-you-ve-seen-them)', () => {
+  /** Hold the clock at `at`, so a wait and the human's look can be ordered. */
+  const at = (ms: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(ms)
+  }
+  const epicEntry = (id: string) => listThreads(ctx, { projectId }).find((t) => t.id === id)
+
+  it('reads a wait unseen until its chat is opened, then seen and still standing', async () => {
+    at(1_000_000)
+    await call(leadId, 'wait_for_you', { why: 'Which coupon codes stack?' })
+    expect(await need()).not.toHaveProperty('seen')
+    at(1_000_500)
+    expect(await caller.thread.seen({ threadId: leadId })).toEqual({ ok: true })
+    expect(await need()).toMatchObject({ why: 'Which coupon codes stack?', seen: true })
+    expect(await listed()).toMatchObject({ seen: true })
+  })
+
+  it('reads a newer wait unseen again', async () => {
+    at(1_000_000)
+    await call(leadId, 'wait_for_you', { why: 'First question' })
+    await caller.thread.seen({ threadId: leadId })
+    at(1_002_000)
+    await call(leadId, 'wait_for_you', { why: 'Second question' })
+    expect(await need()).toMatchObject({ why: 'Second question' })
+    expect(await need()).not.toHaveProperty('seen')
+  })
+
+  it('answers false for a chat it does not know', async () => {
+    expect(await caller.thread.seen({ threadId: 'sess_nobody' })).toEqual({ ok: false })
+  })
+
+  it('reads a wait busy while its chat runs a turn, and not once the turn ends', async () => {
+    await call(leadId, 'wait_for_you', { why: 'Which coupon codes stack?' })
+    running.add(leadId)
+    appendThreadEvent(leadId, { type: 'turn_started' })
+    expect(await need()).toMatchObject({ why: 'Which coupon codes stack?', busy: true })
+    appendThreadEvent(leadId, { type: 'turn_ended', reason: 'end_turn' })
+    expect(await need()).not.toHaveProperty('busy')
+  })
+
+  it('never reads an open question busy: the agent waits on it mid-turn', async () => {
+    const side = createSessionRow(ctx, { featureId, kind: 'side', worktreePath: '/wt' }).id
+    running.add(side)
+    appendThreadEvent(side, { type: 'prompt', id: 'p1', text: 'push it', source: 'human' })
+    appendThreadEvent(side, { type: 'turn_started' })
+    appendThreadEvent(side, {
+      type: 'ask',
+      ask: { kind: 'question', id: 'ask_1', questions: [{ header: 'Remote', question: 'Push to which remote?', options: [{ label: 'origin' }, { label: 'fork' }], multiSelect: false }] },
+    })
+    expect(await need()).toMatchObject({ threadId: side })
+    expect(await need()).not.toHaveProperty('busy')
+  })
+
+  it('shows an unseen wait before a newer seen one, and a seen one before a busy one', async () => {
+    const worker = createSessionRow(ctx, { featureId, kind: 'side', worktreePath: '/wt' }).id
+    at(1_000_000)
+    setWait(ctx, worker, 'Which icon set?')
+    at(1_001_000)
+    await call(leadId, 'wait_for_you', { why: 'Which coupon codes stack?' })
+    await caller.thread.seen({ threadId: leadId })
+    expect(await need()).toMatchObject({ threadId: worker })
+    expect(await need()).not.toHaveProperty('seen')
+    await caller.thread.seen({ threadId: worker })
+    // Both seen: the newest.
+    expect(await need()).toMatchObject({ threadId: leadId, seen: true })
+    running.add(leadId)
+    appendThreadEvent(leadId, { type: 'turn_started' })
+    expect(await need()).toMatchObject({ threadId: worker, seen: true })
+  })
+
+  it('counts an epic chat’s unseen, idle wait on the project overview', async () => {
+    at(1_000_000)
+    const epic = createSessionRow(ctx, { projectId, kind: 'project', worktreePath: '/wt' })
+    appendThreadEvent(epic.id, { type: 'prompt', id: 'p1', text: 'plan the batch', source: 'human' })
+    appendThreadEvent(epic.id, { type: 'turn_started' })
+    expect((await call(epic.id, 'wait_for_you', { why: 'Start Coupons now?' })).isError).toBe(false)
+    // Its turn runs on past the call: working, not waiting.
+    running.add(epic.id)
+    expect(epicEntry(epic.id)?.need).toMatchObject({ busy: true })
+    expect((await caller.feature.overview({ projectId })).chatsNeedYou).toBe(0)
+    appendThreadEvent(epic.id, { type: 'turn_ended', reason: 'end_turn' })
+    expect((await caller.feature.overview({ projectId })).chatsNeedYou).toBe(1)
+    at(1_000_100)
+    await caller.thread.seen({ threadId: epic.id })
+    expect(epicEntry(epic.id)?.need).toMatchObject({ why: 'Start Coupons now?', seen: true })
+    expect((await caller.feature.overview({ projectId })).chatsNeedYou).toBe(0)
+  })
+})

@@ -617,6 +617,13 @@
       "when": 1796042008866,
       "tag": "0087_sessions_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 88,
+      "version": "6",
+      "when": 1796381485708,
+      "tag": "0088_sessions_seen_at",
+      "breakpoints": true
     }
   ]
 }
