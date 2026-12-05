@@ -173,8 +173,8 @@ export function QuestionSheet({
   const rec = recommended(q)
 
   return (
-    <section aria-label="The agent's questions" className={cx(DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'px-6 pt-4 pb-5')}>
-      <nav aria-label="Questions" className="flex h-7 items-center gap-4">
+    <section aria-label="The agent's questions" className={cx(DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'max-h-[min(640px,72dvh)] px-6 pt-4 pb-5')}>
+      <nav aria-label="Questions" className="flex h-7 shrink-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {multi &&
             entries.map((e, i) => (
@@ -211,7 +211,7 @@ export function QuestionSheet({
         <IconButton label="Back to the message box" {...(phone ? {} : { kbd: 'Esc' })} size="sm" icon={<IconChevronDown />} onClick={onClose} className="-mr-2" />
       </nav>
 
-      <div className={cx('min-h-0 overflow-y-auto', phone ? 'mt-3' : 'mt-4 max-h-[min(520px,58dvh)]')}>
+      <div className={cx('-mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
         <h3 className="m-0 text-lg font-semibold text-pretty text-text">{q.question}</h3>
         {q.context && <Markdown source={q.context} size="base" tone="secondary" className="mt-2" />}
 
@@ -245,7 +245,7 @@ export function QuestionSheet({
         )}
       </div>
 
-      <div className={cx('relative', q.options ? 'mt-4' : 'mt-6')}>
+      <div className={cx('relative shrink-0', q.options ? 'mt-4' : 'mt-6')}>
         <textarea
           ref={field}
           rows={1}
@@ -279,28 +279,18 @@ export function QuestionSheet({
         </span>
       </div>
 
-      {(answered || q.pick) && (
-        <p className="m-0 mt-2.5 text-sm text-text-tertiary">
-          {answered ? (
-            <>
-              You answered this; type to change it.{' '}
-              {rec && !sameAnswer(answered, rec) && (
-                <button type="button" onMouseDown={keepFocus} onClick={() => send(rec)} className={cx(BARE_BUTTON, LINK, 'cursor-pointer')}>
-                  Use the recommendation
-                </button>
-              )}
-            </>
-          ) : q.pick ? (
-            <>
-              <span className="text-text-secondary">Recommended</span>
-              {q.pick.why ? `: ${q.pick.why}` : '.'}
-              {q.options && ` Or type 1–${q.options.length}.`}
-            </>
-          ) : null}
+      {answered && (
+        <p className="m-0 mt-2.5 shrink-0 text-sm text-text-tertiary">
+          You answered this; type to change it.{' '}
+          {rec && !sameAnswer(answered, rec) && (
+            <button type="button" onMouseDown={keepFocus} onClick={() => send(rec)} className={cx(BARE_BUTTON, LINK, 'cursor-pointer')}>
+              Use the recommendation
+            </button>
+          )}
         </p>
       )}
 
-      <footer className={cx('flex items-center gap-4 text-xs text-text-tertiary', phone ? 'mt-3' : 'mt-5')}>
+      <footer className={cx('flex shrink-0 items-center gap-4 text-xs text-text-tertiary', phone ? 'mt-3' : 'mt-5')}>
         {!phone && multi && (
           <span className="flex items-center gap-1.5">
             <Kbd>←</Kbd>

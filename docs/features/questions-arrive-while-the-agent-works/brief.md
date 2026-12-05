@@ -74,3 +74,7 @@ Involve me in: Everything
 ### 7. The human can change an answer; the agent is told
 **Decision:** Answered and skipped questions stay reachable in the dock. The human can go back to one and answer it again, and the agent gets the new answer as a change, at once.
 **Why:** The human (2026-12-05): "we should also add the ability to go to an answered question and change the answer (which would send another notification to the agent that the answer was changed."
+
+### 8. The agent can remove a question, with a reason
+**Decision:** The agent can remove an open question that an answer (often a changed one) made pointless. It gives a one-line reason; the question leaves the sheet and the chat shows a line saying it was dropped and why. It cannot rewrite a question; it asks a new one instead. This narrows decision 6: the human still skips, and the agent can now also remove.
+**Why:** The human, once answers could change: "Maybe we do have to add a tool so the agent can remove questions now though." Asked again on 2026-12-05: "Yes, add the remove tool".
