@@ -18,7 +18,6 @@
  * epic has been merged to main there is nothing left to merge: a fresh drive
  * brings the button back.
  */
-import { spawnSync } from 'node:child_process'
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
@@ -27,18 +26,10 @@ import { projectSessions } from '../../../packages/server/src/launcher/sessions.
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { inCheckoutOf } from '../../../packages/server/src/services/git.ts'
 import { mergeFeatureFlow } from '../../../packages/server/src/services/merge.ts'
-import { demoProject, HOUR, runScenario, seedEpic } from '../_fixtures/drive-seed.ts'
+import { AUTHOR, demoProject, git, HOUR, runScenario, seedEpic } from '../_fixtures/drive-seed.ts'
 
 const NAME = 'epic-ahead-demo'
 const FEATURE = 'Pin a note'
-const AUTHOR = ['-c', 'user.name=Scenario', '-c', 'user.email=scenario@example.com']
-
-function git(cwd: string, args: string[]): void {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8' })
-  if (result.error) throw result.error
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`)
-}
-
 /** The epic's chat: the project's one orchestrator thread, seeded on the first run. */
 function epicChat(ctx: AppCtx, project: Project): string {
   const known = projectSessions(ctx, project.id, 'project')[0]

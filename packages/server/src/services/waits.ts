@@ -3,6 +3,7 @@ import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { sessions } from '../db/schema'
 import { emitForSession } from './events'
+import { publishTurn } from '../launcher/sessions'
 import { rowToSession } from './repo'
 
 /**
@@ -113,6 +114,30 @@ export function clearWait(ctx: AppCtx, sessionId: string, cause: WaitEnd): void 
     message: `no longer needs you (${WAIT_END_WORDS[cause]})`,
     data: { sessionId, cause, why: had.why },
   })
+}
+
+/**
+ * The human has the chat on screen now (dots-go-when-you-ve-seen-them decisions
+ * 5, 6): every need it holds from before now is seen, and its rolled-up dots
+ * go. It clears no need. It pushes the sidebar's reads like a turn change and
+ * writes no timeline row: opening a chat is not news, and a row would move the
+ * feature's last activity. False for an unknown chat.
+ */
+export function markSeen(ctx: AppCtx, sessionId: string): boolean {
+  const row = ctx.db
+    .update(sessions)
+    .set({ seenAt: Date.now() })
+    .where(eq(sessions.id, sessionId))
+    .returning({ id: sessions.id })
+    .get()
+  if (!row) return false
+  publishTurn(ctx, sessionId)
+  return true
+}
+
+/** When the human last had the chat on screen, or null when never (or an unknown chat). */
+export function seenAtOf(ctx: AppCtx, sessionId: string): number | null {
+  return ctx.db.select({ seenAt: sessions.seenAt }).from(sessions).where(eq(sessions.id, sessionId)).get()?.seenAt ?? null
 }
 
 /** Clear every wait on the feature's chats and workers: it was merged, archived or shelved (decision 19). */

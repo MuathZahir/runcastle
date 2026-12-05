@@ -6,7 +6,7 @@ import type { AppCtx } from '../src/db/types'
 import { createSessionRow, setLimitHold } from '../src/launcher/sessions'
 import { listByProject } from '../src/services/events'
 import { startQuietWatch, type QuietWatch } from '../src/services/quiet-watch'
-import { clearWait, SESSION_WAIT_CLEARED, SESSION_WAITING, setWait, waitOf } from '../src/services/waits'
+import { clearWait, markSeen, SESSION_WAIT_CLEARED, SESSION_WAITING, setWait, waitOf } from '../src/services/waits'
 import { setAgentHostForTests } from '../src/threads/host'
 import { seedThreadLog } from '../src/threads/log'
 import type { AgentHost } from '../src/threads/types'
@@ -188,6 +188,16 @@ describe('the quiet watcher', () => {
     const epic = epicChat()
     const { lead } = stoppedFeature('Search', epic)
     setWait(ctx, lead, 'Which model?')
+    start()
+    after(QUIET * 2)
+    expect(raised()).toHaveLength(0)
+  })
+
+  it('raises nothing while a wait the human has seen stands (dots-go-when-you-ve-seen-them decision 14)', () => {
+    const epic = epicChat()
+    const { lead } = stoppedFeature('Search', epic)
+    setWait(ctx, lead, 'Which model?')
+    markSeen(ctx, lead)
     start()
     after(QUIET * 2)
     expect(raised()).toHaveLength(0)

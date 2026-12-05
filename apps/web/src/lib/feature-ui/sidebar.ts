@@ -13,7 +13,21 @@ const draftState = (f: FeatureListItem): UnstartedState | null => unstartedState
  * needs anyone.
  */
 export function needsMe(f: Pick<FeatureListItem, 'status' | 'need'>): Need | null {
-  return f.status === 'active' ? (f.need ?? null) : null
+  return f.status === 'active' ? standingNeed(f.need) : null
+}
+
+/**
+ * A need as the sidebar shows it: none while its chat's turn runs, so a busy
+ * chat reads Working and its dot comes back when the turn ends with the
+ * question still open (dots-go-when-you-ve-seen-them decisions 4, 12).
+ */
+export function standingNeed(need: Need | null | undefined): Need | null {
+  return need && !need.busy ? need : null
+}
+
+/** A need the human has not looked at yet: it still lights its epic, its project and the counts (decisions 1, 8, 11). */
+export function unseenNeed(need: Need | null | undefined): boolean {
+  return !!standingNeed(need) && !need!.seen
 }
 
 /**

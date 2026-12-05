@@ -2,6 +2,7 @@ import { isReadyToTestWhy } from '@runcastle/core'
 import type { FeatureListItem } from './api'
 import type { ThreadEntry } from '@runcastle/core'
 import { isRouting } from './feature-ui/epics'
+import { standingNeed } from './feature-ui/sidebar'
 
 /**
  * The home's quick access (a-home-screen-worth-opening decisions 2, 9–13, 16):
@@ -37,11 +38,12 @@ export function homeGroups(
   notes: readonly { id: string; text: string; status: string; createdAt: number }[] = [],
 ): HomeGroup[] {
   const active = features.filter((f) => f.status === 'active')
-  const waiting = active.filter((f) => f.need && !isReadyToTestWhy(f.need.why))
-  const ready = active.filter((f) => f.need && isReadyToTestWhy(f.need.why))
+  // A need whose chat works reads working until the turn ends (dots-go-when-you-ve-seen-them decision 4).
+  const waiting = active.filter((f) => standingNeed(f.need) && !isReadyToTestWhy(f.need!.why))
+  const ready = active.filter((f) => standingNeed(f.need) && isReadyToTestWhy(f.need!.why))
   const projectChats = chats.filter((c) => c.role === 'project' && !c.closedAt)
   // An epic chat or a New chat whose card waits: the agent waits on an answer.
-  const waitingChats = projectChats.filter((c) => c.need && !c.hidden)
+  const waitingChats = projectChats.filter((c) => standingNeed(c.need) && !c.hidden)
   const since = (x: { need: { since: number } | null }) => -(x.need?.since ?? 0)
 
   const needs: HomeItem[] = [

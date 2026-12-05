@@ -414,6 +414,12 @@ export const sessions = sqliteTable('sessions', {
   waitSince: integer('wait_since'),
   waitBy: text('wait_by', { enum: ['agent', 'runcastle'] }),
   /**
+   * When the human last had this chat on screen, ms (dots-go-when-you-ve-seen-them
+   * decision 5): a need older than this is seen, and its rolled-up dots go. Null
+   * until first opened. It never clears a need.
+   */
+  seenAt: integer('seen_at'),
+  /**
    * A chat the account's usage limit stopped, held until it lifts
    * (a-usage-limit-never-strands-work decisions 3-5): when its wake fires (ms),
    * so a restart arms it again. Null when no limit holds the chat.

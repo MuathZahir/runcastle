@@ -11,6 +11,7 @@ import {
   type EpicIconId,
 } from "../lib/epic-look";
 import { orderEpicList, orderLone, type Epic } from "../lib/feature-ui/epics";
+import { standingNeed } from "../lib/feature-ui/sidebar";
 import { featureEpic } from "../lib/sidebar-threads";
 import type { Crumb } from "../ui/page";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
@@ -24,7 +25,7 @@ import {
   EpicCardBody,
   EpicFeature,
   LONE_NEED_VARS,
-  NeedMark,
+  NeedDot,
   needCount,
 } from "./SidebarEpicFeatures";
 
@@ -112,7 +113,8 @@ export function epicCrumb(
  * Working, Waiting for the usage limit · resumes 14:05, or nothing.
  */
 function epicWords(chat: ThreadEntry): string | null {
-  if (chat.need) return `Needs you · ${chat.need.why}`;
+  const need = standingNeed(chat.need);
+  if (need) return `Needs you · ${need.why}`;
   if (chat.state === "working") return "Working";
   if (epicHeld(chat)) return usageLimitWords(chat.limitUntil);
   return null;
@@ -120,7 +122,7 @@ function epicWords(chat: ThreadEntry): string | null {
 
 /** The usage limit holds the epic's chat, and nothing outranks it: it neither asks nor works. */
 function epicHeld(chat: ThreadEntry): boolean {
-  return chat.limitUntil !== undefined && !chat.need && chat.state !== "working";
+  return chat.limitUntil !== undefined && !standingNeed(chat.need) && chat.state !== "working";
 }
 
 /**
@@ -141,7 +143,7 @@ export function SidebarEpicRow({
   actions?: FeatureAction[];
 }) {
   const words = epicWords(chat);
-  const asking = !!chat.need;
+  const asking = !!standingNeed(chat.need);
   return (
     <div
       data-epic={chat.id}
@@ -275,7 +277,7 @@ export function SidebarEpicCard({
   children?: ReactNode;
 }) {
   const doing = epicWords(chat);
-  const asking = !!chat.need;
+  const need = standingNeed(chat.need);
   const working = chat.state === "working";
   const showCount = waiting > 0;
   return (
@@ -311,14 +313,15 @@ export function SidebarEpicCard({
             <span className="min-w-0 flex-1 truncate text-md font-semibold tracking-tight text-text">
               {chat.title}
             </span>
-            {asking && (
+            {need && (
+              // The same dot a feature row wears (dots-go-when-you-ve-seen-them decision 3), in place of the chat icon.
               <span
                 className={cx(
-                  "inline-flex transition-opacity duration-(--dur-1)",
+                  "inline-flex size-4 items-center justify-center transition-opacity duration-(--dur-1) [--need:var(--epic,var(--color-text-secondary))]",
                   actions.length > 0 && CONCEAL,
                 )}
               >
-                <NeedMark kind="question" soft />
+                <NeedDot label="Asks you" seen={!!need.seen} />
               </span>
             )}
             {epicHeld(chat) && (

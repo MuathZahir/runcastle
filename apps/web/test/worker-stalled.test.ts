@@ -66,6 +66,12 @@ describe('the status a worker shows', () => {
     expect(shownWorkerStatus({ status, need: need ? NEED : null, turnRunning })).toBe(shown)
   })
 
+  it('reads Working, not Needs you, while its need’s chat runs a turn (dots-go-when-you-ve-seen-them decision 4)', () => {
+    expect(shownWorkerStatus({ status: 'working', need: { ...NEED, busy: true }, turnRunning: true })).toBe('working')
+    const seen: Need = { ...NEED, seen: true }
+    expect(shownWorkerStatus({ status: 'working', need: seen, turnRunning: false })).toBe('needs-you')
+  })
+
   it('reads a working worker with no turn flag as Idle, never Working', () => {
     expect(shownWorkerStatus({ status: 'working' })).toBe('idle')
   })

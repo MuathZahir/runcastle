@@ -65,9 +65,9 @@ import {
   requireProjectById,
   rowToFeature,
 } from './repo'
-import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread } from '../launcher/sessions'
+import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
 import { endSession } from '../pty/end-session'
-import { leadState, seedFromTranscript } from '../threads/read'
+import { leadState, seedFromTranscript, threadNeed } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
@@ -147,6 +147,13 @@ export interface FeatureOverview {
   shipped: number
   /** The active features' list rows, in the list's order. */
   active: FeatureListItem[]
+  /**
+   * How many of its epic chats wait on the human for something they have not
+   * yet opened, and not while the chat's own turn runs
+   * (dots-go-when-you-ve-seen-them decision 11): the rail and the tab title
+   * light for these as for a feature.
+   */
+  chatsNeedYou: number
 }
 
 export interface FeatureFull {
@@ -611,6 +618,11 @@ export function overview(ctx: AppCtx, projectId: string): FeatureOverview {
     total: Number(counts?.total ?? 0),
     shipped: Number(counts?.shipped ?? 0),
     active: list(ctx, projectId, { activeOnly: true }),
+    chatsNeedYou: projectSessions(ctx, projectId, 'project').filter((row) => {
+      if (row.hidden || row.archivedAt) return false
+      const need = threadNeed(ctx, row)
+      return !!need && !need.seen && !need.busy
+    }).length,
   }
 }
 

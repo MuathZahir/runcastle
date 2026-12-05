@@ -1072,11 +1072,31 @@ describe('claudeRuntime.acpLaunch', () => {
     }
   })
 
+  it('sets the same window and switch for a worker, over the human\'s own settings (workers-compact-like-leads)', async () => {
+    const sess = session({ id: 'sess_acp_worker', kind: 'worker' })
+    created.push(sess.id)
+    const spec = await claudeRuntime.acpLaunch!({
+      session: sess,
+      project,
+      config,
+      feature: feature(),
+      worktreePath: 'C:\\wt\\dark-mode',
+      serverUrl: 'http://localhost:4512',
+      model: 'claude-sonnet-5',
+    })
+    expect(spec.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000')
+    expect(JSON.parse(readFileSync(join(sessionDir(sess.id), 'settings.json'), 'utf8')).autoCompactEnabled).toBe(true)
+  })
+
   it('gives an orchestrator chat the same mid-turn compaction window as a lead (agents-are-woken-only-when-it-matters decision 26)', () => {
     expect(autoCompactWindow({ kind: 'project', featureId: null })).toBe(200_000)
     expect(autoCompactWindow({ kind: 'chat', featureId: 'feat' })).toBe(200_000)
     expect(autoCompactWindow({ kind: 'side', featureId: 'feat' })).toBeUndefined()
     expect(autoCompactWindow({ kind: 'qa', featureId: 'feat' })).toBeUndefined()
+  })
+
+  it('gives every worker the same ceiling as a lead (workers-compact-like-leads)', () => {
+    expect(autoCompactWindow({ kind: 'worker', featureId: 'feat' })).toBe(200_000)
   })
 
   it('carries the model, the permission mode, the briefing files, prompt suggestions, file checkpoints and the background task set in the session _meta', async () => {
@@ -1234,9 +1254,10 @@ describe('codexRuntime.writeArtifacts', () => {
     expect(toml).toContain('http_headers = { "X-Runcastle-Session" = "sess_codex_chat" }')
   })
 
-  it("gives only a feature's lead the auto-compact limit", () => {
+  it("gives a feature's lead and its workers the auto-compact limit, and not side or qa sessions", () => {
     const render = (kind: SessionKind) => renderCodexConfig({ session: session({ id: `sess_codex_${kind}`, kind }), config, model: 'gpt-5.6-sol', worktreePath: worktree })
     expect(render('chat')).toContain('model_auto_compact_token_limit = 200000')
+    expect(render('worker')).toContain('model_auto_compact_token_limit = 200000')
     expect(render('side')).not.toContain('model_auto_compact_token_limit')
     expect(render('qa')).not.toContain('model_auto_compact_token_limit')
   })

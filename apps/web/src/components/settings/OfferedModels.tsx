@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { type FocusEvent, useEffect, useState } from 'react'
 import { AGENT_RUNTIMES, type AgentRuntime } from '@runcastle/core'
 import { IconPlus, IconRefresh, IconTrash, IconUndo, IconX } from '../../icons'
 import { RUNTIME_LABEL } from '../../lib/settings'
@@ -166,34 +166,51 @@ function OfferedRow({
   )
 }
 
-/** The last row, always open: a note and a model offer it. */
+/**
+ * The last row, always open: a model and a note offer it, saved on their own
+ * like every other row (picking-a-model-adds-it) — on leaving the note, on
+ * Enter, or on picking the model once the note is written. No button to miss.
+ */
 function AddRow({ models, onAdd, first }: { models: TableModel[]; onAdd: (entry: OfferedModel) => void; first: boolean }) {
   const [note, setNote] = useState('')
   const [id, setId] = useState('')
-  const ready = note.trim() !== '' && id !== ''
-  const add = () => {
-    if (!ready) return
-    onAdd({ id, note: note.trim() })
+  const add = (model: string, text: string) => {
+    if (model === '' || text.trim() === '') return
+    onAdd({ id: model, note: text.trim() })
     setNote('')
     setId('')
   }
+  const pick = (model: string) => {
+    setId(model)
+    add(model, note)
+  }
+  // Leaving the row saves it; moving between its note, its picker and the
+  // picker's open list does not, so the model can still change after the note.
+  const leave = (e: FocusEvent<HTMLDivElement>) => {
+    const to = e.relatedTarget
+    if (to && (e.currentTarget.contains(to) || to.closest('[role="listbox"]'))) return
+    add(id, note)
+  }
+  // A picked model waits only on its note: say so where the note goes.
+  const placeholder =
+    id !== '' ? 'Add a note to offer it' : first ? 'When should agents use it? e.g. “Simple, mechanical work”' : 'When should agents use it?'
   return (
-    <div className={cx(ROW, 'group min-h-12 border-b border-border px-2 py-1.5')}>
+    <div className={cx(ROW, 'group min-h-12 border-b border-border px-2 py-1.5')} onBlur={leave}>
       <span className="-ml-2 min-w-0">
-        <ModelPicker label="Model to offer" value={id} models={models} placeholder={first ? 'Choose a model' : 'Offer another model'} onPick={setId} />
+        <ModelPicker label="Model to offer" value={id} models={models} placeholder={first ? 'Choose a model' : 'Offer another model'} onPick={pick} />
       </span>
       <span className="col-span-3 flex min-w-0 items-center pl-2">
         <input
           type="text"
           aria-label="When agents should use it"
-          placeholder={first ? 'When should agents use it? e.g. “Simple, mechanical work”' : 'When should agents use it?'}
+          placeholder={placeholder}
           className={NOTE_INPUT}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && add()}
+          onKeyDown={(e) => e.key === 'Enter' && add(id, note)}
         />
       </span>
-      <IconButton label="Offer to agents" size="sm" icon={<IconPlus />} disabled={!ready} onClick={add} />
+      <span aria-hidden />
     </div>
   )
 }
