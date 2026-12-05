@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { trpc } from '../trpc'
 import { EMPTY_THREAD_VIEW, foldThread, keepItemIdentity } from './chat-thread'
-import type { Ask, AskAnswer, Attachment, DiffLine, Effort, FoldSeed, ModelChoice, ThreadEvent, ThreadItem, ThreadView } from './chat-thread'
+import type { Ask, AskAnswer, Attachment, DiffLine, Effort, FoldSeed, ModelChoice, QuestionAnswer, ThreadEvent, ThreadItem, ThreadView } from './chat-thread'
 import { flushDraft, readDraft, writeDraft } from './drafts'
 import { refetchOnFocus, useLivePoll } from './live'
 import { attachmentsAt, loadAttachments, moveAttachments, pendingAttachment, subscribeAttachments, updateAttachments } from './pending-attachments'
@@ -494,6 +494,7 @@ export function useThread({
   const onError = (e: { message: string }) => toast.push(e.message)
   const stopM = trpc.thread.stop.useMutation({ onError })
   const answerM = trpc.thread.answer.useMutation({ onError })
+  const answerQuestionM = trpc.thread.answerQuestion.useMutation({ onError })
   // Refused while the agent works: the human is told so.
   const compactM = trpc.thread.compact.useMutation({ onError })
   // The controls: a runtime that cannot rewind or branch leaves the thread as
@@ -534,6 +535,10 @@ export function useThread({
     },
     answer: (ask: Ask, answer: AskAnswer) => {
       if (threadId) answerM.mutate({ threadId, askId: ask.id, answer })
+    },
+    /** Answer, skip or change the answer to a question the agent pushed: the agent is told at once. */
+    answerQuestion: (questionId: string, answer: QuestionAnswer) => {
+      if (threadId) answerQuestionM.mutate({ threadId, questionId, answer })
     },
     /** The runtime the thread is on, or would start on; unknown until the models are read. */
     runtime: modelsQ.data?.runtime,

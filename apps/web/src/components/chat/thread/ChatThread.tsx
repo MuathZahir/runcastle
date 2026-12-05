@@ -471,6 +471,27 @@ function Item({
       )
     case 'error':
       return <ThreadError>{item.message}</ThreadError>
+    // Pushed questions' lines (questions-arrive-while-the-agent-works): the answer
+    // the agent got, and a question it dropped, with its reason.
+    case 'question_answered':
+      return (
+        <p className="m-0 flex min-w-0 items-center gap-1.5 text-sm text-text-tertiary">
+          {item.skipped ? <IconX size={14} className="shrink-0 text-icon" /> : <IconCheck size={14} className="shrink-0 text-icon" />}
+          <span className="min-w-0 max-w-[50%] shrink-0 truncate">
+            {item.title}
+            {item.changed ? ', changed:' : ':'}
+          </span>
+          <span className="min-w-0 truncate text-text-secondary">{item.answer}</span>
+        </p>
+      )
+    case 'question_removed':
+      return (
+        <p className="m-0 flex min-w-0 items-center gap-1.5 text-sm text-text-tertiary">
+          <IconX size={14} className="shrink-0 text-icon" />
+          <span className="min-w-0 max-w-[50%] shrink-0 truncate">Dropped “{item.title}”</span>
+          <span className="min-w-0 truncate text-text-secondary">{item.reason}</span>
+        </p>
+      )
     case 'notice':
       return <Divider>{item.setting ? <NoticeWithSetting text={item.text} setting={item.setting} /> : item.text}</Divider>
   }

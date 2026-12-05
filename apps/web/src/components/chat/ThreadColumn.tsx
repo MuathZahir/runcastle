@@ -10,6 +10,7 @@ import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
+import { QuestionPill, QuestionSheet, QuestionsFooter, isOpenShortcut, useQuestionSheet } from './thread/QuestionsDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
 import { ContextMeter, ModelControls, PlanStrip, SubagentLine } from './thread/ComposerParts'
@@ -180,6 +181,36 @@ export function ThreadColumn({
   const [held, setHeld] = useState<{ threadId: string; card: RoutingCardView } | null>(null)
   const card = routing && threadId ? (view.routing ?? (held?.threadId === threadId ? held.card : undefined)) : undefined
   const docked = !!ask || !!card
+  // Questions the agent pushed while it works (questions-arrive-while-the-agent-works):
+  // a sheet in the message box's place, or a pill over it. An ask, a routing card
+  // or a closed chat comes first.
+  const messageBox = () => root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+  const asked = useQuestionSheet({
+    threadId,
+    ready: !t.loading,
+    questions: view.questions,
+    onAnswer: t.answerQuestion,
+    messageBox,
+    phone,
+  })
+  const questionsHere = !docked && !closed && asked.entries.length > 0
+  const sheetShown = questionsHere && asked.shown
+  const reopen = useRef<(() => void) | null>(null)
+  reopen.current = questionsHere && !asked.shown ? asked.open : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!reopen.current || !isOpenShortcut(e)) return
+      // The column the focus is in, or the first column when the focus is nowhere.
+      const el = root.current
+      const focus = document.activeElement
+      const here = el && (el.contains(focus) || ((!focus || focus === document.body) && document.querySelector('[data-thread-column]') === el))
+      if (!here) return
+      e.preventDefault()
+      reopen.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const footer = closed && !docked ? (
     closed
   ) : card && !ask ? (
@@ -218,6 +249,7 @@ export function ThreadColumn({
       />
     )
   ) : (
+    withQuestions(
     <DraftComposer
       draftAt={t.draftAt}
       threadId={threadId}
@@ -266,8 +298,30 @@ export function ThreadColumn({
           />
         )
       }
-    />
+    />,
+    )
   )
+
+  function withQuestions(box: ReactNode) {
+    if (!questionsHere) return box
+    return (
+      <QuestionsFooter
+        open={sheetShown}
+        pill={<QuestionPill entries={asked.entries} phone={phone} onOpen={asked.open} />}
+        sheet={
+          <QuestionSheet
+            entries={asked.entries}
+            at={asked.at}
+            onAt={asked.setAt}
+            onAnswer={asked.answer}
+            onClose={asked.close}
+            phone={phone}
+          />
+        }
+        box={box}
+      />
+    )
+  }
 
   // The message actions stay the same functions from render to render, so the
   // memoised transcript is not redrawn for them.
@@ -311,10 +365,10 @@ export function ThreadColumn({
           footer={
             <div className="flex flex-col gap-1.5">
               {children && <div className="mb-0.5 empty:hidden">{children}</div>}
-              {!docked && !closed && composerStrip}
+              {!docked && !closed && !sheetShown && composerStrip}
               {footer}
               {card && !ask && <span className="px-4 text-xs text-text-tertiary">Nothing moves until you accept</span>}
-              {!docked && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
+              {!docked && !sheetShown && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
           }
         />

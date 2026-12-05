@@ -13,7 +13,9 @@ import { SESSION_WAIT_CLEARED, SESSION_WAITING } from './waits'
  * `feature.needs_you` `{ why, threadId, by, featureId }`, emitted once each time
  * a chat — a lead, a worker, an orchestrator chat — enters a need it was not
  * in: its agent's wait, or an open question box. Never on
- * a re-read, an unchanged need, or at boot.
+ * a re-read, an unchanged need, or at boot. Never for a quiet need either
+ * (open pushed questions): `questionsTurnEnded` emits for those, once the agent
+ * has stopped.
  */
 export { FEATURE_NEEDS_YOU }
 
@@ -48,6 +50,9 @@ export function startNeedWatch(ctx: AppCtx): NeedWatch {
     try {
       const row = getSessionRow(ctx, sessionId)
       const need = row ? threadNeed(ctx, row) : null
+      // A quiet need (open pushed questions) pings nobody here and is not a need the chat
+      // "entered": what was last pinged for stays, so a wait it covers does not ping twice.
+      if (need?.quiet) return
       const key = keyOf(need)
       const prev = seen.get(sessionId) ?? null
       seen.set(sessionId, key)

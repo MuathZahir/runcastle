@@ -7,6 +7,7 @@ import {
   lastTurnAnsweredHuman,
   newestNeed,
   type Need,
+  openQuestions,
   outsideCompactions,
   threadActivity,
   type SessionKind,
@@ -15,6 +16,7 @@ import {
   type ThreadEvent,
   type ThreadPage,
   threadPage,
+  type ThreadQuestion,
   type ThreadView,
   withoutDiffLines,
 } from '@runcastle/core'
@@ -374,9 +376,35 @@ export function routingNeed(ctx: AppCtx, threadId: string): Need | null {
   return { why: ROUTING_NEED_WHY, since, threadId, by: 'agent' }
 }
 
-/** What the thread needs from the human: the newest of its agent's wait, its open ask and its open routing card; null when nothing. */
+/** The questions the agent pushed in the thread, in push order, each with its current answer; none for a thread with no log. */
+export function threadQuestions(threadId: string): ThreadQuestion[] {
+  return hasThreadLog(threadId) ? foldedLog(threadId).view.questions : []
+}
+
+/** The line open pushed questions mark their chat with: their count. */
+export function questionsWhy(open: number): string {
+  return open === 1 ? '1 question' : `${open} questions`
+}
+
+/**
+ * The thread's open pushed questions, as a need
+ * (questions-arrive-while-the-agent-works decision 5): from the first push the
+ * chat reads as needing the human, with the count, until none is open. It is
+ * quiet: the watch never pings for it, since the agent may still be working;
+ * the ping comes when its turn ends with questions open (`questionsTurnEnded`).
+ */
+export function questionsNeed(threadId: string): Need | null {
+  const open = openQuestions(threadQuestions(threadId))
+  if (open.length === 0) return null
+  return { why: questionsWhy(open.length), since: Math.max(...open.map((q) => q.at)), threadId, by: 'agent', quiet: true }
+}
+
+/**
+ * What the thread needs from the human: the newest of its agent's wait, its
+ * open ask, its open routing card and its open pushed questions; null when nothing.
+ */
 export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | null {
-  return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id)])
+  return newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id), questionsNeed(row.id)])
 }
 
 /**

@@ -225,6 +225,8 @@ export function RuncastleDisplay({
     const h = display.featureHandback
     return <FeatureHandbackCard title={find(h.featureId)?.title ?? h.title} state={h.state} summary={h.summary} onOpenFeature={() => open(h.featureId)} />
   }
+  // An answer to a pushed question is no message: the fold shows its own line instead.
+  if ('question' in display) return null
   return (
     <div className="flex min-w-0 flex-col gap-3">
       {display.orchestrator.map((message, i) => (

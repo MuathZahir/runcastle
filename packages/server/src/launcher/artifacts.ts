@@ -806,6 +806,9 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
   'mcp__runcastle__name_epic',
   'mcp__runcastle__propose_routing',
+  // Pushed questions: the agent asks and works on, so a prompt here would stop the very thing it is for.
+  'mcp__runcastle__push_question',
+  'mcp__runcastle__remove_question',
 ]
 
 /**
@@ -887,6 +890,16 @@ export function entrySkillDenyRules(kind?: SessionKind): string[] {
     `Skill(runcastle:${skill})`,
     `Skill(runcastle:${skill} *)`,
   ])
+}
+
+/**
+ * Claude Code's built-in question tool, denied to a feature's lead and an
+ * orchestrator (questions-arrive-while-the-agent-works decision 9): it stops
+ * the agent until the human answers, and `push_question` is their one way to
+ * ask. Every other kind keeps it.
+ */
+export function askDenyRules(kind?: SessionKind): string[] {
+  return kind === 'chat' || kind === 'project' ? ['AskUserQuestion'] : []
 }
 
 /**
@@ -995,7 +1008,7 @@ export function renderSettings(
         // chat reads the path typed into it without a prompt.
         ...(cropsDir ? [skillPackReadRule(cropsDir)] : []),
       ],
-      deny: [...entrySkillDenyRules(kind), ...CROSS_SESSION_DENY_RULES],
+      deny: [...entrySkillDenyRules(kind), ...CROSS_SESSION_DENY_RULES, ...askDenyRules(kind)],
     },
     hooks: {
       SessionStart: SESSION_START_SOURCES.map((source) => ({
