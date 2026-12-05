@@ -78,3 +78,7 @@ Involve me in: Everything
 ### 8. The agent can remove a question, with a reason
 **Decision:** The agent can remove an open question that an answer (often a changed one) made pointless. It gives a one-line reason; the question leaves the sheet and the chat shows a line saying it was dropped and why. It cannot rewrite a question; it asks a new one instead. This narrows decision 6: the human still skips, and the agent can now also remove.
 **Why:** The human, once answers could change: "Maybe we do have to add a tool so the agent can remove questions now though." Asked again on 2026-12-05: "Yes, add the remove tool".
+
+### 9. Pushing is the one way leads and orchestrators ask
+**Decision:** For feature leads and orchestrators, the push-question tool replaces both Claude Code's built-in question tool (blocked in their sessions) and the habit of writing a question in the reply and raising "needs you". The skills' "one question at a time" rule is reworded to push questions. The "needs you" flag stays for waits that are not questions (try a drive, approve a design); the old choice dock stays for permission prompts and other tools' forms.
+**Why:** One way to ask, and none of them stops the agent. The human: "Yes" (2026-12-05).
