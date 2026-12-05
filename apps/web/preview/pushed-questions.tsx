@@ -48,8 +48,8 @@ const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'one', label: 'One question', hint: 'The agent pushed a question and keeps working. Enter takes its recommendation; type to answer your own way.' },
   { key: 'several', label: 'Several', hint: 'Four open. Each answer reaches the agent at once and moves you to the next open one; a new question arrives a moment after the first.' },
   { key: 'stopped', label: 'Agent stopped', hint: 'It ran out of work with three open: the chat is marked and your phone pinged.' },
-  { key: 'choices', label: 'One of a few', hint: 'Numbered choices: ↑ ↓ or a digit moves the highlight, which starts on the recommendation; Enter sends it.' },
-  { key: 'review', label: 'Changing an answer', hint: 'Two answered, one skipped, one open. You went back to change one: type, or ↑ to the recommendation and Enter. The agent is told it changed.' },
+  { key: 'choices', label: 'One of a few', hint: 'Numbered choices: click one, or type its number and Enter. Empty, Enter takes the recommendation.' },
+  { key: 'review', label: 'Changing an answer', hint: 'Two answered, one skipped, one open. You went back to change one: type a new answer and Enter. The agent is told it changed.' },
   { key: 'typing', label: 'Writing a message', hint: 'You closed the questions (Esc) to write a message: the pill holds them. A new one arrives and waits there. ⌘↑ / Ctrl+↑ or a click opens them again.' },
   { key: 'phone', label: 'Phone', hint: 'Several questions at 390px: tap a choice, or type and send.' },
 ]
@@ -121,7 +121,7 @@ function ChatColumn({ state }: { state: StateKey }) {
 
   const close = () => {
     setOpened(false)
-    if (!phone) window.setTimeout(() => box.current?.focus({ preventScroll: true }), 320)
+    if (!phone) requestAnimationFrame(() => box.current?.focus({ preventScroll: true }))
   }
 
   const arrive = (q: PushedQuestion) => {
