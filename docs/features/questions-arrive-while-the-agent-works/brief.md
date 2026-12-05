@@ -96,3 +96,16 @@ Involve me in: Everything
 - The agent's reason for its pick goes in the question's context. The tool has no separate reason field, since the approved sheet shows no "Recommended" line and a field nobody sees would be wasted words.
 - The UI's state lives in `useQuestionSheet` (`apps/web/src/components/chat/thread/QuestionsDock.tsx`); `ThreadColumn` puts the sheet or the pill around the message box, after asks, routing cards and closed chats.
 - Scenario: `.runcastle/scenarios/chat/questions-waiting.ts`, a feature whose lead stopped with three questions open.
+
+## Review summary
+
+- Shipped: 2026-12-05
+- 21 commits · 39 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The agent's reason for its recommendation is never shown to the human** (defect, medium) — fixed: a16d4542: the human removed the "Recommended: why" line from the approved sheet, so the reason now goes in the question's context. push_question has no separate why field any more, and its context description asks for the pick's reason.
+- **The pill says "All 4 answered" when one of the four was skipped** (defect, low) — fixed: a16d4542: the pill reads "3 answered, 1 skipped" (or "All N skipped") when skips are among them.
+- **No scenario reaches a listed chat with questions waiting, so the sidebar's "needs you · 3 questions" can't be seen** (observation, low) — open
