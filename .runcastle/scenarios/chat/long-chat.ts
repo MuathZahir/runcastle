@@ -14,29 +14,14 @@
  *
  * `SCENARIO_PROJECT` names a different project to seed.
  */
-import { randomBytes } from 'node:crypto'
-import { basename, resolve } from 'node:path'
 import type { FileChange, ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
-import { dbPath } from '../../../packages/core/src/paths.ts'
-import { loadConfig } from '../../../packages/core/src/config-load.ts'
-import { createDb } from '../../../packages/server/src/db/client.ts'
-import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
-import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
-import { listProjects } from '../../../packages/server/src/services/projects.ts'
 import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
-import { DRIVE_PREFIX, isDriveDataDir } from '../../drive-dir.ts'
+import { MODEL, HOUR, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
-const MODEL = { id: 'claude-opus-5-5', label: 'Opus 5.5' }
+const MODEL_LABEL = 'Opus 5.5'
 const TURNS = 120
-
-function driveDataDir(): string {
-  const dir = process.env.RUNCASTLE_DATA_DIR
-  if (!dir) throw new Error('RUNCASTLE_DATA_DIR is not set — run this inside a test drive')
-  if (!isDriveDataDir(resolve(dir))) throw new Error(`refusing to seed ${resolve(dir)} — not a ${DRIVE_PREFIX}* data dir`)
-  return resolve(dir)
-}
 
 /** One numbered turn, `k` from 1. */
 function turn(k: number): ThreadEventBody[] {
@@ -59,43 +44,24 @@ function turn(k: number): ThreadEventBody[] {
   ]
 }
 
-async function main(): Promise<void> {
-  process.env.RUNCASTLE_DATA_DIR = driveDataDir()
-  const db = createDb(dbPath())
-  try {
-    runMigrations(db)
-    const ctx: AppCtx = { db, config: loadConfig() }
-    const project = listProjects(ctx).find((p) => p.name === PROJECT || basename(p.repoPath) === PROJECT)
-    if (!project) throw new Error(`${PROJECT} is not registered in this drive's data dir`)
+await runScenario('long-chat', async (ctx) => {
+  const project = registeredProject(ctx, PROJECT)
 
-    const run = process.env.RUNCASTLE_SCENARIO_RUN || randomBytes(3).toString('hex')
-    const chat = createSessionRow(ctx, {
-      projectId: project.id,
-      kind: 'project',
-      worktreePath: project.repoPath,
-      model: { id: MODEL.id, runtime: 'claude-code' },
-    })
-    setSessionTitle(ctx, chat.id, `Long chat ${run}`)
-    markSessionEnded(ctx, chat.id)
+  const run = scenarioRun()
+  const chat = createSessionRow(ctx, {
+    projectId: project.id,
+    kind: 'project',
+    worktreePath: project.repoPath,
+    model: MODEL,
+  })
+  setSessionTitle(ctx, chat.id, `Long chat ${run}`)
+  markSessionEnded(ctx, chat.id)
 
-    const bodies: ThreadEventBody[] = [{ type: 'model', model: MODEL.id, label: MODEL.label }]
-    for (let k = 1; k <= TURNS; k++) bodies.push(...turn(k))
-    const start = Date.now() - 6 * 60 * 60_000
-    const events = bodies.map((body, i) => ({ ...body, i, at: start + i * 15_000 }) as ThreadEvent)
-    seedThreadLog(chat.id, events)
+  const bodies: ThreadEventBody[] = [{ type: 'model', model: MODEL.id, label: MODEL_LABEL }]
+  for (let k = 1; k <= TURNS; k++) bodies.push(...turn(k))
+  const start = Date.now() - 6 * HOUR
+  const events = bodies.map((body, i) => ({ ...body, i, at: start + i * 15_000 }) as ThreadEvent)
+  seedThreadLog(chat.id, events)
 
-    console.log(`ENTRY_URL=/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat.id)}`)
-  } finally {
-    // Checkpoint the WAL into the db file for any reader after us (see feature-at-review.ts).
-    const client = (db as unknown as { $client: { exec(sql: string): void; close(): void } }).$client
-    client.exec('PRAGMA wal_checkpoint(TRUNCATE);')
-    client.close()
-  }
-}
-
-try {
-  await main()
-} catch (e) {
-  console.error(`[long-chat] ${e instanceof Error ? e.message : String(e)}`)
-  process.exit(1)
-}
+  return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat.id)}`
+})

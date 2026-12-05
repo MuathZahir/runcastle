@@ -851,6 +851,23 @@ async function reviewHandedBack(ctx: AppCtx, w: WorkerRow, note: HandbackNote): 
   emit(ctx, feature.id, { type: 'review.package_posted', message: 'review package posted in the chat', data: { workerId: w.id } })
 }
 
+/** An assigned worker's goal and its done-when, as its first prompt gives them. */
+function goalText(w: WorkerRow): string {
+  return [w.goal ?? w.purpose, ...(w.doneWhen ? ['', `Done when: ${w.doneWhen}`] : [])].join('\n')
+}
+
+/**
+ * A worker's assignment as it was given, for handing back after a compaction
+ * (workers-compact-like-leads): a Review worker's kept assignment, a builder's
+ * goal and done-when. Undefined for a worker the human started with none and
+ * for a drive worker, whose work is the human's asks under its briefing.
+ */
+export function workerAssignment(w: WorkerRow): string | undefined {
+  if (w.kind === 'review') return reviewAssignment(w.id)
+  if (w.kind === 'unassigned' || isDriveWorkerKind(w.kind)) return undefined
+  return goalText(w)
+}
+
 /**
  * A worker's first prompt. An assigned worker starts on its goal; an
  * unassigned one is told the feature's state and the lead's latest turns (as a
@@ -859,9 +876,8 @@ async function reviewHandedBack(ctx: AppCtx, w: WorkerRow, note: HandbackNote): 
  */
 export function workerKickoff(ctx: AppCtx, w: WorkerRow): string {
   if (w.kind === 'review') return reviewAssignment(w.id)
-  if (w.kind !== 'unassigned') {
-    return [`Start your assignment: ${w.goal ?? w.purpose}`, ...(w.doneWhen ? ['', `Done when: ${w.doneWhen}`] : [])].join('\n')
-  }
+  if (w.kind !== 'unassigned') return `Start your assignment: ${goalText(w)}`
+
   const feature = getFeatureRow(ctx, workerFeatureId(w))
   const opening =
     'You are a worker on this feature, started by the human with no assignment. Read what follows, ' +
