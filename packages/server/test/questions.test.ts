@@ -9,6 +9,8 @@ import { listAfter, listByProject } from '../src/services/events'
 import { FEATURE_NEEDS_YOU, NEED_SETTLE_MS, startNeedWatch, type NeedWatch } from '../src/services/need-watch'
 import { __resetQuestionPings, questionDeliveryText, questionsTurnEnded, type PushQuestionInput } from '../src/services/questions'
 import { setWait, waitOf } from '../src/services/waits'
+import { needOf } from '../src/services/feature-need'
+import { getFeatureRow } from '../src/services/repo'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { threadLifecycle } from '../src/threads/lifecycle'
 import { threadNeed, threadQuestions } from '../src/threads/read'
@@ -291,6 +293,16 @@ describe('thread.answerQuestion', () => {
 
 describe('needs you for pushed questions (decision 5)', () => {
   const pings = () => listByProject(ctx, projectId).filter((e) => e.type === FEATURE_NEEDS_YOU)
+
+  it("marks the lead's feature with the count until none is open", () => {
+    setup()
+    const id = lead()
+    const a = push(id, 'Page size')
+    push(id, 'Pictures')
+    expect(needOf(ctx, getFeatureRow(ctx, featureId))).toMatchObject({ why: '2 questions', threadId: id, quiet: true })
+    toolRemoveQuestion(ctx, row(id), { id: a, reason: 'Answered elsewhere.' })
+    expect(needOf(ctx, getFeatureRow(ctx, featureId))).toMatchObject({ why: '1 question' })
+  })
 
   it('marks the chat with the count from the first push, and pings nobody while the agent works', async () => {
     let release!: () => void
