@@ -23,8 +23,8 @@ export const AUTOPILOT_UPGRADED = 'feature.autopilot_upgraded'
 
 /** What a feature's lead reads, held for its next message, once autopilot is gone. */
 export const AUTOPILOT_GONE_NOTE =
-  '[runcastle] Autopilot is retired: your epic no longer answers for you. Ask the human what you need in your reply ' +
-  'and call wait_for_you; hand_back is only for trouble that crosses features (a conflict you cannot settle, stuck ' +
+  '[runcastle] Autopilot is retired: your epic no longer answers for you. Ask the human what you need with ' +
+  'push_question; hand_back is only for trouble that crosses features (a conflict you cannot settle, stuck ' +
   'after three tries, a stop for money, accounts or anything outside git that cannot be undone).'
 
 /** What one feature's upgrade did. */

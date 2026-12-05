@@ -18,6 +18,7 @@ import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
 import type { ThreadLifecycle } from './host'
 import { readThreadEvents } from './log'
+import { questionsNeed } from './read'
 
 /**
  * What the server does around a thread's process (chat-as-web-components;
@@ -107,7 +108,7 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
  * A self-planning run is over: say whether the plan is complete, and make the
  * thread the lead's ordinary chat again, so asks reach the human. The run is
  * complete when it ended waiting on the human (`wait_for_you`: the decisions it
- * made for them, or a question it could not answer itself), or when it went on
+ * made for them, or a question it could not answer itself; or questions it pushed), or when it went on
  * to build: it started a worker, or committed work beyond the feature's docs,
  * after it began (building-starts-without-a-plan-approval decision 5). One that
  * ended with none of these just ends, and reads idle (needs-you decision 2).
@@ -116,7 +117,7 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
 export function endSelfPlan(ctx: AppCtx, row: SessionRow): void {
   if (row.purpose !== 'self-plan' || !row.featureId) return
   const featureId = row.featureId
-  const complete = waitOf(ctx, row.id) !== null || builtSince(ctx, row, featureId, selfPlanStartedAt(ctx, row, featureId))
+  const complete = waitOf(ctx, row.id) !== null || questionsNeed(row.id) !== null || builtSince(ctx, row, featureId, selfPlanStartedAt(ctx, row, featureId))
   emitForSession(ctx, row, {
     type: 'session.self_plan_ended',
     message: complete ? 'planning finished' : 'planning stopped before the plan was complete',
