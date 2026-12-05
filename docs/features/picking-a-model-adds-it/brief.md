@@ -15,3 +15,14 @@ A screenshot of the problem is at ~/.runcastle/project-notes/pnote_A8cC4pS6S7tH.
 ## Build notes
 - All in `AddRow` (`apps/web/src/components/settings/OfferedModels.tsx`); it serves both the global Models page and "This project". An empty cell keeps the grid's last column.
 - The save fires when focus leaves the whole row (note, picker, or the picker's open list), so changing the model after typing the note saves only the final pick (review observation finding_kefkRabvOdRr).
+
+## Review summary
+
+- Shipped: 2026-12-05
+- 3 commits · 3 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Changing the model after typing the note saves the first model before the picker opens** (observation, low) — open
