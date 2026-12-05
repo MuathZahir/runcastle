@@ -90,7 +90,7 @@ const question = (title: string, extra: Partial<PushQuestionInput> = {}): PushQu
   title,
   question: `${title}?`,
   context: 'A few sentences of **context**.',
-  recommendation: { answer: 'Follow the browser locale', why: 'It is what the reader expects.' },
+  recommendation: { answer: 'Follow the browser locale' },
   ...extra,
 })
 const push = (id: string, title: string, extra: Partial<PushQuestionInput> = {}): string => toolPushQuestion(ctx, row(id), question(title, extra)).id
@@ -115,12 +115,12 @@ describe('push_question and remove_question', () => {
   it('logs the question, returns its id and how many are open, and shows nothing in the transcript', () => {
     const id = lead()
     const first = toolPushQuestion(ctx, row(id), question('Page size'))
-    const second = toolPushQuestion(ctx, row(id), question('Pictures', { options: [{ label: 'Keep' }, { label: 'Drop', description: 'Smaller file' }], recommendation: { answer: 'Keep', why: 'They carry the notes.' } }))
+    const second = toolPushQuestion(ctx, row(id), question('Pictures', { options: [{ label: 'Keep' }, { label: 'Drop', description: 'Smaller file' }], recommendation: { answer: 'Keep' } }))
     expect(first).toEqual({ id: expect.stringMatching(/^q_/), open: 1 })
     expect(second.open).toBe(2)
     const questions = threadQuestions(id)
     expect(questions.map((q) => q.title)).toEqual(['Page size', 'Pictures'])
-    expect(questions[0]).toMatchObject({ question: 'Page size?', context: 'A few sentences of **context**.', pick: { answer: 'Follow the browser locale', why: 'It is what the reader expects.' } })
+    expect(questions[0]).toMatchObject({ question: 'Page size?', context: 'A few sentences of **context**.', pick: { answer: 'Follow the browser locale' } })
     expect(questions[1].options).toEqual([{ label: 'Keep' }, { label: 'Drop', description: 'Smaller file' }])
     expect(foldThread(readThreadEvents(id)).items).toEqual([])
   })
@@ -137,13 +137,12 @@ describe('push_question and remove_question', () => {
     refused({}, '  ')
     refused({}, 'x'.repeat(61))
     refused({ question: ' ' })
-    refused({ recommendation: { answer: ' ', why: 'why' } })
-    refused({ recommendation: { answer: 'A4', why: '' } })
-    refused({ options: [{ label: 'A4' }], recommendation: { answer: 'A4', why: 'w' } })
-    refused({ options: ['a', 'b', 'c', 'd', 'e', 'f'].map((label) => ({ label })), recommendation: { answer: 'a', why: 'w' } })
-    refused({ options: [{ label: 'A4' }, { label: 'A4' }], recommendation: { answer: 'A4', why: 'w' } })
+    refused({ recommendation: { answer: ' ' } })
+    refused({ options: [{ label: 'A4' }], recommendation: { answer: 'A4' } })
+    refused({ options: ['a', 'b', 'c', 'd', 'e', 'f'].map((label) => ({ label })), recommendation: { answer: 'a' } })
+    refused({ options: [{ label: 'A4' }, { label: 'A4' }], recommendation: { answer: 'A4' } })
     // With options, the pick is one of them.
-    refused({ options: [{ label: 'A4' }, { label: 'Letter' }], recommendation: { answer: 'Legal', why: 'w' } })
+    refused({ options: [{ label: 'A4' }, { label: 'Letter' }], recommendation: { answer: 'Legal' } })
     expect(threadQuestions(session.id)).toEqual([])
     expect(toolPushQuestion(ctx, session, question('x'.repeat(60))).open).toBe(1)
   })
@@ -172,7 +171,7 @@ describe('push_question and remove_question', () => {
 })
 
 describe('what the agent is told', () => {
-  const q: PushedQuestion = { id: 'q_x', title: 'Page size', question: 'Which page size?', pick: { answer: 'Follow the browser locale', why: 'w' } }
+  const q: PushedQuestion = { id: 'q_x', title: 'Page size', question: 'Which page size?', pick: { answer: 'Follow the browser locale' } }
 
   it('says each kind of answer plainly, naming the question', () => {
     expect(questionDeliveryText(q, { kind: 'words', text: 'A4' })).toBe('Answer to your question q_x ("Page size"): A4.')
@@ -270,7 +269,7 @@ describe('thread.answerQuestion', () => {
   it('refuses a removed question, an unknown one, and a choice the question does not offer', async () => {
     const id = lead()
     const gone = push(id, 'Margins')
-    const choice = push(id, 'Pictures', { options: [{ label: 'Keep' }, { label: 'Drop' }], recommendation: { answer: 'Keep', why: 'w' } })
+    const choice = push(id, 'Pictures', { options: [{ label: 'Keep' }, { label: 'Drop' }], recommendation: { answer: 'Keep' } })
     toolRemoveQuestion(ctx, row(id), { id: gone, reason: 'settled' })
     await expect(caller.thread.answerQuestion({ threadId: id, questionId: gone, answer: { kind: 'pick' } })).rejects.toThrow(/is gone/)
     await expect(caller.thread.answerQuestion({ threadId: id, questionId: 'q_nope', answer: { kind: 'pick' } })).rejects.toThrow(/is gone/)

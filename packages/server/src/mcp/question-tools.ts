@@ -27,11 +27,10 @@ export const PUSH_QUESTION_INPUT = {
   context: z
     .string()
     .optional()
-    .describe('What the human needs to decide it, in a few sentences of Markdown; say what a wrong pick costs.'),
+    .describe('A few sentences of Markdown: what the human needs to decide, why you pick your recommendation, what a wrong pick costs.'),
   recommendation: z
     .object({
-      answer: z.string().describe('Your pick, in a few words. With options, exactly one of their labels.'),
-      why: z.string().describe('Why, in one sentence.'),
+      answer: z.string().describe('Your pick, in a few words. With options, exactly one of their labels. Its reason goes in `context`.'),
     })
     .describe('What you would do. The human accepts it with one key, or writes their own answer.'),
   options: z

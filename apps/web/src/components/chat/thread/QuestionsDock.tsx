@@ -63,6 +63,14 @@ export function nextOpen(entries: readonly Entry[], i: number): number | undefin
 
 /* ─────────────────────────── pill ─────────────────────────── */
 
+/** None left open: how many were answered, and how many skipped. */
+function settled(entries: Entry[]): string {
+  const skipped = entries.filter((e) => e.answer?.kind === 'skip').length
+  if (skipped === 0) return `All ${entries.length} answered`
+  if (skipped === entries.length) return `All ${entries.length} skipped`
+  return `${entries.length - skipped} answered, ${skipped} skipped`
+}
+
 /** The questions folded away: how many wait, and the way back in. */
 export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onOpen: () => void; phone: boolean }) {
   const open = entries.filter(isOpen).length
@@ -76,7 +84,7 @@ export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onO
         'flex h-9 cursor-pointer items-center gap-2.5 rounded-full bg-surface-raised pr-2.5 pl-4 text-md shadow-popover hover:bg-fill-strong',
       )}
     >
-      {open ? <span className="text-text">{plural(open, 'question', 'questions')} for you</span> : <span className="text-text-secondary">All {entries.length} answered</span>}
+      {open ? <span className="text-text">{plural(open, 'question', 'questions')} for you</span> : <span className="text-text-secondary">{settled(entries)}</span>}
       {phone ? <IconChevronUp size={14} className="text-icon" /> : <Kbd>{`${MOD} ↑`}</Kbd>}
     </button>
   )

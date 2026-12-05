@@ -459,10 +459,10 @@ export const PushedQuestion = z.object({
   title: z.string(),
   /** The question itself, one sentence. */
   question: z.string(),
-  /** What the human needs to decide it, in Markdown: a few sentences. */
+  /** What the human needs to decide it, in Markdown: a few sentences, the pick's reason among them. */
   context: z.string().optional(),
-  /** The agent's pick in a few words, and why in a sentence. */
-  pick: z.object({ answer: z.string(), why: z.string().optional() }),
+  /** The agent's pick in a few words; the field's placeholder, which Enter takes. Its reason is in `context`. */
+  pick: z.object({ answer: z.string() }),
   /** Only when the question is truly one of a few; the pick names one of them. */
   options: z.array(PushedQuestionOption).optional(),
 })

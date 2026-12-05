@@ -20,7 +20,7 @@ const pushed = (id: string, title: string, extra: Partial<Extract<ThreadEventBod
   id,
   title,
   question: `${title}?`,
-  pick: { answer: `pick of ${id}`, why: 'because' },
+  pick: { answer: `pick of ${id}` },
   ...extra,
 })
 const started: ThreadEventBody = { type: 'turn_started' }
@@ -31,7 +31,7 @@ describe('pushed questions in the fold', () => {
   it('keeps them in push order, each with when it was pushed, and none answered', () => {
     const view = foldThread(log(prompt('p1'), started, pushed('q_a', 'Page size'), pushed('q_b', 'Pictures', { context: 'Some **context**.', options: [{ label: 'Keep' }, { label: 'Drop', description: 'Smaller file' }] })))
     expect(view.questions.map((q) => q.id)).toEqual(['q_a', 'q_b'])
-    expect(view.questions[0]).toEqual({ id: 'q_a', title: 'Page size', question: 'Page size?', pick: { answer: 'pick of q_a', why: 'because' }, at: 2000 })
+    expect(view.questions[0]).toEqual({ id: 'q_a', title: 'Page size', question: 'Page size?', pick: { answer: 'pick of q_a' }, at: 2000 })
     expect(view.questions[1].options).toHaveLength(2)
     expect(openQuestions(view.questions)).toHaveLength(2)
     // Pushing shows nothing in the transcript.

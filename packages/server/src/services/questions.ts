@@ -33,7 +33,7 @@ export interface PushQuestionInput {
   title: string
   question: string
   context?: string
-  recommendation: { answer: string; why: string }
+  recommendation: { answer: string }
   options?: PushedQuestionOption[]
 }
 
@@ -59,14 +59,12 @@ export function pushQuestion(ctx: AppCtx, session: SessionRow, input: PushQuesti
   const question = input.question.trim()
   const context = input.context?.trim()
   const answer = input.recommendation.answer.trim()
-  const why = input.recommendation.why.trim()
   if (!title) throw new InvalidInputError('a question needs a title: a few words that name it.')
   if (title.length > QUESTION_TITLE_MAX) {
     throw new InvalidInputError(`the title is at most ${QUESTION_TITLE_MAX} characters: a few words that name the question. The question itself goes in \`question\`.`)
   }
   if (!question) throw new InvalidInputError('`question` is empty: write the question itself, one sentence.')
   if (!answer) throw new InvalidInputError('`recommendation.answer` is empty: say your pick in a few words.')
-  if (!why) throw new InvalidInputError('`recommendation.why` is empty: say why you pick it, in a sentence.')
   const options = input.options?.map((o) => ({ label: o.label.trim(), ...(o.description?.trim() ? { description: o.description.trim() } : {}) }))
   if (options) {
     if (options.length < QUESTION_OPTIONS_MIN || options.length > QUESTION_OPTIONS_MAX) {
@@ -84,7 +82,7 @@ export function pushQuestion(ctx: AppCtx, session: SessionRow, input: PushQuesti
     title,
     question,
     ...(context ? { context } : {}),
-    pick: { answer, why },
+    pick: { answer },
     ...(options ? { options } : {}),
   }
   appendThreadEvent(session.id, { type: 'question_pushed', ...pushed })
