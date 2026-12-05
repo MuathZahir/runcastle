@@ -348,6 +348,12 @@ export const PromptDisplay = z.union([
   z.object({ workerStalled: z.object({ workerId: z.string(), label: z.string() }) }),
   /** A Review worker handed back (burns-become-workers decision 4): its Review Package card, read by the worker's id. */
   z.object({ reviewPackage: z.object({ workerId: z.string(), label: z.string() }) }),
+  /**
+   * The human's answer to a pushed question, as the agent is told it
+   * (questions-arrive-while-the-agent-works): no message in the thread, since
+   * its `question_answered` line already says it.
+   */
+  z.object({ question: z.object({ id: z.string() }) }),
 ])
 export type PromptDisplay = z.infer<typeof PromptDisplay>
 
@@ -433,6 +439,73 @@ export type RouteInput = z.infer<typeof RouteInput>
 /** `thread.route`'s result. */
 export const RouteResult = z.object({ landing: RouteLanding, routed: z.array(RoutedPiece), notes: z.boolean() })
 export type RouteResult = z.infer<typeof RouteResult>
+
+// ---- pushed questions (questions-arrive-while-the-agent-works) ----
+
+/** How long a pushed question's title may be: a few words. */
+export const QUESTION_TITLE_MAX = 60
+
+/** One of a pushed question's few choices. */
+export const PushedQuestionOption = z.object({ label: z.string().min(1), description: z.string().optional() })
+export type PushedQuestionOption = z.infer<typeof PushedQuestionOption>
+
+/**
+ * A question the agent pushed while it keeps working (decisions 1, 4): prose
+ * first, with the agent's pick; choices only when it truly is one of a few.
+ */
+export const PushedQuestion = z.object({
+  id: z.string(),
+  /** A few words naming the question: its line in a list and the answer's label. */
+  title: z.string(),
+  /** The question itself, one sentence. */
+  question: z.string(),
+  /** What the human needs to decide it, in Markdown: a few sentences. */
+  context: z.string().optional(),
+  /** The agent's pick in a few words, and why in a sentence. */
+  pick: z.object({ answer: z.string(), why: z.string().optional() }),
+  /** Only when the question is truly one of a few; the pick names one of them. */
+  options: z.array(PushedQuestionOption).optional(),
+})
+export type PushedQuestion = z.infer<typeof PushedQuestion>
+
+/** The human's answer to a pushed question: the agent's pick, their own words, one of its choices, or a skip (decisions 4, 6). */
+export const QuestionAnswer = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('pick') }),
+  z.object({ kind: z.literal('words'), text: z.string().trim().min(1) }),
+  z.object({ kind: z.literal('option'), label: z.string().min(1) }),
+  z.object({ kind: z.literal('skip') }),
+])
+export type QuestionAnswer = z.infer<typeof QuestionAnswer>
+
+/** A pushed question as a thread holds it: with the human's current answer, once it has one. */
+export type ThreadQuestion = PushedQuestion & {
+  /** When it was pushed (ms since the epoch). */
+  at: number
+  /** The current answer; absent while the question is open. A skip is an answer. */
+  answer?: QuestionAnswer
+}
+
+/** How an answer reads: the pick's own words, the human's, the choice's label, or "Skipped". */
+export function questionAnswerText(q: Pick<PushedQuestion, 'pick'>, a: QuestionAnswer): string {
+  return a.kind === 'pick' ? q.pick.answer : a.kind === 'words' ? a.text : a.kind === 'option' ? a.label : 'Skipped'
+}
+
+/** Whether two answers say the same thing: sending one again changes nothing. */
+export function sameQuestionAnswer(a: QuestionAnswer, b: QuestionAnswer): boolean {
+  if (a.kind === 'words' && b.kind === 'words') return a.text === b.text
+  if (a.kind === 'option' && b.kind === 'option') return a.label === b.label
+  return a.kind === b.kind && (a.kind === 'pick' || a.kind === 'skip')
+}
+
+/** The questions still open: pushed, not removed, neither answered nor skipped. */
+export function openQuestions<Q extends { answer?: QuestionAnswer }>(questions: readonly Q[]): Q[] {
+  return questions.filter((q) => q.answer === undefined)
+}
+
+/** Whether a logged prompt is an answer to a pushed question: told to the agent, no message of the human's in the thread. */
+export function isQuestionAnswerPrompt(e: { display?: PromptDisplay }): boolean {
+  return e.display !== undefined && 'question' in e.display
+}
 
 export const ThreadEventBody = z.discriminatedUnion('type', [
   /** A prompt sent to the agent: the human's, or runcastle's own (a kickoff, a wake, an orchestrator line). */
@@ -670,6 +743,12 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     /** This chat became the epic (a lone new-epic piece). */
     becameEpic: z.boolean().optional(),
   }),
+  /** The agent pushed a question and keeps working (`push_question`); the event's own time is when. */
+  z.object({ type: z.literal('question_pushed'), ...PushedQuestion.shape }),
+  /** The human answered or skipped a pushed question; `changed` when it already had an answer (decision 7). */
+  z.object({ type: z.literal('question_answered'), id: z.string(), answer: QuestionAnswer, changed: z.boolean().optional() }),
+  /** The agent removed an open question an answer made pointless, with its one-line reason (decision 8). */
+  z.object({ type: z.literal('question_removed'), id: z.string(), reason: z.string() }),
 ])
 export type ThreadEventBody = z.infer<typeof ThreadEventBody>
 
@@ -757,6 +836,13 @@ export type ThreadItem =
   | { kind: 'workers_card'; id: string; rows: WorkerStartedRow[] }
   /** An answered approval or question, folded to a line. */
   | { kind: 'answered'; id: string; what: string; answer: string; denied?: boolean }
+  /**
+   * The human answered a pushed question: "Title: answer", or "Title, changed:
+   * answer" for a changed one; `skipped` when they skipped it (`answer` then reads "Skipped").
+   */
+  | { kind: 'question_answered'; id: string; questionId: string; title: string; answer: string; changed?: boolean; skipped?: boolean }
+  /** The agent removed an open question: `The agent dropped "Title": reason`. */
+  | { kind: 'question_removed'; id: string; questionId: string; title: string; reason: string }
   /** A turn stopped by the human (Stop or Esc). */
   | { kind: 'stopped'; id: string }
   /**
@@ -790,6 +876,12 @@ export interface ThreadView {
   ask?: Ask
   /** The open routing card (new-work-finds-its-own-home): docked until accepted; the thread waits on it once the turn ends. */
   routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean }
+  /**
+   * The questions the agent pushed, in push order, each with its current
+   * answer (questions-arrive-while-the-agent-works); a removed one is gone.
+   * Answered and skipped ones stay, so the human can change an answer.
+   */
+  questions: ThreadQuestion[]
   /** The turn's task list; empty once the thread is idle. */
   plan: PlanEntry[]
   tasks: BackgroundTask[]
@@ -892,7 +984,7 @@ export interface ThreadEntry {
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */
-export const EMPTY_THREAD_VIEW: ThreadView = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
+export const EMPTY_THREAD_VIEW: ThreadView = { items: [], state: 'idle', questions: [], plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
 
 /** When the human last wrote in a thread, rewound words aside; undefined when they never did. */
 export function lastHumanAt(events: readonly ThreadEvent[]): number | undefined {
@@ -1203,6 +1295,8 @@ export const TALK_ONLY_TOOLS = [
   'show_design',
   'show_plan',
   'show_review_package',
+  'push_question',
+  'remove_question',
 ] as const
 
 const TALK_ONLY_TITLE = new RegExp(`(?:__|\\.)(?:${TALK_ONLY_TOOLS.join('|')})$`)
@@ -1376,7 +1470,7 @@ export function foldThread(log: readonly ThreadEvent[], seed?: FoldSeed | null):
 export interface FoldSeed {
   /** The index of the first event folded after it: the cut. */
   from: number
-  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'plan' | 'tasks' | 'context' | 'process'>
+  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
   ask?: LoggedAsk
   listed: BackgroundTask[]
   /** Only those the log after the cut mentions: nothing else asks. */
@@ -1709,6 +1803,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         ...(view.title !== undefined ? { title: view.title } : {}),
         ...(view.suggestion !== undefined ? { suggestion: view.suggestion } : {}),
         ...(view.routing ? { routing: view.routing } : {}),
+        questions: view.questions,
         plan: view.plan,
         tasks: view.tasks,
         ...(view.context ? { context: view.context } : {}),
@@ -1732,8 +1827,9 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
       case 'prompt': {
         compactedSincePrompt = false
         compactionSent = compactionOf(e) ?? compactionSent
-        if (e.hidden) {
-          // No message to show; what the command's turn does still folds as a turn.
+        // A command, or an answer to a pushed question (its own line says it): no
+        // message to show; what the turn does still folds as a turn.
+        if (e.hidden || isQuestionAnswerPrompt(e)) {
           if (turn) splitTurn(e)
           break
         }
@@ -2048,6 +2144,37 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
       case 'routing_done':
         if (view.routing?.routingId === e.routingId) view.routing = undefined
         break
+      // Each change replaces the list: a seed taken earlier keeps the one it saw.
+      case 'question_pushed': {
+        const { type: _type, i: _i, at, ...question } = e
+        view.questions = [...view.questions.filter((q) => q.id !== e.id), { ...question, at }]
+        break
+      }
+      case 'question_answered': {
+        const question = view.questions.find((q) => q.id === e.id)
+        if (!question) break
+        view.questions = view.questions.map((q) => (q === question ? { ...q, answer: e.answer } : q))
+        add(
+          {
+            kind: 'question_answered',
+            id: `question_answered:${e.i}`,
+            questionId: e.id,
+            title: question.title,
+            answer: questionAnswerText(question, e.answer),
+            ...(e.changed ? { changed: true } : {}),
+            ...(e.answer.kind === 'skip' ? { skipped: true } : {}),
+          },
+          e.at,
+        )
+        break
+      }
+      case 'question_removed': {
+        const question = view.questions.find((q) => q.id === e.id)
+        if (!question) break
+        view.questions = view.questions.filter((q) => q !== question)
+        add({ kind: 'question_removed', id: `question_removed:${e.i}`, questionId: e.id, title: question.title, reason: e.reason }, e.at)
+        break
+      }
       case 'error':
         sync()
         items.push({ kind: 'error', id: `error:${e.i}`, message: e.message })

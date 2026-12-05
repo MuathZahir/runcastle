@@ -471,6 +471,10 @@ function Item({
       )
     case 'error':
       return <ThreadError>{item.message}</ThreadError>
+    // Pushed questions' lines (questions-arrive-while-the-agent-works): drawn when the sheet is wired in.
+    case 'question_answered':
+    case 'question_removed':
+      return null
     case 'notice':
       return <Divider>{item.setting ? <NoticeWithSetting text={item.text} setting={item.setting} /> : item.text}</Divider>
   }

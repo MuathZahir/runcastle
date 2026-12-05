@@ -5,23 +5,17 @@
  * are its shapes.
  */
 
-export type PushedQuestion = {
-  id: string
-  /** A few words naming the question: its line in a list and the answer's label. */
-  title: string
-  /** The question itself, one sentence. */
-  question: string
-  /** What the human needs to decide it, in Markdown: a few sentences. */
-  context?: string
+import type { PushedQuestion as CorePushedQuestion, QuestionAnswer } from '@runcastle/core'
+
+/** A pushed question as the sheet shows it: the contract's, with what only the sheet knows. */
+export type PushedQuestion = Omit<CorePushedQuestion, 'pick'> & {
   /** The agent's pick in a few words, and why in a sentence. */
-  pick?: { answer: string; why?: string }
-  /** Only when the question is truly one of a few; the pick names one of them. */
-  options?: { label: string; description?: string }[]
+  pick?: CorePushedQuestion['pick']
   /** Arrived since the human last looked. */
   fresh?: boolean
 }
 
-export type QuestionAnswer = { kind: 'pick' } | { kind: 'words'; text: string } | { kind: 'option'; label: string } | { kind: 'skip' }
+export type { QuestionAnswer }
 
 /** The choice a lone typed digit names, if any. */
 export function optionOf(q: PushedQuestion, words: string): string | undefined {
