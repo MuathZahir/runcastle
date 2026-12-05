@@ -878,7 +878,8 @@ export interface ThreadView {
   routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean }
   /**
    * The questions the agent pushed, in push order, each with its current
-   * answer (questions-arrive-while-the-agent-works); a removed one is gone.
+   * answer (questions-arrive-while-the-agent-works); a removed one is gone, and
+   * the whole round goes once all are answered or skipped and a turn ends.
    * Answered and skipped ones stay, so the human can change an answer.
    */
   questions: ThreadQuestion[]
@@ -1886,6 +1887,10 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         break
       case 'turn_ended':
         closeTurn(e, e.restarted ? 'restarted' : e.reason, e.files, e.error)
+        // Every pushed question answered or skipped, and the agent's turn over:
+        // the round is done and leaves the sheet; its lines stay in the chat
+        // (questions-arrive-while-the-agent-works decision 11).
+        if (view.questions.length > 0 && openQuestions(view.questions).length === 0) view.questions = []
         compactionSent = undefined
         // The size after a compaction is its own turn's next report; a later turn's is not.
         compactedItem = undefined

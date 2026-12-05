@@ -372,12 +372,17 @@ export function useQuestionSheet({
   const entries: Entry[] = questions.map((q) => ({ q, answer: sent[q.id] ?? q.answer }))
   const at = Math.max(0, entries.findIndex((e) => e.q.id === atId))
 
-  // A sent answer is let go once the log says the same.
+  // A sent answer is let go once the log says the same, or its question is gone.
   useEffect(() => {
     setSent((s) => {
-      const keep = Object.entries(s).filter(([id, a]) => !questions.some((q) => q.id === id && q.answer && sameQuestionAnswer(q.answer, a)))
+      const keep = Object.entries(s).filter(([id, a]) => {
+        const q = questions.find((x) => x.id === id)
+        return !!q && !(q.answer && sameQuestionAnswer(q.answer, a))
+      })
       return keep.length === Object.keys(s).length ? s : Object.fromEntries(keep)
     })
+    // A finished round cleared: the next question starts closed unless it opens itself.
+    if (questions.length === 0) setOpened(false)
   }, [questions])
 
   // Another thread: its own sheet, from scratch.

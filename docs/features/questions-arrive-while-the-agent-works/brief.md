@@ -87,6 +87,10 @@ Involve me in: Everything
 **Decision:** Open questions show as a sheet in the message box's place, one question at a time: a segmented bar on top (click a segment to go to that question; white = here, accent = answered, grey = skipped), the question and its markdown context, numbered choices when it has them, one answer field whose placeholder is the recommendation, and Skip. The field always holds the focus: Enter takes the recommendation (or keeps your answer when you come back), typing then Enter sends your words, a digit then Enter picks a choice, ← → move between questions while the field is empty, Ctrl/⌘+Backspace skips, Esc goes back to the message box. Closed, a pill over the message box counts them, and Ctrl/⌘+↑ or a click reopens it. No blur, no animation, no captions on the keys; the sheet has a height cap and only its body scrolls. Design: `apps/web/preview/pushed-questions.html`.
 **Why:** The human picked the focus sheet among four concepts and shaped it over several rounds (2026-12-05), then approved it in the Design tab.
 
+### 11. A finished round clears
+**Decision:** Once every question is answered or skipped and the agent's turn ends, the round clears: the sheet and the pill go away, and the next pushed question starts a fresh bar. Until then any answer can still be changed. The answer lines stay in the chat.
+**Why:** The lead's pick, so the bar does not grow with every grill; the human: "Alright" (2026-12-05).
+
 ## Build notes
 
 - The agent's reason for its pick goes in the question's context. The tool has no separate reason field, since the approved sheet shows no "Recommended" line and a field nobody sees would be wasted words.

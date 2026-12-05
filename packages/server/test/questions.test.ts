@@ -210,7 +210,9 @@ describe('thread.answerQuestion', () => {
     // The line says it; the words the agent was sent are no bubble of the human's.
     expect(view.items.map((i) => i.kind)).toEqual(['question_answered', 'agent'])
     expect(view.items[0]).toMatchObject({ title: 'Page size', answer: 'A4' })
-    expect(view.questions[0].answer).toEqual({ kind: 'words', text: 'A4' })
+    // Its only question answered and the turn over, the round clears; a late change is refused.
+    expect(view.questions).toEqual([])
+    await expect(caller.thread.answerQuestion({ threadId: id, questionId: q, answer: { kind: 'words', text: 'Letter' } })).rejects.toThrow(/round is over/)
   })
 
   it('steers the answer into a running turn', async () => {
@@ -253,6 +255,7 @@ describe('thread.answerQuestion', () => {
   it('does nothing for the same answer sent again, and tells a changed one as a change', async () => {
     const id = lead()
     const q = push(id, 'Very long notes')
+    push(id, 'Pictures') // stays open, so the round does not clear and the answer can change
     const answer = { kind: 'words' as const, text: 'Export it anyway' }
     await caller.thread.answerQuestion({ threadId: id, questionId: q, answer })
     await logUntil(id, turnsEnded(1))

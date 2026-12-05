@@ -85,6 +85,20 @@ describe('pushed questions in the fold', () => {
     expect(view.items).toEqual([{ kind: 'question_removed', id: 'question_removed:2', questionId: 'q_b', title: 'Margins', reason: 'A4 settles it' }])
   })
 
+  it('clears the round once all are answered or skipped and a turn ends, keeping its lines (decision 11)', () => {
+    const answered = (id: string, kind: 'pick' | 'skip'): ThreadEventBody => ({ type: 'question_answered', id, answer: { kind } })
+    // One still open at the turn's end: the round stays.
+    const open = foldThread(log(prompt('p1'), started, pushed('q_a', 'Page size'), pushed('q_b', 'Pictures'), answered('q_a', 'pick'), ended))
+    expect(open.questions.map((q) => q.id)).toEqual(['q_a', 'q_b'])
+    // All settled, but the turn has not ended: still there to change.
+    const working = foldThread(log(prompt('p1'), started, pushed('q_a', 'Page size'), pushed('q_b', 'Pictures'), ended, answered('q_a', 'pick'), answered('q_b', 'skip'), started))
+    expect(working.questions).toHaveLength(2)
+    // The turn that took the answers ends: gone from the sheet, lines kept; the next push starts afresh.
+    const done = foldThread(log(prompt('p1'), started, pushed('q_a', 'Page size'), pushed('q_b', 'Pictures'), ended, answered('q_a', 'pick'), answered('q_b', 'skip'), started, ended, started, pushed('q_c', 'File name')))
+    expect(done.questions.map((q) => q.id)).toEqual(['q_c'])
+    expect(done.items.filter((i) => i.kind === 'question_answered')).toHaveLength(2)
+  })
+
   it('ignores an answer or a removal of a question it does not hold', () => {
     const view = foldThread(log({ type: 'question_answered', id: 'q_x', answer: { kind: 'skip' } }, { type: 'question_removed', id: 'q_x', reason: 'r' }))
     expect(view.items).toEqual([])

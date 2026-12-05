@@ -158,7 +158,7 @@ export interface AnswerQuestionInput {
 export async function answerQuestion(ctx: AppCtx, input: AnswerQuestionInput): Promise<{ changed: boolean; delivered: boolean }> {
   threadRow(ctx, input.threadId)
   const question = threadQuestions(input.threadId).find((q) => q.id === input.questionId)
-  if (!question) throw new GateError('that question is gone: the agent removed it, or it was never asked here.')
+  if (!question) throw new GateError('that question is gone: the agent removed it, its round is over, or it was never asked here.')
   const answer = input.answer
   if (answer.kind === 'option' && !question.options?.some((o) => o.label === answer.label)) {
     throw new InvalidInputError(`"${answer.label}" is not one of the question's choices.`)
