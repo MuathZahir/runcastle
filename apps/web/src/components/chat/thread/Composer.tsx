@@ -182,7 +182,7 @@ export function Composer({
       onChange(suggestion)
       return
     }
-    if (e.key === 'ArrowUp' && !value) {
+    if (e.key === 'ArrowUp' && !value && !e.ctrlKey && !e.metaKey) {
       const last = onRecall?.()
       if (last) {
         e.preventDefault()

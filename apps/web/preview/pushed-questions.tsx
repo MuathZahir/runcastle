@@ -13,13 +13,23 @@ import type { ThreadItem, ThreadState } from '../src/lib/chat-thread'
 import { ChatThread } from '../src/components/chat/thread/ChatThread'
 import { Composer } from '../src/components/chat/thread/Composer'
 import { ContextMeter, ModelControls } from '../src/components/chat/thread/ComposerParts'
-import { answerText, type PushedQuestion, type QuestionAnswer } from '../src/components/chat/thread/QuestionsDock'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
 import { useDesignReport } from '../../../.runcastle/preview/design-report'
 import { stateFromAddress, writeState } from './epics-hold-work-kit'
 import { LIMITS, MODELS, MOMENTS } from './chat-data'
 import { ARRIVING, FILE_NAME, IMAGES, LONG_NOTES, PAGE_SIZE, SEVERAL } from './pushed-questions-data'
-import { QuestionPill, QuestionSheet, QuestionsFooter, isOpen, isOpenShortcut, sameAnswer, type Entry } from './pushed-questions-sheet'
+import {
+  QuestionPill,
+  QuestionSheet,
+  QuestionsFooter,
+  answerText,
+  isOpenShortcut,
+  nextOpen,
+  sameAnswer,
+  type Entry,
+  type PushedQuestion,
+  type QuestionAnswer,
+} from '../src/components/chat/thread/QuestionsDock'
 
 /**
  * Questions the agent pushes while it keeps working
@@ -59,7 +69,6 @@ const IDLE_ITEMS: ThreadItem[] = MOMENTS.find((m) => m.key === 'idle')!.items
 
 type Start = { items: ThreadItem[]; working: boolean; entries: Entry[]; at?: number; open: boolean; draft?: string; arrives?: boolean }
 
-const fresh = (q: PushedQuestion): Entry => ({ q: { ...q, fresh: true } })
 const open = (q: PushedQuestion): Entry => ({ q })
 
 function sample(state: StateKey): Start {
@@ -74,7 +83,7 @@ function sample(state: StateKey): Start {
       return {
         items: [
           ...WORKING_ITEMS,
-          { kind: 'answered', id: 'r1', what: `${LONG_NOTES.title}:`, answer: LONG_NOTES.pick!.answer },
+          { kind: 'answered', id: 'r1', what: `${LONG_NOTES.title}:`, answer: LONG_NOTES.pick.answer },
           { kind: 'answered', id: 'r2', what: `${IMAGES.title}:`, answer: 'Yes, but shrink them to half the page width' },
           { kind: 'answered', id: 'r3', what: `${PAGE_SIZE.title}:`, answer: 'Skipped', denied: true },
         ],
@@ -91,7 +100,7 @@ function sample(state: StateKey): Start {
     case 'typing':
       return { items: WORKING_ITEMS, working: true, entries: SEVERAL.map(open), open: false, draft: 'Also: can the export keep the note’s tags at the top?', arrives: true }
     default:
-      return { items: WORKING_ITEMS, working: true, entries: [fresh(LONG_NOTES), ...[IMAGES, PAGE_SIZE, FILE_NAME].map(open)], open: true }
+      return { items: WORKING_ITEMS, working: true, entries: [LONG_NOTES, IMAGES, PAGE_SIZE, FILE_NAME].map(open), open: true }
   }
 }
 
@@ -104,7 +113,7 @@ function ChatColumn({ state }: { state: StateKey }) {
   const [items, setItems] = useState(start.items)
   const [threadState, setThreadState] = useState<ThreadState>(start.working ? 'working' : 'idle')
   const [entries, setEntries] = useState(start.entries)
-  const [at, setAtRaw] = useState(start.at ?? 0)
+  const [at, setAt] = useState(start.at ?? 0)
   const [opened, setOpened] = useState(start.open)
   const [draft, setDraft] = useState(start.draft ?? '')
   const [since] = useState(() => Date.now() - 74_000)
@@ -114,10 +123,6 @@ function ChatColumn({ state }: { state: StateKey }) {
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
   const working = threadState === 'working'
 
-  const setAt = (i: number) => {
-    setAtRaw(i)
-    setEntries((es) => es.map((e, n) => (n === i && e.q.fresh ? { ...e, q: { ...e.q, fresh: false } } : e)))
-  }
 
   const close = () => {
     setOpened(false)
@@ -125,7 +130,7 @@ function ChatColumn({ state }: { state: StateKey }) {
   }
 
   const arrive = (q: PushedQuestion) => {
-    setEntries((es) => [...es, fresh(q)])
+    setEntries((es) => [...es, open(q)])
     // Arriving with the message box empty, it opens in the box's place; with a message half-written, it waits in the pill.
     setOpened((o) => o || (draftRef.current.trim() === '' && document.activeElement !== box.current))
   }
@@ -164,8 +169,8 @@ function ChatColumn({ state }: { state: StateKey }) {
       }
     }
     // On to the next open question after this one; none left, back to the message box.
-    const after = [...next.slice(i + 1).map((x, n) => [x, i + 1 + n] as const), ...next.slice(0, i).map((x, n) => [x, n] as const)].find(([x]) => isOpen(x))
-    if (after) setAt(after[1])
+    const after = nextOpen(next, i)
+    if (after !== undefined) setAt(after)
     else close()
   }
 
