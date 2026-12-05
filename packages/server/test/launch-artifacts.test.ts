@@ -269,7 +269,7 @@ describe('renderSettings', () => {
     ])
     // …and the rendered settings carry the list
     const s = renderSettings('C:\\hooks\\hook-client.ts', 'project')
-    expect(s.permissions.deny).toEqual([...entrySkillDenyRules('project'), 'ListAgents'])
+    expect(s.permissions.deny).toEqual([...entrySkillDenyRules('project'), 'ListAgents', 'AskUserQuestion'])
     expect(s.permissions.deny).not.toContain('Skill(runcastle:project)')
   })
 
@@ -359,6 +359,21 @@ describe('renderSettings', () => {
     // The orchestrator keeps whole-repo write access (the edit and install
     // guards pass it); it gains the hook for the remote guard
     // (agents-never-stop-for-approval decision 8).
+  })
+
+  /**
+   * questions-arrive-while-the-agent-works decision 9: a lead and an
+   * orchestrator ask with `push_question` alone, so Claude Code's built-in
+   * question tool, which stops the agent until it is answered, is denied to
+   * them. Every other kind keeps it.
+   */
+  it('denies the built-in question tool to a lead and an orchestrator only', () => {
+    for (const kind of [undefined, ...SessionKind.options]) {
+      const s = renderSettings('C:\\hooks\\hook-client.ts', kind, 'C:\\pack')
+      if (kind === 'chat' || kind === 'project') expect(s.permissions.deny, kind).toContain('AskUserQuestion')
+      else expect(s.permissions.deny, String(kind)).not.toContain('AskUserQuestion')
+      for (const tool of ['push_question', 'remove_question']) expect(s.permissions.allow).toContain(`mcp__runcastle__${tool}`)
+    }
   })
 
   /**

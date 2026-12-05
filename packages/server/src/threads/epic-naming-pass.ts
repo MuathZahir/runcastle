@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
-import { type Feature, liveEvents, type ThreadEntry, type ThreadEvent } from '@runcastle/core'
+import { type Feature, isQuestionAnswerPrompt, liveEvents, type ThreadEntry, type ThreadEvent } from '@runcastle/core'
 import { epicNamingPassMarkerPath } from '@runcastle/core/paths'
 import { projects } from '../db/schema'
 import type { AppCtx } from '../db/types'
@@ -54,7 +54,7 @@ export function chatIsListed(thread: ThreadEntry, features: readonly Pick<Featur
 /** The chat's title and the start of what the human said, cut to {@link EXCERPT_MAX}. */
 export function namingPrompt(title: string, events: readonly ThreadEvent[]): string {
   const said = liveEvents(events)
-    .flatMap((e) => (e.type === 'prompt' && e.source === 'human' && !e.hidden ? [e.text.trim()] : []))
+    .flatMap((e) => (e.type === 'prompt' && e.source === 'human' && !e.hidden && !isQuestionAnswerPrompt(e) ? [e.text.trim()] : []))
     .slice(0, FIRST_MESSAGES)
   const excerpt = [`Title: ${title}`, ...said.map((text) => `Message: ${text}`)].join('\n').slice(0, EXCERPT_MAX)
   return (

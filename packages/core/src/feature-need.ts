@@ -22,6 +22,12 @@ export const Need = z.object({
   /** The chat to open. */
   threadId: z.string(),
   by: NeedBy,
+  /**
+   * It marks the chat but pings nobody by itself: open pushed questions, whose
+   * agent may still be working. Runcastle pings for those when the agent stops
+   * (questions-arrive-while-the-agent-works decision 5).
+   */
+  quiet: z.boolean().optional(),
 })
 export type Need = z.infer<typeof Need>
 

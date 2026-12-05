@@ -166,6 +166,14 @@ import { registerOrchestratorRunTools } from './orchestrator-run-tools'
 import { recordFeatureAction, registerOrchestratorTools, requireProjectFeature } from './orchestrator-tools'
 import { type OpenEpic, openEpics } from '../services/routing'
 import { toolProposeRouting } from './routing-tool'
+import {
+  PUSH_QUESTION_DESCRIPTION,
+  PUSH_QUESTION_INPUT,
+  REMOVE_QUESTION_DESCRIPTION,
+  REMOVE_QUESTION_INPUT,
+  toolPushQuestion,
+  toolRemoveQuestion,
+} from './question-tools'
 import { MCP_READ_CEILING_CHARS, serializedLength } from './read-ceiling'
 import { CHARTER_DOC_KEY, contentSha, featureDocKey, recordSent, sentSha, tellOnce } from './sent-memory'
 
@@ -2840,6 +2848,9 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   propose_routing: ['project'],
   // The epic's offer to close itself (close-and-delete-epics decision 8): `toolOfferCloseEpic`.
   offer_close_epic: ['project'],
+  // Pushed questions (questions-arrive-while-the-agent-works decision 3): a lead and an orchestrator, never a worker.
+  push_question: ['chat', 'project'],
+  remove_question: ['chat', 'project'],
 }
 
 /**
@@ -3227,6 +3238,30 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(toolProposeRouting(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('push_question')) {
+    server.registerTool(
+      'push_question',
+      { title: 'Push a question to the human', description: PUSH_QUESTION_DESCRIPTION, inputSchema: PUSH_QUESTION_INPUT },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolPushQuestion(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('remove_question')) {
+    server.registerTool(
+      'remove_question',
+      { title: 'Remove a pushed question', description: REMOVE_QUESTION_DESCRIPTION, inputSchema: REMOVE_QUESTION_INPUT },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolRemoveQuestion(rs.ctx, rs.session, args))
       },
     )
   }

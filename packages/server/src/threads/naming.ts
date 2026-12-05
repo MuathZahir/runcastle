@@ -1,4 +1,4 @@
-import { DEFAULT_RUNTIME, liveEvents, type SessionRow, type ThreadEvent } from '@runcastle/core'
+import { DEFAULT_RUNTIME, isQuestionAnswerPrompt, liveEvents, type SessionRow, type ThreadEvent } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { deriveTitle } from '../services/conversations'
 import { tryGetFeature } from '../services/repo'
@@ -70,7 +70,10 @@ function errandName(row: SessionRow, events: readonly ThreadEvent[], about: Thre
 /** The human's first message, cleaned and shortened; null before they wrote. */
 function firstMessage(row: SessionRow, events: readonly ThreadEvent[]): string | null {
   // A message a rewind cut away no longer names the thread.
-  const said = liveEvents(events).flatMap((e) => (e.type === 'prompt' && e.source === 'human' ? [{ role: 'user' as const, text: e.text }] : []))
+  // An answer to a pushed question is runcastle's wording of it: never the thread's name.
+  const said = liveEvents(events).flatMap((e) =>
+    e.type === 'prompt' && e.source === 'human' && !isQuestionAnswerPrompt(e) ? [{ role: 'user' as const, text: e.text }] : [],
+  )
   return deriveTitle(said, row.runtime ?? DEFAULT_RUNTIME, row.kind)
 }
 
