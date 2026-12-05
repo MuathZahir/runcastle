@@ -258,7 +258,7 @@ export function QuestionSheet({
             'block w-full resize-none rounded-lg border-0 bg-fill py-3 pl-4 font-sans text-text ring-1 ring-border outline-none ring-inset focus:ring-border-strong',
             // The recommendation is an answer waiting for Enter, not a hint: it reads brighter than a placeholder.
             standing ? 'placeholder:text-text-secondary' : 'placeholder:text-text-tertiary',
-            phone ? 'pr-14 text-lg' : 'pr-28 text-md',
+            phone ? 'pr-14 text-lg' : 'pr-20 text-md',
           )}
         />
         <span className="absolute inset-y-0 right-2 flex items-center">
@@ -272,7 +272,6 @@ export function QuestionSheet({
             (typing || standing) && (
               <span className="pointer-events-none flex items-center gap-1.5 pr-2 text-xs text-text-tertiary">
                 <Kbd>Enter</Kbd>
-                {typing ? 'send' : answered ? 'keep' : 'accept'}
               </span>
             )
           )}
@@ -295,7 +294,6 @@ export function QuestionSheet({
           <span className="flex items-center gap-1.5">
             <Kbd>←</Kbd>
             <Kbd>→</Kbd>
-            <span className="ml-0.5">other questions</span>
           </span>
         )}
         {given?.kind === 'skip' ? (
