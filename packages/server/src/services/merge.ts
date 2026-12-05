@@ -90,7 +90,7 @@ export async function mergeFeatureFlow(
         text:
           `[runcastle] Merging ${feature.branch} into ${res.target} stopped on a conflict` +
           (files.length ? ` in: ${files.join(', ')}` : '') +
-          `. Bring ${res.target} into the feature branch and resolve it, or, if the human must decide, ask them in your reply and call wait_for_you.`,
+          `. Bring ${res.target} into the feature branch and resolve it, or, if the human must decide, ask them with push_question.`,
         source: 'runcastle',
       }).catch((err) => console.error(`feature ${featureId}: conflict delivery`, err))
       return { ok: false, conflict: res.conflict, base: res.target, files: res.files ?? [] }

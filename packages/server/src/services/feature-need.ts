@@ -1,15 +1,15 @@
 import type { Feature, Need } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { featureSessions } from '../launcher/sessions'
-import { leadState, needLook, openAskNeed, type LeadState } from '../threads/read'
+import { leadState, needLook, openAskNeed, questionsNeed, type LeadState } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { hasActiveRun } from './repo'
 import { waitsByFeature } from './waits'
 
 /**
  * What a feature needs from the human (needs-you-is-the-agent-s-call decision
- * 12): the newest of its lead's wait, its workers' waits, and an open
- * question box in any of its threads. `feature.list` and
+ * 12): the newest of its lead's wait, its workers' waits, an open
+ * question box in any of its threads, and its lead's open pushed questions. `feature.list` and
  * `feature.get` carry it; the needs watcher (`need-watch.ts`) pings per chat.
  */
 
@@ -36,8 +36,11 @@ export function featureWorking(ctx: AppCtx, featureId: string, lead: LeadState =
 export function needOf(ctx: AppCtx, feature: Feature, waits?: readonly Need[]): Need | null {
   if (feature.status !== 'active') return null
   const own = waits ?? waitsByFeature(ctx, [feature.id]).get(feature.id) ?? []
-  const asks = featureSessions(ctx, feature.id, [...ASK_KINDS]).map((row) => openAskNeed(ctx, row.id))
-  return shownFirst([...own, ...asks].map((need) => needLook(ctx, need)))
+  const sessions = featureSessions(ctx, feature.id, [...ASK_KINDS])
+  const asks = sessions.map((row) => openAskNeed(ctx, row.id))
+  // The lead's open pushed questions (questions-arrive-while-the-agent-works decision 5).
+  const questions = sessions.filter((row) => row.kind === 'chat').map((row) => questionsNeed(row.id))
+  return shownFirst([...own, ...asks, ...questions].map((need) => needLook(ctx, need)))
 }
 
 /**

@@ -15,7 +15,7 @@ import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { newestThread } from '../launcher/sessions'
 import { appendThreadEvent, hasThreadLog } from '../threads/log'
-import { seedFromTranscript } from '../threads/read'
+import { questionsNeed, seedFromTranscript } from '../threads/read'
 import { emit } from './events'
 import { deliverToLead } from './lead-delivery'
 import { getFeatureRow, rowToFeature } from './repo'
@@ -132,11 +132,11 @@ function leadToTell(ctx: AppCtx, feature: Feature): { id: string } | null {
   return lead && (lead.ccSessionId || hasThreadLog(lead.id)) ? lead : null
 }
 
-/** What the lead's own wait is on: an answer, a test drive (its "ready"), or nothing of its own. */
+/** What the lead's own wait is on: an answer (a question it pushed, or its own wait), a test drive (its "ready"), or nothing of its own. */
 function leadWait(ctx: AppCtx, leadId: string): 'answer' | 'ready' | null {
   const wait = waitOf(ctx, leadId)
-  if (!wait || wait.by !== 'agent') return null
-  return isReadyToTestWhy(wait.why) ? 'ready' : 'answer'
+  if (wait?.by === 'agent') return isReadyToTestWhy(wait.why) ? 'ready' : 'answer'
+  return questionsNeed(leadId) ? 'answer' : null
 }
 
 /**
@@ -163,8 +163,8 @@ async function tellLead(ctx: AppCtx, feature: Feature, to: Involvement, by: Chan
         `${who} changed "${INVOLVEMENT_NAME}" to ${label}; you no longer wait on them for decisions${designs}. ` +
         'If your wait is on something this level still asks (a design’s yes while designs are shown; money, accounts, ' +
         'anything outside git that cannot be undone, or what the brief names as the human’s), keep waiting. ' +
-        'Otherwise decide your open question yourself (your recommendation), record it under your decisions with the mark ' +
-        `${DECIDED_WITHOUT_YOU_MARK}, withdraw your wait (wait_for_you({ withdraw: true })) and carry on. ` +
+        'Otherwise decide each open question yourself (your recommendation), record it under your decisions with the mark ' +
+        `${DECIDED_WITHOUT_YOU_MARK}, take it back (remove_question for one you pushed, wait_for_you({ withdraw: true }) for a wait) and carry on. ` +
         `From now on: ${INVOLVEMENT_STOPS_FOR[to]}`,
       background: true,
     })

@@ -7,6 +7,7 @@ import {
   lastTurnAnsweredHuman,
   newestNeed,
   type Need,
+  openQuestions,
   outsideCompactions,
   threadActivity,
   type SessionKind,
@@ -15,6 +16,7 @@ import {
   type ThreadEvent,
   type ThreadPage,
   threadPage,
+  type ThreadQuestion,
   type ThreadView,
   withoutDiffLines,
 } from '@runcastle/core'
@@ -374,14 +376,37 @@ export function routingNeed(ctx: AppCtx, threadId: string): Need | null {
   return { why: ROUTING_NEED_WHY, since, threadId, by: 'agent' }
 }
 
+/** The questions the agent pushed in the thread, in push order, each with its current answer; none for a thread with no log. */
+export function threadQuestions(threadId: string): ThreadQuestion[] {
+  return hasThreadLog(threadId) ? foldedLog(threadId).view.questions : []
+}
+
+/** The line open pushed questions mark their chat with: their count. */
+export function questionsWhy(open: number): string {
+  return open === 1 ? '1 question' : `${open} questions`
+}
+
+/**
+ * The thread's open pushed questions, as a need
+ * (questions-arrive-while-the-agent-works decision 5): from the first push the
+ * chat reads as needing the human, with the count, until none is open. It is
+ * quiet: the watch never pings for it, since the agent may still be working;
+ * the ping comes when its turn ends with questions open (`questionsTurnEnded`).
+ */
+export function questionsNeed(threadId: string): Need | null {
+  const open = openQuestions(threadQuestions(threadId))
+  if (open.length === 0) return null
+  return { why: questionsWhy(open.length), since: Math.max(...open.map((q) => q.at)), threadId, by: 'agent', quiet: true }
+}
+
 /**
  * What the thread needs from the human: the newest of its agent's wait, its
- * open ask and its open routing card, with how it shows ({@link needLook});
+ * open ask, its open routing card and its open pushed questions, with how it shows ({@link needLook});
  * null when nothing. The newest is enough: a chat opened after it began was
  * opened after every older one too.
  */
 export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | null {
-  return needLook(ctx, newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id)]))
+  return needLook(ctx, newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id), questionsNeed(row.id)]))
 }
 
 /**
@@ -400,14 +425,16 @@ export function needLook(ctx: AppCtx, need: Need | null): Need | null {
 
 /**
  * Whether a turn of the chat runs on, past its need: its process is up and its
- * log is mid-turn, with no question box or routing card open (those are the
- * need itself, waiting on the human mid-turn). Background work after the turn
+ * log is mid-turn, with no question box, routing card or pushed question open
+ * (those are the need itself, waiting on the human mid-turn: pushed questions
+ * mark the chat at once while the agent works on,
+ * questions-arrive-while-the-agent-works decision 5). Background work after the turn
  * ended does not count: the agent ended its turn on the question.
  */
 function turnRuns(ctx: AppCtx, threadId: string): boolean {
   if (!agentHost(ctx).isRunning(threadId) || !hasThreadLog(threadId)) return false
   const { view, events } = foldedLog(threadId)
-  if (view.ask || view.routing) return false
+  if (view.ask || view.routing || openQuestions(view.questions).length > 0) return false
   return threadActivity(events, true, Date.now()) === 'turn'
 }
 

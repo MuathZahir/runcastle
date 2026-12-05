@@ -106,7 +106,7 @@ describe('setInvolvement', () => {
     expect(promptsOf(lead.id)).toHaveLength(1)
     expect(prompt?.held).toBeUndefined()
     expect(prompt?.text).toContain('"Involve me in" to Designs and result')
-    expect(prompt?.text).toContain('decide your open question yourself')
+    expect(prompt?.text).toContain('decide each open question yourself')
     expect(prompt?.text).toContain('keep waiting')
     expect(prompt?.text).toContain(DECIDED_WITHOUT_YOU_MARK)
     expect(prompt?.text).toContain('wait_for_you({ withdraw: true })')

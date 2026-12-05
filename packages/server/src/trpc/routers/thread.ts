@@ -1,5 +1,6 @@
 import {
   AskAnswer,
+  QuestionAnswer,
   RouteInput,
   type RouteResult,
   EPIC_COLORS,
@@ -33,6 +34,7 @@ import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
+import { answerQuestion } from '../../services/questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
 import { mergeEpicToMain } from '../../services/epic-branch'
 import type { EpicMainMerge } from '../../services/git'
@@ -188,6 +190,16 @@ export const threadRouter = router({
       await agentHost(ctx).answer(input.threadId, input.askId, input.answer)
       return { ok: true }
     }),
+
+  /**
+   * Answer, skip or re-answer a question the agent pushed
+   * (questions-arrive-while-the-agent-works decisions 4, 6, 7): the agent is
+   * told at once. Refused for a question the agent removed; the same answer
+   * again changes nothing.
+   */
+  answerQuestion: publicProcedure
+    .input(threadId.extend({ questionId: z.string(), answer: QuestionAnswer }))
+    .mutation(({ ctx, input }): Promise<{ changed: boolean; delivered: boolean }> => answerQuestion(ctx, input)),
 
   /**
    * New thread: a fresh chat on a project. Nothing starts until its first
