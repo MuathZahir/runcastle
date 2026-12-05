@@ -15,3 +15,14 @@ A screenshot of the problem is at .runcastle-attachments/pnote_H9gBJQ9UFoxv.png 
 
 ## Decisions
 - **A level change goes straight into a busy lead's running turn** (human, 2026-12-05: "Yes"). A runtime that cannot take a line mid-turn gets it as soon as the turn ends. An idle lead still gets it with its next prompt. Every other runcastle line still waits for the turn's end, so this narrows `epic-messages-reach-a-busy-agent-at-once` decision 3 for this one line.
+
+## Review summary
+
+- Shipped: 2026-12-05
+- 5 commits · 7 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The activity event still records a steered level line as "held"** (observation, low) — open
