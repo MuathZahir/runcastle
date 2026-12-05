@@ -1,8 +1,8 @@
 /**
  * Questions the agent pushed while it keeps working
- * (questions-arrive-while-the-agent-works, decisions 2, 4, 6). The dock that
- * shows them is still being picked from concepts on the design page
- * (`preview/pushed-questions.html`); these are the shapes they share.
+ * (questions-arrive-while-the-agent-works, decisions 2, 4, 6). The focus sheet
+ * that shows them is still a design (`preview/pushed-questions.html`); these
+ * are its shapes.
  */
 
 export type PushedQuestion = {

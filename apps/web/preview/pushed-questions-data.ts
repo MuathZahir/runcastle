@@ -3,16 +3,21 @@ import type { PushedQuestion } from '../src/components/chat/thread/QuestionsDock
 /**
  * A grill on "Export notes as PDF", as a lead would push it while it reads the
  * code: each question stands alone (decision 6), prose first with its pick
- * (decision 4), one of them truly one of a few.
+ * (decision 4) and its context in Markdown, one of them truly one of a few.
  */
 
 export const LONG_NOTES: PushedQuestion = {
   id: 'pq_long',
   title: 'Very long notes',
   question: 'What should happen when a note is too long for a sensible PDF, say over 200 pages?',
-  context:
-    'Rendering runs on the server and holds the whole document in memory. A 500-page note takes about 40 seconds and 300 MB, and the request times out at 30 seconds today. ' +
-    'Streaming the pages out as they render fixes the timeout and keeps memory flat; the browser just cannot show a progress bar.',
+  context: [
+    'Rendering runs on the server and holds the whole document in memory:',
+    '',
+    '- a **500-page** note takes about 40 s and 300 MB;',
+    '- the request times out at **30 s** today (`EXPORT_TIMEOUT` in `server/export.ts`).',
+    '',
+    'Streaming the pages out as they render fixes the timeout and keeps memory flat. The browser just can’t show a progress bar.',
+  ].join('\n'),
   pick: { answer: 'Export it anyway, streamed so it never times out', why: 'Long notes are rare, and refusing one would feel broken.' },
 }
 

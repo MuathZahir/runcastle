@@ -70,3 +70,7 @@ Involve me in: Everything
 ### 6. No withdrawing; the human can skip a question
 **Decision:** The agent cannot take a question back or rewrite it. It pushes only questions that do not hang on an unanswered one. A question that no longer applies, the human skips with a Skip button; the agent is told it was skipped, so it stops waiting on it.
 **Why:** The human: "The agent should be asking questions that don't depend on the unanswered ones. If there's a question that's not applicable the user can just choose not to answer the question (maybe we add a button to skip a question or something). Isn't that simpler?" Chosen over a withdraw and rewrite tool for the agent.
+
+### 7. The human can change an answer; the agent is told
+**Decision:** Answered and skipped questions stay reachable in the dock. The human can go back to one and answer it again, and the agent gets the new answer as a change, at once.
+**Why:** The human (2026-12-05): "we should also add the ability to go to an answered question and change the answer (which would send another notification to the agent that the answer was changed."

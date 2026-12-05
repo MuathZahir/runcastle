@@ -73,7 +73,6 @@ export function Composer({
   multiple = true,
   inputRef,
   locked = false,
-  answering,
 }: {
   value: string
   onChange: (v: string) => void
@@ -115,12 +114,6 @@ export function Composer({
    * puts in `footer` and `meter` (the model and effort pickers) still works.
    */
   locked?: boolean
-  /**
-   * The box answers a question the agent pushed
-   * (questions-arrive-while-the-agent-works): its own prompt, and, when the
-   * agent has a pick, an empty Enter or Send takes it.
-   */
-  answering?: { prompt: string; phonePrompt?: string; onTakePick?: () => void; ghost?: ReactNode }
 }) {
   const phone = useIsPhone()
   // The guess is taken with Tab, which a phone has not got.
@@ -148,16 +141,10 @@ export function Composer({
     el.style.height = `${Math.min(el.scrollHeight, MAX_HEIGHT)}px`
   }, [value])
 
-  const typed = value.trim() !== '' || attachments.length > 0
-  const takesPick = !locked && !typed && !!answering?.onTakePick
-  const canSend = !locked && typed
+  const canSend = !locked && (value.trim() !== '' || attachments.length > 0)
   const working = state === 'working'
   const prompt = locked
     ? (placeholder ?? 'Start the agent first — it opens the chat')
-    : answering
-    ? phone
-      ? (answering.phonePrompt ?? answering.prompt)
-      : answering.prompt
     : working
     ? phone
       ? 'Steer the agent'
@@ -206,7 +193,6 @@ export function Composer({
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && !phone) {
       e.preventDefault()
       if (canSend) onSend()
-      else if (takesPick) answering?.onTakePick?.()
       return
     }
     if (e.key === 'Escape' && working) {
@@ -309,7 +295,7 @@ export function Composer({
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            placeholder={suggestion || (answering?.ghost && takesPick) ? '' : prompt}
+            placeholder={suggestion ? '' : prompt}
             aria-label={label}
             // 16px on a phone, or iOS zooms the page in when the box takes the focus.
             className={cx(
@@ -317,11 +303,6 @@ export function Composer({
               phone ? 'text-lg' : 'text-base',
             )}
           />
-          {answering?.ghost && takesPick && (
-            <div aria-hidden className="pointer-events-none absolute inset-x-4 top-3.5 flex flex-col gap-0.5 animate-fade-in">
-              {answering.ghost}
-            </div>
-          )}
           {suggestion && !value && (
             <span aria-hidden className="pointer-events-none absolute top-3.5 right-4 left-4 flex items-center gap-2 truncate text-base text-text-tertiary">
               <span className="truncate">{suggestion}</span>
@@ -350,26 +331,15 @@ export function Composer({
             {working && (
               <IconButton label="Stop" {...(phone ? {} : { kbd: 'Esc' })} icon={<IconStop />} size={control} variant="secondary" onClick={onStop} />
             )}
-            {takesPick ? (
-              <IconButton
-                label="Send my pick"
-                {...(phone ? {} : { kbd: 'Enter' })}
-                icon={sendIcon}
-                size={control}
-                variant="primary"
-                onClick={answering?.onTakePick}
-              />
-            ) : (
-              <IconButton
-                label={answering ? 'Send your answer' : working ? 'Send into the running turn' : sendLabel}
-                {...(phone ? {} : { kbd: 'Enter' })}
-                icon={sendIcon}
-                size={control}
-                variant={canSend ? 'primary' : 'ghost'}
-                disabled={!canSend}
-                onClick={onSend}
-              />
-            )}
+            <IconButton
+              label={working ? 'Send into the running turn' : sendLabel}
+              {...(phone ? {} : { kbd: 'Enter' })}
+              icon={sendIcon}
+              size={control}
+              variant={canSend ? 'primary' : 'ghost'}
+              disabled={!canSend}
+              onClick={onSend}
+            />
           </span>
         </div>
       </div>
