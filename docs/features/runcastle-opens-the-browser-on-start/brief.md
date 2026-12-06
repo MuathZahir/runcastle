@@ -31,7 +31,7 @@ The human is about to market runcastle in public. A new user who runs `runcastle
 Check first: 1
 
 1. **No desktop on Linux, no tab.** **Decided without you.** On Linux, runcastle opens the browser only when a desktop is running (`DISPLAY` or `WAYLAND_DISPLAY` is set). On a headless box `xdg-open` can start a text browser inside the very terminal runcastle runs in. Main alternative: call `xdg-open` anyway and rely on it failing.
-2. **One line says it opened.** **Decided without you.** When it opens the tab, runcastle prints `Opened http://localhost:<port> in your browser (start with --no-open to skip this).` Main alternative: open silently.
+2. **One line says it opened.** **Decided without you.** When it opens the tab, runcastle prints `Opening http://localhost:<port> in your browser (start with --no-open to skip this).` Main alternative: open silently.
 
 ## Build notes
 

@@ -14,7 +14,8 @@ import { runcastleVersion } from '../version'
  * boots the server (serving the SPA) by default and dispatches subcommands:
  *
  *   runcastle            boot the server + open the app on http://localhost:4512
- *   runcastle serve      the same, spelled out for scripts and services
+ *                        in the browser (--no-open to skip; see ./open-browser.ts)
+ *   runcastle serve      boot the server without opening a browser, for scripts and services
  *   runcastle setup      list what this machine is missing and install it
  *   runcastle doctor     run the pre-boot gate/diagnostic (forwards --gate etc.)
  *   runcastle move       move this machine's runcastle to another machine
@@ -40,11 +41,16 @@ export type Command =
 export interface ParsedCommand {
   command: Command
   args: string[]
+  /** `serve` only: open the app in the browser once it listens. True for bare `runcastle`, never for `runcastle serve`. */
+  openBrowser?: boolean
 }
+
+const NO_OPEN = '--no-open'
 
 export function parseCommand(argv: string[]): ParsedCommand {
   const [first, ...rest] = argv
-  if (first === undefined) return { command: 'serve', args: [] }
+  if (first === undefined) return { command: 'serve', args: [], openBrowser: true }
+  if (first === NO_OPEN && rest.length === 0) return { command: 'serve', args: [], openBrowser: false }
   if (first === '--version' || first === '-v' || first === 'version')
     return { command: 'version', args: rest }
   if (first === '--help' || first === '-h' || first === 'help')
@@ -54,7 +60,8 @@ export function parseCommand(argv: string[]): ParsedCommand {
   if (first === 'move') return { command: 'move', args: rest }
   if (first === 'move-in') return { command: 'move-in', args: rest }
   if (first === 'service') return { command: 'service', args: rest }
-  if (first === 'serve') return { command: 'serve', args: rest }
+  // The form for scripts and services (the Linux service, `bun run dev`): never opens a browser.
+  if (first === 'serve') return { command: 'serve', args: rest.filter((a) => a !== NO_OPEN), openBrowser: false }
   // Unknown token: show help rather than silently booting on a typo.
   return { command: 'help', args: argv }
 }
@@ -73,8 +80,9 @@ export function bunTooOldLine(version: string): string | null {
 const USAGE = `runcastle — Idea in, merged branch out. On your machine, in your repo.
 
 Usage:
-  runcastle            Boot the server and serve the app (http://localhost:4512)
-  runcastle serve      The same, spelled out for scripts and services
+  runcastle            Boot the server and open the app in your browser (http://localhost:4512)
+                       (--no-open: only print the address)
+  runcastle serve      Boot the server without opening a browser, for scripts and services
   runcastle setup      List what this machine is missing and install it (--yes, --agent claude|codex|both)
   runcastle doctor     Check prerequisites (add --gate for the pre-boot gate)
   runcastle move [user@host] [--dry-run] [--yes] [--replace] [--with-env]
@@ -102,7 +110,7 @@ async function main(argv: string[]): Promise<number> {
   // bin, so this is a no-op and the workspace source paths win (issue #51).
   applyInstalledAssetEnv(resolve(dirname(fileURLToPath(import.meta.url)), '..'))
 
-  const { command, args } = parseCommand(argv)
+  const { command, args, openBrowser: openRequested = false } = parseCommand(argv)
   switch (command) {
     case 'version':
       console.log(runcastleVersion())
@@ -137,7 +145,20 @@ async function main(argv: string[]): Promise<number> {
         return 1
       }
       const { startServer } = await import('../index')
-      await startServer()
+      const { port } = await startServer()
+      // Only now that the server listens, so the tab never loads an error page.
+      const { openBrowser, shouldOpenBrowser } = await import('./open-browser')
+      const open = shouldOpenBrowser({
+        openRequested,
+        env: process.env,
+        stdoutIsTTY: process.stdout.isTTY === true,
+        platform: process.platform,
+      })
+      if (open) {
+        const url = `http://localhost:${port}`
+        console.log(`Opening ${url} in your browser (start with --no-open to skip this).`)
+        openBrowser(url)
+      }
       return 0
     }
   }
