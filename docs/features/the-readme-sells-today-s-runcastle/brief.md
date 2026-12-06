@@ -87,3 +87,10 @@ The README is rewritten in place: a new top (pitch, proof line, account and lice
 The pictures come from the README shots page (the whole app on faked data) and its capture script, with new states for the question sheet, the "Involve me in" menu, the review package with scenarios, and the Design tab; the banner page drops the stage row and shows the question sheet. A subagent builds and captures them and checks each picture; I look over the result. No workers: this is one person's worth of work.
 
 The review is a drive review of the README as rendered on GitHub and the new pictures, once you approve the pictures.
+
+## Review summary
+
+- Shipped: 2026-12-06
+- 3 commits · 1 files
+
+- No review ran
