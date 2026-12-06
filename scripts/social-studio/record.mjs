@@ -23,7 +23,7 @@ const FPS = 60
 const DT = 1000 / FPS
 
 const FORMATS = {
-  wide: { width: 1920, height: 1080, w: 1440, h: 810, x: 64, y: 54, s: 1792 / 1440 },
+  wide: { width: 1920, height: 1080, w: 1280, h: 720, x: 64, y: 54, s: 1792 / 1280 },
   tall: { width: 1080, height: 1920, w: 430, h: 640, x: 60, y: 330, s: 960 / 430, headlineY: 110, footerY: 1810, keysY: 1700 },
 }
 
@@ -79,7 +79,8 @@ export async function record({ clip, format = 'wide', out }) {
   await app.waitForLoadState('load')
   await page.waitForTimeout(2500)
   if (clip.prepare) await clip.prepare({ app, page, format })
-  await page.clock.pauseAt(new Date(Date.now() + 3600_000))
+  // Stop the clock at the page's own time, so durations on screen read as they would.
+  await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500)
 
   mkdirSync(resolve(out, '..'), { recursive: true })
   const ffmpeg = spawn(
@@ -147,6 +148,13 @@ export async function record({ clip, format = 'wide', out }) {
   const stage = {
     format,
     wait: run,
+    /** Let film run until `check()` is true, e.g. until a sheet is on screen. */
+    async until(check, { timeout = 15000 } = {}) {
+      for (let waited = 0; !(await check()); waited += DT) {
+        if (waited > timeout) throw new Error('until: still false after ' + timeout + 'ms of film')
+        await frame()
+      }
+    },
     /** Zoom the camera in on an element (or back out with `z: 1`). */
     async zoom(target, { z = 1.6, ms = 900, wait = true, anchor } = {}) {
       const from = { ...cam }
