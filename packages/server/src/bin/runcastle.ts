@@ -51,6 +51,7 @@ export function parseCommand(argv: string[]): ParsedCommand {
   const [first, ...rest] = argv
   if (first === undefined) return { command: 'serve', args: [], openBrowser: true }
   if (first === NO_OPEN && rest.length === 0) return { command: 'serve', args: [], openBrowser: false }
+  if (first === NO_OPEN && rest[0] === 'serve') return parseCommand(rest)
   if (first === '--version' || first === '-v' || first === 'version')
     return { command: 'version', args: rest }
   if (first === '--help' || first === '-h' || first === 'help')

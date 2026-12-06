@@ -19,6 +19,7 @@ describe('parseCommand', () => {
     expect(parseCommand(['--no-open'])).toEqual({ command: 'serve', args: [], openBrowser: false })
     expect(parseCommand(['serve'])).toEqual({ command: 'serve', args: [], openBrowser: false })
     expect(parseCommand(['serve', '--no-open'])).toEqual({ command: 'serve', args: [], openBrowser: false })
+    expect(parseCommand(['--no-open', 'serve'])).toEqual({ command: 'serve', args: [], openBrowser: false })
   })
 
   it('routes the doctor subcommand and forwards its flags', () => {
