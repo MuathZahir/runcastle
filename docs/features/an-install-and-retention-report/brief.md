@@ -30,3 +30,9 @@ The human is about to market runcastle in public (X, Reddit, Hacker News) and wa
 Nothing waits on it and it waits on nothing.
 
 Involve me in: Nothing
+
+## Build notes
+
+- `scripts/ping-stats.ts` pulls every `pings` row with one `SELECT` through wrangler's entry point (`bun <wrangler.js> d1 execute ... --remote --json`), then `buildReport` / `formatReport` do the maths on plain rows. Tested in `services/ping/test/stats.test.ts` with fake rows.
+- "Active over N days" counts installs whose newest ping is in the last N days (today plus N-1 before). Platform and version split covers installs active in the last 30 days, by newest ping.
+- Not run against the real database: this machine has no Cloudflare login.
