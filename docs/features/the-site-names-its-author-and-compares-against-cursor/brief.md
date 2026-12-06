@@ -41,3 +41,51 @@ Read `site/README.md` first: it holds the house rules for the site.
 Waits on nothing. Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 7, 9, 10
+
+### 1. Who sees it and where it lives
+**Decision:** Developers searching for alternatives to the tool they use, and anyone clicking a link to `runcastle.dev`. The change lives in `site/compare/**`, the footers under `site/docs/**`, `site/sitemap.xml`, and the hand-written head block of `site/index.html`.
+**Why:** The human's words in the brief.
+
+### 2. The author
+**Decision:** The four posts are signed Muath Zahir, linked to `https://x.com/ZaherMuath`, in place of "runcastle team". The footer of every compare and docs page gains an X link to `@ZaherMuath`. No Discord.
+**Why:** The human: "My name and X link; no Discord for now".
+
+### 3. Today's selling points on the existing pages
+**Decision:** The four posts and the compare index each mention, where it strengthens the comparison, in a sentence or a table row: answering questions while the agent keeps working, scenarios that put a test drive in a named state with one click, design mode, the "Involve me in" level, and "300+ features of runcastle were built with runcastle" linking to `docs/features/` on GitHub. Competitor claims stay as they are.
+**Why:** The human's words in the brief.
+
+### 4. A Cursor post
+**Decision:** A new post, `site/compare/cursor/`, Cursor's background agents against runcastle, in the style and house rules of the existing posts, listed on the compare index and in the sitemap.
+**Why:** The human chose "Cursor only".
+
+### 5. The landing page's title and social tags
+**Decision:** A sharper title, description and OpenGraph and Twitter tags that lead with "Stop babysitting your coding agents" and name answering questions while the agent works, designing in your own app, review with a video walkthrough, and one-click test-drive scenarios, for Claude Code and Codex.
+**Why:** The human's words in the brief.
+
+### 6. The Cursor claims wait for the human's yes
+**Decision:** The Cursor claims are researched on Cursor's own pages and shown to the human as a list before the Cursor page is written. Everything else is built meanwhile.
+**Why:** The human: a comparison that gets a competitor wrong hurts more than no page.
+
+### 7. The byline after a refresh
+**Decision:** The byline keeps the first date and adds "Updated Dec 6, 2026": `Muath Zahir · Nov 5, 2026 · Updated Dec 6, 2026 · 2 min read`. The compare index cards show the same. The structured data keeps `datePublished` and moves `dateModified`. The "Checked … against" line under each table keeps its old date, since the competitor claims were not re-checked.
+**Why:** It is honest about what changed, and readers and search engines both see the page is current. Chosen over showing only the first date (looks stale next to new features) and over replacing it with the new date (claims the competitor facts are newer than they are).
+**Decided without you.** Alternative: keep only the first date.
+
+### 8. The X link's label
+**Decision:** The footer link reads `@ZaherMuath` and opens `https://x.com/ZaherMuath` in a new tab, last in the footer's link row.
+**Why:** The handle says whose account it is; a bare "X" would read as runcastle's own account.
+**Decided without you.** Alternative: a link labelled "X".
+
+### 9. The landing page's words
+**Decision:** Title `Stop babysitting your coding agents · runcastle`. Description and social description: "Answer questions while the agent keeps working, design in your own app, get reviews with a video walkthrough and one-click test drives. For Claude Code and Codex." The social title is the headline alone. The social picture stays the current `og.png`, whose image still shows the old headline.
+**Why:** The headline leads, the brand stays in the tab; the description names the four points in one sentence, about the length search results show. The picture belongs to the README picture feature.
+**Decided without you.** Alternative: keep "the software development engine" in the title after the headline.
+
+### 10. Where the selling points go on each post
+**Decision:** Each post gets at most two short additions on runcastle's side, plus one line for "300+ features built with runcastle". The questions and "Involve me in" points go in the sentence that already says the agent asks "only as much as you chose"; the scenario point goes where the post already says "one click to test drive"; design mode already appears as "designs new screens in your real app" and stays as is. The compare index lede gains one sentence. No new sections.
+**Why:** The human rejects text-heavy pages; the posts are two-minute reads.
+**Decided without you.** Alternative: a new table row per point on every post.
