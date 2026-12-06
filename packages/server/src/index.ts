@@ -119,7 +119,8 @@ export function buildApp(ctx: AppCtx): Hono {
   return app
 }
 
-export async function startServer(): Promise<void> {
+/** Boot the server; resolves once it listens, with the port it listens on. */
+export async function startServer(): Promise<{ port: number }> {
   const config = loadConfig()
   ensureDataDir()
 
@@ -378,6 +379,7 @@ export async function startServer(): Promise<void> {
     process.on('SIGINT', shutdown)
     process.on('SIGTERM', shutdown)
   }
+  return { port: server.port ?? config.serverPort }
 }
 
 // NB: no `if (import.meta.main) startServer()` here. `src/bin/runcastle.ts` is

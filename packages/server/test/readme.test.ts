@@ -76,8 +76,9 @@ describe('README for strangers', () => {
     expect(README).toMatch(/before your first round/i)
   })
 
-  it('says the server only prints its address', () => {
-    expect(README).toMatch(/does not open a browser/i)
+  it('says runcastle opens the browser, and how to skip it', () => {
+    expect(README).toMatch(/opens the app in your browser/i)
+    expect(README).toContain('--no-open')
   })
 
   it('documents running on another machine with both ports, and the phone link', () => {

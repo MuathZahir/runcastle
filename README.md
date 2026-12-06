@@ -67,8 +67,8 @@ It installs Bun and runcastle, then shows one list: what is already there, what
 it will install (each line saying if it needs `sudo`), and what you do
 afterwards. One yes installs the lot; `--yes` answers for you on a server. It
 only lists what is missing, so it is safe to run again. Sign-ins always stay yours. Both scripts can be read at those addresses before you run them.
-Then run `runcastle` and open the address it prints (`http://localhost:4512`);
-it does not open a browser by itself.
+Then run `runcastle`: it opens the app in your browser (`http://localhost:4512`).
+Over SSH, or with `--no-open`, it only prints the address.
 
 By default runcastle sends an anonymous usage ping at boot. Turn it off in
 Settings → General or with `DO_NOT_TRACK=1`; [the Usage signal section](#usage-signal)
@@ -84,7 +84,7 @@ bun add -g runcastle       # install
 runcastle doctor           # check prerequisites
 runcastle move user@host   # move runcastle to another machine (add --dry-run to look first;
                            # --with-env, --with-claude-setup and --also carry more)
-runcastle                  # boot the server and print its address, http://localhost:4512
+runcastle                  # boot the server and open http://localhost:4512 (--no-open to skip)
 ```
 
 `runcastle --version` prints the installed version. When a newer release is
@@ -119,7 +119,7 @@ over the borrowed login, if you would rather bill an OpenAI API key.)
 
 ### First run
 
-1. Run `runcastle` and open the address it prints, `http://localhost:4512`.
+1. Run `runcastle`. It opens `http://localhost:4512` in your browser.
 2. On a fresh machine a short **first-run wizard** appears:
    - **Welcome.** Says what runcastle is.
    - **Git identity.** The one hard step. runcastle commits docs and merges for
