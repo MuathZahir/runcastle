@@ -120,3 +120,15 @@ The landing head is edited only between the two "page head" comments, which the 
 The Cursor post is written only after the human approves the claims list. It reuses the posts' existing pictures (`build`, `review`, `drive`); there is no Cursor logo and none is needed, since no post uses logos. When it lands, Cursor leaves the "Also on the list" line on the compare index, the index's title gains Cursor, and the post's neighbours' "Next / Or" links stay as they are.
 
 Left out: the social picture `og.png` still shows the old landing headline; refreshing it belongs to the picture work. The Conductor post already says Conductor is joining Meta, citing Conductor's changelog; per the brief, competitor claims on existing posts are untouched.
+
+## Review summary
+
+- Shipped: 2026-12-06
+- 7 commits · 13 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Conductor and T3 Code posts mention design mode only as a diagram label, not in their text** (defect, low) — fixed: b5434409 fix(site): both posts now say the agent "designs new screens in your real app" in the runcastle paragraph.
+- **No scenario reaches the static site; reviewed it from a plain static server instead** (observation, low) — open
