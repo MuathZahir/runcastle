@@ -89,3 +89,13 @@ Check first: 7, 9, 10
 **Decision:** Each post gets at most two short additions on runcastle's side, plus one line for "300+ features built with runcastle". The questions and "Involve me in" points go in the sentence that already says the agent asks "only as much as you chose"; the scenario point goes where the post already says "one click to test drive"; design mode already appears as "designs new screens in your real app" and stays as is. The compare index lede gains one sentence. No new sections.
 **Why:** The human rejects text-heavy pages; the posts are two-minute reads.
 **Decided without you.** Alternative: a new table row per point on every post.
+
+## Build notes
+
+Static HTML only; the lead builds it alone, no workers. The selling points were checked against the code on this branch on 2026-12-06: questions show in place of the message box while the agent works; Test drive opens the first scenario the agent handed over, in its state (it needs the project's scenario runner set up); designs run in the project's own dev server, but the UI never says "design mode", so the copy says "designs new screens in your real app"; the review records a real video ("Walkthrough") beside its screenshots; Codex is a full runtime. 306 folders sit under `docs/features/`, so "300+" holds.
+
+The landing head is edited only between the two "page head" comments, which the port script keeps. The author's structured data is a Person; the publisher stays runcastle. Checks: every page's structured data parses, the HTML parses, and a served copy of the site is looked at by the review.
+
+The Cursor post is written only after the human approves the claims list. It reuses the posts' existing pictures (`build`, `review`, `drive`); there is no Cursor logo and none is needed, since no post uses logos. When it lands, Cursor leaves the "Also on the list" line on the compare index, the index's title gains Cursor, and the post's neighbours' "Next / Or" links stay as they are.
+
+Left out: the social picture `og.png` still shows the old landing headline; refreshing it belongs to the picture work. The Conductor post already says Conductor is joining Meta, citing Conductor's changelog; per the brief, competitor claims on existing posts are untouched.
