@@ -46,3 +46,15 @@ Check first: 1
 Nothing waits on it and it waits on nothing.
 
 Involve me in: Nothing
+
+## Review summary
+
+- Shipped: 2026-12-06
+- 5 commits · 7 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **`runcastle --no-open serve` prints the help instead of starting the server** (defect, low) — fixed: e6fd7d6e fix(server): accept --no-open before serve — parseCommand now takes `--no-open serve`; test added.
+- **No scenario reaches a terminal start; reviewed by running the command, no web screenshots** (observation, low) — open
