@@ -27,6 +27,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 - **How the clip shows the old way:** "Text card first". About 2 seconds of words on the dark background for the old way (answer one question, doomscroll, repeat), then a cut to runcastle, where the three questions pile up and are answered back to back.
 - **The look of the first takes** (the human's words): "The movements are not very smooth (especially camera). The caret blinks very quickly in a weird way, the frame, phone layout, etc.. is fine. But make sure that the video actually shows the point (that the user doesn't wait between questions, the questions get queued as he answers)." So the frame and the phone layout stay; the camera and cursor motion and the caret get fixed.
 - **Made with Remotion** (2026-12-06, after the second takes; the human's words): "Use remotion and make it look better. This just looks ugly". So the app is still filmed frame by frame on faked data, but the finished clip (background, window, camera, cursor, text cards, type) is composed and rendered with Remotion. The second takes' look is turned down as a whole.
+- **The Remotion takes' words** (2026-12-06, the human's words): "This is like the worst script I've ever seen. Give me a handoff I can give to a script agent. That agent will give you a better script with good wording." So every on-screen word (cards, captions, end line) and the post text come from the human's script agent; the lead writes the handoff and builds what comes back. The handoff is `marketing/posts/questions/script-handoff.md` (untracked). They said nothing against the Remotion look.
 - **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
 - **Post text:** "X and Instagram only". No Reddit drafts.
 - **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
@@ -48,7 +49,8 @@ The human brought an agent-written brief and said plainly they had not read all 
 
 ## Open
 
-- The exact words on the text card and the tall headline: shown on the next take for a yes.
+- The clip's words: waiting on the script the human brings back from their script agent, then shown on a take for a yes.
+- The Remotion look: not yet given a yes of its own.
 
 ## Ordering
 
