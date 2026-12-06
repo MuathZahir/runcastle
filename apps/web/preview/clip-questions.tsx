@@ -50,8 +50,8 @@ import {
  * and a question that arrives while the box has the focus waits in a pill
  * instead of sliding in. A clip clicks the chat's empty space after each
  * answer, so the next question slides in by itself. The phone never focuses
- * the box. scripts/social-studio/check-clip-questions.mjs plays the whole
- * story both ways.
+ * the box. The clip itself (scripts/social-studio/clips/questions.mjs) plays
+ * the whole story both ways, and stops if a step never shows.
  *
  *   window.__clip.start()   starts the story (once)
  *   window.__clip.done      true once the closing line is on screen
