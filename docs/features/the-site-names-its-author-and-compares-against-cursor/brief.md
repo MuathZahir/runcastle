@@ -98,9 +98,9 @@ Check first: 11, 12, 7, 9, 10
 4. A self-hosted option runs file edits and commands on your machine, but "Grok Build runs the agent loop, inference, and planning" ([self-hosted](https://docs.grok.com/build/agents-window/cloud-agent/self-hosted)).
 5. "You can run as many agents as you want in parallel", started from the desktop app, the web, mobile, Slack, GitHub, Linear or the API.
 6. They test their own work by driving a desktop and browser, and hand back "merge-ready PRs" with screenshots, videos and logs; you can take over the agent's remote desktop ([capabilities](https://docs.grok.com/build/agents-window/cloud-agent/capabilities)).
-7. You can message a running agent to steer it without stopping it ([changelog, Aug 19](https://cursor.com/changelog/08-19-26)).
+7. You can message a running agent to steer it without stopping it ([changelog, Aug 19](https://cursor.com/changelog/08-19-26)); teammates can send follow-ups from Slack, GitHub or Linear.
 8. Plan Mode asks clarifying questions before it builds; Bugbot reviews pull requests and can start an agent to fix what it finds.
-9. Cloud Agents need the Premium plan ($30 a month) or higher; Free and Plus don't include them ([pricing](https://grok.com/pricing)). Other companies' models are billed "at API list price".
+9. Cloud Agents need the Premium plan ($30 a month) or higher; Free and Plus don't include them ([pricing](https://grok.com/pricing)).
 10. Not in its docs, so the post says "not in its docs", never "it can't": using your own Claude Code or Codex subscription, designing screens in your running app before the build, and a test drive that opens in a named state.
 
 The post would argue runcastle's side from what is true and different: it runs on your machine, on the Claude or ChatGPT plan you already pay for; it plans with you and asks only as much as "Involve me in" says; it designs in your real app before building; and one click opens a test drive in the state worth checking. It concedes what Cursor does well: parallel agents, self-testing with videos, steering mid-run.
