@@ -79,3 +79,11 @@ Check first: 1, 2, 3, 5
 **Decision:** `tickets.png`, `build.png`, `project-chat.png`, `project.png` and `drive.png` leave the README but stay in `site/assets/screens/`, and the posts' WebPs keep their names. Only `review.png` and `review.webp` change, from the new review capture.
 **Why:** The brief says keep every existing name working; the compare pages use the WebPs. Chosen over deleting unused PNGs, which saves nothing that matters.
 **Decided without you.**
+
+## Build notes
+
+The README is rewritten in place: a new top (pitch, proof line, account and license lines, author) and five short point sections, then the still-true sections trimmed of retired words. The three lines about what `runcastle` does when started are left exactly as found. Facts checked against the code: the four level names and their one-liners, the hard stops, the question sheet's behaviour, the review package's walkthrough and scenarios ("Drive this"), the design server (the project's own dev server, no backend; designs reach another machine through the pass-through on port 4514, so that README line stays), triage, and the Tailscale phone link. Two stale bits found on the way and dropped: the `dev:tool feature phase` command no longer exists, and "Per ticket" model choice is gone.
+
+The pictures come from the README shots page (the whole app on faked data) and its capture script, with new states for the question sheet, the "Involve me in" menu, the review package with scenarios, and the Design tab; the banner page drops the stage row and shows the question sheet. A subagent builds and captures them and checks each picture; I look over the result. No workers: this is one person's worth of work.
+
+The review is a drive review of the README as rendered on GitHub and the new pictures, once you approve the pictures.
