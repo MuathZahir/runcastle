@@ -36,3 +36,10 @@ Involve me in: Nothing
 - `scripts/ping-stats.ts` pulls every `pings` row with one `SELECT` through wrangler's entry point (`bun <wrangler.js> d1 execute ... --remote --json`), then `buildReport` / `formatReport` do the maths on plain rows. Tested in `services/ping/test/stats.test.ts` with fake rows.
 - "Active over N days" counts installs whose newest ping is in the last N days (today plus N-1 before). Platform and version split covers installs active in the last 30 days, by newest ping.
 - Not run against the real database: this machine has no Cloudflare login.
+
+## Review summary
+
+- Shipped: 2026-12-06
+- 2 commits · 5 files
+
+- No review ran
