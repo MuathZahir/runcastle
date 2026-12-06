@@ -1,6 +1,6 @@
-import type { PreparedKey, Project, ProjectFinding } from '@runcastle/core'
+import { CONDUCTOR_FILE, parseConductorJson, type ConductorConfig, type PreparedKey, type Project, type ProjectFinding } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { features } from '../db/schema'
 import type { AppCtx } from '../db/types'
@@ -38,6 +38,11 @@ export interface PrepView {
   /** No project files exist outside git metadata and runcastle's docs scaffolding. */
   empty: boolean
   /**
+   * The repo's `conductor.json`, read live (setup-reads-a-repo-s-conductor-json
+   * decision 5): its scripts, or why it could not be read; `null` with no file.
+   */
+  conductor: ConductorConfig | null
+  /**
    * The preparation dry-run drive, while one is up (decision 9) — the same
    * `DriveInfo` a feature drive surfaces, with no feature on it. It is here so
    * the workspace can show the run and offer a Stop: a session that died
@@ -71,6 +76,22 @@ export async function isEmptyRepo(repoPath: string): Promise<boolean> {
 }
 
 /**
+ * The repo's `conductor.json` (setup-reads-a-repo-s-conductor-json), read
+ * read-only and fresh each call, never stored (decision 5). No file is `null`;
+ * a file that cannot be read or parsed is `{ ok: false }`, never a throw.
+ */
+export async function readConductorConfig(repoPath: string): Promise<ConductorConfig | null> {
+  let text: string
+  try {
+    text = await readFile(join(repoPath, CONDUCTOR_FILE), 'utf8')
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    return { ok: false, reason: 'it could not be read' }
+  }
+  return parseConductorJson(text)
+}
+
+/**
  * Whether the project has ever had a feature, in any state. A project in use
  * is not taken over by preparation; a new one is (decision 3).
  */
@@ -87,6 +108,7 @@ export async function prepView(ctx: AppCtx, project: Project): Promise<PrepView>
     pendingKeys: keysToPrepare(ctx, project),
     findings: await listFindings(ctx, project),
     empty: await isEmptyRepo(project.repoPath),
+    conductor: await readConductorConfig(project.repoPath),
     dryRun: drive?.dryRun ? drive : null,
   }
 }

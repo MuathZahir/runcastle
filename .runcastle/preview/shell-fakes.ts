@@ -36,7 +36,7 @@ const setUpHost = {
 export const shellFakes = {
   project: {
     list: () => [project],
-    prep: () => ({ pendingKeys: [], findings: [], prepared: true, empty: false, preparedAt: 1, dryRun: null }),
+    prep: () => ({ pendingKeys: [], findings: [], prepared: true, empty: false, conductor: null, preparedAt: 1, dryRun: null }),
     projectSession: () => null,
     conversations: () => [],
     sessionBranch: () => ({ stored: null, effective: 'main', detected: 'main' }),
