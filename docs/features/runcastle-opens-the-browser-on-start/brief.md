@@ -26,6 +26,21 @@ The human is about to market runcastle in public. A new user who runs `runcastle
 - The human starts runcastle on a remote Linux server over SSH daily, so the SSH check must hold: nothing may try to open a browser there.
 - Keep the decision (open or not) a pure function of the flags and environment, so it is tested without launching anything.
 
+## Decisions
+
+Check first: 1
+
+1. **No desktop on Linux, no tab.** **Decided without you.** On Linux, runcastle opens the browser only when a desktop is running (`DISPLAY` or `WAYLAND_DISPLAY` is set). On a headless box `xdg-open` can start a text browser inside the very terminal runcastle runs in. Main alternative: call `xdg-open` anyway and rely on it failing.
+2. **One line says it opened.** **Decided without you.** When it opens the tab, runcastle prints `Opened http://localhost:<port> in your browser (start with --no-open to skip this).` Main alternative: open silently.
+
+## Build notes
+
+- `parseCommand` keeps bare `runcastle` and `runcastle serve` apart (`openBrowser: true` only for the bare form) and takes `--no-open` before or after `serve`.
+- A pure `shouldOpenBrowser({ openRequested, noOpenFlag, env, stdoutIsTTY, platform })` holds every "when not"; `openerCommand(platform, url)` picks `cmd /c start "" <url>`, `open`, or `xdg-open`.
+- `startServer()` returns the port it listens on; the bin opens after it resolves. Spawn errors are swallowed; the child is detached and unref'd.
+- Self-restart: the bunfig restart's parent waits on its child and never reaches `serve`, so only the child opens. Dev runs `serve`, the Linux service runs `serve`: neither opens.
+- Tests in `test/bin-runcastle.test.ts`.
+
 ## Ordering
 
 Nothing waits on it and it waits on nothing.
