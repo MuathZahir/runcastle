@@ -9,13 +9,46 @@
  * apps/web/preview/clip-questions.html, whose timeline (clip-questions-data.ts
  * TIMELINE) sets when each question arrives: 1.9s, 3.5s and 5s after the start.
  */
+const SCRIPTS = {
+  callout: {
+    intro: {
+      wide: [{ lines: ['You only doomscroll X', 'because your coding agent', 'asks one question at a time.'], accent: 'doomscroll X', seconds: 4.4 }],
+      tall: [{ kicker: 'Coding agents', lines: ['You only doomscroll X', 'because it asks', 'one question at a time.'], accent: 'doomscroll X', seconds: 4.4 }],
+    },
+    captions: {
+      asks: 'Here, it sends questions as it goes.',
+      queued: "Didn't wait for #1.",
+      answering: 'You answer straight through.',
+      done: 'Done. Never even opened X.',
+    },
+    outro: { line: 'Async grilling for coding agents.' },
+  },
+  founder: {
+    intro: {
+      wide: [
+        { lines: ['Your X screen time', 'is just waiting on', "your agent's next question."], accent: 'X screen time', seconds: 3.8 },
+        { lines: ['So we made grilling async.'], accent: 'async.', seconds: 1.8 },
+      ],
+      tall: [
+        { kicker: 'Your X screen time', lines: ['Just waiting on', "your agent's", 'next question.'], seconds: 3.8 },
+        { lines: ['So we made', 'grilling async.'], accent: 'async.', seconds: 1.8 },
+      ],
+    },
+    captions: { asks: 'Questions arrive while it builds.', done: 'Built while you answered. Sorry, X.' },
+    tallCaptions: { tall: { done: 'Built as you answered. Sorry, X.' } },
+    outro: { line: 'Stop waiting between questions.' },
+  },
+}
+
 export default {
   path: () => '/preview/clip-questions.html',
-  intro: [
-    { kicker: 'The usual way', lines: ['Answer one question.', 'Doomscroll while it thinks.', 'Repeat.'], seconds: 2.9, strike: true },
-    { lines: ['Or never wait at all.'], accent: 'never wait', seconds: 1.5 },
-  ],
-  outro: { line: 'Your agent asks while it works.' },
+  /**
+   * Two sets of words, from the human's script writer, until one is chosen:
+   * `--script=callout` (the default) and `--script=founder`.
+   */
+  intro: ({ format, script }) => SCRIPTS[script ?? 'callout'].intro[format],
+  captions: ({ format, script }) => ({ ...SCRIPTS[script ?? 'callout'].captions, ...SCRIPTS[script ?? 'callout'].tallCaptions?.[format] }),
+  outro: ({ script }) => SCRIPTS[script ?? 'callout'].outro,
   /** The frame the cover image is taken from: the queue, mid-clip. */
   cover: ({ durationInFrames }) => durationInFrames * 0.5,
   async prepare({ app }) {
@@ -30,9 +63,9 @@ export default {
     const tall = format === 'tall'
 
     await app.evaluate(() => window.__clip.start())
-    stage.caption('The agent is working.')
+    stage.caption('working')
     await stage.until(shows('over 200 pages'))
-    stage.caption('It asks without stopping.')
+    stage.caption('asks')
     await stage.wait(250)
     if (!tall) {
       await stage.zoom(sheet, { z: 1.5, at: { x: 0.5, y: 0.2 } })
@@ -40,9 +73,9 @@ export default {
     }
     // The other two arrive while the first is being read.
     await stage.until(shows('1 of 3'))
-    stage.caption('Three questions, already queued.')
+    stage.caption('queued')
     await stage.wait(1500)
-    stage.caption('Answer them back to back.')
+    stage.caption('answering')
     await stage.wait(500)
 
     if (tall) {
@@ -54,7 +87,7 @@ export default {
       await stage.wait(1000)
       await stage.click(field)
       await stage.wait(300)
-      await stage.type('Its title and the date')
+      await stage.type('Note title and date')
       await stage.wait(450)
       await stage.click(app.getByRole('button', { name: 'Send your answer' }))
     } else {
@@ -66,12 +99,12 @@ export default {
       await stage.press('Enter')
       await stage.until(shows('be called'))
       await stage.wait(800)
-      await stage.type('Its title and the date')
+      await stage.type('Note title and date')
       await stage.wait(450)
       await stage.press('Enter')
     }
     await stage.wait(700)
-    stage.caption('No waiting. The work never stopped.')
+    stage.caption('done')
     stage.hideCursor()
     await stage.zoom(null)
     await stage.until(done)

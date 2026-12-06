@@ -17,6 +17,7 @@
  *
  * `--render-only` composes again from the frames of the last filming, which is
  * the quick way to work on the look. `--keep` leaves the frames on disk.
+ * `--script=<name>` picks one of a clip's sets of words, and names the file after it.
  */
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -69,7 +70,7 @@ export async function film({ clip, format, work }) {
   const context = await browser.newContext({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: f.dsf, colorScheme: 'dark' })
   const page = await context.newPage()
   await page.clock.install({ time: new Date('2026-12-01T10:00:00') })
-  await page.goto(base + clip.path(format), { waitUntil: 'load' })
+  await page.goto(base + clip.path(format), { waitUntil: 'load', timeout: 120_000 })
   await page.waitForTimeout(2500)
   // A caret that blinks on the machine's own clock would flicker in a film shot frame by frame: keep it lit.
   await page.addStyleTag({ content: '*{caret-animation:manual!important}' })
@@ -255,11 +256,16 @@ function serveFiles(dirs) {
 }
 
 /** Step 2: compose the finished clip from the frames and the track, with Remotion. */
-export async function compose({ clip, format, work, out }) {
+export async function compose({ clip, format, work, out, script }) {
   const { bundle } = await import('@remotion/bundler')
   const { renderMedia, renderStill, selectComposition, ensureBrowser } = await import('@remotion/renderer')
   const f = FORMATS[format]
   const track = JSON.parse(readFileSync(join(work, 'track.json'), 'utf8'))
+  // A clip's words may depend on the size and on which of its scripts is asked for.
+  const words = (v) => (typeof v === 'function' ? v({ format, script }) : v)
+  // With a `captions` table, what the clip filmed are the moments' names, and the table gives each its line (or none).
+  const lines = words(clip.captions)
+  if (lines) track.captions = track.captions.map((c) => ({ ...c, text: lines[c.text] ?? '' }))
   const files = await serveFiles([work, join(root, 'site', 'assets', 'fonts')])
   const inputProps = {
     format,
@@ -267,9 +273,9 @@ export async function compose({ clip, format, work, out }) {
     height: f.height,
     base: files.url,
     track,
-    intro: clip.intro ?? [],
-    headline: clip.headline ?? '',
-    outro: clip.outro ?? { line: '' },
+    intro: words(clip.intro) ?? [],
+    headline: words(clip.headline) ?? '',
+    outro: words(clip.outro) ?? { line: '' },
   }
   const started = Date.now()
   await ensureBrowser()
@@ -287,6 +293,8 @@ export async function compose({ clip, format, work, out }) {
     jpegQuality: 96,
     outputLocation: out,
     chromiumOptions: { gl: 'angle' },
+    // On a small or busy machine Remotion's own pick of parallel tabs can run it out of memory: CONCURRENCY=2 is the safe setting.
+    ...(process.env.CONCURRENCY ? { concurrency: Number(process.env.CONCURRENCY) } : {}),
   })
   if (clip.cover !== undefined) {
     await renderStill({ composition, serveUrl, inputProps, frame: Math.min(composition.durationInFrames - 1, Math.round(clip.cover(composition) )), output: out.replace(/\.mp4$/, '-cover.png') })
@@ -298,9 +306,10 @@ export async function compose({ clip, format, work, out }) {
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2)
   const flags = new Set(args.filter((a) => a.startsWith('--')))
+  const script = args.find((a) => a.startsWith('--script='))?.slice('--script='.length)
   const [name, format = 'wide'] = args.filter((a) => !a.startsWith('--'))
   if (!name || !FORMATS[format]) {
-    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only]')
+    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only] [--script=<name>]')
     process.exit(1)
   }
   const clip = (await import(pathToFileURL(join(here, 'clips', `${name}.mjs`)).href)).default
@@ -308,7 +317,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const work = join(tmpdir(), 'social-studio', name, format)
   mkdirSync(work, { recursive: true })
   if (!flags.has('--render-only')) await film({ clip, format, work })
-  await compose({ clip, format, work, out: join(root, 'marketing', 'posts', name, `${format}.mp4`) })
+  await compose({ clip, format, work, script, out: join(root, 'marketing', 'posts', name, `${format}${script ? '-' + script : ''}.mp4`) })
   if (!flags.has('--keep') && !flags.has('--render-only')) rmSync(join(work, 'frames'), { recursive: true, force: true })
   process.exit(0)
 }

@@ -107,7 +107,7 @@ export interface Beat {
 }
 
 /** What the clip types as its own answer to the third question (the closing line matches it). */
-export const TYPED_ANSWER = 'Its title and the date'
+export const TYPED_ANSWER = 'Note title and date'
 
 /**
  * The clip, in time order. The three questions arrive close together (1.9s,
@@ -172,9 +172,9 @@ const MODEL = { id: 'claude-opus-5-5', label: 'Opus 5.5' }
 export const OPENING: Array<[number, ThreadEventBody]> = [
   [95 * SEC, { type: 'model', model: MODEL.id, label: MODEL.label }],
   [95 * SEC, { type: 'process', state: 'running' }],
-  [94 * SEC, { type: 'prompt', id: 'p_1', text: 'Notes should export to PDF. Work out what we need and ask me what you need to know.', source: 'human' }],
+  [94 * SEC, { type: 'prompt', id: 'p_1', text: "Add PDF export to notes. Ask me what's unclear.", source: 'human' }],
   [93 * SEC, { type: 'turn_started' }],
-  [88 * SEC, { type: 'agent_text', messageId: 'm_0', text: "I'll read how notes render today, and push questions as they come up. I keep working while you answer." }],
+  [88 * SEC, { type: 'agent_text', messageId: 'm_0', text: "Checking how notes render now. I'll send questions as they come up and keep building." }],
   [80 * SEC, { type: 'tool', call: { id: 'c_0a', kind: 'read', title: 'Read docs/features/notes-export-to-pdf/brief.md', status: 'completed' } }],
   [72 * SEC, { type: 'tool', call: { id: 'c_0b', kind: 'read', title: 'Read src/server/export.ts', status: 'completed' } }],
 ]

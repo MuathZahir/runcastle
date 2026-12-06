@@ -107,7 +107,7 @@ function Backdrop() {
 function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const lit = new Set((accent ?? '').toLowerCase().split(/\s+/).filter(Boolean))
+  const lit = new Set((accent ?? '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z']/g, '')).filter(Boolean))
   return (
     <>
       {text.split(' ').map((word, i) => {
