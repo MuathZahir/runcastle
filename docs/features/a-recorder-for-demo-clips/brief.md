@@ -20,6 +20,13 @@ The human brought an agent-written brief and said plainly they had not read all 
 - **The first clip:** answering questions while the agent keeps working (the questions that arrive in a sheet in place of the message box; shipped as "Questions arrive while the agent works").
 - **Where it lives:** "Tool in the repo, bundles untracked". The recorder goes under `scripts/social-studio/` and the skill is committed. The whole `marketing/` folder is kept out of git (add it to `.gitignore`): the repo is public, and drafted posts and large videos do not belong in it. Bundles exist only on the human's machine.
 
+## Decisions
+
+- **The first clip's story** (agreed 2026-12-06): about 25 seconds on the faked "notes export to PDF" sample. The whole app in view with the agent working; a question arrives in the message box's place and the camera moves in; Enter takes the recommendation; the work keeps scrolling; a question of a few choices answered with 2 and Enter; a third answered in typed words; the camera pulls back as the agent finishes. The human's words: "Alright this is fine, but make sure that the resolution of the thing makes sense and the text is visible. Also, you can make it humorous too (about the doomscrolling on X thing)."
+- **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
+- **Post text:** "X and Instagram only". No Reddit drafts.
+- **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
+
 ## From the brief the human brought (not yet decided; grill these)
 
 - It drives the real runcastle UI on seeded, faked states (the pages under `apps/web/preview/`, or scenarios under `.runcastle/scenarios/`), so a recording costs no model tokens, takes seconds and comes out the same every time.
@@ -38,8 +45,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 ## Open
 
 - Everything visual: the cursor, the zoom pacing, the key pill, the tall layout and its headline. Show the human short test recordings early.
-- Whether post text is drafted by the skill at all, and for which sites.
-- Where the skill file lives.
+- What the humour is: the human said "about the doomscrolling on X thing". Not yet clear whether that is the headline, the post text, or a beat in the clip; ask with wording to react to.
 
 ## Ordering
 
