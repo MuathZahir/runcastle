@@ -45,3 +45,37 @@ This feature replaces the parked draft "The README describes today's runcastle";
 Waits on nothing. Nothing waits on it.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 1, 2, 3, 5
+
+### 1. The five points, in this order
+**Decision:** (1) Questions arrive while the agent keeps working. (2) You pick how involved you are: "Involve me in". (3) Every feature comes back with a review package: a recording of the agent using what it built, and scenarios that open the test drive in a named state. (4) Design mode: screens are shaped in your own frontend on fake data. (5) Ctrl+J notes anywhere, sorted into features by the orchestrator, and the phone over Tailscale.
+**Why:** The pitch is "ends agent babysitting", so the two points that cut babysitting the most go first (you are never blocked by a question, and you choose how often you are asked), then the proof you get back, then the two tools. Chosen over leading with the review package, the most visual point.
+**Decided without you.**
+
+### 2. The banner is redone, not only its alt text
+**Decision:** The banner keeps "Stop babysitting your coding agents." Its four stage blocks (Planning, Build, Review, Shipped) go, since phases are retired. The line under the headline becomes the pitch: "An opinionated, local-first workspace for Claude Code and Codex." The picture under it becomes the question-sheet screenshot, the first point. Same file, `site/assets/readme-banner.png`.
+**Why:** The stage row tells the retired four-stage story the brief wants gone, so new alt text alone would leave it in the picture. Chosen over a banner with only text, which would drop the real app from the top of the page.
+**Decided without you.**
+
+### 3. The README is the pitch and the five points first, everything else after
+**Decision:** Top: banner, badges, the pitch sentence, the proof line ("300+ features of runcastle were built with runcastle", linking to `docs/features/`), the two license lines, the author link. Then the five points, each a heading, one sentence and one picture. Then the parts that are still true and useful, trimmed: Install (with prerequisites and first run), Claude Code or Codex, On another machine, On your phone, Usage signal, Feedback, Contributing (with the package table), Troubleshooting, License. The old "The loop", "Build", "Review", "Beyond one feature" and "How it works" sections go: they describe tickets, rounds and stages, and what is still true in them is covered by the points.
+**Why:** The human asked for one sentence and one picture per point and has rejected text-heavy pages. Chosen over keeping a short "How it works" section, which would repeat the points in prose.
+**Decided without you.**
+
+### 4. Which picture shows each point
+**Decision:** (1) A feature's chat with the agent working and the question sheet open in the message box's place, on the second of three questions. (2) The feature header's "Involve me in" menu open, its four levels each with its one line. (3) The review package in the chat: verdict, recording, decisions made without you, and the scenarios with Start test drive. (4) A feature's Design view showing a screen of the sample app with its states switcher. (5) The Ctrl+J note open over the app. New files beside the old ones; `review.png` is recaptured in place.
+**Why:** Each is the one screen where the point is visible at a glance. Chosen over the Notes panel with its Triage button for point 5, which shows the sorting but not the "anywhere" part; the sentence names triage instead.
+**Decided without you.**
+
+### 5. The pictures wait for your yes before anything is committed
+**Decision:** I capture the new pictures and draft the README beside them, and show both to you. The pictures, the banner and the README stay uncommitted until you say yes; then the review runs and the feature is ready.
+**Why:** The brief says you approve the pictures at this level, and seeing the text beside them is how you judge them (and the banner).
+**Decided without you.**
+
+### 6. Old pictures stay on disk
+**Decision:** `tickets.png`, `build.png`, `project-chat.png`, `project.png` and `drive.png` leave the README but stay in `site/assets/screens/`, and the posts' WebPs keep their names. Only `review.png` and `review.webp` change, from the new review capture.
+**Why:** The brief says keep every existing name working; the compare pages use the WebPs. Chosen over deleting unused PNGs, which saves nothing that matters.
+**Decided without you.**
