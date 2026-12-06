@@ -1,19 +1,27 @@
 /**
- * Records a demo clip of the real runcastle screens, one frame at a time.
+ * Records a demo clip of the real runcastle screens.
  *
- *   node scripts/social-studio/record.mjs <clip> [wide|tall]
+ *   node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only]
  *
- * Run it with node, not bun (bun hangs on Chrome's pipe). The app is filmed
- * inside the stage (stage.html) with the page's clock stopped: every frame the
- * recorder moves the camera and the cursor, lets exactly 1/60s of timers and
- * animations pass, and takes a screenshot. A recording therefore comes out the
- * same every time, and as smooth on a slow machine as on a fast one.
+ * Run it with node, not bun (bun hangs on Chrome's pipe). Two steps:
+ *
+ * 1. Film. The app page is opened on its own with the page's clock stopped.
+ *    Every frame the clip's script moves on by exactly 1/60s of timers and
+ *    animations and a screenshot is taken, so the footage comes out the same
+ *    every time, on a slow machine as on a fast one. What the script does (the
+ *    cursor's path, clicks, keys, where the camera should look, captions) is
+ *    written beside the frames as a track.
+ * 2. Compose. Remotion (remotion/Clip.tsx) draws the finished clip from the
+ *    frames and the track: backdrop, window, camera, cursor, keys, captions,
+ *    the text cards before and the end card after.
+ *
+ * `--render-only` composes again from the frames of the last filming, which is
+ * the quick way to work on the look. `--keep` leaves the frames on disk.
  */
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { homedir, tmpdir } from 'node:os'
+import { extname, join, normalize, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright-core'
 
@@ -22,9 +30,13 @@ const root = resolve(here, '../..')
 const FPS = 60
 const DT = 1000 / FPS
 
+/**
+ * The app's own viewport per format, and how many screen pixels each of its
+ * pixels is filmed with (enough that a zoomed-in camera still shows sharp text).
+ */
 const FORMATS = {
-  wide: { width: 1920, height: 1080, w: 1280, h: 720, x: 64, y: 54, s: 1792 / 1280 },
-  tall: { width: 1080, height: 1920, w: 430, h: 640, x: 60, y: 330, s: 960 / 430, headlineY: 110, footerY: 1810, keysY: 1700 },
+  wide: { width: 1920, height: 1080, w: 1280, h: 720, dsf: 2 },
+  tall: { width: 1080, height: 1920, w: 430, h: 640, dsf: 3 },
 }
 
 // The curve a hand follows between two points: no sudden start, no sudden stop.
@@ -47,59 +59,35 @@ function cachedChrome() {
   return undefined
 }
 
-/** Serves stage.html on a free local port. */
-function serveStage() {
-  return new Promise((done) => {
-    const server = createServer((req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
-      res.end(readFileSync(join(here, 'stage.html')))
-    })
-    server.listen(0, '127.0.0.1', () => done({ server, url: `http://127.0.0.1:${server.address().port}/` }))
-  })
-}
-
-export async function record({ clip, format = 'wide', out }) {
+/** Step 1: film the app into `work/frames`, and write what happened to `work/track.json`. */
+export async function film({ clip, format, work }) {
   const f = FORMATS[format]
   const base = process.env.BASE ?? 'http://localhost:4613'
-  const stageServer = await serveStage()
   const own = chromium.executablePath()
   const executablePath = process.env.CHROME ?? (existsSync(own) ? undefined : cachedChrome())
   const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}), args: ['--font-render-hinting=none', '--hide-scrollbars'] })
-  const context = await browser.newContext({ viewport: { width: f.width, height: f.height }, deviceScaleFactor: 1, colorScheme: 'dark' })
+  const context = await browser.newContext({ viewport: { width: f.w, height: f.h }, deviceScaleFactor: f.dsf, colorScheme: 'dark' })
   const page = await context.newPage()
   await page.clock.install({ time: new Date('2026-12-01T10:00:00') })
-
-  const params = new URLSearchParams({ src: base + clip.path(format), w: f.w, h: f.h, x: f.x, y: f.y, s: f.s })
-  for (const k of ['headlineY', 'footerY', 'keysY']) if (f[k] !== undefined) params.set(k, f[k])
-  if (format === 'tall') {
-    params.set('headline', clip.headline ?? '')
-    params.set('footer', 'runcastle.dev')
-  }
-  await page.goto(stageServer.url + '?' + params, { waitUntil: 'load' })
-  const app = page.frames().find((fr) => fr !== page.mainFrame())
-  await app.waitForLoadState('load')
+  await page.goto(base + clip.path(format), { waitUntil: 'load' })
   await page.waitForTimeout(2500)
   // A caret that blinks on the machine's own clock would flicker in a film shot frame by frame: keep it lit.
-  await app.addStyleTag({ content: '*{caret-animation:manual!important}' })
-  if (clip.prepare) await clip.prepare({ app, page, format })
+  await page.addStyleTag({ content: '*{caret-animation:manual!important}' })
+  if (clip.prepare) await clip.prepare({ app: page, page, format })
   // Stop the clock at the page's own time, so durations on screen read as they would.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500)
 
-  mkdirSync(resolve(out, '..'), { recursive: true })
-  const ffmpeg = spawn(
-    'ffmpeg',
-    ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-c:v', 'libx264', '-preset', 'slow', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', out],
-    { stdio: ['pipe', 'inherit', 'inherit'] },
-  )
+  rmSync(join(work, 'frames'), { recursive: true, force: true })
+  mkdirSync(join(work, 'frames'), { recursive: true })
   const cdp = await context.newCDPSession(page)
 
-  // The camera scales the app by `z`, then shifts it by (tx, ty) app pixels.
-  const cam = { z: 1, tx: 0, ty: 0 }
-  const cur = { x: f.w * 0.6, y: f.h * 0.55, scale: 1, shown: format === 'wide', touch: format === 'tall', press: 0 }
+  const touch = format === 'tall'
+  const cur = { x: f.w * 0.62, y: f.h * 0.5, scale: 1, shown: false, press: 0 }
+  const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [] }
   let tweens = []
   let frames = 0
 
-  /** In every frame of the page: let React settle, then move each CSS animation on by one frame. */
+  /** In the page: let React settle, then move each CSS animation on by one frame. */
   const stepAnimations = (dt) => {
     const seen = (globalThis.__seen ??= new WeakSet())
     for (const a of document.getAnimations()) {
@@ -123,12 +111,13 @@ export async function record({ clip, format = 'wide', out }) {
       tw.apply(p)
       return p < 1
     })
-    const at = await page.evaluate((s) => window.stage.set(s), { cam, cur })
-    if (cur.shown && !cur.touch) await page.mouse.move(at.x, at.y)
+    if (cur.shown && !touch) await page.mouse.move(cur.x, cur.y)
     await page.clock.runFor(DT)
     for (const fr of page.frames()) await fr.evaluate(stepAnimations, DT)
     const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
-    if (!ffmpeg.stdin.write(Buffer.from(shot.data, 'base64'))) await new Promise((r) => ffmpeg.stdin.once('drain', r))
+    writeFileSync(join(work, 'frames', String(frames).padStart(5, '0') + '.png'), Buffer.from(shot.data, 'base64'))
+    const r = (n) => Math.round(n * 10) / 10
+    track.cursor.push([r(cur.x), r(cur.y), cur.shown ? r(cur.scale * 100) / 100 : 0, r(cur.press * 100) / 100])
     frames++
   }
 
@@ -140,15 +129,13 @@ export async function record({ clip, format = 'wide', out }) {
     tweens.push({ start: frames * DT, ms, apply })
     if (wait) await run(ms)
   }
-  /** An element's box in the app's own pixels. */
-  const box = async (locator) => {
-    const b = await locator.evaluate((el) => {
+  const box = (locator) =>
+    locator.evaluate((el) => {
       const r = el.getBoundingClientRect()
       return { x: r.x, y: r.y, width: r.width, height: r.height }
     })
-    return b
-  }
 
+  /** What a clip's script films with. Times are milliseconds of film. */
   const stage = {
     format,
     wait: run,
@@ -159,45 +146,30 @@ export async function record({ clip, format = 'wide', out }) {
         await frame()
       }
     },
-    /** Zoom the camera in on an element (or back out with `z: 1`). */
-    async zoom(target, { z = 1.6, ms = 1300, wait = true, anchor } = {}) {
-      const from = { ...cam }
-      // The point that stays still while the rest grows; with no target, the middle of the app.
-      let ox = f.w / 2
-      let oy = f.h / 2
-      if (target) {
-        const b = await box(target)
-        // Pushed outward from where the target sits, so the target comes toward the middle of the frame.
-        const pull = (v, size) => size * Math.min(1, Math.max(0, 0.5 + (v / size - 0.5) * 1.35))
-        ox = pull(b.x + b.width * (anchor?.x ?? 0.5), f.w)
-        oy = pull(b.y + b.height * (anchor?.y ?? 0.5), f.h)
-      }
-      const to = { z, tx: ox * (1 - z), ty: oy * (1 - z) }
-      // Scale and shift move on one curve, so every point of the app travels in a straight line.
-      await tween(
-        ms,
-        (p) => {
-          const e = easeInOut(p)
-          cam.z = lerp(from.z, to.z, e)
-          cam.tx = lerp(from.tx, to.tx, e)
-          cam.ty = lerp(from.ty, to.ty, e)
-        },
-        wait,
-      )
+    /**
+     * Point the camera at an element, `z` times closer (or back at the whole app
+     * with no target). `at` picks the point of the element that goes to the middle
+     * of the picture. The move itself is drawn in the composing step, so this
+     * takes no film time: wait after it if the script should pause for the move.
+     */
+    async zoom(target, { z = 1.5, at = { x: 0.5, y: 0.5 } } = {}) {
+      if (!target) return void track.zooms.push({ f: frames, z: 1, cx: f.w / 2, cy: f.h / 2 })
+      const b = await box(target)
+      track.zooms.push({ f: frames, z, cx: b.x + b.width * at.x, cy: b.y + b.height * at.y })
     },
     /** Glide the cursor to an element, on a slight arc. */
     async moveTo(target, { at = { x: 0.5, y: 0.5 }, ms, wait = true } = {}) {
       const b = await box(target)
       const to = { x: b.x + b.width * at.x, y: b.y + b.height * at.y }
-      const from = { x: cur.x, y: cur.y }
-      const dist = Math.hypot(to.x - from.x, to.y - from.y)
-      const dur = ms ?? Math.min(1300, 520 + dist * 1.1)
-      if (cur.touch) {
+      if (touch) {
         // A finger has no path: it lands where it taps.
         cur.x = to.x
         cur.y = to.y
         return
       }
+      const from = { x: cur.x, y: cur.y }
+      const dist = Math.hypot(to.x - from.x, to.y - from.y)
+      const dur = ms ?? Math.min(1300, 520 + dist * 1.1)
       const bend = Math.min(36, dist * 0.07)
       const nx = -(to.y - from.y) / (dist || 1)
       const ny = (to.x - from.x) / (dist || 1)
@@ -213,32 +185,34 @@ export async function record({ clip, format = 'wide', out }) {
         wait,
       )
     },
+    /** Click (or, in the tall format, tap) an element. */
     async click(target, opts) {
       if (target) await stage.moveTo(target, opts)
-      if (cur.touch) {
-        const at = await page.evaluate((s) => window.stage.set(s), { cam, cur })
-        await page.mouse.move(at.x, at.y)
-        await tween(120, (p) => ((cur.press = easeOut(p)), (cur.scale = lerp(1.3, 1, easeOut(p)))))
-        await page.evaluate(([c, x, y]) => window.stage.ring(c, x, y), [cam, cur.x, cur.y])
+      await page.mouse.move(cur.x, cur.y)
+      if (touch) {
+        cur.shown = true
+        await tween(140, (p) => (cur.press = easeOut(p)))
+        track.clicks.push({ f: frames, x: cur.x, y: cur.y })
         await page.mouse.down()
         await run(70)
         await page.mouse.up()
-        await tween(260, (p) => (cur.press = 1 - easeOut(p)))
+        await tween(320, (p) => (cur.press = 1 - easeOut(p)))
+        cur.shown = false
         return
       }
       await run(90)
-      await tween(90, (p) => (cur.scale = lerp(1, 0.86, easeOut(p))))
-      await page.evaluate(([c, x, y]) => window.stage.ring(c, x, y), [cam, cur.x, cur.y])
+      await tween(90, (p) => (cur.scale = lerp(1, 0.84, easeOut(p))))
+      track.clicks.push({ f: frames, x: cur.x, y: cur.y })
       await page.mouse.down()
       await run(50)
       await page.mouse.up()
-      await tween(160, (p) => (cur.scale = lerp(0.86, 1, easeOut(p))))
+      await tween(180, (p) => (cur.scale = lerp(0.84, 1, easeOut(p))))
     },
-    /** Press a key (Playwright's name, e.g. `Control+j`), showing it in the pill. */
-    async press(key, { label, hold = 900 } = {}) {
+    /** Press a key (Playwright's name, e.g. `Control+j`), showing it as key caps. */
+    async press(key, { label, hold = 950 } = {}) {
       const parts = label ?? key.split('+').map((k) => ({ Control: 'Ctrl', Enter: '↵ Enter', Escape: 'Esc', ArrowUp: '↑', ArrowDown: '↓' })[k] ?? (k.length === 1 ? k.toUpperCase() : k))
-      await page.evaluate(([p, h]) => window.stage.key(p, h), [parts, hold])
-      await run(140)
+      track.keys.push({ f: frames, parts, hold: Math.round(hold / DT) })
+      await run(150)
       await page.keyboard.press(key)
       await run(60)
     },
@@ -248,38 +222,93 @@ export async function record({ clip, format = 'wide', out }) {
       const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
       for (const ch of text) {
         await page.keyboard.type(ch)
-        const gap = (1000 / cps) * (0.55 + rand() * 0.9) * (ch === ' ' ? 1.5 : 1)
-        await run(gap)
+        await run((1000 / cps) * (0.55 + rand() * 0.9) * (ch === ' ' ? 1.5 : 1))
       }
     },
+    /** The line of words above the app from now on, until the next one (`null` clears it). */
+    caption: (text) => void track.captions.push({ f: frames, text }),
     hideCursor: () => (cur.shown = false),
-    /** A full-frame text card over the app: `lines` come in one after another. Take it away with `cardOff`. */
-    async card({ kicker, lines, gap, ms = 2000 }) {
-      await page.evaluate((c) => window.stage.card(c), { kicker, lines, gap })
-      await run(ms)
-    },
-    async cardOff({ ms = 420, wait = true } = {}) {
-      await page.evaluate(() => window.stage.cardOff())
-      if (wait) await run(ms)
-    },
   }
 
   const started = Date.now()
-  await clip.run({ stage, app, page, format })
-  ffmpeg.stdin.end()
-  await new Promise((r) => ffmpeg.on('close', r))
+  await clip.run({ stage, app: page, page, format })
   await browser.close()
-  stageServer.server.close()
-  const took = ((Date.now() - started) / 1000).toFixed(1)
-  console.log(`${out}: ${(frames / FPS).toFixed(1)}s of film, ${frames} frames, recorded in ${took}s`)
+  track.frames = frames
+  writeFileSync(join(work, 'track.json'), JSON.stringify(track))
+  console.log(`filmed ${(frames / FPS).toFixed(1)}s (${frames} frames) in ${((Date.now() - started) / 1000).toFixed(0)}s`)
+}
+
+const TYPES = { '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
+
+/** Serves the frames and the fonts to the composing step. */
+function serveFiles(dirs) {
+  return new Promise((done) => {
+    const server = createServer((req, res) => {
+      const rel = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\]|\.\.[/\\])+/, '')
+      const file = dirs.map((d) => join(d, rel)).find((p) => existsSync(p) && statSync(p).isFile())
+      if (!file) return void res.writeHead(404).end()
+      res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'access-control-allow-origin': '*', 'cache-control': 'max-age=3600' })
+      createReadStream(file).pipe(res)
+    })
+    server.listen(0, '127.0.0.1', () => done({ server, url: `http://127.0.0.1:${server.address().port}` }))
+  })
+}
+
+/** Step 2: compose the finished clip from the frames and the track, with Remotion. */
+export async function compose({ clip, format, work, out }) {
+  const { bundle } = await import('@remotion/bundler')
+  const { renderMedia, renderStill, selectComposition, ensureBrowser } = await import('@remotion/renderer')
+  const f = FORMATS[format]
+  const track = JSON.parse(readFileSync(join(work, 'track.json'), 'utf8'))
+  const files = await serveFiles([work, join(root, 'site', 'assets', 'fonts')])
+  const inputProps = {
+    format,
+    width: f.width,
+    height: f.height,
+    base: files.url,
+    track,
+    intro: clip.intro ?? [],
+    headline: clip.headline ?? '',
+    outro: clip.outro ?? { line: '' },
+  }
+  const started = Date.now()
+  await ensureBrowser()
+  const serveUrl = await bundle({ entryPoint: join(here, 'remotion', 'index.tsx') })
+  const composition = await selectComposition({ serveUrl, id: 'Clip', inputProps })
+  mkdirSync(resolve(out, '..'), { recursive: true })
+  await renderMedia({
+    composition,
+    serveUrl,
+    inputProps,
+    codec: 'h264',
+    crf: 16,
+    pixelFormat: 'yuv420p',
+    imageFormat: 'jpeg',
+    jpegQuality: 96,
+    outputLocation: out,
+    chromiumOptions: { gl: 'angle' },
+  })
+  if (clip.cover !== undefined) {
+    await renderStill({ composition, serveUrl, inputProps, frame: Math.min(composition.durationInFrames - 1, Math.round(clip.cover(composition) )), output: out.replace(/\.mp4$/, '-cover.png') })
+  }
+  files.server.close()
+  console.log(`${out}: ${(composition.durationInFrames / FPS).toFixed(1)}s, composed in ${((Date.now() - started) / 1000).toFixed(0)}s`)
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const [name, format = 'wide'] = process.argv.slice(2)
-  if (!name) {
-    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall]')
+  const args = process.argv.slice(2)
+  const flags = new Set(args.filter((a) => a.startsWith('--')))
+  const [name, format = 'wide'] = args.filter((a) => !a.startsWith('--'))
+  if (!name || !FORMATS[format]) {
+    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only]')
     process.exit(1)
   }
   const clip = (await import(pathToFileURL(join(here, 'clips', `${name}.mjs`)).href)).default
-  await record({ clip, format, out: join(root, 'marketing', 'posts', name, `${format}.mp4`) })
+  // The frames are large and only needed until the clip is composed.
+  const work = join(tmpdir(), 'social-studio', name, format)
+  mkdirSync(work, { recursive: true })
+  if (!flags.has('--render-only')) await film({ clip, format, work })
+  await compose({ clip, format, work, out: join(root, 'marketing', 'posts', name, `${format}.mp4`) })
+  if (!flags.has('--keep') && !flags.has('--render-only')) rmSync(join(work, 'frames'), { recursive: true, force: true })
+  process.exit(0)
 }

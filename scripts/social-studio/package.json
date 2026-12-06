@@ -1,0 +1,14 @@
+{
+  "name": "social-studio",
+  "private": true,
+  "type": "module",
+  "description": "Records demo clips of runcastle's real screens. Its packages are installed here only, with `bun install`, and never ship with runcastle.",
+  "dependencies": {
+    "@remotion/bundler": "^4.0.548",
+    "@remotion/fonts": "^4.0.548",
+    "@remotion/renderer": "^4.0.548",
+    "react": "19",
+    "react-dom": "19",
+    "remotion": "^4.0.548"
+  }
+}

@@ -1,0 +1,416 @@
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
+
+/** What the filming step wrote down (record.mjs `film`). Positions are the app's own pixels. */
+export interface Track {
+  fps: number
+  w: number
+  h: number
+  touch: boolean
+  frames: number
+  /** Per frame: x, y, size (0 hidden), and how far a finger is pressed. */
+  cursor: Array<[number, number, number, number]>
+  clicks: Array<{ f: number; x: number; y: number }>
+  keys: Array<{ f: number; parts: string[]; hold: number }>
+  zooms: Array<{ f: number; z: number; cx: number; cy: number }>
+  captions: Array<{ f: number; text: string | null }>
+}
+
+export interface Card {
+  kicker?: string
+  lines: string[]
+  seconds: number
+  /** Cross the lines out before the card leaves. */
+  strike?: boolean
+  /** Words of the lines drawn in the accent gradient. */
+  accent?: string
+}
+
+export interface ClipProps {
+  format: 'wide' | 'tall'
+  width: number
+  height: number
+  /** Where the frames and the fonts are served from. */
+  base: string
+  track: Track
+  intro: Card[]
+  headline: string
+  outro: { line: string }
+}
+
+const ENTER = 20
+const OUTRO = 130
+const introFrames = (p: ClipProps) => Math.round(p.intro.reduce((n, c) => n + c.seconds, 0) * p.track.fps)
+export const clipFrames = (p: ClipProps) => introFrames(p) + ENTER + p.track.frames + OUTRO
+
+const SANS = 'Geist, system-ui, sans-serif'
+const MONO = '"Geist Mono", ui-monospace, monospace'
+const TEXT = '#eceef4'
+const DIM = 'rgba(236, 238, 244, 0.5)'
+const ACCENT = '#4f8ef7'
+const GRADIENT = 'linear-gradient(92deg, #7aaafa 0%, #8f9bff 45%, #5fe0c2 100%)'
+const SOFT = { damping: 200 }
+const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
+
+/** Where the app's window sits in each format, in picture pixels. */
+const LAYOUT = {
+  wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1100 }, card: 104 },
+  tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
+}
+
+function useFonts(base: string) {
+  const [handle] = useState(() => delayRender('fonts'))
+  useEffect(() => {
+    const faces = [
+      new FontFace('Geist', `url(${base}/geist-latin-wght-normal.woff2)`, { weight: '100 900' }),
+      new FontFace('Geist Mono', `url(${base}/geist-mono-latin-wght-normal.woff2)`, { weight: '100 900' }),
+    ]
+    Promise.all(faces.map((f) => f.load()))
+      .then((loaded) => loaded.forEach((f) => document.fonts.add(f)))
+      .finally(() => continueRender(handle))
+  }, [base, handle])
+}
+
+/** The site's dark, with slow light behind it so the picture never sits still. */
+function Backdrop() {
+  const frame = useCurrentFrame()
+  const { width, height } = useVideoConfig()
+  const t = frame / 60
+  const blob = (color: string, x: number, y: number, r: number, phase: number): CSSProperties => ({
+    position: 'absolute',
+    left: (x + 0.05 * Math.sin(t * 0.35 + phase)) * width - r,
+    top: (y + 0.04 * Math.cos(t * 0.28 + phase)) * height - r,
+    width: 2 * r,
+    height: 2 * r,
+    background: `radial-gradient(closest-side, ${color}, transparent)`,
+  })
+  const r = Math.max(width, height)
+  return (
+    <AbsoluteFill style={{ background: '#06080e', overflow: 'hidden' }}>
+      <div style={blob('rgba(79, 110, 247, 0.42)', 0.22, 0.02, r * 0.55, 0)} />
+      <div style={blob('rgba(126, 87, 255, 0.26)', 0.86, 0.2, r * 0.45, 2)} />
+      <div style={blob('rgba(45, 200, 170, 0.2)', 0.78, 1.02, r * 0.5, 4)} />
+      <div style={blob('rgba(79, 142, 247, 0.16)', 0.08, 0.95, r * 0.4, 1)} />
+      <AbsoluteFill
+        style={{
+          backgroundImage: 'radial-gradient(rgba(255,255,255,0.055) 1px, transparent 1.4px)',
+          backgroundSize: '28px 28px',
+          maskImage: 'radial-gradient(ellipse at 50% 40%, black 20%, transparent 75%)',
+        }}
+      />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(3, 4, 8, 0.6) 100%)' }} />
+    </AbsoluteFill>
+  )
+}
+
+/** Words that rise into place one after another. */
+function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const lit = new Set((accent ?? '').toLowerCase().split(/\s+/).filter(Boolean))
+  return (
+    <>
+      {text.split(' ').map((word, i) => {
+        const p = spring({ frame: frame - from - i * step, fps, config: { damping: 200, stiffness: 170 } })
+        const on = lit.has(word.toLowerCase().replace(/[^a-z']/g, ''))
+        return (
+          <span
+            key={i}
+            style={{
+              display: 'inline-block',
+              whiteSpace: 'pre',
+              opacity: p,
+              transform: `translateY(${(1 - p) * 0.4}em)`,
+              filter: p < 0.98 ? `blur(${(1 - p) * 10}px)` : undefined,
+              ...(on ? { backgroundImage: GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' } : {}),
+            }}
+          >
+            {word + ' '}
+          </span>
+        )
+      })}
+    </>
+  )
+}
+
+function Logo({ size }: { size: number }) {
+  return (
+    <svg width={size} height={size} viewBox="4 4.4 24 23.2">
+      <path fillRule="evenodd" clipRule="evenodd" d="M6.4 25.2 V6.8 H11.2 V10.8 H13.6 V6.8 H18.4 V10.8 H20.8 V6.8 H25.6 V25.2 H6.4 Z M13.2 14 L20.4 18 L13.2 22 Z" fill={TEXT} />
+    </svg>
+  )
+}
+
+/** A full-picture text card. Rendered inside a Sequence, so frame 0 is its first frame. */
+function TextCard({ card, size, frames }: { card: Card; size: number; frames: number }) {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const out = interpolate(frame, [frames - 14, frames - 2], [0, 1], clamp)
+  const gap = 20
+  const strikeAt = (card.kicker ? 10 : 0) + card.lines.length * gap + 18
+  return (
+    <AbsoluteFill
+      style={{
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+        padding: '0 9%',
+        opacity: 1 - out,
+        transform: `translateY(${-out * 46}px) scale(${1 - out * 0.03})`,
+        filter: out > 0 ? `blur(${out * 10}px)` : undefined,
+      }}
+    >
+      {card.kicker ? (
+        <div style={{ fontFamily: MONO, fontSize: size * 0.24, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#7aaafa', marginBottom: size * 0.5, opacity: spring({ frame, fps, config: SOFT }) }}>
+          {card.kicker}
+        </div>
+      ) : null}
+      {card.lines.map((line, i) => {
+        const from = (card.kicker ? 10 : 0) + i * gap
+        const struck = card.strike ? spring({ frame: frame - strikeAt - i * 5, fps, config: { damping: 200, stiffness: 140 } }) : 0
+        return (
+          <div key={i} style={{ position: 'relative', fontFamily: SANS, fontSize: size, fontWeight: 620, lineHeight: 1.14, letterSpacing: '-0.04em', color: TEXT, opacity: 1 - struck * 0.62, textWrap: 'balance' as never }}>
+            {/* The line through the words is the span's own background, so a line that wraps is crossed out row by row. */}
+            <span style={card.strike ? { backgroundImage: `linear-gradient(${TEXT}, ${TEXT})`, backgroundRepeat: 'no-repeat', backgroundPosition: '0 56%', backgroundSize: `${struck * 100}% 0.055em`, boxDecorationBreak: 'clone', WebkitBoxDecorationBreak: 'clone' } : undefined}>
+              <Words text={line} from={from} accent={card.accent} />
+            </span>
+          </div>
+        )
+      })}
+    </AbsoluteFill>
+  )
+}
+
+/** The camera at a frame of the footage: each zoom the script asked for is eased into from the one before. */
+function camera(track: Track, f: number, fps: number) {
+  let cam = { z: 1, cx: track.w / 2, cy: track.h / 2 }
+  for (const zoom of track.zooms) {
+    if (zoom.f > f) break
+    const p = spring({ frame: f - zoom.f, fps, config: { damping: 200, stiffness: 46, mass: 1.15 } })
+    cam = { z: cam.z + (zoom.z - cam.z) * p, cx: cam.cx + (zoom.cx - cam.cx) * p, cy: cam.cy + (zoom.cy - cam.cy) * p }
+  }
+  return cam
+}
+
+function Arrow({ scale }: { scale: number }) {
+  return (
+    <svg width={34 * scale} height={34 * scale} viewBox="0 0 32 32" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.5))', overflow: 'visible' }}>
+      <path d="M6 3.5 L6 25 L11.4 20.2 L15 28.3 L18.9 26.6 L15.3 18.6 L22.6 18.6 Z" fill="#0b0d12" stroke="#ffffff" strokeWidth="1.9" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+/** The filmed app in its window, with the camera, the cursor and the clicks. */
+function AppWindow({ props, f }: { props: ClipProps; f: number }) {
+  const { track, format, base } = props
+  const { fps } = useVideoConfig()
+  const L = LAYOUT[format]
+  const s = L.w / track.w
+  const H = track.h * s
+  const at = Math.max(0, Math.min(track.frames - 1, f))
+  const cam = camera(track, at, fps)
+  const k = s * cam.z
+  // Keep the app covering its window however far the camera is asked to look to a side.
+  const left = Math.min(0, Math.max(L.w - track.w * k, L.w / 2 - cam.cx * k))
+  const top = Math.min(0, Math.max(H - track.h * k, H / 2 - cam.cy * k))
+  const place = (x: number, y: number) => ({ x: left + x * k, y: top + y * k })
+  const [cx, cy, size, press] = track.cursor[at] ?? [0, 0, 0, 0]
+  const c = place(cx, cy)
+  const seen = track.cursor.findIndex((p) => p[2] > 0)
+  const cursorIn = seen < 0 ? 0 : interpolate(at - seen, [0, 14], [0, 1], clamp)
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: L.x,
+        top: L.y,
+        width: L.w,
+        height: H,
+        borderRadius: L.radius,
+        overflow: 'hidden',
+        background: '#04060b',
+        boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 160px rgba(79,142,247,0.2)',
+      }}
+    >
+      <Img
+        src={`${base}/frames/${String(at).padStart(5, '0')}.png`}
+        style={{ position: 'absolute', left: 0, top: 0, width: track.w, height: track.h, maxWidth: 'none', transformOrigin: '0 0', transform: `translate(${left}px, ${top}px) scale(${k})` }}
+      />
+      {track.clicks.map((click, i) => {
+        const age = at - click.f
+        if (age < 0 || age > 34) return null
+        const p = interpolate(age, [0, 34], [0, 1], { ...clamp, easing: (t) => 1 - Math.pow(1 - t, 3) })
+        const o = place(click.x, click.y)
+        const r = (track.touch ? 54 : 30) * (0.35 + p * 0.9) * Math.sqrt(cam.z)
+        return <div key={i} style={{ position: 'absolute', left: o.x - r, top: o.y - r, width: 2 * r, height: 2 * r, borderRadius: '50%', background: `rgba(255,255,255,${0.2 * (1 - p)})`, boxShadow: `0 0 0 2px rgba(255,255,255,${0.7 * (1 - p)})` }} />
+      })}
+      {track.touch ? (
+        <div style={{ position: 'absolute', left: c.x - 36, top: c.y - 36, width: 72, height: 72, borderRadius: '50%', background: 'rgba(255,255,255,0.3)', boxShadow: '0 0 0 2.5px rgba(255,255,255,0.75), 0 6px 20px rgba(0,0,0,0.4)', opacity: size > 0 ? press : 0, transform: `scale(${1.25 - 0.25 * press})` }} />
+      ) : (
+        <div style={{ position: 'absolute', left: c.x, top: c.y, opacity: size > 0 ? cursorIn : 0, transformOrigin: '0 0', transform: `translate(${-6 * 1.06}px, ${-3.5 * 1.06}px) scale(${(size || 1) * (0.85 + 0.2 * cam.z)})` }}>
+          <Arrow scale={1} />
+        </div>
+      )}
+      <div style={{ position: 'absolute', inset: 0, borderRadius: L.radius, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)', pointerEvents: 'none' }} />
+    </div>
+  )
+}
+
+/** The keys being pressed, as caps under the window. */
+function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
+  const { fps } = useVideoConfig()
+  const key = [...track.keys].reverse().find((k) => k.f <= f && f < k.f + k.hold + 16)
+  if (!key) return null
+  const age = f - key.f
+  const p = spring({ frame: age, fps, config: { damping: 16, stiffness: 240, mass: 0.6 } })
+  const out = interpolate(age, [key.hold, key.hold + 14], [0, 1], clamp)
+  const down = interpolate(age, [6, 11, 20], [0, 1, 0], clamp)
+  return (
+    <div style={{ position: 'absolute', left: 0, right: 0, top: y, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.4) * (1 - out), transform: `translateY(${(1 - p) * 18 + out * 8}px) scale(${0.9 + 0.1 * p})` }}>
+      <div style={{ display: 'flex', gap: 10 }}>
+        {key.parts.map((part, i) => (
+          <div
+            key={i}
+            style={{
+              fontFamily: SANS,
+              fontSize: 26,
+              fontWeight: 600,
+              color: TEXT,
+              minWidth: 34,
+              textAlign: 'center',
+              padding: '15px 20px',
+              borderRadius: 14,
+              background: 'linear-gradient(#333b4e, #1d2230)',
+              boxShadow: `inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px rgba(255,255,255,0.08), 0 ${5 - 4 * down}px 0 #0b0e14, 0 16px 40px rgba(0,0,0,0.5)`,
+              transform: `translateY(${4 * down}px)`,
+            }}
+          >
+            {part}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The line of words above the window: the newest one the script set. */
+function Caption({ props, f }: { props: ClipProps; f: number }) {
+  const { track, format } = props
+  const C = LAYOUT[format].caption
+  const { width } = useVideoConfig()
+  const captions = track.captions.length ? track.captions : props.headline ? [{ f: -ENTER, text: props.headline }] : []
+  const i = captions.findLastIndex((c) => c.f <= f)
+  if (i < 0) return null
+  const cap = captions[i]!
+  const next = captions[i + 1]
+  if (!cap.text) return null
+  const out = next ? interpolate(f, [next.f - 12, next.f - 1], [0, 1], clamp) : 0
+  return (
+    <div style={{ position: 'absolute', left: (width - C.width) / 2, width: C.width, top: C.y, height: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ fontFamily: SANS, fontSize: C.size, fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1, color: TEXT, textAlign: 'center', textWrap: 'balance' as never, opacity: 1 - out, transform: `translateY(${-out * 14}px)`, filter: out > 0 ? `blur(${out * 6}px)` : undefined }}>
+        <Sequence from={cap.f} layout="none">
+          <Words text={cap.text} step={2} />
+        </Sequence>
+      </div>
+    </div>
+  )
+}
+
+function Brand({ format }: { format: 'wide' | 'tall' }) {
+  const { width, height } = useVideoConfig()
+  const mark = (size: number): ReactNode => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.4, fontFamily: SANS, fontSize: size, fontWeight: 600, letterSpacing: '-0.03em', color: TEXT }}>
+      <Logo size={size * 1.05} />
+      runcastle
+    </div>
+  )
+  if (format === 'wide') {
+    return (
+      <>
+        <div style={{ position: 'absolute', left: 192, top: 1012 }}>{mark(27)}</div>
+        <div style={{ position: 'absolute', right: 192, top: 1014, fontFamily: SANS, fontSize: 25, fontWeight: 500, color: DIM }}>runcastle.dev</div>
+      </>
+    )
+  }
+  return (
+    <>
+      <div style={{ position: 'absolute', left: 0, width, top: 54, display: 'flex', justifyContent: 'center', opacity: 0.9 }}>{mark(34)}</div>
+      <div style={{ position: 'absolute', left: 0, width, top: height - 96, textAlign: 'center', fontFamily: SANS, fontSize: 34, fontWeight: 500, color: DIM }}>runcastle.dev</div>
+    </>
+  )
+}
+
+/** The app's part of the clip. Rendered inside a Sequence: frame 0 is where the window comes in. */
+function AppScene({ props }: { props: ClipProps }) {
+  const frame = useCurrentFrame()
+  const { fps, height } = useVideoConfig()
+  const { track, format } = props
+  const f = frame - ENTER
+  const enter = spring({ frame, fps, config: { damping: 200, stiffness: 90 } })
+  const leave = interpolate(f, [track.frames - 2, track.frames + 22], [0, 1], { ...clamp, easing: (t) => t * t })
+  const L = LAYOUT[format]
+  const H = (track.h * L.w) / track.w
+  return (
+    <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
+      <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((L.y + H / 2) / height) * 100}%` }}>
+        <AppWindow props={props} f={f} />
+      </div>
+      <div style={{ opacity: enter }}>
+        <Caption props={props} f={f} />
+        <Brand format={format} />
+        {format === 'wide' ? <Keys track={track} f={f} y={L.y + H - 34} /> : null}
+      </div>
+    </AbsoluteFill>
+  )
+}
+
+function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const big = format === 'wide' ? 120 : 112
+  const p = spring({ frame: frame - 4, fps, config: { damping: 200, stiffness: 120 } })
+  const url = spring({ frame: frame - 34, fps, config: SOFT })
+  return (
+    <AbsoluteFill style={{ alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 9%' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: big * 0.3, fontFamily: SANS, fontSize: big, fontWeight: 640, letterSpacing: '-0.045em', color: TEXT, opacity: p, transform: `scale(${0.92 + 0.08 * p})`, filter: p < 0.98 ? `blur(${(1 - p) * 12}px)` : undefined }}>
+        <Logo size={big * 0.95} />
+        runcastle
+      </div>
+      {line ? (
+        <div style={{ fontFamily: SANS, fontSize: big * 0.4, fontWeight: 500, letterSpacing: '-0.025em', lineHeight: 1.2, color: 'rgba(236,238,244,0.78)', marginTop: big * 0.36, textWrap: 'balance' as never }}>
+          <Words text={line} from={16} step={2} />
+        </div>
+      ) : null}
+      <div style={{ fontFamily: MONO, fontSize: big * 0.25, letterSpacing: '0.04em', color: '#7aaafa', marginTop: big * 0.6, opacity: url, transform: `translateY(${(1 - url) * 12}px)` }}>runcastle.dev</div>
+    </AbsoluteFill>
+  )
+}
+
+export function Clip(props: ClipProps) {
+  useFonts(props.base)
+  const { fps } = props.track
+  const intro = introFrames(props)
+  const size = LAYOUT[props.format].card
+  let at = 0
+  return (
+    <AbsoluteFill>
+      <Backdrop />
+      {props.intro.map((card, i) => {
+        const frames = Math.round(card.seconds * fps)
+        const from = at
+        at += frames
+        return (
+          <Sequence key={i} from={from} durationInFrames={frames}>
+            <TextCard card={card} size={size} frames={frames} />
+          </Sequence>
+        )
+      })}
+      <Sequence from={intro} durationInFrames={ENTER + props.track.frames + 24}>
+        <AppScene props={props} />
+      </Sequence>
+      <Sequence from={intro + ENTER + props.track.frames + 14}>
+        <EndCard line={props.outro.line} format={props.format} />
+      </Sequence>
+    </AbsoluteFill>
+  )
+}
