@@ -23,6 +23,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 ## Decisions
 
 - **The first clip's story** (agreed 2026-12-06): about 25 seconds on the faked "notes export to PDF" sample. The whole app in view with the agent working; a question arrives in the message box's place and the camera moves in; Enter takes the recommendation; the work keeps scrolling; a question of a few choices answered with 2 and Enter; a third answered in typed words; the camera pulls back as the agent finishes. The human's words: "Alright this is fine, but make sure that the resolution of the thing makes sense and the text is visible. Also, you can make it humorous too (about the doomscrolling on X thing)."
+- **What the doomscrolling point is** (2026-12-06, the human's words, after seeing the first takes): "I don't like this. The doomscrolling point was that usually when grilling, people would answer one question, go doomscroll until the agent asks the next question, etc.. Now with our async grilling, the user keeps getting questions one after the other without annoying pauses and he moves faster". So the clip's message is: no waiting between questions, the human moves faster. The doomscrolling is the old way's problem, never the reward.
 - **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
 - **Post text:** "X and Instagram only". No Reddit drafts.
 - **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
@@ -45,7 +46,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 ## Open
 
 - Everything visual: the cursor, the zoom pacing, the key pill, the tall layout and its headline. Show the human short test recordings early.
-- What the humour is: the human said "about the doomscrolling on X thing". Not yet clear whether that is the headline, the post text, or a beat in the clip; ask with wording to react to.
+- How the clip shows the doomscrolling point (asked 2026-12-06). The first takes and the headline "Answer in one key. Back to doomscrolling." were turned down: they had the point backwards.
 
 ## Ordering
 
