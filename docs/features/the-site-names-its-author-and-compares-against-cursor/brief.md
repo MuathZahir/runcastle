@@ -44,7 +44,7 @@ Involve me in: Result only
 
 ## Decisions
 
-Check first: 7, 9, 10
+Check first: 11, 12, 7, 9, 10
 
 ### 1. Who sees it and where it lives
 **Decision:** Developers searching for alternatives to the tool they use, and anyone clicking a link to `runcastle.dev`. The change lives in `site/compare/**`, the footers under `site/docs/**`, `site/sitemap.xml`, and the hand-written head block of `site/index.html`.
@@ -89,6 +89,27 @@ Check first: 7, 9, 10
 **Decision:** Each post gets at most two short additions on runcastle's side, plus one line for "300+ features built with runcastle". The questions and "Involve me in" points go in the sentence that already says the agent asks "only as much as you chose"; the scenario point goes where the post already says "one click to test drive"; design mode already appears as "designs new screens in your real app" and stays as is. The compare index lede gains one sentence. No new sections.
 **Why:** The human rejects text-heavy pages; the posts are two-minute reads.
 **Decided without you.** Alternative: a new table row per point on every post.
+
+### 11. The claims the Cursor post would make (waiting for your yes)
+**Decision:** Not settled. The post states only these claims about Cursor, each read on Cursor's own pages on 2026-12-06 (cursor.com now redirects its docs and pricing to grok.com):
+1. Cursor is now Grok Build: cursor.com says "Cursor is now Grok Build", announced 30 Nov 2026 ([announcement](https://grok.com/news/cursor-is-now-grok-build)). It belongs to SpaceX; the pricing page is "© 2026 SpaceX Super Intelligence LLC".
+2. Its background agents are now called Cloud Agents: "Cloud Agents were formerly called Background Agents" ([docs](https://docs.grok.com/build/agents-window/cloud-agent)).
+3. They "run in isolated VMs in the cloud … instead of on your local machine", on Grok Build's AWS, with your repo cloned there (same docs, [security](https://docs.grok.com/build/agents-window/cloud-agent/security-network)).
+4. A self-hosted option runs file edits and commands on your machine, but "Grok Build runs the agent loop, inference, and planning" ([self-hosted](https://docs.grok.com/build/agents-window/cloud-agent/self-hosted)).
+5. "You can run as many agents as you want in parallel", started from the desktop app, the web, mobile, Slack, GitHub, Linear or the API.
+6. They test their own work by driving a desktop and browser, and hand back "merge-ready PRs" with screenshots, videos and logs; you can take over the agent's remote desktop ([capabilities](https://docs.grok.com/build/agents-window/cloud-agent/capabilities)).
+7. You can message a running agent to steer it without stopping it ([changelog, Aug 19](https://cursor.com/changelog/08-19-26)).
+8. Plan Mode asks clarifying questions before it builds; Bugbot reviews pull requests and can start an agent to fix what it finds.
+9. Cloud Agents need the Premium plan ($30 a month) or higher; Free and Plus don't include them ([pricing](https://grok.com/pricing)). Other companies' models are billed "at API list price".
+10. Not in its docs, so the post says "not in its docs", never "it can't": using your own Claude Code or Codex subscription, designing screens in your running app before the build, and a test drive that opens in a named state.
+
+The post would argue runcastle's side from what is true and different: it runs on your machine, on the Claude or ChatGPT plan you already pay for; it plans with you and asks only as much as "Involve me in" says; it designs in your real app before building; and one click opens a test drive in the state worth checking. It concedes what Cursor does well: parallel agents, self-testing with videos, steering mid-run.
+**Why:** The human asked to see the claims before the page is written; a comparison that gets a competitor wrong hurts more than no page.
+
+### 12. The post is about "Cursor (now Grok Build)"
+**Decision:** The post keeps Cursor in its address (`/compare/cursor/`), title and card, since that is what people search for, and says in its first line that Cursor is now Grok Build and its background agents are now Cloud Agents. Its headline: "Cursor's agents build in its cloud. runcastle runs the project on your machine."
+**Why:** Searchers still type "Cursor"; a page that ignored the rename would look out of date within days.
+**Decided without you.** Alternative: name it "vs Grok Build" with Cursor only in the text.
 
 ## Build notes
 
