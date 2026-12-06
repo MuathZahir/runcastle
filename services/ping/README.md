@@ -65,6 +65,20 @@ from `services/ping/`:
 bun ../../node_modules/wrangler/bin/wrangler.js d1 execute runcastle-ping --remote --command "SELECT COUNT(DISTINCT install_id) AS wau FROM pings WHERE day >= date('now', '-7 day')"
 ```
 
+## Install and retention report
+
+One command prints installs, active installs (today, 7 and 30 days), new
+installs per day, day-1 and day-7 retention, and the platform and version split:
+
+```
+bun run ping:stats
+```
+
+It only reads: one `SELECT` against the remote database through wrangler, so it
+needs a Cloudflare login (`bun node_modules/wrangler/bin/wrangler.js login`).
+Without one it says wrangler is not logged in. Retention counts any later day,
+not exactly day 1 or day 7.
+
 ## Tests
 
 The Worker's `fetch` handler is tested offline, with a stubbed D1 binding and a
