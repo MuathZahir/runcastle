@@ -27,7 +27,8 @@ const FORMATS = {
   tall: { width: 1080, height: 1920, w: 430, h: 640, x: 60, y: 330, s: 960 / 430, headlineY: 110, footerY: 1810, keysY: 1700 },
 }
 
-const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+// The curve a hand follows between two points: no sudden start, no sudden stop.
+const easeInOut = (t) => t * t * t * (t * (t * 6 - 15) + 10)
 const easeOut = (t) => 1 - Math.pow(1 - t, 4)
 const lerp = (a, b, t) => a + (b - a) * t
 
@@ -78,6 +79,8 @@ export async function record({ clip, format = 'wide', out }) {
   const app = page.frames().find((fr) => fr !== page.mainFrame())
   await app.waitForLoadState('load')
   await page.waitForTimeout(2500)
+  // A caret that blinks on the machine's own clock would flicker in a film shot frame by frame: keep it lit.
+  await app.addStyleTag({ content: '*{caret-animation:manual!important}' })
   if (clip.prepare) await clip.prepare({ app, page, format })
   // Stop the clock at the page's own time, so durations on screen read as they would.
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500)
@@ -90,7 +93,8 @@ export async function record({ clip, format = 'wide', out }) {
   )
   const cdp = await context.newCDPSession(page)
 
-  const cam = { z: 1, ox: f.w / 2, oy: f.h / 2 }
+  // The camera scales the app by `z`, then shifts it by (tx, ty) app pixels.
+  const cam = { z: 1, tx: 0, ty: 0 }
   const cur = { x: f.w * 0.6, y: f.h * 0.55, scale: 1, shown: format === 'wide', touch: format === 'tall', press: 0 }
   let tweens = []
   let frames = 0
@@ -156,30 +160,27 @@ export async function record({ clip, format = 'wide', out }) {
       }
     },
     /** Zoom the camera in on an element (or back out with `z: 1`). */
-    async zoom(target, { z = 1.6, ms = 900, wait = true, anchor } = {}) {
+    async zoom(target, { z = 1.6, ms = 1300, wait = true, anchor } = {}) {
       const from = { ...cam }
-      let to = { z, ox: from.ox, oy: from.oy }
+      // The point that stays still while the rest grows; with no target, the middle of the app.
+      let ox = f.w / 2
+      let oy = f.h / 2
       if (target) {
         const b = await box(target)
-        const cx = b.x + b.width * (anchor?.x ?? 0.5)
-        const cy = b.y + b.height * (anchor?.y ?? 0.5)
-        // The point that stays still while the rest grows: where the target sits, as a share of the window.
-        to = { z, ox: (cx / f.w) * f.w, oy: (cy / f.h) * f.h }
-        // Push the still point outward so the target comes toward the middle of the frame.
-        const pull = (v, size) => {
-          const k = v / size
-          return size * Math.min(1, Math.max(0, 0.5 + (k - 0.5) * 1.35))
-        }
-        to.ox = pull(to.ox, f.w)
-        to.oy = pull(to.oy, f.h)
+        // Pushed outward from where the target sits, so the target comes toward the middle of the frame.
+        const pull = (v, size) => size * Math.min(1, Math.max(0, 0.5 + (v / size - 0.5) * 1.35))
+        ox = pull(b.x + b.width * (anchor?.x ?? 0.5), f.w)
+        oy = pull(b.y + b.height * (anchor?.y ?? 0.5), f.h)
       }
+      const to = { z, tx: ox * (1 - z), ty: oy * (1 - z) }
+      // Scale and shift move on one curve, so every point of the app travels in a straight line.
       await tween(
         ms,
         (p) => {
           const e = easeInOut(p)
           cam.z = lerp(from.z, to.z, e)
-          cam.ox = lerp(from.ox, to.ox, e)
-          cam.oy = lerp(from.oy, to.oy, e)
+          cam.tx = lerp(from.tx, to.tx, e)
+          cam.ty = lerp(from.ty, to.ty, e)
         },
         wait,
       )
@@ -190,14 +191,14 @@ export async function record({ clip, format = 'wide', out }) {
       const to = { x: b.x + b.width * at.x, y: b.y + b.height * at.y }
       const from = { x: cur.x, y: cur.y }
       const dist = Math.hypot(to.x - from.x, to.y - from.y)
-      const dur = ms ?? Math.min(1100, 380 + dist * 0.9)
+      const dur = ms ?? Math.min(1300, 520 + dist * 1.1)
       if (cur.touch) {
         // A finger has no path: it lands where it taps.
         cur.x = to.x
         cur.y = to.y
         return
       }
-      const bend = Math.min(60, dist * 0.12)
+      const bend = Math.min(36, dist * 0.07)
       const nx = -(to.y - from.y) / (dist || 1)
       const ny = (to.x - from.x) / (dist || 1)
       cur.shown = true
@@ -252,6 +253,15 @@ export async function record({ clip, format = 'wide', out }) {
       }
     },
     hideCursor: () => (cur.shown = false),
+    /** A full-frame text card over the app: `lines` come in one after another. Take it away with `cardOff`. */
+    async card({ kicker, lines, gap, ms = 2000 }) {
+      await page.evaluate((c) => window.stage.card(c), { kicker, lines, gap })
+      await run(ms)
+    },
+    async cardOff({ ms = 420, wait = true } = {}) {
+      await page.evaluate(() => window.stage.cardOff())
+      if (wait) await run(ms)
+    },
   }
 
   const started = Date.now()
