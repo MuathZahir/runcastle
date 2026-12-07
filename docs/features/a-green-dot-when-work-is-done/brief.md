@@ -36,3 +36,36 @@ The epic's reading on 2026-12-07; check it on your branch.
 Starts now, cut from main. Nothing waits on it. "One queue for every waiting question" is in progress on another branch and adds a line at the top of the sidebar; it does not change the dots.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 2, 3, 4
+
+### 1. What counts as done
+**Decision:** A feature is done when its lead has declared it ready to test. An epic is done when its agent has offered to complete it (the Complete card). Green comes from these facts runcastle already records; agents say nothing new.
+**Why:** The human's words and the route they accepted ("Yes just route as you proposed").
+
+### 2. The done mark is a green dot with a check in it
+**Decision:** Done shows as a slightly larger green disc with a small check cut into it, in the theme's success green. A question keeps today's small plain dot in the epic's colour. Working keeps its grey spinner.
+**Why:** Some epics are green or teal, so their question dots are already green-ish; hue alone would not tell "done" from "asks you", nor help someone who does not see colour well. The check makes the difference a shape, which also reads on a phone. Chosen over a plain green dot the same size as the others.
+**Decided without you.**
+
+### 3. Green dims once seen, like every other dot
+**Decision:** Once you open a done feature or epic, its mark turns the same quiet grey as a seen question, but keeps its check, so it still reads "done, seen" until it merges. The rail, the epic's count and the tab count drop it as they drop a seen question.
+**Why:** Keeps the rule "a dot goes once you've seen it" whole instead of carving out an exception. Main alternative: green stays until the feature merges or the epic completes, so a finished-but-unmerged feature keeps shouting.
+**Decided without you.**
+
+### 4. An epic shows green only when everything waiting in it is done
+**Decision:** The epic's own mark is green when its agent offered to complete it. Its count badge turns green when every unseen thing it counts is ready to test; if even one feature (or the epic's own chat) asks a question, the badge keeps the epic's colour, since a question is the more urgent ask.
+**Why:** "Come and look" must never hide "I have a question". Alternative: two badges, one per kind, which crowds the head.
+**Decided without you.**
+
+### 5. The same rule everywhere the dot shows
+**Decision:** The project rail, Portfolio Home and the phone use the same check mark: green when everything waiting on you in that project is done, amber (today's "needs you") when anything asks a question. The browser tab's count is unchanged.
+**Why:** The brief names these places; one rule keeps them consistent.
+**Decided without you.**
+
+### 6. An epic's offer to complete lights only its own mark
+**Decision:** The Complete offer shows the green check on the epic's head, but it does not light the project in the rail or count in the tab, because today it is not a "needs you" wait.
+**Why:** The brief rules out changing what makes a chat need you. Alternative: make the offer a real wait, so it pings like a ready feature.
+**Decided without you.**
