@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { trpc } from '../trpc'
 import { setupComplete } from './first-run'
+import { lastPlace } from './last-place'
+import { setPendingWorker } from './pending-worker'
 import { useLivePoll } from './live'
 import {
   launchView,
@@ -246,13 +248,18 @@ export function useProjectNav(): ProjectNavApi {
     pushPath('/')
   }, [])
   // A feature's address is pushed before the project mounts, so the project
-  // shell, which reads the address once on mount, lands on that feature.
+  // shell, which reads the address once on mount, lands on that feature. With
+  // none named, the place last left in that project is pushed instead, and a
+  // worker whose chat was in front there is carried across to come forward
+  // again (each-project-reopens-where-you-left-it decisions 1, 2).
   const enterProject = useCallback((projectId: string, featureSlug?: string) => {
     setChosen({ view: 'project', projectId })
     writeStoredNav({ view: 'project', projectId })
-    pushPath(
-      pathFor(featureSlug ? { kind: 'feature', projectId, featureSlug } : { kind: 'project', projectId }),
-    )
+    if (featureSlug) return pushPath(pathFor({ kind: 'feature', projectId, featureSlug }))
+    const place = lastPlace(projectId)
+    if (!place) return pushPath(pathFor({ kind: 'project', projectId }))
+    if (place.worker) setPendingWorker({ projectId, featureId: place.worker.featureId, workerId: place.worker.workerId })
+    pushPath(place.address)
   }, [])
   const showOpen = useCallback(
     () => setChosen({ view: 'open', projectId: currentProjectId }),

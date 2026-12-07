@@ -101,3 +101,35 @@ describe('formatReport', () => {
     expect(out).toContain('All prerequisites satisfied.')
   })
 })
+
+describe('formatReport — review tools', () => {
+  const warned: DoctorReport = {
+    ok: true,
+    tier1Ok: true,
+    results: [
+      { id: 'bun', label: 'Bun runtime', tier: 1, status: 'ok', severity: 'error', detail: '1.3.14' },
+      {
+        id: 'ffmpeg',
+        label: 'ffmpeg (review videos)',
+        tier: 2,
+        status: 'missing',
+        severity: 'warning',
+        detail: 'ffmpeg not found on PATH.',
+        fix: 'brew install ffmpeg',
+      },
+    ],
+  }
+
+  it('prints a missing optional tool with its install line, outside the issue count', () => {
+    const out = formatReport(warned)
+    expect(out).toContain('! [T2] ffmpeg (review videos) — MISSING (optional)')
+    expect(out).toContain('fix: brew install ffmpeg')
+    expect(out).toContain('All prerequisites satisfied.')
+    expect(out).toContain('1 optional tool(s) missing')
+  })
+
+  it('says nothing extra when the tools are there', () => {
+    const out = formatReport({ ...warned, results: [warned.results[0]!] })
+    expect(out).not.toContain('optional tool')
+  })
+})
