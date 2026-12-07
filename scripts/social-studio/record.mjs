@@ -124,7 +124,9 @@ export async function film({ clip, format, work }) {
     if (cur.shown && !touch) await page.mouse.move(cur.x, cur.y)
     await page.clock.runFor(DT)
     for (const fr of page.frames()) await fr.evaluate(stepAnimations, DT)
-    const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
+    // The clip's scale is what makes the frame full size: without it this Chrome returns one pixel per CSS pixel,
+    // whatever the device scale factor, and every zoomed-in shot comes out soft.
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, width: f.w, height: f.h, scale: f.dsf } })
     writeFileSync(join(work, 'frames', String(frames).padStart(5, '0') + '.png'), Buffer.from(shot.data, 'base64'))
     const r = (n) => Math.round(n * 10) / 10
     track.cursor.push([r(cur.x), r(cur.y), cur.shown ? r(cur.scale * 100) / 100 : 0, r(cur.press * 100) / 100])
