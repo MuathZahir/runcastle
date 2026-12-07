@@ -68,3 +68,19 @@ Left out: the other five clips (the parked feature "Five more demo clips"), post
 Waits on nothing. "Five more demo clips" waits on it.
 
 Involve me in: Everything
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 22 commits · 17 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **.gitignore change stops ignoring Claude Code state in nested .claude/ folders, reopening a leak the repo had closed** (defect, medium) — fixed: 731d1835: the rule is now `**/.claude/*` with the exception anchored to the root (`!/.claude/skills/`). check-ignore confirms nested .claude folders (and their skills) are ignored, and only the root skills folder is tracked.
+- **Leftovers from rejected takes: the --script option and the headline caption serve no clip now** (observation, low) — open
+- **The skill leaves out the clip file's prepare step and Remotion's one-time browser download** (observation, low) — open
+- **Recorder nits: tweens stop one frame short of their end; paused animations are stepped again on every frame** (observation, low) — open
+- **Comments that no longer match the code: filming size, how a clip answers, and what --render-only reuses** (observation, low) — open
+- **The post text is written but still waits for the human's yes; the clip runs ~49s against the draft's 20–35s** (observation, low) — open
