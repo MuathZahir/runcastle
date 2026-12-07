@@ -8,7 +8,8 @@
          signed in as Ana at 0 credits, on its Buy credits screen. Deliberately not
          runcastle's look, so the drive's frame around it reads. Without a
          ?scenario it is the signed-out home, as the dev server serves it before
-         a scenario sets it up. -->
+         a scenario sets it up. ?scenario=price-wraps is the same screen with the
+         $20 price wrapping, the bug the notes clip jots. -->
     <style>
       * { box-sizing: border-box; }
       body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #f6f7f9; }
@@ -30,6 +31,8 @@
       .hero { text-align: center; padding-top: 40px; }
       .hero h1 { font-size: 30px; }
       .hero button { width: auto; padding: 12px 28px; }
+      /* ?scenario=price-wraps (the notes clip): the $20 price breaks onto two lines. */
+      body.wraps .pack + .pack b { width: 1.15em; overflow-wrap: anywhere; line-height: 1.2; text-align: right; }
       button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 8px; background: #3b5bdb; color: #fff; font: 600 16px system-ui; }
     </style>
   </head>
@@ -57,7 +60,9 @@
       </section>
     </main>
     <script>
-      if (!new URLSearchParams(location.search).get('scenario')) document.body.classList.add('out')
+      const scenario = new URLSearchParams(location.search).get('scenario')
+      if (!scenario) document.body.classList.add('out')
+      if (scenario === 'price-wraps') document.body.classList.add('wraps')
     </script>
   </body>
 </html>
