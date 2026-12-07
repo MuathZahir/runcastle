@@ -23,7 +23,7 @@ export type ListedWorker = RouterOutputs['worker']['list'][number]
 
 const need = (why: string, threadId: string, ago: number): Need => ({ why, since: now - ago, threadId, by: 'agent' })
 
-/** The moment Entry tags is at: the agent says what it builds, its workers build, the review is in. */
+/** The moment Entry tags is at: its design waits, the agent says what it builds, its workers build, the review is in. */
 export type TagsStage = 'design' | 'plan' | 'workers' | 'review'
 
 // ---------------------------------------------------------------------------
@@ -441,7 +441,7 @@ export const DRIVE_STARTED_AT = now - 9 * MIN
 export const REMIND = { id: 'feat_remind', slug: 'evening-reminder', title: 'Evening reminder' }
 const REMIND_LEAD = 'remind_main'
 /** Two of its three questions still open; quiet, as a pushed question's need is while the agent works. */
-const QUESTIONS: Need = { why: '2 questions', since: now - 1 * MIN, threadId: REMIND_LEAD, by: 'agent', quiet: true } as Need
+const QUESTIONS: Need = { why: '2 questions', since: now - 1 * MIN, threadId: REMIND_LEAD, by: 'agent', quiet: true }
 
 export function remindFull(): Full {
   return {

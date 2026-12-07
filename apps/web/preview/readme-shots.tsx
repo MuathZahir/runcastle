@@ -10,6 +10,8 @@ import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
 import { GlossaryProvider } from '../src/components/GlossaryDialog'
 import { applyStoredTheme } from '../src/lib/theme'
+import { PREVIEW_WIDTH_KEY } from '../src/lib/preview-width'
+import { PANEL_SHARE } from '../src/components/workspace/FeaturePanel'
 import type { RouterOutputs } from '../src/lib/api'
 import { AppAt } from '../../../.runcastle/preview/app-at'
 import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-api'
@@ -264,8 +266,8 @@ localStorage.clear = () => {
   localStorage.setItem(`runcastle.sidebar.workersOpen:${TAGS.id}`, '1')
   // The design drawn at the panel's own width, the panel a little wider than half: legible, not shrunk.
   if (shot === 'design') {
-    localStorage.setItem('runcastle.preview.width', 'fit')
-    localStorage.setItem('runcastle.feature.panel', '560')
+    localStorage.setItem(PREVIEW_WIDTH_KEY, 'fit')
+    localStorage.setItem(PANEL_SHARE.key, '560')
   }
   if (current.view) localStorage.setItem(`runcastle.feature.tab:${current.view.featureId}`, current.view.view)
 }

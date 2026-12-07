@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -92,6 +92,14 @@ describe('README for strangers', () => {
   it('names the usage ping beside install and the Settings switch', () => {
     expect(README).toMatch(/Settings → General/)
     expect(README).toMatch(/first-run wizard/i)
+  })
+
+  // A broken image is the first thing a stranger would see on the GitHub page.
+  it('links only pictures that exist', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+    const pictures = [...README.matchAll(/<img src="(site\/[^"]+)"/g)].map((m) => m[1]!)
+    expect(pictures.length).toBeGreaterThan(0)
+    for (const picture of pictures) expect(existsSync(join(root, picture)), picture).toBe(true)
   })
 
   it('points bug reports at GitHub Issues', () => {

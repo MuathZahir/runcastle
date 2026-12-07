@@ -79,7 +79,7 @@
 
       const tagChip = (t) => `<span class="tag">#${t}</span>`
       function entryCard(e, i) {
-        const adding = (state === 'adding' || state === 'typing') && i === 3
+        const adding = state === 'adding' && i === 3
         const tags = e.tags.concat(i === 3 && added ? ['research'] : [])
         const add = adding && !added
           ? `<span class="add typing">#${typed}<span class="caret"></span></span>`
