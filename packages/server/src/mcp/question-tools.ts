@@ -11,11 +11,8 @@ import { QUESTION_FILES_MAX, QUESTION_OPTIONS_MAX, QUESTION_OPTIONS_MIN, pushQue
 
 /** What `push_question` teaches the agent: the whole protocol, since this is the one way it asks. */
 export const PUSH_QUESTION_DESCRIPTION =
-  'Ask the human one question per call and keep working; it shows in place of their message box. Give full ' +
-  'context in a few sentences, and your pick. It is often answered away from your chat, so make it stand alone: ' +
-  'never point back at the chat ("as I said above"); say what it needs again. Push only questions that do not hang on an unanswered one. Answers ' +
-  'arrive as messages, in any order; some are skips or changed answers. Out of work? End your turn: each answer ' +
-  'wakes you. Never also write it in your reply or call wait_for_you for it.'
+  'Ask the human one question per call and keep working. Give context in a few sentences, and your pick. Make it stand alone: never point back at the chat. ' +
+  'Push only questions that do not hang on an open one. Answers arrive as messages, in any order; some are skips or changed answers. Out of work? End your turn. Never also write it in your reply or call wait_for_you for it.'
 
 export const REMOVE_QUESTION_DESCRIPTION =
   'Remove a question you pushed that an answer made pointless, with a one-line reason the human reads in the chat. ' +
@@ -28,7 +25,7 @@ export const PUSH_QUESTION_INPUT = {
   context: z
     .string()
     .optional()
-    .describe('A few sentences of Markdown, standing alone: what the human needs to decide, why you pick your recommendation, what a wrong pick costs. Never point back at the chat.'),
+    .describe('A few sentences of Markdown, standing alone: what to decide, why your pick, what a wrong pick costs.'),
   recommendation: z
     .object({
       answer: z.string().describe('Your pick, in a few words. With options, exactly one of their labels. Its reason goes in `context`.'),
@@ -47,7 +44,7 @@ export const PUSH_QUESTION_INPUT = {
     )
     .max(QUESTION_FILES_MAX)
     .optional()
-    .describe(`Pictures or files the question needs (a screenshot, a mock, a plan page), up to ${QUESTION_FILES_MAX}: they show with it wherever it is answered, as in the chat.`),
+    .describe(`Pictures or files the question needs (a screenshot, a mock), up to ${QUESTION_FILES_MAX}, shown with it wherever it is answered.`),
 }
 
 export const REMOVE_QUESTION_INPUT = {
