@@ -76,3 +76,7 @@ Involve me in: Everything
 ### 5. The media branch
 **Decision:** Screenshots go to a branch named `runcastle-media`, with one folder per request. Nothing is ever removed from it. The walkthrough video is pushed there too, so its link works for reviewers.
 **Why:** The human accepted the name, keeping everything and pushing the video. Removing media would break the pictures in old merged requests.
+
+### 6. Every label names the real base branch
+**Decision:** The existing labels that say "main" ("Merge to main", "N not on main", "Merged to main" and the like) name the project's real base branch, in this feature.
+**Why:** The human picked fixing them here over parking it. The new option names the real branch, so on a `master` or `prod` project it would sit beside a button that says "main".
