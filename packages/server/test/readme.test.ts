@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -64,16 +64,16 @@ describe('README for strangers', () => {
     expect(README).toContain('DO_NOT_TRACK')
   })
 
-  it('tells the loop in the four stages the app shows', () => {
-    for (const stage of ['Planning', 'Build', 'Review', 'Shipped']) {
-      expect(README).toContain(`**${stage}**`)
+  it('names the four "Involve me in" levels, not the retired stages', () => {
+    for (const level of ['Everything', 'Designs and result', 'Result only', 'Nothing']) {
+      expect(README).toContain(`**${level}**`)
     }
-    expect(README).not.toMatch(/six phases|ideation/i)
+    expect(README).not.toMatch(/six phases|ideation|four stages/i)
   })
 
-  it('lists prerequisites in two tiers: to run, and before the first round', () => {
+  it('lists prerequisites in two tiers: to run, and before the first build', () => {
     expect(README).toMatch(/to run runcastle/i)
-    expect(README).toMatch(/before your first round/i)
+    expect(README).toMatch(/before the first build/i)
   })
 
   it('says runcastle opens the browser, and how to skip it', () => {
@@ -92,6 +92,14 @@ describe('README for strangers', () => {
   it('names the usage ping beside install and the Settings switch', () => {
     expect(README).toMatch(/Settings → General/)
     expect(README).toMatch(/first-run wizard/i)
+  })
+
+  // A broken image is the first thing a stranger would see on the GitHub page.
+  it('links only pictures that exist', () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
+    const pictures = [...README.matchAll(/<img src="(site\/[^"]+)"/g)].map((m) => m[1]!)
+    expect(pictures.length).toBeGreaterThan(0)
+    for (const picture of pictures) expect(existsSync(join(root, picture)), picture).toBe(true)
   })
 
   it('points bug reports at GitHub Issues', () => {
