@@ -67,7 +67,7 @@ const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
 /** Where the app's window sits in each format, in picture pixels. */
 const LAYOUT = {
-  wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1100 }, card: 104 },
+  wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1536 }, card: 104 },
   tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
 }
 
