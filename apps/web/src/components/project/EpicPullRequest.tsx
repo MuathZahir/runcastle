@@ -164,7 +164,7 @@ export function useEpicPullRequest(projectId: string, epic: ThreadEntry) {
 }
 
 /** The dialog while the server writes the proposal: it reads the reviews and asks the remote, so nothing can be shown yet. */
-function ProposingDialog({ onCancel }: { onCancel: () => void }) {
+export function ProposingDialog({ onCancel }: { onCancel: () => void }) {
   return (
     <Dialog open onClose={onCancel} labelledBy="open-pr-title" size="lg">
       <DialogHeader id="open-pr-title" title="Open pull request" onClose={onCancel} />

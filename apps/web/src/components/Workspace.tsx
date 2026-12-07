@@ -19,7 +19,7 @@ import { Button,
   cx,
   type MetaItem,
 } from '../ui'
-import { IconPlay, IconX, ProgressIcon } from '../icons'
+import { IconExternalLink, IconPlay, IconPullRequest, IconRefresh, IconX, ProgressIcon } from '../icons'
 import { startPurposeFor, type Involvement } from '@runcastle/core'
 import { epicCrumb } from './SidebarEpics'
 import { featureInvolvement, involvementOpen, useSetInvolvement } from './involvement/InvolvementControls'
@@ -88,6 +88,9 @@ import { ScenarioChatContext } from './chat/ScenarioChat'
 import { useFeatureChatColumn } from './chat/use-feature-chat-column'
 import { FeaturePanel, PanelSplit, PanelStrip, PanelToggle, usePanel } from './workspace/FeaturePanel'
 import { HeaderAction } from './workspace/HeaderAction'
+import { useFeaturePullRequest, withPullRequest } from './workspace/FeaturePullRequest'
+import { EpicPullRequestButton } from './EpicMainBar'
+import { DropdownMenuItem } from '../ui/dropdown-menu'
 import { usePanelShow } from './workspace/use-panel-show'
 import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
 import { FeatureHeader } from './workspace/FeatureHeader'
@@ -231,6 +234,21 @@ export function Workspace({
   const workersWorking = workersAtWork(workers)
   const declarationsQ = trpc.feature.readyDeclarations.useQuery({ featureId }, { refetchInterval: poll })
   const declared = (declarationsQ.data?.length ?? 0) > 0
+  // A lone feature's pull request (open-a-pull-request-instead-of-merging): while
+  // it is open it is the feature's state, and Merge gives it its place. Above
+  // the page's early returns, as every hook is.
+  const pr = useFeaturePullRequest({
+    projectId,
+    feature: q.data?.feature,
+    pullRequest: q.data?.pullRequest,
+    inEpic: !!q.data && !!epicBaseOf(q.data.feature, projectThreads.data ?? []),
+    step: q.data?.busy?.kind === 'opening' ? q.data.busy.step : null,
+    onChanged: () => {
+      void utils.feature.get.invalidate({ id: featureId })
+      void utils.feature.list.invalidate()
+      void utils.events.invalidate()
+    },
+  })
   // What a drive of this feature can land on (drive-scenarios decision 7), for
   // the Test drive split button. A drive is offered once the agent declared
   // ready, and the list is two git reads, so it waits for a declaration.
@@ -910,7 +928,7 @@ export function Workspace({
   // The one status line (decisions 21, 24) takes the row's left column on every
   // started feature, and picks the row's one primary; a parked draft keeps the
   // bar's own sentence, since nothing has been planned with anyone yet.
-  const status = isDraft
+  const ownStatus = isDraft
     ? undefined
     : featureStatus({
         feature,
@@ -928,6 +946,7 @@ export function Workspace({
         declared,
         limitUntil: full.limitUntil,
       })
+  const status = ownStatus && withPullRequest(ownStatus, pr.request, feature.branch, pr.base, declared)
   const actionsBusy = busy || stopAgent.isPending
   // Stop waits for the start: a second mutate would drop the first's callbacks.
   const driveStopping = driveStarting || (testDrive.isPending && testDrive.variables?.action === 'stop')
@@ -991,6 +1010,7 @@ export function Workspace({
   const chatAlerts = (
     <>
       {resumeAlert}
+      {pr.closedNotice}
       {drivePrereqsNotice}
       {!shipped && (
         <DriveChatNotice
@@ -1194,19 +1214,32 @@ export function Workspace({
           {...(involvementOpen(feature) ? { involvement: featureInvolvement(feature, involvement) } : {})}
           // Merge & ship, a line of the "…" sheet while it can fire (merge-from-the-phone
           // decision 1): the bar has no room for a button. It opens the same confirmation.
-          {...(headerRow.merge && !headerRow.merge.disabled
+          {...(pr.request
             ? {
                 actions: [
-                  {
-                    key: 'merge',
-                    icon: ACTION_ICON.merge,
-                    label: headerRow.merge.label,
-                    ...(headerRow.merge.hint ? { hint: headerRow.merge.hint } : {}),
-                    onClick: () => runAction('merge'),
-                  },
+                  ...(pr.request.unpushed > 0
+                    ? [{ key: 'updatePullRequest', icon: <IconPullRequest />, label: pr.busy === 'updating' ? 'Pushing…' : 'Update pull request', onClick: pr.update }]
+                    : []),
+                  { key: 'viewPullRequest', icon: <IconExternalLink />, label: 'View pull request', hint: `#${pr.request.number} on GitHub`, onClick: pr.view },
+                  { key: 'checkPullRequest', icon: <IconRefresh />, label: pr.busy === 'checking' ? 'Checking…' : 'Check now', onClick: pr.check },
                 ],
               }
-            : {})}
+            : headerRow.merge && !headerRow.merge.disabled
+              ? {
+                  actions: [
+                    {
+                      key: 'merge',
+                      icon: ACTION_ICON.merge,
+                      label: headerRow.merge.label,
+                      ...(headerRow.merge.hint ? { hint: headerRow.merge.hint } : {}),
+                      onClick: () => runAction('merge'),
+                    },
+                    ...(pr.offered && !merging
+                      ? [{ key: 'openPullRequest', icon: <IconPullRequest />, label: `Open pull request into ${pr.base}…`, onClick: pr.ask }]
+                      : []),
+                  ],
+                }
+              : {})}
         />
       ) : (
       <PageTopbar
@@ -1265,7 +1298,7 @@ export function Workspace({
                   Offline
                 </StatusLabel>
               )}
-              {(headerRow.action || headerRow.merge) && (
+              {(headerRow.action || headerRow.merge || pr.request) && (
                 <span className="mr-1 flex gap-1.5">
                   {/* Stop is the drive page's, and said over the chat; from here the
                       one step is back to the drive (decision 13). */}
@@ -1285,8 +1318,31 @@ export function Workspace({
                     )
                   )}
                   {/* Always in reach on an unshipped feature (decision 6), quiet beside the need's own. */}
-                  {headerRow.merge && (
-                    <HeaderAction action={withMergeStep(headerRow.merge)} loading={merging} busy={actionsBusy} onAction={runAction} quiet />
+                  {pr.request ? (
+                    <EpicPullRequestButton pullRequest={pr.request} busy={pr.busy} onView={pr.view} onUpdate={pr.update} onCheck={pr.check} />
+                  ) : (
+                    headerRow.merge && (
+                      <HeaderAction
+                        action={withMergeStep(headerRow.merge)}
+                        loading={merging}
+                        busy={actionsBusy}
+                        onAction={runAction}
+                        quiet
+                        {...(pr.offered && !merging && !headerRow.merge.disabled
+                          ? {
+                              menu: {
+                                kind: 'merge' as const,
+                                menuLabel: `Other ways to ${pr.base}`,
+                                items: (
+                                  <DropdownMenuItem icon={<IconPullRequest />} onSelect={pr.ask}>
+                                    Open pull request into {pr.base}…
+                                  </DropdownMenuItem>
+                                ),
+                              },
+                            }
+                          : {})}
+                      />
+                    )
                   )}
                 </span>
               )}
@@ -1394,6 +1450,7 @@ export function Workspace({
         onClose={() => setConfirmStop(false)}
       />
 
+      {pr.dialog}
       {confirmMerge && (
         <MergeFeatureDialog
           title={feature.title}
