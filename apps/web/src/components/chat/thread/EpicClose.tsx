@@ -1,5 +1,5 @@
 import { Button, cx } from '../../../ui'
-import { IconArchive, IconCheck, IconChevronRight, IconGitMerge, IconUndo, PhaseIcon } from '../../../icons'
+import { IconArchive, IconCheck, IconChevronRight, IconGitMerge, IconPullRequest, IconUndo, PhaseIcon } from '../../../icons'
 import { relTimeAgo } from '../../../lib/format'
 import { EpicIcon, epicStyle, type EpicColor, type EpicIconId } from '../../../lib/epic-look'
 import { RuncastleMark } from './FeatureCards'
@@ -48,9 +48,9 @@ export interface ShippedFeature {
 }
 
 /** What Complete will do, in a line: merge what main lacks, then close; or only close. */
-export function completeWords(offMain: number): string {
-  if (offMain <= 0) return 'Everything is on main; this closes the epic.'
-  return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to main, then closes the epic.`
+export function completeWords(offMain: number, base = 'main'): string {
+  if (offMain <= 0) return `Everything is on ${base}; this closes the epic.`
+  return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to ${base}, then closes the epic.`
 }
 
 /**
@@ -70,9 +70,12 @@ export function EpicCompleteOffer({
   startedAt,
   recent,
   offMain = 0,
+  base = 'main',
   now: nowProp,
   busy = false,
+  pullRequest,
   onComplete,
+  onOpenPullRequest,
   onLater,
 }: {
   /** The epic as the sidebar draws it: its name, colour and icon. */
@@ -88,8 +91,18 @@ export function EpicCompleteOffer({
   /** Its features on its branch and not yet on main, which Complete merges first. */
   offMain?: number
   now?: number
+  /** The branch the epic's work goes to, whatever it is called. */
+  base?: string
   busy?: boolean
+  /** A request opened from this card: the epic completes when it merges, so the card waits and offers nothing. */
+  pullRequest?: { number: number; url: string }
   onComplete: () => void
+  /**
+   * The second way to finish (open-a-pull-request-instead-of-merging): open a
+   * pull request for what the base lacks; the epic completes when it merges.
+   * Given only when there is something to send and the repo is on GitHub.
+   */
+  onOpenPullRequest?: () => void
   onLater: () => void
 }) {
   const now = nowProp ?? Date.now()
@@ -102,7 +115,11 @@ export function EpicCompleteOffer({
         <RuncastleMark />
         <span className="font-medium text-text-secondary">Runcastle</span>
       </p>
-      <section aria-label={`${epic.title} is done`} style={epicStyle(epic.color)} className={cx(RAISED, 'relative isolate flex min-w-0 flex-col overflow-hidden')}>
+      <section
+        aria-label={`${epic.title} is done`}
+        style={epicStyle(epic.color)}
+        className={cx(RAISED, 'relative isolate flex min-w-0 flex-col overflow-hidden')}
+      >
         <div className="flex min-w-0 items-start gap-3.5 px-5 pt-5">
           <span className="relative mt-0.5 shrink-0">
             <span
@@ -164,17 +181,40 @@ export function EpicCompleteOffer({
           </p>
         )}
 
-        <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-fill px-5 py-3">
-          <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain)}</p>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <Button variant="ghost" disabled={busy} onClick={onLater}>
-              Not now
-            </Button>
-            <Button variant="primary" icon={<IconCheck />} loading={busy} onClick={onComplete}>
-              {busy && offMain > 0 ? 'Merging…' : 'Complete epic'}
-            </Button>
+        {pullRequest ? (
+          <div className="mt-5 flex min-w-0 items-center gap-2.5 border-t border-border bg-fill px-5 py-3 text-sm text-text-secondary">
+            <IconPullRequest size={14} className="shrink-0 text-accent" />
+            <p className="m-0 min-w-0">
+              <a href={pullRequest.url} target="_blank" rel="noreferrer" className="font-medium text-text underline-offset-2 hover:underline">
+                Pull request #{pullRequest.number}
+              </a>{' '}
+              is open. The epic completes when it merges into {base}.
+            </p>
           </div>
-        </div>
+        ) : (
+          <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-fill px-5 py-3">
+            <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain, base)}</p>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Button variant="ghost" disabled={busy} onClick={onLater}>
+                Not now
+              </Button>
+              {onOpenPullRequest && offMain > 0 && (
+                <Button
+                  variant="secondary"
+                  icon={<IconPullRequest />}
+                  disabled={busy}
+                  title="The epic completes when the pull request merges"
+                  onClick={onOpenPullRequest}
+                >
+                  Open pull request…
+                </Button>
+              )}
+              <Button variant="primary" icon={<IconCheck />} loading={busy} onClick={onComplete}>
+                {busy && offMain > 0 ? 'Merging…' : 'Complete epic'}
+              </Button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   )
@@ -206,11 +246,11 @@ export function EpicClosedLine({
   const at = archivedAt ?? closedAt
   if (at === undefined) return null
   return (
-    <div
-      role="status"
-      className="card flex min-h-11 min-w-0 animate-rise-in items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-2"
-    >
-      <span aria-hidden className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill text-icon ring-1 ring-border ring-inset">
+    <div role="status" className="card flex min-h-11 min-w-0 animate-rise-in items-center gap-3 rounded-lg py-1.5 pr-1.5 pl-2">
+      <span
+        aria-hidden
+        className="inline-flex size-7 shrink-0 items-center justify-center rounded-md bg-fill text-icon ring-1 ring-border ring-inset"
+      >
         {archived ? <IconArchive size={14} /> : <IconCheck size={14} />}
       </span>
       <span className="min-w-0 flex-1 truncate text-sm">

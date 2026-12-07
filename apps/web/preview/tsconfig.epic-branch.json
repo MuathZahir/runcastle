@@ -14,6 +14,6 @@
       "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
-  "include": ["./design-panel-kit.tsx", "./epic-branch.tsx", "./all-epics-archive.tsx", "./epic-close.tsx"]
+  "include": ["./design-panel-kit.tsx", "./epic-branch.tsx", "./all-epics-archive.tsx", "./epic-close.tsx", "./open-pull-request.tsx", "./pull-request-data.ts"]
 }
 
