@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import type { ScenarioEntry } from '@runcastle/core'
 import { spawnTargetFor } from '../util/resolve-executable'
 import { AGENT_BROWSER_BIN, findOnPath } from './recorder-reap'
@@ -137,6 +137,47 @@ export function probeDriveHost(): DriveHostProbe {
     browserFailure: browserHealth && !browserHealth.ok ? describeHealthFailure(browserHealth) : undefined,
     ffmpegPath: findOnPath(FFMPEG_BIN),
   }
+}
+
+/** {@link ProbeSpawn}, without blocking the event loop while the command runs. */
+export type AsyncProbeSpawn = (path: string) => Promise<ReturnType<ProbeSpawn>>
+
+const spawnVersionAsync: AsyncProbeSpawn = (path) => {
+  const { file, args } = spawnTargetFor(path, ['--version'])
+  return new Promise((resolve) => {
+    execFile(file, args, { timeout: 3_000, windowsHide: true }, (error) => {
+      if (!error) return resolve({ status: 0, signal: null })
+      const err = error as NodeJS.ErrnoException & { code?: number | string; signal?: NodeJS.Signals | null; killed?: boolean }
+      // A timeout kills the child: report it as spawnSync would, so the failure text is the same.
+      if (err.killed) return resolve({ status: null, signal: err.signal ?? null, error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) })
+      if (typeof err.code === 'number') return resolve({ status: err.code, signal: err.signal ?? null })
+      resolve({ status: null, signal: err.signal ?? null, error: err })
+    })
+  })
+}
+
+/**
+ * {@link probeDriveHost} for a caller that must not block: the doctor, which the
+ * app reads on every load, so a hung `agent-browser` would freeze the server for
+ * the probe's whole 3s timeout, twice. Same PATH lookups, the same `--version`
+ * check retried once, the same failure text.
+ */
+export async function probeDriveHostAsync(spawn: AsyncProbeSpawn = spawnVersionAsync): Promise<DriveHostProbe> {
+  const browserPath = findOnPath(AGENT_BROWSER_BIN)
+  let browserFailure: string | undefined
+  if (browserPath) {
+    const attempt = async (): Promise<ExecutableHealth> => {
+      const started = performance.now()
+      const result = await spawn(browserPath)
+      const elapsedMs = Math.round(performance.now() - started)
+      const error = result.error ? ((result.error as NodeJS.ErrnoException).code ?? result.error.message) : undefined
+      return { ok: result.status === 0 && !result.error, path: browserPath, status: result.status, signal: result.signal, ...(error ? { error } : {}), elapsedMs }
+    }
+    const first = await attempt()
+    const health = first.ok ? first : await attempt()
+    if (!health.ok) browserFailure = describeHealthFailure(health)
+  }
+  return { browserPath, browserFailure, ffmpegPath: findOnPath(FFMPEG_BIN) }
 }
 
 /** The pieces' prose, joined the way the prompt and the withheld reason state it. */

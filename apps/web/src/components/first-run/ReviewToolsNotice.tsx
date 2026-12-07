@@ -27,17 +27,28 @@ export function ReviewToolsNotice() {
       </p>
       <Checklist>
         {gaps.map((gap) => (
-          <ChecklistRow key={gap.id} label={gap.label} status={gap.status} detail={gap.detail} ok={false}>
-            {gap.fix && (
-              <CommandLine
-                command={gap.fix}
-                onCopy={() => {
-                  void navigator.clipboard?.writeText(gap.fix ?? '')
-                  toast.push('copied', 'info')
-                }}
-              />
-            )}
-          </ChecklistRow>
+          <ChecklistRow
+            key={gap.id}
+            label={gap.label}
+            status={gap.status}
+            detail={gap.detail}
+            ok={false}
+            // The command is long: on its own line under the text, never in the
+            // narrow action column, where it squeezed the row into a strip.
+            below={
+              gap.fix && (
+                <div className="col-span-2 col-start-2 min-w-0">
+                  <CommandLine
+                    command={gap.fix}
+                    onCopy={() => {
+                      void navigator.clipboard?.writeText(gap.fix ?? '')
+                      toast.push('copied', 'info')
+                    }}
+                  />
+                </div>
+              )
+            }
+          />
         ))}
       </Checklist>
     </section>

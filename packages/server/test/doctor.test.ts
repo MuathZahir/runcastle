@@ -393,3 +393,20 @@ describe('review tools (first-run-warns-about-the-tools-review-videos-need)', ()
     expect(fixes('linux')[1]).toContain('sudo apt install ffmpeg')
   })
 })
+
+describe('probeDriveHostAsync', () => {
+  it('retries a failed browser check once and reports it without blocking', async () => {
+    const { probeDriveHostAsync } = await import('../src/services/drive-host')
+    let calls = 0
+    const probe = await probeDriveHostAsync(async () => {
+      calls++
+      return { status: null, signal: 'SIGTERM', error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) }
+    })
+    if (probe.browserPath) {
+      expect(calls).toBe(2)
+      expect(probe.browserFailure).toContain('ETIMEDOUT')
+    } else {
+      expect(calls).toBe(0)
+    }
+  })
+})

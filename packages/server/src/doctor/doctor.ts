@@ -23,7 +23,7 @@ import { cliNeedsMissingNode, resolveTool } from '../util/resolve-executable'
 import { isOlderVersion, minimumCliVersion } from './adapter-requirements'
 import { parseAgentCliVersion } from '../services/agent-cli-versions'
 import { codexAuthFile } from '../services/codex-auth'
-import { type DriveHostProbe, missingDrivePieces, probeDriveHost } from '../services/drive-host'
+import { type DriveHostProbe, missingDrivePieces, probeDriveHostAsync } from '../services/drive-host'
 
 /** Outcome of one injected command. `ok:false` = spawn failed (ENOENT / not on PATH). */
 export interface ExecOutcome {
@@ -122,8 +122,8 @@ export interface DoctorEnv {
   fileExists?: (path: string) => boolean
   /** Whether a CLI is a Node script on a machine with no Node; defaults to looking at the real file. */
   needsMissingNode?: (bin: string) => boolean
-  /** What the host has for driving a review (browser, recorder); defaults to the review's own probe. */
-  driveHost?: () => DriveHostProbe
+  /** What the host has for driving a review (browser, recorder); defaults to the review's own probe, run without blocking. */
+  driveHost?: () => DriveHostProbe | Promise<DriveHostProbe>
 }
 
 export interface DoctorReport {
@@ -625,7 +625,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorReport> {
   }
   results.push(apiKeyBillingProbe(env.sessionEnv ?? process.env))
   results.push(await gitIdentityProbe(exec, env.cwd))
-  results.push(...reviewToolProbes((env.driveHost ?? probeDriveHost)(), env.platform ?? process.platform))
+  results.push(...reviewToolProbes(await (env.driveHost ?? probeDriveHostAsync)(), env.platform ?? process.platform))
 
   const counts = (r: ProbeResult) => r.severity === 'error'
   return {
