@@ -35,11 +35,22 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 - The bare `G` key is free. There is no shortcut registry: each shortcut is its own window listener (see `F` in `lib/stage-expand.ts` for the guard against typing). Palette actions are built in `CommandPalette.tsx`.
 - The sidebar is `Sidebar.tsx`; the phone uses the same component with a `phone` prop.
 
+## Decisions
+
+- **Two of their notes on the questions box join this feature** (2026-12-07, relayed by the epic). Their answer: "1 and 2 into the queue". The notes:
+  1. "ctrl+backspace skips all questions in queue (which is very easy to do accidentally if I was deleting text in the box)"
+  2. "Closing the question panel removes any test I already wrote there" (text).
+  Their third note, about the see-through "2 questions for you" pill overlapping chat text, is not this feature's: it is its own quick fix from main.
+
 ## Open
 
-- The human has three open notes about the existing questions box. One says Ctrl+Backspace "skips all questions in queue (which is very easy to do accidentally if I was deleting text in the box)". The code skips one question and only on an empty box, so the likely cause is the held key repeating once the box empties. The queue copies these keys, so it would inherit it. The epic is asking the human whether these notes join this feature; do not fix them until it says.
-- What the sheet looks like, and where the sidebar line sits: design it with the human first.
-- Whether the queue from Portfolio Home is in this feature's first build or follows: ask.
+- The queue's design (sheet, sidebar line, phone): shown as `preview/question-queue.html`, waiting for their yes.
+- Whether the queue from Portfolio Home is in this feature's first build or follows: asked.
+- How a digit picks a choice (digit then Enter, as the box does today, or at once): asked.
+
+## Build notes
+
+- Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
 
 ## Ordering
 

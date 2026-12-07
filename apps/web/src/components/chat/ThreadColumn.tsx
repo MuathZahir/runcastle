@@ -11,7 +11,7 @@ import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
-import { QuestionPill, QuestionSheet, QuestionsFooter, isOpenShortcut, useQuestionSheet } from './thread/QuestionsDock'
+import { QuestionPill, QuestionSheet, QuestionsFooter, isOpenShortcut, questionKey, useQuestionSheet } from './thread/QuestionsDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
 import { ContextMeter, ModelControls, PlanStrip, SubagentLine } from './thread/ComposerParts'
@@ -319,6 +319,7 @@ export function ThreadColumn({
             onAnswer={asked.answer}
             onClose={asked.close}
             phone={phone}
+            keyOf={(e) => questionKey(threadId, e.q.id)}
           />
         }
         box={box}

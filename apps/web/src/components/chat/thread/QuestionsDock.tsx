@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { questionAnswerText, sameQuestionAnswer, type PushedQuestion, type QuestionAnswer } from '@runcastle/core'
 import { IconCheck, IconChevronDown, IconChevronUp, IconSend } from '../../../icons'
@@ -51,6 +51,9 @@ export function isOpenShortcut(e: { key: string; metaKey: boolean; ctrlKey: bool
 function recommended(q: PushedQuestion): QuestionAnswer {
   return q.options ? { kind: 'option', label: q.pick.answer } : { kind: 'pick' }
 }
+
+/** A question's key across chats: its id is only unique within its own chat. */
+export const questionKey = (threadId: string | null, questionId: string) => `${threadId ?? ''}:${questionId}`
 
 /** The next open question after `i`, wrapping round; none left, undefined. */
 export function nextOpen(entries: readonly Entry[], i: number): number | undefined {
@@ -106,6 +109,15 @@ export function QuestionsFooter({ open, pill, sheet, box }: { open: boolean; pil
 
 /* ─────────────────────────── the sheet ─────────────────────────── */
 
+/**
+ * What you typed per question, kept outside the sheet so closing it (Esc, the
+ * queue's close, another chat) and opening it again finds the words still
+ * there. Keyed by the sheet's `keyOf`, so a question has one draft wherever it
+ * is answered from, its chat's box or the one queue. Sending clears it; it
+ * lasts until the page reloads.
+ */
+const typed = new Map<string, string>()
+
 export function QuestionSheet({
   entries,
   at,
@@ -113,6 +125,11 @@ export function QuestionSheet({
   onAnswer,
   onClose,
   phone,
+  head,
+  frame,
+  closeAs,
+  groupOf,
+  keyOf = (e) => e.q.id,
 }: {
   entries: Entry[]
   at: number
@@ -120,13 +137,23 @@ export function QuestionSheet({
   onAnswer: (i: number, a: QuestionAnswer) => void
   onClose: () => void
   phone: boolean
+  /** A line over the question, such as where it was asked (the one queue's). */
+  head?: ((e: Entry) => ReactNode) | undefined
+  /** The sheet's own frame, in place of the message box's. */
+  frame?: string | undefined
+  /** What closing does, said on its button and with its icon: back to the message box by default. */
+  closeAs?: { label: string; icon: ReactNode } | undefined
+  /** Which chat a question waits in: the bar sets the chats a little apart. */
+  groupOf?: ((e: Entry) => string) | undefined
+  /** A question's key across every sheet: its id is only unique within its own chat. */
+  keyOf?: ((e: Entry) => string) | undefined
 }) {
   const entry = entries[at]
   const field = useRef<HTMLTextAreaElement>(null)
-  // What you typed per question: moving away and back keeps it.
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const id = entry?.q.id
-  const text = (id && drafts[id]) ?? ''
+  // What you typed per question: moving away and back, or closing and opening, keeps it.
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const id = entry ? keyOf(entry) : undefined
+  const text = (id && typed.get(id)) ?? ''
 
   useEffect(() => {
     if (!phone) field.current?.focus({ preventScroll: true })
@@ -145,7 +172,11 @@ export function QuestionSheet({
   const answered = given && given.kind !== 'skip' ? given : undefined
   // What Enter on an empty field sends: your answer when you come back to one, else the recommendation.
   const standing = answered ?? recommended(q)
-  const setText = (t: string) => setDrafts((d) => ({ ...d, [q.id]: t }))
+  const setText = (t: string) => {
+    if (t) typed.set(id!, t)
+    else typed.delete(id!)
+    redraw()
+  }
   const send = (a: QuestionAnswer) => {
     setText('')
     onAnswer(at, a)
@@ -175,7 +206,9 @@ export function QuestionSheet({
     if (typing) return
     if (e.key === 'Backspace' && (MAC ? e.metaKey : e.ctrlKey)) {
       e.preventDefault()
-      skip()
+      // Only a fresh press skips. A held key deleting words empties the box,
+      // and its repeats would then skip every question in turn.
+      if (!e.repeat) skip()
       return
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -194,19 +227,24 @@ export function QuestionSheet({
   const rec = recommended(q)
 
   return (
-    <section aria-label="The agent's questions" className={cx(DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'max-h-[min(640px,72dvh)] px-6 pt-4 pb-5')}>
+    <section aria-label="The agent's questions" className={cx(frame ?? DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'max-h-[min(640px,72dvh)] px-6 pt-4 pb-5')}>
       <nav aria-label="Questions" className="flex h-7 shrink-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {multi &&
             entries.map((e, i) => (
-              <Tooltip key={e.q.id} label={e.q.title}>
+              <Tooltip key={keyOf(e)} label={e.q.title}>
                 <button
                   type="button"
                   aria-label={`Question ${i + 1}: ${e.q.title}${e.answer ? (e.answer.kind === 'skip' ? ', skipped' : ', answered') : ''}`}
                   aria-current={i === at ? 'step' : undefined}
                   onMouseDown={keepFocus}
                   onClick={() => go(i)}
-                  className={cx(BARE_BUTTON, 'group/seg flex min-w-0 flex-1 cursor-pointer items-center', phone ? 'h-8' : 'h-6')}
+                  className={cx(
+                    BARE_BUTTON,
+                    'group/seg flex min-w-0 flex-1 cursor-pointer items-center',
+                    phone ? 'h-8' : 'h-6',
+                    i > 0 && groupOf && groupOf(e) !== groupOf(entries[i - 1]!) && 'ml-2',
+                  )}
                 >
                   <span
                     className={cx(
@@ -229,10 +267,18 @@ export function QuestionSheet({
             {at + 1} of {entries.length}
           </span>
         )}
-        <IconButton label="Back to the message box" {...(phone ? {} : { kbd: 'Esc' })} size="sm" icon={<IconChevronDown />} onClick={onClose} className="-mr-2" />
+        <IconButton
+          label={closeAs?.label ?? 'Back to the message box'}
+          {...(phone ? {} : { kbd: 'Esc' })}
+          size="sm"
+          icon={closeAs?.icon ?? <IconChevronDown />}
+          onClick={onClose}
+          className="-mr-2"
+        />
       </nav>
 
       <div className={cx('-mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
+        {head?.(entry)}
         <h3 className="m-0 text-lg font-semibold text-pretty text-text">{q.question}</h3>
         {q.context && <Markdown source={q.context} size="base" tone="secondary" className="mt-2" />}
 
