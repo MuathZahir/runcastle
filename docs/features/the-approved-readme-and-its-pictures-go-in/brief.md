@@ -57,3 +57,5 @@ Proof: a full capture with the rebuilt code differs from the approved pictures i
 The README content test pinned two retired things the approved text no longer says: the four stages (Planning, Build, Review, Shipped) and "before your first round". Those two checks now pin the four "Involve me in" levels and "before the first build". The grep for retired words finds only the idiom "the other way round".
 
 No scenarios: nothing in the app changed, and the README is read on GitHub. The review reads the diff.
+
+Running the capture writes over the committed pictures (and, with `review`, over `posts/review.webp`), as it always has: that is how pictures get redone. To compare instead, copy the fresh ones aside and `git checkout` the approved files. The README test now also checks that every picture the README links exists.
