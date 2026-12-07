@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObjec
 import {
   INITIAL_PANEL,
   panelReducer,
+  panelSwitcher,
   type PanelAction,
   type PanelState,
   type PanelView,
@@ -258,27 +259,55 @@ export function FeaturePanel({
   return (
     <section aria-label={label(view)} className="@container/panel flex min-h-0 min-w-0 flex-1 flex-col animate-fade-in">
       <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-3">
-        {/* The views as tabs (decision 3). A narrow panel keeps the open tab's
-            word and only the icons of the others, each named by its tooltip. */}
-        <Tabs
-          items={views.map((v) => ({
-            id: v,
-            label: <span className={cx(v !== view && '@max-[520px]/panel:sr-only')}>{label(v)}</span>,
-            icon: PANEL_VIEW_ICON[v],
-            ...(fresh?.includes(v) ? { count: <StatusDot tone="accent" className="ml-0.5" /> } : {}),
-            ...(v !== view ? { tooltip: fresh?.includes(v) ? `${label(v)} · new` : label(v) } : {}),
-          }))}
-          value={view}
-          onChange={onSwitch}
-          label="Panel views"
-          className="-ml-1 min-w-0"
-        />
+        {view === 'questions' ? (
+          // The chat's questions are no tab among the feature's views: a head of their own.
+          <span className="flex min-w-0 items-center gap-2 pl-1.5 text-md font-medium text-text">
+            <StatusDot tone="warning" />
+            <span className="truncate">Questions for you</span>
+          </span>
+        ) : (
+          <PanelTabs view={view} views={panelSwitcher(views)} label={label} fresh={fresh} onSwitch={onSwitch} />
+        )}
         <span className="flex-1" />
         <IconButton label="Fold the panel" size="sm" icon={<IconChevronRight />} onClick={onCollapse} />
         <IconButton label="Close the panel" size="sm" icon={<IconX />} onClick={onClose} />
       </div>
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto">{children}</div>
     </section>
+  )
+}
+
+/**
+ * The views as tabs (decision 3). A narrow panel keeps the open tab's word and
+ * only the icons of the others, each named by its tooltip.
+ */
+function PanelTabs({
+  view,
+  views,
+  label,
+  fresh,
+  onSwitch,
+}: {
+  view: PanelView
+  views: readonly PanelView[]
+  label: (view: PanelView) => string
+  fresh?: readonly PanelView[] | undefined
+  onSwitch: (view: PanelView) => void
+}) {
+  return (
+    <Tabs
+      items={views.map((v) => ({
+        id: v,
+        label: <span className={cx(v !== view && '@max-[520px]/panel:sr-only')}>{label(v)}</span>,
+        icon: PANEL_VIEW_ICON[v],
+        ...(fresh?.includes(v) ? { count: <StatusDot tone="accent" className="ml-0.5" /> } : {}),
+        ...(v !== view ? { tooltip: fresh?.includes(v) ? `${label(v)} · new` : label(v) } : {}),
+      }))}
+      value={view}
+      onChange={onSwitch}
+      label="Panel views"
+      className="-ml-1 min-w-0"
+    />
   )
 }
 

@@ -14,8 +14,8 @@ const now = Date.now()
 const MIN = 60_000
 
 export const EPICS: ThreadEntry[] = [
-  { id: 'epic_launch', title: 'Launch features', role: 'project', state: 'idle', createdAt: now - 3 * 86_400_000, updatedAt: now - 6 * MIN, runtime: 'claude-code', need: { why: '1 question', since: now - 6 * MIN, threadId: 'epic_launch', by: 'agent' } },
-  { id: 'epic_billing', title: 'Billing that explains itself', role: 'project', state: 'working', createdAt: now - 5 * 86_400_000, updatedAt: now - 2 * MIN, runtime: 'claude-code', need: null },
+  { id: 'epic_launch', title: 'Launch features', role: 'project', state: 'idle', createdAt: now - 3 * 86_400_000, updatedAt: now - 6 * MIN, runtime: 'claude-code', color: 'blue', icon: 'rocket', need: { why: '1 question', since: now - 6 * MIN, threadId: 'epic_launch', by: 'agent' } },
+  { id: 'epic_billing', title: 'Billing that explains itself', role: 'project', state: 'working', createdAt: now - 5 * 86_400_000, updatedAt: now - 2 * MIN, runtime: 'claude-code', color: 'green', icon: 'credit-card', need: null },
 ]
 
 let n = 0
@@ -42,7 +42,7 @@ export const FEATURES: FeatureListItem[] = [
 
 const feat = (i: number, epic: ThreadEntry) => {
   const f = FEATURES[i]!
-  return { kind: 'feature' as const, featureId: f.id, slug: f.slug, title: f.title, epic: { threadId: epic.id, name: epic.title } }
+  return { kind: 'feature' as const, featureId: f.id, slug: f.slug, title: f.title, epic: { threadId: epic.id, name: epic.title, ...(epic.color ? { color: epic.color } : {}), ...(epic.icon ? { icon: epic.icon } : {}) } }
 }
 const LAUNCH = EPICS[0]!
 const BILLING = EPICS[1]!
@@ -85,7 +85,7 @@ export const WAITING: WaitingQuestion[] = [
   },
   {
     ...base('epic_launch', 6),
-    home: { kind: 'epic', threadId: 'epic_launch', name: 'Launch features' },
+    home: { kind: 'epic', threadId: 'epic_launch', name: 'Launch features', color: 'blue', icon: 'rocket' },
     id: 'q4',
     title: 'Split the onboarding work',
     question: 'Should the first-run tour be its own feature, apart from the sample project?',
@@ -156,7 +156,7 @@ export const SITE_FEATURE: FeatureListItem = {
  */
 export const EPIC_LONG: WaitingQuestion = {
   ...base('epic_launch', 5),
-  home: { kind: 'epic', threadId: 'epic_launch', name: 'Launch features' },
+  home: { kind: 'epic', threadId: 'epic_launch', name: 'Launch features', color: 'blue', icon: 'rocket' },
   id: 'q8',
   title: 'Tools a review video needs',
   question: 'Should the first-run check also look for the two tools review videos need, as a warning that does not block?',

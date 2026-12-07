@@ -95,13 +95,48 @@ export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onO
 }
 
 /**
+ * The questions answered beside the chat (one-queue-for-every-waiting-question):
+ * one line resting on the message box, at its width, so it reads as part of
+ * the place you answer from and never floats over the chat. It names what is
+ * asked, and opens the questions.
+ */
+export function QuestionsBar({ entries, onOpen }: { entries: Entry[]; onOpen: () => void }) {
+  const open = entries.filter(isOpen)
+  const first = open[0]
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(BARE_BUTTON, TRANSITION, 'card flex h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg pr-2.5 pl-3.5 text-left text-md hover:bg-fill-strong')}
+    >
+      {first ? (
+        <>
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+          <span className="shrink-0 text-text">{plural(open.length, 'question', 'questions')} for you</span>
+          <span className="min-w-0 flex-1 truncate text-text-tertiary">
+            {first.q.title}
+            {open.length > 1 && `, and ${open.length - 1} more`}
+          </span>
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-text-secondary">{settled(entries)}</span>
+      )}
+      <span className="flex shrink-0 items-center gap-2 text-sm text-text-secondary">
+        {first ? 'Answer' : 'Look again'}
+        <Kbd>{`${MOD} ↑`}</Kbd>
+      </span>
+    </button>
+  )
+}
+
+/**
  * The pill and the message box, or the sheet in the box's place. The box stays
  * mounted while hidden, so a half-written message survives.
  */
-export function QuestionsFooter({ open, pill, sheet, box }: { open: boolean; pill: ReactNode; sheet: ReactNode; box: ReactNode }) {
+export function QuestionsFooter({ open, pill, sheet, box, wide = false }: { open: boolean; pill: ReactNode; sheet: ReactNode; box: ReactNode; wide?: boolean }) {
   return (
     <div className="flex flex-col">
-      {!open && pill && <div className="mb-3 flex justify-center">{pill}</div>}
+      {!open && pill && <div className={cx('flex justify-center', wide ? 'mb-2' : 'mb-3')}>{pill}</div>}
       <div className={open ? 'hidden' : undefined}>{box}</div>
       {open && sheet}
     </div>

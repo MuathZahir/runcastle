@@ -10,7 +10,7 @@ import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
 import { cx } from '../src/ui'
 import { THEME_STORAGE_KEY, applyStoredTheme, useTheme } from '../src/lib/theme'
-import type { WaitingQuestion } from '../src/components/QuestionQueue'
+import { designTweak, type WaitingQuestion } from '../src/components/QuestionQueue'
 import { AppAt } from '../../../.runcastle/preview/app-at'
 import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-api'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
@@ -47,21 +47,23 @@ type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'port
 const CHAT_STATES: StateKey[] = ['chat', 'chat-panel', 'phone-chat']
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
-  { key: 'sidebar', label: 'Sidebar line', hint: 'Six questions wait across four chats: the line over the epics says so. Click it, or press G anywhere outside a field, to open the questions page.' },
-  { key: 'queue', label: 'Questions page', hint: 'A page of its own beside the sidebar, at its own address. One question at a time; the line over it names its chat (click to go there). Enter takes the pick; type and Enter for your own words; ← → move; ⌘⌫ / Ctrl+⌫ skips; Esc goes back where you were. The bar sets each chat’s questions a little apart.' },
+  { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. The card sits in the sidebar’s foot, where the live drives sit: it stays put while the list scrolls and pushes nothing down when a question arrives. The count wears the needs-you colour; the marks are the epics asking. Click it, or press G anywhere outside a field. Tweaks moves it back to the top to compare.' },
+  { key: 'queue', label: 'Questions page', hint: 'The page as before, with one change: the band over the question wears its epic’s colour and icon, the same as that epic’s head in the sidebar, then the feature, how long it has waited, and Open chat. Answer and watch the band change colour as the queue moves to the next epic. Same keys as before.' },
   { key: 'arriving', label: 'A question arrives', hint: 'The invoices lead pushes a new question 2 s in: it joins the end of the bar, and the cursor stays where it is.' },
   { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and Back (Esc) to where you were.' },
-  { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: one line over the cards counts the questions in all of them. Click it, or press G.' },
+  { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: the same card over the project cards, counting the questions in all of them. Click it, or press G.' },
   { key: 'portfolio-queue', label: 'Questions, every project', hint: 'Opened from the projects page: the same page in place of the cards, across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
   { key: 'phone', label: 'Phone', hint: 'At 390 px: the questions page fills the screen, with Back in its bar. Tap a choice, or type and send.' },
-  { key: 'chat', label: 'In a chat', hint: 'The epic asked two questions. Where the tall questions box sat over the message box, one slim line now says so. Click it, or press ⌘↑ / Ctrl+↑, to open them in the panel. The panel never opens by itself: you choose when.' },
-  { key: 'chat-panel', label: 'Chat’s panel', hint: 'The questions in the panel beside the chat, like the Design tab: the whole height for a long question, the chat still readable. Same keys as everywhere. Esc or the panel’s × closes it; once both are answered it says so.' },
+  { key: 'chat', label: 'In a chat', hint: 'The epic asked two questions. One line rests on the message box, at its width: how many, what the first is about, and Answer (⌘↑ / Ctrl+↑). It does not float over the chat, and nothing opens by itself.' },
+  { key: 'chat-panel', label: 'Chat’s questions', hint: 'The questions beside the chat, under a head of their own: no tabs. They are not one more view of the feature like Details or Design; the header’s panel button still opens those. Esc or × closes; the line over the message box brings them back.' },
   { key: 'phone-chat', label: 'Phone chat', hint: 'A phone has no panel: the chat’s slim line (as on a computer) opens its questions over the whole chat, the chat’s own questions page, shown here. The ⌄ in its corner goes back to the chat. Nothing opens by itself here either.' },
 ]
 
 const params = new URLSearchParams(location.search)
 const inFrame = params.get('frame') === '1'
 const asked = params.get('state') as StateKey | null
+const entryAtTop = params.get('entry') === 'top'
+designTweak.entryAtTop = entryAtTop
 const initial: StateKey = STATES.some((s) => s.key === asked) ? asked! : 'sidebar'
 const PAGE_PATH = location.pathname
 // AppAt clears storage as it mounts: read the theme first, put it back after.
@@ -145,7 +147,7 @@ function App({ state }: { state: StateKey }) {
     const timers: number[] = []
     if (savedTheme) localStorage.setItem(THEME_STORAGE_KEY, savedTheme)
     // The app read its address as it mounted; now the page's own comes back.
-    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}`
+    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}${designTweak.entryAtTop ? '&entry=top' : ''}`
     timers.push(window.setTimeout(() => history.replaceState(null, '', own), 600))
     if (state === 'arriving') timers.push(window.setTimeout(() => live && setup.waiting.push(ARRIVING), 2000))
     if (state === 'clear') whenThere(answerField, (f) => live && pressEnter(f, WAITING.length))
@@ -185,7 +187,7 @@ function pathOf(state: StateKey): string {
 }
 
 /** "Design · states". */
-function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey) => void }) {
+function DesignPanel({ state, onPick, top, onTop }: { state: StateKey; onPick: (s: StateKey) => void; top: boolean; onTop: (top: boolean) => void }) {
   const theme = useTheme()
   const [open, setOpen] = useState(true)
   const pill = (on: boolean) =>
@@ -223,6 +225,16 @@ function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey)
         ))}
       </div>
       <p className="m-0 px-2 leading-4">{STATES.find((s) => s.key === state)!.hint}</p>
+      <div role="radiogroup" aria-label="Sidebar card" className="flex items-center gap-1 border-t border-border px-1.5 pt-1.5">
+        <span className="mr-1 font-mono text-text-secondary">Tweaks</span>
+        <span className="mr-1">Sidebar card</span>
+        <button type="button" role="radio" aria-checked={!top} onClick={() => onTop(false)} className={pill(!top)}>
+          In the foot
+        </button>
+        <button type="button" role="radio" aria-checked={top} onClick={() => onTop(true)} className={pill(top)}>
+          At the top
+        </button>
+      </div>
     </div>
   )
 }
@@ -233,7 +245,7 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
     <div className="flex h-dvh items-center justify-center bg-[color-mix(in_oklab,var(--color-canvas)_70%,black)]">
       <iframe
         title="Phone"
-        src={`${location.pathname}?state=${inner}&frame=1`}
+        src={`${location.pathname}?state=${inner}&frame=1${designTweak.entryAtTop ? '&entry=top' : ''}`}
         className="h-[844px] max-h-[calc(100dvh-48px)] rounded-[28px] border-0 shadow-[0_0_0_1px_var(--color-border)]"
         style={{ width: 390 }}
       />
@@ -243,19 +255,27 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
 
 function Page() {
   const [state, setState] = useState<StateKey>(initial)
-  useDesignReport(state)
+  const [top, setTop] = useState(entryAtTop)
+  useDesignReport(state, { sidebarCard: top ? 'top' : 'foot' })
+  designTweak.entryAtTop = top
+  const address = (s: StateKey, t: boolean) => history.replaceState(null, '', `?${new URLSearchParams({ state: s, ...(t ? { entry: 'top' } : {}) }).toString()}`)
   const go = (next: StateKey) => {
     setState(next)
-    history.replaceState(null, '', `?${new URLSearchParams({ state: next }).toString()}`)
+    address(next, top)
+  }
+  const onTop = (t: boolean) => {
+    designTweak.entryAtTop = t
+    setTop(t)
+    address(state, t)
   }
   return (
     <>
       {state === 'phone' || state === 'phone-chat' ? (
-        <PhoneFrame key={state} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
+        <PhoneFrame key={`${state}${top}`} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
       ) : (
-        <App key={state} state={state} />
+        <App key={`${state}${top}`} state={state} />
       )}
-      <DesignPanel state={state} onPick={go} />
+      <DesignPanel state={state} onPick={go} top={top} onTop={onTop} />
     </>
   )
 }

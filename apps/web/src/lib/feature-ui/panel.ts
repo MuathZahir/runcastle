@@ -94,6 +94,15 @@ export function panelTabs(views: readonly PanelView[]): PanelView[] {
 }
 
 /**
+ * The views the panel's header switches between. The chat's questions are not
+ * one of them: they open from the chat's own line, under a head of their own,
+ * so answering never looks like one more tab of the feature.
+ */
+export function panelSwitcher(views: readonly PanelView[]): PanelView[] {
+  return views.filter((view) => view !== 'questions')
+}
+
+/**
  * The views the Orchestrator's panel offers (design-mode decision 11): the
  * project drive while one is up, and the Notes inbox as its details once the
  * project has jotted a note.
@@ -228,7 +237,7 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
     case 'close': {
       const { path: _path, width: _width, origin: _origin, doc: _doc, ...rest } = state
       // The view the shell opened (the address bar, the palette) counts as last too.
-      const last = state.view ?? state.last
+      const last = state.view && state.view !== 'questions' ? state.view : state.last
       return { ...rest, view: null, collapsed: false, ...(last ? { last } : {}) }
     }
     case 'setWidth':
@@ -241,7 +250,9 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
       return { ...state, collapsed: false }
     case 'toggle': {
       if (state.view) return panelReducer(state, { type: 'close' })
-      const view = state.last && action.views.includes(state.last) ? state.last : action.views[0]
+      // The toggle is the feature's views; the questions open from the chat's line. Alone, they are all there is.
+      const views = panelSwitcher(action.views)
+      const view = state.last && views.includes(state.last) ? state.last : (views[0] ?? action.views[0])
       return view ? withView(state, view, 'human') : state
     }
     case 'openDoc':
@@ -269,7 +280,7 @@ function withView(state: PanelState, view: PanelView, origin: PanelOrigin, path?
   return {
     ...(view === state.view ? state : withoutDoc(state)),
     view,
-    last: view,
+    ...(view !== 'questions' ? { last: view } : {}),
     origin,
     collapsed: false,
     ...(view === 'design' && path !== undefined ? { path } : {}),

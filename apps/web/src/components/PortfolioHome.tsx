@@ -14,7 +14,7 @@ import { ProjectCard, QuietProject } from './ProjectCard'
 import { Frame } from './Frame'
 import { SidebarBackdrop } from './SidebarParts'
 import { PhoneRail } from './ProjectRail'
-import { QueueEntry, QuestionsPage, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
+import { QuestionsCard, QuestionsPage, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 
 /**
  * All projects, the portfolio home (route `/`), as approved in
@@ -55,7 +55,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
       setQuestions(false)
       replacePath(pathFor({ kind: 'home' }))
     })
-  const waiting = trpc.thread.waitingQuestions.useQuery({}, { refetchInterval: useLivePoll() }).data?.length ?? 0
+  const waiting = trpc.thread.waitingQuestions.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
   useQueueShortcut(openQuestions)
   const openQuestionChat = (q: WaitingQuestion) => {
     if (q.home.kind === 'feature') return nav.enterProject(q.projectId, q.home.slug)
@@ -70,7 +70,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
       entries={entries}
       nav={nav}
       phone={phone}
-      queueLine={waiting > 0 && <QueueEntry count={waiting} onOpen={openQuestions} phone={phone} />}
+      queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}
     />
   )
 

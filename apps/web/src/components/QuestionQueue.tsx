@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
 import type { QuestionAnswer } from '@runcastle/core'
 import { trpc } from '../trpc'
 import type { RouterOutputs } from '../lib/api'
@@ -7,7 +6,11 @@ import { useToast } from '../lib/toast'
 import { useIsPhone } from '../lib/use-phone'
 import { useLivePoll } from '../lib/live'
 import { isTyping } from '../lib/stage-expand'
-import { IconCheck, IconChevronRight, IconX } from '../icons'
+import { relTimeAgo } from '../lib/format'
+import { initialsOf } from '../lib/project-rail'
+import { epicStyle } from '../lib/epic-look'
+import { EpicGlyph } from './SidebarEpics'
+import { IconArrowRight, IconCheck, IconChevronRight, IconX } from '../icons'
 import { BARE_BUTTON, Kbd, Page, PageHeader, cx } from '../ui'
 import { PhoneChatBar } from './phone/PhoneChatBar'
 import { QuestionSheet, nextOpen, questionKey, sameAnswer, type Entry } from './chat/thread/QuestionsDock'
@@ -181,7 +184,7 @@ export function ChatQuestionsView({ queue, onClose }: { queue: ReturnType<typeof
   if (!queue.loaded) return null
   if (queue.clear) return <ClearPanel answered={queue.answered} skipped={queue.skipped} onClose={onClose} phone={false} done="Close" />
   return (
-    <div className="flex min-h-0 flex-1 flex-col px-6 pt-5 pb-5">
+    <div className="flex flex-col px-6 pt-5 pb-6">
       <QuestionSheet
         entries={queue.entries}
         at={queue.at}
@@ -189,10 +192,44 @@ export function ChatQuestionsView({ queue, onClose }: { queue: ReturnType<typeof
         onAnswer={queue.answer}
         onClose={onClose}
         phone={false}
-        frame="relative flex min-h-0 flex-1 flex-col -mx-6"
+        frame="relative flex flex-col -mx-6"
         closeAs={null}
         keyOf={(e) => keyOf(e.q as WaitingQuestion)}
       />
+      {queue.entries.length > 1 && (
+        // Everything this chat asked, under the one in view: what is still to come, and the way back to one.
+        <div className="mt-3 border-t border-border pt-5">
+          <h4 className="m-0 mb-2 text-xs font-medium text-text-tertiary">All {queue.entries.length} questions</h4>
+          <ol className="m-0 -mx-2.5 flex list-none flex-col gap-px p-0">
+            {queue.entries.map((e, i) => (
+              <li key={keyOf(e.q)}>
+                <button
+                  type="button"
+                  aria-current={i === queue.at ? 'step' : undefined}
+                  onMouseDown={(ev) => ev.preventDefault()}
+                  onClick={() => queue.setAt(i)}
+                  className={cx(
+                    BARE_BUTTON,
+                    'flex h-9 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-2.5 text-left text-md transition-colors duration-(--dur-1) ease-app',
+                    i === queue.at ? 'card text-text' : 'text-text-secondary hover:bg-fill hover:text-text',
+                  )}
+                >
+                  <span className="w-3 shrink-0 font-mono text-xs text-text-tertiary tabular-nums">{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate">{e.q.title}</span>
+                  {e.answer ? (
+                    <span className="flex shrink-0 items-center gap-1 text-xs text-text-tertiary">
+                      {e.answer.kind !== 'skip' && <IconCheck size={12} className="text-accent" />}
+                      {e.answer.kind === 'skip' ? 'Skipped' : 'Answered'}
+                    </span>
+                  ) : (
+                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+                  )}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </div>
   )
 }
@@ -238,7 +275,7 @@ export function QueuePage({
       closeAs={{ label: 'Leave the questions', icon: <IconX /> }}
       groupOf={(e) => (e.q as WaitingQuestion).threadId}
       keyOf={(e) => keyOf(e.q as WaitingQuestion)}
-      head={(e) => <HomeLine q={e.q as WaitingQuestion} withProject={everyProject} onOpen={onOpenChat} />}
+      head={(e) => <SourceBand q={e.q as WaitingQuestion} withProject={everyProject} onOpen={onOpenChat} phone={phone} />}
     />
   )
 
@@ -271,30 +308,72 @@ export function QueuePage({
   )
 }
 
-/** Where the question waits, as a link into that chat. */
-function HomeLine({ q, withProject, onOpen }: { q: WaitingQuestion; withProject: boolean; onOpen: (q: WaitingQuestion) => void }) {
-  const parts = homeParts(q, withProject)
-  const crumbs: ReactNode[] = []
-  parts.forEach((p, i) => {
-    if (i > 0) crumbs.push(<IconChevronRight key={`s${i}`} size={12} className="shrink-0 text-text-disabled" />)
-    crumbs.push(
-      <span key={i} className={cx('truncate', i === parts.length - 1 ? 'text-text-secondary group-hover/home:text-text' : 'shrink-[2]')}>
-        {p}
-      </span>,
-    )
-  })
+/** The wash a question's band wears in its epic's colour, as the sidebar's epic head does, over any ground. */
+const EPIC_BAND =
+  'bg-[linear-gradient(100deg,color-mix(in_oklab,var(--epic)_16%,transparent),color-mix(in_oklab,var(--epic)_5%,transparent)_75%)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--epic)_18%,transparent)]'
+
+/** The fine grid at the band's far end, as on the sidebar's epic head. */
+const EPIC_BAND_GRID =
+  'pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px)] [background-size:10px_10px] [mask-image:linear-gradient(to_left,black,transparent)]'
+
+/** The epic a question belongs to: its own chat's, or its feature's; none for a feature outside every epic. */
+export function epicOf(q: WaitingQuestion) {
+  return q.home.kind === 'epic' ? q.home : q.home.epic
+}
+
+/**
+ * Where the question comes from, as a band over it in its epic's colour and
+ * icon (the sidebar's epic head, so the eye matches the two): [project ›]
+ * epic › feature, how long it has waited, and the way into that chat.
+ */
+export function SourceBand({
+  q,
+  withProject,
+  onOpen,
+  phone = false,
+}: {
+  q: WaitingQuestion
+  withProject: boolean
+  onOpen: (q: WaitingQuestion) => void
+  /** A phone has room for the names only: when it was asked and the words "Open chat" go. */
+  phone?: boolean
+}) {
+  const epic = epicOf(q)
+  const feature = q.home.kind === 'feature' ? q.home.title : null
+  const sep = <IconChevronRight size={12} className="shrink-0 text-text-disabled" />
   return (
     <button
       type="button"
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => onOpen(q)}
-      title={`Open the chat: ${parts.join(' › ')}`}
+      title={`Open the chat: ${homeParts(q, withProject).join(' › ')}`}
+      style={epic ? epicStyle(epic.color) : undefined}
       className={cx(
         BARE_BUTTON,
-        'group/home mb-2 flex max-w-full min-w-0 cursor-pointer items-center gap-1 text-sm text-text-tertiary transition-colors duration-(--dur-1) ease-app',
+        'group/home relative isolate mb-5 flex h-10 w-full min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-lg pr-3 pl-2.5 text-left text-md',
+        epic ? EPIC_BAND : 'card',
       )}
     >
-      {crumbs}
+      {epic && <span aria-hidden className={EPIC_BAND_GRID} />}
+      {withProject && (
+        <>
+          <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-sm bg-fill-strong text-[10px] font-semibold text-text-secondary">
+            {initialsOf(q.projectName)}
+          </span>
+          {!phone && <span className="shrink-[3] truncate text-text-secondary">{q.projectName}</span>}
+          {!phone && sep}
+        </>
+      )}
+      <EpicGlyph quiet={!epic} color={epic?.color} icon={epic?.icon} />
+      {epic && <span className={cx('truncate font-medium', feature ? 'shrink-[2] text-(--epic-text)' : 'text-text')}>{epic.name}</span>}
+      {epic && feature && sep}
+      {feature && <span className="truncate font-medium text-text">{feature}</span>}
+      <span className="min-w-2 flex-1" />
+      {!phone && <span className="shrink-0 text-xs text-text-tertiary tabular-nums">Asked {relTimeAgo(q.at)}</span>}
+      <span className="flex shrink-0 items-center gap-1 pl-2 text-sm text-text-secondary transition-colors duration-(--dur-1) ease-app group-hover/home:text-text">
+        {!phone && 'Open chat'}
+        <IconArrowRight size={14} />
+      </span>
     </button>
   )
 }
@@ -352,30 +431,85 @@ function ClearPanel({
   )
 }
 
-/* ─────────────────────────── the sidebar's line ─────────────────────────── */
+/* ─────────────────────────── the way in ─────────────────────────── */
 
 /**
- * The sidebar's way in, over the epics while any question waits: the count
- * beside the needs-you dot, and G. Nothing while none waits.
+ * Design-only, while the look waits for the human's yes: the design page's
+ * Tweaks menu moves the sidebar's card back over the epics to compare.
  */
-export function QueueEntry({ count, onOpen, phone, current = false }: { count: number; onOpen: () => void; phone: boolean; current?: boolean }) {
+export const designTweak = { entryAtTop: false }
+
+
+/** The epics asking, each once, in the order their questions wait; `null` stands for features outside every epic. */
+export function askingEpics(questions: readonly WaitingQuestion[]) {
+  const seen = new Map<string, ReturnType<typeof epicOf>>()
+  for (const q of questions) {
+    const epic = epicOf(q)
+    const key = epic?.threadId ?? ''
+    if (!seen.has(key)) seen.set(key, epic)
+  }
+  return [...seen.values()]
+}
+
+/** "in 4 chats", "in 5 chats across 2 projects", or the one chat's name. */
+export function askingWords(questions: readonly WaitingQuestion[], everyProject: boolean): string {
+  const chats = new Set(questions.map((q) => q.threadId)).size
+  const projects = new Set(questions.map((q) => q.projectId)).size
+  const first = questions[0]
+  if (chats === 1 && first) return first.home.kind === 'epic' ? first.home.name : first.home.title
+  return `in ${chats} chats${everyProject && projects > 1 ? ` across ${projects} projects` : ''}`
+}
+
+/**
+ * The way into the questions page, a card while any question waits: the count
+ * in the needs-you colour, the epics asking as their own marks, and G. In the
+ * sidebar's foot with the live drives (it stays put while the list above
+ * scrolls and never pushes it down), and over the projects page's cards.
+ * Nothing while none waits.
+ */
+export function QuestionsCard({
+  questions,
+  onOpen,
+  phone,
+  current = false,
+  everyProject = false,
+}: {
+  questions: readonly WaitingQuestion[]
+  onOpen: () => void
+  phone: boolean
+  current?: boolean
+  everyProject?: boolean
+}) {
+  const count = questions.length
   if (count === 0) return null
+  const epics = askingEpics(questions)
   return (
     <button
       type="button"
       onClick={onOpen}
       aria-current={current ? 'page' : undefined}
+      aria-label={`${questionsWaitingWords(count)}: answer them`}
       className={cx(
         BARE_BUTTON,
-        'flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-fill animate-rise-in',
-        current && 'bg-fill',
-        phone ? 'h-11' : 'h-8',
+        'card flex w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left transition-colors duration-(--dur-1) ease-app animate-rise-in',
+        current ? 'bg-fill-strong' : 'hover:bg-fill-strong',
+        phone ? 'py-3' : 'py-2',
       )}
     >
-      <span className="flex size-4 shrink-0 items-center justify-center">
-        <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--color-warning)_16%,transparent)] text-md font-semibold text-warning-text tabular-nums">
+        {count > 99 ? '99+' : count}
       </span>
-      <span className="min-w-0 flex-1 truncate text-md text-text">{questionsWaitingWords(count)}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-md text-text">{count === 1 ? 'Question waiting' : 'Questions waiting'}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-text-tertiary">
+          <span className="flex shrink-0 items-center gap-0.5">
+            {epics.slice(0, 4).map((epic) => (
+              <EpicGlyph key={epic?.threadId ?? ''} small quiet={!epic} color={epic?.color} icon={epic?.icon} />
+            ))}
+          </span>
+          <span className="truncate">{askingWords(questions, everyProject)}</span>
+        </span>
+      </span>
       {!phone && <Kbd>G</Kbd>}
     </button>
   )

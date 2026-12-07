@@ -1,4 +1,4 @@
-import { openQuestions, type Feature, type SessionRow, type ThreadQuestion } from '@runcastle/core'
+import { openQuestions, type EpicColor, type EpicIconId, type Feature, type SessionRow, type ThreadQuestion } from '@runcastle/core'
 import { and, asc, eq } from 'drizzle-orm'
 import { features } from '../db/schema'
 import type { AppCtx } from '../db/types'
@@ -16,10 +16,13 @@ import { rowToFeature } from './repo'
  * thread's (cached) fold; nothing else stores them.
  */
 
+/** An epic as a question's line names it: its chat, its name, and its look (colour and icon) where it has one. */
+export type QuestionEpic = { threadId: string; name: string; color?: EpicColor; icon?: EpicIconId }
+
 /** Where a question was asked: a feature's lead chat, or an epic's own chat. */
 export type QuestionHome =
-  | { kind: 'feature'; featureId: string; slug: string; title: string; epic: { threadId: string; name: string } | null }
-  | { kind: 'epic'; threadId: string; name: string }
+  | { kind: 'feature'; featureId: string; slug: string; title: string; epic: QuestionEpic | null }
+  | ({ kind: 'epic' } & QuestionEpic)
 
 /** An open question with the chat it waits in and that chat's place. */
 export type WaitingQuestion = ThreadQuestion & {
@@ -42,7 +45,7 @@ export function waitingQuestions(ctx: AppCtx, projectId?: string): WaitingQuesti
     for (const row of projectSessions(ctx, project.id, 'project')) {
       if (row.closedAt !== undefined) continue
       const open = openOf(row)
-      if (open.length) chats.push(open.map((q) => ({ ...q, ...base, threadId: row.id, home: { kind: 'epic', threadId: row.id, name: chatName(row) } })))
+      if (open.length) chats.push(open.map((q) => ({ ...q, ...base, threadId: row.id, home: { kind: 'epic', ...epicOf(row) } })))
     }
     for (const feature of activeFeatures(ctx, project.id)) {
       for (const row of featureSessions(ctx, feature.id, ['chat'])) {
@@ -77,6 +80,15 @@ function featureHome(ctx: AppCtx, feature: Feature): QuestionHome {
     featureId: feature.id,
     slug: feature.slug,
     title: feature.title,
-    epic: epicRow ? { threadId: epicRow.id, name: chatName(epicRow) } : null,
+    epic: epicRow ? epicOf(epicRow) : null,
+  }
+}
+
+function epicOf(row: SessionRow): QuestionEpic {
+  return {
+    threadId: row.id,
+    name: chatName(row),
+    ...(row.epicColor ? { color: row.epicColor } : {}),
+    ...(row.epicIcon ? { icon: row.epicIcon } : {}),
   }
 }

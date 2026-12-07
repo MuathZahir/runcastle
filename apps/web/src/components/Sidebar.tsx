@@ -54,7 +54,7 @@ import {
 import { SidebarEpics } from './SidebarEpics'
 import { useEpicActions } from './epic-actions'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
-import { QueueEntry } from './QuestionQueue'
+import { QuestionsCard, designTweak } from './QuestionQueue'
 
 export interface SidebarProps {
   projectId: string
@@ -348,7 +348,10 @@ export function Sidebar(props: SidebarProps) {
     ) : null
 
   // The open questions across the project's chats: the queue's line over the epics.
-  const waiting = trpc.thread.waitingQuestions.useQuery({ projectId }, { refetchInterval: poll, enabled: !!props.onOpenQueue }).data?.length ?? 0
+  const waiting = trpc.thread.waitingQuestions.useQuery({ projectId }, { refetchInterval: poll, enabled: !!props.onOpenQueue }).data ?? []
+  const questionsCard = waiting.length > 0 && props.onOpenQueue && (
+    <QuestionsCard questions={waiting} onOpen={props.onOpenQueue} phone={phone} current={view === 'questions'} />
+  )
 
   return (
     <nav aria-label="Project" className="relative isolate flex h-full min-h-0 flex-col p-2">
@@ -386,7 +389,7 @@ export function Sidebar(props: SidebarProps) {
       )}
 
         <div className="-mx-2 mt-3 flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-2 pt-px pb-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]">
-          {waiting > 0 && props.onOpenQueue && <QueueEntry count={waiting} onOpen={props.onOpenQueue} phone={phone} current={view === 'questions'} />}
+          {designTweak.entryAtTop && questionsCard}
           {projectWork}
           {list.isLoading ? (
             <FeatureRowsSkeleton />
@@ -427,6 +430,8 @@ export function Sidebar(props: SidebarProps) {
           )}
         </div>
 
+      {/* Every waiting question's way in, with the foot's cards: it stays put while the list scrolls. */}
+      {!designTweak.entryAtTop && questionsCard && <div className="shrink-0 pt-2">{questionsCard}</div>}
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 
       {deleteDialog}

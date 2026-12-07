@@ -49,10 +49,12 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 
 ## Open
 
-- The questions page's design (the page, sidebar line, projects page line, phone): shown again as `preview/question-queue.html` after the full-page change, waiting for their yes.
-- The side panel's design (the chat's slim line, the panel, the phone's page of a chat's questions): added to the same design page, waiting for their yes.
+- **The whole look, redone** (2026-12-07). Their words on the first build: "I hate the button with the questions.. It looks so basic and ugly. I don't even like its position. The page itself is fine but I want a better indicator to show the epic/feature the question came from ... Also the questions tab in features/epics looks trash too. First, there seems to be tabs at the top and I can change between design, etc..?? ... revamp the whole thing". Shown again as `preview/question-queue.html`, waiting for their yes: the entry as a card, the page's coloured line naming where a question came from, the chat's line over the message box, and the chat's panel with its own head and no tabs.
+- **Where the sidebar's questions card sits**: in the sidebar's foot (my pick) or at the top. Both are on the design page as a switch.
 
 ## Build notes
+
+- The redone look: the entry is a card (count in a round tile, the asking epics' icons, G) in the sidebar's foot, so it never pushes the list down. The line over a question wears its epic's colour and icon, as the epic does in the sidebar, and says when it was asked. In a chat the floating pill became a full line resting on the message box. The chat's questions panel has its own head and no tabs, lists all of the chat's questions under the one in view, and the panel's toggle never lands on it.
 
 - Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`), and not one within 0.6 s of you emptying the box by deleting (the review found one tap too many still skipped). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
 
