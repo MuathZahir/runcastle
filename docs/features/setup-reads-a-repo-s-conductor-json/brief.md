@@ -81,3 +81,14 @@ Tests: parser unit tests in core (valid, partial, wrong types, invalid JSON, not
 Left out (brief's "must not swallow"): any other Conductor import, other tools' files, saving anything without confirmation.
 
 Built by the lead alone; one drive review at the end.
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 3 commits · 15 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- No findings
