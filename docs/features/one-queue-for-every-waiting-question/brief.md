@@ -40,12 +40,12 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
   1. "ctrl+backspace skips all questions in queue (which is very easy to do accidentally if I was deleting text in the box)"
   2. "Closing the question panel removes any test I already wrote there" (text).
   Their third note, about the see-through "2 questions for you" pill overlapping chat text, is not this feature's: it is its own quick fix from main.
+- **A digit picks a choice by digit then Enter**, as the questions box does today (2026-12-07). Their answer: "Digit then Enter". Their brief's "digit picks a numbered choice" means this, not an instant key.
 - **The queue from Portfolio Home is in this first build** (2026-12-07). Asked whether to include it now or let it follow; their answer: "Include it now".
 
 ## Open
 
 - The queue's design (sheet, sidebar line, projects page line, phone): shown as `preview/question-queue.html`, waiting for their yes.
-- How a digit picks a choice (digit then Enter, as the box does today, or at once): asked.
 
 ## Build notes
 
