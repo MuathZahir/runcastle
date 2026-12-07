@@ -16,6 +16,7 @@ import { featureEpic } from "../lib/sidebar-threads";
 import type { Crumb } from "../ui/page";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
 import { SidebarAskNew } from "./SidebarAskNew";
+import { baseWords } from "../lib/base-branch";
 import {
   openRowMenu,
   SIDEBAR_CARD,
@@ -522,6 +523,7 @@ export function SidebarEpics({
         onShipped={onShipped && (() => onShipped(epic.chat.id))}
         onMoreParked={onMoreParked && (() => onMoreParked(epic.chat.id))}
         offMain={epic.offMain ?? 0}
+        base={baseWords(epic.base)}
         onOffMain={() => onOpenEpic(epic.chat.id)}
       />
     );

@@ -16,6 +16,8 @@ const server = vi.hoisted(() => ({
   sent: {} as Record<string, unknown[]>,
   answer: {} as Record<string, (result: unknown) => void>,
   fail: {} as Record<string, (message: string) => void>,
+  /** What `pullRequest.support` answers: these tests are of a project that cannot open requests. */
+  support: { ok: false, repo: null, reason: 'no-remote' } as { ok: boolean; repo: string | null; reason: string | null },
 }))
 
 vi.mock('../src/trpc', async () => {
@@ -53,6 +55,13 @@ vi.mock('../src/trpc', async () => {
         dismissCloseOffer: { useMutation: mutation('dismissCloseOffer') },
         rename: { useMutation: mutation('rename') },
       },
+      pullRequest: {
+        support: { useQuery: () => ({ data: server.support }) },
+        propose: { useMutation: mutation('propose') },
+        open: { useMutation: mutation('open') },
+        update: { useMutation: mutation('update') },
+        check: { useMutation: mutation('check') },
+      },
     },
   }
 })
@@ -82,6 +91,7 @@ const epic = (over: Partial<ThreadEntry> = {}): ThreadEntry => ({
   need: null,
   epicNamed: true,
   epicBranch: 'epic/billing-export',
+  baseBranch: 'main',
   featuresOffMain: 3,
   notesOffMain: true,
   ...over,
@@ -107,7 +117,7 @@ afterEach(() => {
 })
 
 describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)", () => {
-  const phoneBar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicPhoneBar epic={epic(over)} title="Billing Export" onBack={() => {}} />)
+  const phoneBar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicPhoneBar epic={epic(over)} projectId="proj_1" title="Billing Export" onBack={() => {}} />)
 
   it('is a line of the “…” sheet that merges, and says what reached main', () => {
     phoneBar()
@@ -122,11 +132,11 @@ describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)"
     phoneBar()
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     fireEvent.click(screen.getByRole('button', { name: /^Merge to main/ }))
-    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    const message = 'main has moved and conflicts with this epic. Ask the epic to bring main in.'
     act(() => server.answer.mergeToMain!({ ok: false, kind: 'conflict', target: 'main', files: ['src/billing.ts'], message }))
     expect(screen.getByRole('alert').textContent).toContain(message)
     fireEvent.click(screen.getByRole('button', { name: 'Ask the epic' }))
-    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts']))
+    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts'], 'main'))
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
@@ -138,7 +148,7 @@ describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)"
 
 describe("the epic bar's Merge to main", () => {
   it('merges the epic, says Merging while it runs, and says what reached main', () => {
-    wrap(<EpicMerge epic={epic()} />)
+    wrap(<EpicMerge epic={epic()} projectId="proj_1" />)
     fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
     expect(server.sent.mergeToMain).toEqual([{ threadId: 'sess_billing' }])
     expect(screen.getByRole('button', { name: /Merging/ })).toBeTruthy()
@@ -149,7 +159,7 @@ describe("the epic bar's Merge to main", () => {
   })
 
   it('names the uncommitted files a dirty checkout holds, in the server’s words', () => {
-    wrap(<EpicMerge epic={epic()} />)
+    wrap(<EpicMerge epic={epic()} projectId="proj_1" />)
     fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
     const message = '2 uncommitted file(s) in your checkout the merge would touch: src/a.ts, src/b.ts. Commit or discard them first.'
     act(() => server.answer.mergeToMain!({ ok: false, kind: 'dirty', target: 'main', files: ['src/a.ts', 'src/b.ts'], message }))
@@ -162,19 +172,19 @@ describe("the epic bar's Merge to main", () => {
   })
 
   it('on a conflict, Ask the epic puts the ask in the epic’s composer and the card goes', () => {
-    wrap(<EpicMerge epic={epic()} />)
+    wrap(<EpicMerge epic={epic()} projectId="proj_1" />)
     fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
-    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    const message = 'main has moved and conflicts with this epic. Ask the epic to bring main in.'
     act(() => server.answer.mergeToMain!({ ok: false, kind: 'conflict', target: 'main', files: ['src/billing.ts'], message }))
     expect(screen.getByRole('alert').textContent).toContain(message)
     fireEvent.click(screen.getByRole('button', { name: 'Ask the epic' }))
-    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts']))
+    expect(readDraft('sess_billing')).toBe(askEpicWords(['src/billing.ts'], 'main'))
     expect(readDraft('sess_billing')).toContain('bring main into the epic’s branch')
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('says a drive holding the slot in a toast', () => {
-    wrap(<EpicMerge epic={epic()} />)
+    wrap(<EpicMerge epic={epic()} projectId="proj_1" />)
     fireEvent.click(screen.getByRole('button', { name: /Merge to main/ }))
     act(() => server.fail.mergeToMain!('A test drive holds the slot. Stop it first.'))
     expect(toasts()).toContain('A test drive holds the slot')
@@ -182,7 +192,7 @@ describe("the epic bar's Merge to main", () => {
   })
 
   it('has no button once everything is on main', () => {
-    wrap(<EpicMerge epic={epic({ featuresOffMain: 0, notesOffMain: false })} />)
+    wrap(<EpicMerge epic={epic({ featuresOffMain: 0, notesOffMain: false })} projectId="proj_1" />)
     expect(screen.queryByRole('button', { name: /Merge to main/ })).toBeNull()
   })
 })
@@ -238,11 +248,11 @@ describe("an epic's Complete, Archive and Unarchive", () => {
   it('a refused Complete shows on the bar’s card when the epic is in front, not in a toast', () => {
     wrap(
       <Actions onApi={onApi}>
-        <EpicMerge epic={epic()} />
+        <EpicMerge epic={epic()} projectId="proj_1" />
       </Actions>,
     )
     select(api, epic(), 'complete')
-    const message = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+    const message = 'main has moved and conflicts with this epic. Ask the epic to bring main in.'
     act(() => server.answer.complete!({ ok: false, kind: 'conflict', target: 'main', files: ['a.ts'], message, threadId: 'sess_billing', completed: [] }))
     const card = screen.getByRole('alert')
     expect(card.textContent).toContain(message)

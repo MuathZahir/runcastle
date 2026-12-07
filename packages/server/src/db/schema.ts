@@ -6,6 +6,8 @@ import {
   projectFindings,
   projectNotes,
   projects,
+  pullRequestChoices,
+  pullRequests,
   pushKeys,
   pushSubscriptions,
   readyDeclarations,
@@ -25,6 +27,8 @@ import {
  */
 export const schema = {
   projects,
+  pullRequestChoices,
+  pullRequests,
   pushKeys,
   pushSubscriptions,
   reviewFindings,
@@ -52,6 +56,8 @@ export {
   projectFindings,
   projectNotes,
   projects,
+  pullRequestChoices,
+  pullRequests,
   pushKeys,
   pushSubscriptions,
   readyDeclarations,

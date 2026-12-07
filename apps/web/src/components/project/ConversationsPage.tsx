@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } fro
 import { IconArchive, IconCheck, IconMessage, IconSearch, IconUndo } from '../../icons'
 import { Button, Checkbox, EmptyState, Kbd, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
 import { relTimeAgo } from '../../lib/format'
+import { baseWords } from '../../lib/base-branch'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { ThreadStateMark, threadStateWords } from '../chat/thread/ThreadState'
@@ -439,7 +440,7 @@ export function ConversationsPage({
               shelf === 'archived'
                 ? 'An epic you archive lands here, with everything it holds.'
                 : shelf === 'completed'
-                  ? 'An epic you complete lands here once its work is on main.'
+                  ? `An epic you complete lands here once its work is on ${baseWords(threads.find((t) => t.baseBranch)?.baseBranch)}.`
                   : 'Start one with New, or reopen one from Completed.'
             }
             className="mt-12"

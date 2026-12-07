@@ -125,6 +125,13 @@ vi.mock('../src/trpc', () => {
         mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
+      pullRequest: {
+        support: { useQuery: () => ({ data: { ok: false, repo: null, reason: 'no-remote' } }) },
+        propose: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        open: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        update: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        check: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      },
       project: {
         talkToProject: {
           useMutation: (opts: { onSuccess: (r: { sessionId: string }) => void }) => ({

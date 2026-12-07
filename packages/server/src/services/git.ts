@@ -3964,8 +3964,14 @@ export type EpicMainMerge =
   | { ok: false; kind: 'dirty'; target: string; files: string[]; message: string }
   | { ok: false; kind: 'conflict'; target: string; files: string[]; message: string }
 
-/** What a conflicting Merge to main says (decision 7: the epic's agent brings main in). */
-export const EPIC_MAIN_CONFLICT = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+/**
+ * What a conflicting merge of an epic into its base says (decision 7: the
+ * epic's agent brings the base in), naming the branch as it is called
+ * (open-a-pull-request-instead-of-merging decision 6).
+ */
+export function epicMainConflict(base: string): string {
+  return `${base} has moved and conflicts with this epic. Ask the epic to bring ${base} in.`
+}
 
 /**
  * Merge the epic's branch into `main` in the human's checkout, as a feature
@@ -4016,7 +4022,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
       const files = await conflictedFiles(g)
       await g.raw(['merge', '--abort'])
       await putBack()
-      return { ok: false, kind: 'conflict', target: main, files, message: EPIC_MAIN_CONFLICT }
+      return { ok: false, kind: 'conflict', target: main, files, message: epicMainConflict(main) }
     }
     await putBack()
     throw e instanceof Error ? e : new Error(errMsg(e))

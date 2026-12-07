@@ -118,7 +118,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'test-drive',
     term: 'Test drive',
     group: 'trying',
-    definition: 'Running the app on your machine to try it yourself, with a notes panel beside it: a feature’s branch, or main to try everything that has shipped.',
+    definition: 'Running the app on your machine to try it yourself, with a notes panel beside it: a feature’s branch, or the base branch to try everything that has shipped.',
     onceCalled: ['drive mode', 'project drive'],
   },
   {
