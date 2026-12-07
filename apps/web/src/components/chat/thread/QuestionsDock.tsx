@@ -119,6 +119,9 @@ export function QuestionsFooter({ open, pill, sheet, box }: { open: boolean; pil
  */
 const typed = new Map<string, string>()
 
+/** How long the box must sit empty after you delete your text before the skip key skips. */
+export const SKIP_PAUSE_MS = 600
+
 export function QuestionSheet({
   entries,
   at,
@@ -156,6 +159,8 @@ export function QuestionSheet({
   const [, redraw] = useReducer((n: number) => n + 1, 0)
   const id = entry ? keyOf(entry) : undefined
   const text = (id && typed.get(id)) ?? ''
+  // When you last emptied the box by deleting, so a skip key pressed right after is not a skip.
+  const clearedAt = useRef(-Infinity)
 
   useEffect(() => {
     if (!phone) field.current?.focus({ preventScroll: true })
@@ -208,9 +213,10 @@ export function QuestionSheet({
     if (typing) return
     if (e.key === 'Backspace' && (MAC ? e.metaKey : e.ctrlKey)) {
       e.preventDefault()
-      // Only a fresh press skips. A held key deleting words empties the box,
-      // and its repeats would then skip every question in turn.
-      if (!e.repeat) skip()
+      // Only a fresh press skips, and not one right after you emptied the box:
+      // a held key's repeats, or one tap too many while deleting words, would
+      // otherwise skip the question you were answering.
+      if (!e.repeat && performance.now() - clearedAt.current > SKIP_PAUSE_MS) skip()
       return
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -329,7 +335,10 @@ export function QuestionSheet({
           ref={field}
           rows={1}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            if (!e.target.value && text) clearedAt.current = performance.now()
+            setText(e.target.value)
+          }}
           onKeyDown={onKeyDown}
           aria-label="Your answer"
           placeholder={placeholder}

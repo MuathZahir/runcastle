@@ -260,6 +260,12 @@ describe('launchView', () => {
     })
   })
 
+  it('lands on the home for its questions page (/questions), over a stored project', () => {
+    const stored: StoredNav = { view: 'project', projectId: 'proj_b' }
+    expect(launchView(both, { kind: 'home', questions: true }, stored, true)).toEqual({ view: 'home', projectId: null })
+    expect(launchView([], { kind: 'home', questions: true }, stored, true).view).not.toBe('home')
+  })
+
   it('falls through to storage when the URL names a project that is gone', () => {
     const stored: StoredNav = { view: 'project', projectId: 'proj_b' }
     expect(launchView(both, { kind: 'project', projectId: 'closed' }, stored, true)).toEqual({

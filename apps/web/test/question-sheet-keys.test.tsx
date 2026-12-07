@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PushedQuestion, QuestionAnswer } from '@runcastle/core'
-import { QuestionSheet, nextOpen, type Entry } from '../src/components/chat/thread/QuestionsDock'
+import { QuestionSheet, SKIP_PAUSE_MS, nextOpen, type Entry } from '../src/components/chat/thread/QuestionsDock'
 import { TooltipProvider } from '../src/ui/tooltip'
 
 /**
@@ -79,6 +79,25 @@ describe('Ctrl+Backspace on the questions box', () => {
     for (let i = 0; i < 6; i++) ctrlBackspace(true)
     expect(answers()).toEqual({})
     expect(screen.getByRole('heading', { name: 'Question a?' })).toBeTruthy()
+  })
+
+  it('does not skip on one tap too many right after you empty the box, and does after a pause', () => {
+    let now = 1000
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      render(<Host questions={[q('a'), q('b')]} />)
+      fireEvent.change(field(), { target: { value: 'two words' } })
+      ctrlBackspace(false)
+      fireEvent.change(field(), { target: { value: '' } })
+      now += 150
+      ctrlBackspace(false)
+      expect(answers()).toEqual({})
+      now += SKIP_PAUSE_MS
+      ctrlBackspace(false)
+      expect(answers()).toEqual({ a: { kind: 'skip' } })
+    } finally {
+      clock.mockRestore()
+    }
   })
 
   it('does nothing while there is text: the browser deletes a word', () => {

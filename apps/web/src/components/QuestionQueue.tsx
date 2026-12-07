@@ -213,6 +213,7 @@ export function QueuePage({
   const { entries, at, clear } = queue
   const left = entries.filter((e) => !e.answer).length
   const chats = new Set(entries.filter((e) => !e.answer).map((e) => e.q.threadId)).size
+  const projects = new Set(entries.filter((e) => !e.answer).map((e) => e.q.projectId)).size
   // The page has no field to hold the keys once the queue is clear: Esc still leaves.
   useEffect(() => {
     if (!clear || phone) return
@@ -259,7 +260,7 @@ export function QueuePage({
               ? [
                   { strong: left, text: 'left' },
                   { strong: chats, text: chats === 1 ? 'chat' : 'chats' },
-                  everyProject && { strong: new Set(entries.filter((e) => !e.answer).map((e) => e.q.projectId)).size, text: 'projects' },
+                  everyProject && { strong: projects, text: projects === 1 ? 'project' : 'projects' },
                 ]
               : undefined
           }
