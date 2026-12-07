@@ -189,7 +189,7 @@ window.__clip = clip
 function watchForEnd(): void {
   const words = CLOSING.slice(0, 40)
   const look = () => {
-    const ended = !working() && finale
+    const ended = finale
     if (ended && document.body.innerText.includes(words)) {
       clip.done = true
       resolveDone()

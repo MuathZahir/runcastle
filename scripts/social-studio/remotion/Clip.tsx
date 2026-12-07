@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { OldWay, oldWayCaptions, oldWayFrames, type OldWayScene } from './OldWay'
 import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 
 /** What the filming step wrote down (record.mjs `film`). Positions are the app's own pixels. */
@@ -33,14 +34,16 @@ export interface ClipProps {
   /** Where the frames and the fonts are served from. */
   base: string
   track: Track
-  intro: Card[]
+  /** What plays before the app: text cards, and scenes drawn here. */
+  intro: Array<Card | OldWayScene>
   headline: string
   outro: { line: string }
 }
 
 const ENTER = 20
 const OUTRO = 130
-const introFrames = (p: ClipProps) => Math.round(p.intro.reduce((n, c) => n + c.seconds, 0) * p.track.fps)
+const partFrames = (part: Card | OldWayScene, fps: number) => ('scene' in part ? oldWayFrames(part) : Math.round(part.seconds * fps))
+const introFrames = (p: ClipProps) => p.intro.reduce((n, part) => n + partFrames(part, p.track.fps), 0)
 export const clipFrames = (p: ClipProps) => introFrames(p) + ENTER + p.track.frames + OUTRO
 
 const SANS = 'Geist, system-ui, sans-serif'
@@ -294,11 +297,9 @@ function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
 }
 
 /** The line of words above the window: the newest one the script set. */
-function Caption({ props, f }: { props: ClipProps; f: number }) {
-  const { track, format } = props
+function Caption({ captions, format, f }: { captions: Array<{ f: number; text: string | null }>; format: 'wide' | 'tall'; f: number }) {
   const C = LAYOUT[format].caption
   const { width } = useVideoConfig()
-  const captions = track.captions.length ? track.captions : props.headline ? [{ f: -ENTER, text: props.headline }] : []
   const i = captions.findLastIndex((c) => c.f <= f)
   if (i < 0) return null
   const cap = captions[i]!
@@ -356,7 +357,7 @@ function AppScene({ props }: { props: ClipProps }) {
         <AppWindow props={props} f={f} />
       </div>
       <div style={{ opacity: enter }}>
-        <Caption props={props} f={f} />
+        <Caption captions={track.captions.length ? track.captions : props.headline ? [{ f: -ENTER, text: props.headline }] : []} format={format} f={f} />
         <Brand format={format} />
         {format === 'wide' ? <Keys track={track} f={f} y={L.y + H - 34} /> : null}
       </div>
@@ -386,6 +387,21 @@ function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
   )
 }
 
+/** The old way's scene, in the place the app's window will take, with its own line of words above. */
+function OldWayPart({ scene, props }: { scene: OldWayScene; props: ClipProps }) {
+  const frame = useCurrentFrame()
+  const L = LAYOUT[props.format]
+  const total = oldWayFrames(scene)
+  return (
+    <>
+      <OldWay scene={scene} box={{ x: L.x, y: L.y, w: L.w, h: (props.track.h * L.w) / props.track.w, radius: L.radius }} tall={props.format === 'tall'} />
+      <div style={{ opacity: interpolate(frame, [0, 14, total - 16, total - 4], [0, 1, 1, 0], clamp) }}>
+        <Caption captions={oldWayCaptions(scene)} format={props.format} f={frame} />
+      </div>
+    </>
+  )
+}
+
 export function Clip(props: ClipProps) {
   useFonts(props.base)
   const { fps } = props.track
@@ -395,13 +411,13 @@ export function Clip(props: ClipProps) {
   return (
     <AbsoluteFill>
       <Backdrop />
-      {props.intro.map((card, i) => {
-        const frames = Math.round(card.seconds * fps)
+      {props.intro.map((part, i) => {
+        const frames = partFrames(part, fps)
         const from = at
         at += frames
         return (
           <Sequence key={i} from={from} durationInFrames={frames}>
-            <TextCard card={card} size={size} frames={frames} />
+            {'scene' in part ? <OldWayPart scene={part} props={props} /> : <TextCard card={part} size={size} frames={frames} />}
           </Sequence>
         )
       })}

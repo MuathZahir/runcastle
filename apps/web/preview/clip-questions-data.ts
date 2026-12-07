@@ -106,61 +106,55 @@ export interface Beat {
   event: ThreadEventBody
 }
 
-/** What the clip types as its own answer to the third question (the closing line matches it). */
+/** What the agent says once every question is answered; the clip waits for it. */
+export const CLOSING_LINE = "Alright, I'll start building this."
+
+/** What the clip types as its own answer to the third question. */
 export const TYPED_ANSWER = 'Note title and date'
 
 /**
- * The clip, in time order. The three questions arrive close together (1.9s,
- * 3.5s, 5s), so they queue up while the first is being read and the clip can
- * answer them back to back. Work rows run on to 31s, so a slow answer never
- * leaves the agent idle.
+ * The clip, in time order. The agent is still finding its way around (reads
+ * and test runs, no edits) when its three questions arrive close together
+ * (1.9s, 3.5s, 5s), so they queue up while the first is being read and the
+ * clip can answer them back to back. Work rows run on to 26s, so a slow answer
+ * never leaves the agent idle. Once the last answer is in, the agent says it
+ * will build, and starts.
  */
 export const TIMELINE: Beat[] = [
   { at: 400, event: say('Notes already render to HTML on the server, so the PDF can print that same page.') },
-  { at: 1000, event: edit('src/server/export.ts', 24, 2) },
+  { at: 1000, event: tool('read', 'Read src/server/render.ts') },
   { at: 1500, event: run('c_r1', 'bun test src/server/render.test.ts') },
   { at: 1900, event: ask(Q_LONG) },
   { at: 2600, event: ran('c_r1') },
-  { at: 3100, event: say('Rendering works. Next, a route that sends the PDF.') },
+  { at: 3100, event: say('Rendering is covered by tests. Checking the routes next.') },
   { at: 3500, event: ask(Q_SIZE) },
   { at: 3900, event: tool('read', 'Read src/server/routes.ts') },
-  { at: 4500, event: edit('src/server/routes.ts', 18, 1) },
+  { at: 4500, event: run('c_r2', 'bun test src/server') },
   { at: 5000, event: ask(Q_NAME) },
-  { at: 5400, event: run('c_r2', 'bun test src/server') },
-  { at: 6400, event: ran('c_r2') },
-  { at: 7000, event: tool('read', 'Read src/app/print.css') },
-  { at: 7700, event: edit('src/app/print.css', 31, 4) },
-  { at: 8400, event: run('c_r3', 'bun run build') },
-  { at: 9400, event: ran('c_r3') },
-  { at: 10000, event: say("The build is clean. Adding Export to the note's menu.") },
-  { at: 10700, event: tool('read', 'Read src/app/NoteMenu.tsx') },
-  { at: 11400, event: edit('src/app/NoteMenu.tsx', 12, 1) },
-  { at: 12200, event: run('c_r4', 'bun test src/app') },
-  { at: 13600, event: ran('c_r4') },
-  { at: 14400, event: edit('src/app/NoteMenu.test.tsx', 26, 3) },
-  { at: 15400, event: run('c_r5', 'bun test src/app/NoteMenu.test.tsx') },
-  { at: 17000, event: ran('c_r5') },
-  { at: 18000, event: say('Checking the fonts embed in every PDF.') },
-  { at: 19000, event: tool('read', 'Read src/server/fonts.ts') },
-  { at: 21000, event: edit('src/server/fonts.ts', 9, 2) },
-  { at: 24000, event: run('c_r6', 'bun run typecheck') },
-  { at: 27000, event: ran('c_r6') },
-  { at: 31000, event: tool('read', 'Read src/server/export.test.ts') },
+  { at: 5700, event: ran('c_r2') },
+  { at: 6300, event: tool('read', 'Read src/app/print.css') },
+  { at: 7000, event: say('There is a print stylesheet already. I can reuse it.') },
+  { at: 7700, event: tool('read', 'Read src/app/NoteMenu.tsx') },
+  { at: 8400, event: run('c_r3', 'bun run typecheck') },
+  { at: 9500, event: ran('c_r3') },
+  { at: 10100, event: say("Export belongs in the note's menu.") },
+  { at: 10900, event: tool('read', 'Read src/app/NoteMenu.test.tsx') },
+  { at: 11700, event: run('c_r4', 'bun test src/app') },
+  { at: 13100, event: ran('c_r4') },
+  { at: 14000, event: say('Checking which fonts the notes use.') },
+  { at: 15000, event: tool('read', 'Read src/server/fonts.ts') },
+  { at: 17000, event: run('c_r5', 'bun run build') },
+  { at: 19500, event: ran('c_r5') },
+  { at: 22000, event: tool('read', 'Read src/server/export.test.ts') },
+  { at: 26000, event: say('I have read everything the export touches.') },
 
-  // After the last answer: a little more work, the closing line, the turn's end.
-  { from: 'answers', at: 500, event: edit('src/server/export.ts', 9, 3) },
-  { from: 'answers', at: 1200, event: run('c_f1', 'bun test src/server/export.test.ts') },
-  { from: 'answers', at: 2300, event: ran('c_f1') },
-  { from: 'answers', at: 2600, event: run('c_f2', 'bun run typecheck') },
-  { from: 'answers', at: 3500, event: ran('c_f2') },
-  {
-    from: 'answers',
-    at: 4000,
-    event: say(
-      'PDF export is in, and its tests pass. Long notes are refused, pages are A4, and files take the title and date.',
-    ),
-  },
-  { from: 'answers', at: 4100, event: { type: 'turn_ended', reason: 'end_turn' } },
+  // After the last answer: the agent says it will build, and starts.
+  { from: 'answers', at: 500, event: say(CLOSING_LINE) },
+  { from: 'answers', at: 1200, event: edit('src/server/export.ts', 24, 2) },
+  { from: 'answers', at: 1900, event: run('c_f1', 'bun test src/server/export.test.ts') },
+  { from: 'answers', at: 3200, event: ran('c_f1') },
+  { from: 'answers', at: 3700, event: edit('src/server/routes.ts', 18, 1) },
+  { from: 'answers', at: 4400, event: run('c_f2', 'bun run typecheck') },
 ]
 
 // ---------------------------------------------------------------------------
@@ -174,7 +168,7 @@ export const OPENING: Array<[number, ThreadEventBody]> = [
   [95 * SEC, { type: 'process', state: 'running' }],
   [94 * SEC, { type: 'prompt', id: 'p_1', text: "Add PDF export to notes. Ask me what's unclear.", source: 'human' }],
   [93 * SEC, { type: 'turn_started' }],
-  [88 * SEC, { type: 'agent_text', messageId: 'm_0', text: "Checking how notes render now. I'll send questions as they come up and keep building." }],
+  [88 * SEC, { type: 'agent_text', messageId: 'm_0', text: "Reading how notes work today. I'll send questions as they come up, and keep going while you answer." }],
   [80 * SEC, { type: 'tool', call: { id: 'c_0a', kind: 'read', title: 'Read docs/features/notes-export-to-pdf/brief.md', status: 'completed' } }],
   [72 * SEC, { type: 'tool', call: { id: 'c_0b', kind: 'read', title: 'Read src/server/export.ts', status: 'completed' } }],
 ]
