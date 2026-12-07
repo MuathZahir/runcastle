@@ -54,3 +54,9 @@ For your grill with the human; the previous lead raised most of these:
 Starts now. Nothing waits on it. It touches the merge code and bars; "One queue for every waiting question" (sidebar, shortcuts) and "First run warns about the tools review videos need" (the doctor) are in progress beside it and should not meet it, though a `gh` check in the doctor would touch the second: tell the epic before adding one. Before the epic closes, `bun run typecheck`, `bun run test` and `bun run --filter @runcastle/server build:pkg` must pass.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. An open pull request takes over for that work
+**Decision:** While a pull request is open for some work, the local merge is hidden for it. When the request merges on GitHub, runcastle brings the base branch down and finishes as a local merge does (shipped, review summary, cleanup; an epic's "Complete" closes the epic then, not when the request opens). If the request is closed unmerged, the merge button and the pull request option come back. New commits while it is open are offered as "Update pull request", one click per push.
+**Why:** The human picked "Request takes over" over keeping both available, so the same work cannot land by two routes.
