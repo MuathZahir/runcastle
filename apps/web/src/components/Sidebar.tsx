@@ -54,6 +54,7 @@ import {
 import { SidebarEpics } from './SidebarEpics'
 import { useEpicActions } from './epic-actions'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
+import { QueueEntry } from './QuestionQueue'
 
 export interface SidebarProps {
   projectId: string
@@ -79,6 +80,8 @@ export interface SidebarProps {
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
   onOpenNote?: () => void
   onOpenCmdk?: () => void
+  /** The one queue of every waiting question (one-queue-for-every-waiting-question); its line shows while any waits. */
+  onOpenQueue?: () => void
   onOpenSettings?: () => void
   /** Settings → General at "On your phone": the help menu's phone entry. */
   onOpenPhoneSetup?: () => void
@@ -344,6 +347,9 @@ export function Sidebar(props: SidebarProps) {
       </section>
     ) : null
 
+  // The open questions across the project's chats: the queue's line over the epics.
+  const waiting = trpc.thread.waitingQuestions.useQuery({ projectId }, { refetchInterval: poll, enabled: !!props.onOpenQueue }).data?.length ?? 0
+
   return (
     <nav aria-label="Project" className="relative isolate flex h-full min-h-0 flex-col p-2">
       <SidebarBackdrop />
@@ -380,6 +386,7 @@ export function Sidebar(props: SidebarProps) {
       )}
 
         <div className="-mx-2 mt-3 flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-2 pt-px pb-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]">
+          {waiting > 0 && props.onOpenQueue && <QueueEntry count={waiting} onOpen={props.onOpenQueue} phone={phone} />}
           {projectWork}
           {list.isLoading ? (
             <FeatureRowsSkeleton />

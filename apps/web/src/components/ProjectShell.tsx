@@ -26,13 +26,14 @@ import { useIsPhone } from '../lib/use-phone'
 import type { FeatureListItem, PrepView } from '../lib/api'
 import { Sidebar } from './Sidebar'
 import { LiveWorkingNow, type LiveWorkingEntry } from './LiveWorkingNow'
-import { setPendingWorker, takePendingWorker } from '../lib/pending-worker'
+import { setPendingWorker, takePendingThread, takePendingWorker } from '../lib/pending-worker'
 import { Frame, useFrame } from './Frame'
 import { FeatureCrash, Workspace } from './Workspace'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import { AllFeaturesView } from './project/AllFeaturesView'
 import { CommandPalette } from './lazy'
+import { QuestionQueue, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 import { NoteCapture } from './NoteCapture'
 import { OpenSettingsProvider } from './settings/MessageWithSettingsLink'
 import { SettingsDialog } from './settings/SettingsDialog'
@@ -380,6 +381,28 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
 
   // A feature's page asked for the thread holding it.
   const [threadRequest, setThreadRequest] = useState<string | null>(null)
+
+  // The one queue of every waiting question (one-queue-for-every-waiting-question):
+  // G anywhere outside a field, the sidebar's line, or the palette.
+  const [queueOpen, setQueueOpen] = useState(false)
+  const waitingCount = trpc.thread.waitingQuestions.useQuery({ projectId }, { enabled: ws.cmdkOpen }).data?.length ?? 0
+  useQueueShortcut(() => setQueueOpen(true))
+  const openQuestionChat = (q: WaitingQuestion) => {
+    if (q.home.kind === 'feature') openFeature(q.home.featureId, 'chat')
+    else {
+      setThreadRequest(q.home.threadId)
+      selectProject()
+    }
+  }
+  // An epic's chat asked for from the portfolio's queue: open it once landed.
+  useEffect(() => {
+    if (!landed) return
+    const asked = takePendingThread(projectId)
+    if (asked) {
+      setThreadRequest(asked)
+      selectProject()
+    }
+  }, [landed, projectId, selectProject])
   const consumeThreadRequest = useCallback(() => setThreadRequest(null), [])
 
   const view = workspaceView(ws)
@@ -494,6 +517,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onOpenAllFeatures={openAllFeatures}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}
+            onOpenQueue={() => setQueueOpen(true)}
             onOpenSettings={() => ws.openSettings()}
             onOpenPhoneSetup={openPhoneSetup}
             projectDriveBranch={projectDrive?.branch ?? null}
@@ -533,11 +557,15 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           // home, where the conversation list decides new-versus-resume.
           onOpenProjectChat={ws.selectProject}
           onOpenNote={jot}
+          onOpenQueue={() => setQueueOpen(true)}
+          questionsWaiting={waitingCount}
           onToggleSidebar={frame.toggleSidebar}
           onToggleDetails={detailsToggle}
           nav={nav}
         />
       )}
+
+      <QuestionQueue open={queueOpen} onClose={() => setQueueOpen(false)} projectId={projectId} onOpenChat={openQuestionChat} />
 
       {/* Mounted by the in-project shell, so capture is on every screen inside a
           project and on none of the portfolio home (decisions #2). */}

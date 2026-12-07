@@ -382,6 +382,7 @@ export const LIVE_COVERED_PATHS: readonly string[] = [
   'feature.commitCount',
   'feature.mergeDelta',
   'thread.list',
+  'thread.waitingQuestions',
   'thread.need',
   'thread.events',
   'worker.list',
@@ -486,6 +487,8 @@ export function useLiveSync(): LiveStatus {
       // The thread list (the sidebar's threads, the Conversations page): a
       // thread opened by `thread.new` or a launch is a `session.*` event.
       refetches.push(u.thread.list.invalidate())
+      // The one queue of open questions, which reads off the same logs.
+      refetches.push(u.thread.waitingQuestions.invalidate())
       // When an open chat's need began (`session.waiting`): it re-marks the chat seen.
       refetches.push(u.thread.need.invalidate())
       // The feature's workers (interactive-workers): every status change, start,
@@ -639,7 +642,12 @@ export function useLiveSync(): LiveStatus {
     // The thread lists, and the sidebar foot's working agents: a turn's start
     // and end are lines in its log, so they move with it.
     const invalidateThreadLists = (): Promise<unknown> =>
-      Promise.all([utilsRef.current.thread.list.invalidate(), utilsRef.current.thread.working.invalidate()])
+      Promise.all([
+        utilsRef.current.thread.list.invalidate(),
+        utilsRef.current.thread.working.invalidate(),
+        // A question pushed, answered or removed is a line in its chat's log.
+        utilsRef.current.thread.waitingQuestions.invalidate(),
+      ])
 
     return startLiveSync({
       resyncAll: invalidateDbBacked,

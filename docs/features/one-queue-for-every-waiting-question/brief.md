@@ -40,16 +40,18 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
   1. "ctrl+backspace skips all questions in queue (which is very easy to do accidentally if I was deleting text in the box)"
   2. "Closing the question panel removes any test I already wrote there" (text).
   Their third note, about the see-through "2 questions for you" pill overlapping chat text, is not this feature's: it is its own quick fix from main.
+- **The queue from Portfolio Home is in this first build** (2026-12-07). Asked whether to include it now or let it follow; their answer: "Include it now".
 
 ## Open
 
-- The queue's design (sheet, sidebar line, phone): shown as `preview/question-queue.html`, waiting for their yes.
-- Whether the queue from Portfolio Home is in this feature's first build or follows: asked.
+- The queue's design (sheet, sidebar line, projects page line, phone): shown as `preview/question-queue.html`, waiting for their yes.
 - How a digit picks a choice (digit then Enter, as the box does today, or at once): asked.
 
 ## Build notes
 
 - Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
+
+- On Portfolio Home the queue opens from a line under the page header (same as the sidebar's) or G; there is no Ctrl+K palette on that page. Opening an epic's question there enters its project and opens that chat through a short-lived in-memory handoff (`setPendingThread`), the way the working list's foot already hands over a worker's chat.
 
 ## Ordering
 

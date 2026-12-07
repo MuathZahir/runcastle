@@ -1,3 +1,7 @@
+import { useState, type ReactNode } from 'react'
+import { trpc } from '../trpc'
+import { useLivePoll } from '../lib/live'
+import { setPendingThread } from '../lib/pending-worker'
 import { portfolioEntries, portfolioTotals, type PortfolioEntry } from '../lib/portfolio'
 import { useProjectOverviews } from '../lib/use-notifications'
 import { useIsPhone } from '../lib/use-phone'
@@ -8,6 +12,7 @@ import { ProjectCard, QuietProject } from './ProjectCard'
 import { Frame } from './Frame'
 import { SidebarBackdrop } from './SidebarParts'
 import { PhoneRail } from './ProjectRail'
+import { QueueEntry, QuestionQueue, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 
 /**
  * All projects, the portfolio home (route `/`), as approved in
@@ -34,7 +39,26 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   const overviews = useProjectOverviews(projects)
   const entries = portfolioEntries(projects, overviews)
 
-  const content = <PortfolioContent entries={entries} nav={nav} phone={phone} />
+  // The one queue across every open project (one-queue-for-every-waiting-question):
+  // its line over the cards, or G.
+  const [queueOpen, setQueueOpen] = useState(false)
+  const waiting = trpc.thread.waitingQuestions.useQuery({}, { refetchInterval: useLivePoll() }).data?.length ?? 0
+  useQueueShortcut(() => setQueueOpen(true))
+  const openQuestionChat = (q: WaitingQuestion) => {
+    if (q.home.kind === 'feature') return nav.enterProject(q.projectId, q.home.slug)
+    setPendingThread({ projectId: q.projectId, threadId: q.home.threadId })
+    nav.enterProject(q.projectId)
+  }
+  const queue = <QuestionQueue open={queueOpen} onClose={() => setQueueOpen(false)} onOpenChat={openQuestionChat} />
+
+  const content = (
+    <PortfolioContent
+      entries={entries}
+      nav={nav}
+      phone={phone}
+      queueLine={waiting > 0 && <QueueEntry count={waiting} onOpen={() => setQueueOpen(true)} phone={phone} />}
+    />
+  )
 
   // A phone has room for the list alone: no sidebar, no topbar, and no Open a
   // project, which needs the computer's folders. The rail's phone row sits
@@ -45,6 +69,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
         <SidebarBackdrop />
         <PhoneRail />
         <main className="-mx-2 min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">{content}</main>
+        {queue}
       </div>
     )
   }
@@ -58,11 +83,22 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
           {content}
         </Page>
       </section>
+      {queue}
     </Frame>
   )
 }
 
-function PortfolioContent({ entries, nav, phone }: { entries: PortfolioEntry[]; nav: ProjectNavApi; phone: boolean }) {
+function PortfolioContent({
+  entries,
+  nav,
+  phone,
+  queueLine,
+}: {
+  entries: PortfolioEntry[]
+  nav: ProjectNavApi
+  phone: boolean
+  queueLine: ReactNode
+}) {
   const totals = portfolioTotals(entries)
   const cards = entries.filter((e) => e.kind === 'card')
   const quiet = entries.filter((e) => e.kind === 'line')
@@ -84,6 +120,7 @@ function PortfolioContent({ entries, nav, phone }: { entries: PortfolioEntry[]; 
           )
         }
       />
+      {queueLine && <div className={cx('mt-6', !phone && 'max-w-[320px]')}>{queueLine}</div>}
       {cards.length > 0 ? (
         <section aria-label="Busy projects" className={cx('mt-8 grid gap-3', grid)}>
           {cards.map((e) => (
