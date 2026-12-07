@@ -59,3 +59,17 @@ The README content test pinned two retired things the approved text no longer sa
 No scenarios: nothing in the app changed, and the README is read on GitHub. The review reads the diff.
 
 Running the capture writes over the committed pictures (and, with `review`, over `posts/review.webp`), as it always has: that is how pictures get redone. To compare instead, copy the fresh ones aside and `git checkout` the approved files. The README test now also checks that every picture the README links exists.
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 8 commits · 15 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **The README shots page types two of the app's storage keys by hand instead of importing them** (defect, low) — fixed: ee1f62b5 imports PREVIEW_WIDTH_KEY and PANEL_SHARE.key; a fresh Design capture still matches the approved picture (0.002% of pixels differ).
+- **Small leftovers in the rebuilt capture code: a stale comment, a dead state check, an unneeded cast** (defect, low) — fixed: ee1f62b5: stage comment names the design moment, the dead 'typing' check is gone, the `as Need` cast is dropped (preview typecheck clean).
+- **Nothing checks that the README's picture links point at real files** (observation, low) — open
+- **Re-running the capture command overwrites the approved pictures and review.webp; I did not rerun it to confirm the 0.08% match** (observation, low) — open
