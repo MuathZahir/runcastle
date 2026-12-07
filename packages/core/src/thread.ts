@@ -4,6 +4,7 @@ import { WorkerKind } from './schemas'
 import type { Busy } from './busy'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
+import type { PullRequestView } from './pull-request'
 
 /**
  * Threads (chat-as-web-components; ADR-0015). Every agent conversation is a
@@ -988,6 +989,14 @@ export interface ThreadEntry {
   featuresOffMain?: number
   /** …and whether the epic's own commits (its notes, its docs) are ahead of main. */
   notesOffMain?: boolean
+  /** The branch an epic's work reaches (the project's base, whatever it is named: `main`, `master`, `prod`); set for every project chat. */
+  baseBranch?: string
+  /**
+   * The newest pull request opened for the epic (open-a-pull-request-instead-of-merging
+   * decision 1), whatever became of it; absent when none ever was. While its
+   * `state` is `open` it has taken over from "Merge to …" and Complete.
+   */
+  pullRequest?: PullRequestView
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

@@ -449,7 +449,7 @@ describe('pageRows — one page per task', () => {
     expect(placeholder('scenarioRunner')).toBe('e.g. bun {file}')
     expect(placeholder('dbResetCommand')).toBe('e.g. pnpm db:reset')
     expect(placeholder('driveInstructions')).toContain('e.g. drive the sample project')
-    expect(placeholder('sessionBranch')).toBe('main (detected)')
+    expect(placeholder('sessionBranch')).toBe('the base branch (detected)')
   })
 
   it('gives every row a tooltip to hold the explanation the row does not print', () => {
@@ -504,7 +504,7 @@ describe('describeField — where a value came from', () => {
 
 /**
  * The provenance chip replaces the sentence under a prepared field: who
- * established the value, how long ago, how far main has moved, and whether a dry
+ * established the value, how long ago, how far the base branch has moved, and whether a dry
  * run ever proved it. The evidence rides along for the popover — never inline.
  */
 describe('describeField — the provenance chip', () => {
@@ -519,14 +519,14 @@ describe('describeField — the provenance chip', () => {
       },
     ).provenanceChip
 
-  it('names preparation and how far main has moved since', () => {
+  it('names preparation and how far the base branch has moved since', () => {
     expect(chip({ staleCommits: 12 })).toEqual({
-      text: 'Prepared · 11d ago · main +12',
+      text: 'Prepared · 11d ago · base +12',
       tone: 'ok',
     })
   })
 
-  it('drops the distance when main has not moved', () => {
+  it('drops the distance when the base branch has not moved', () => {
     expect(chip({ staleCommits: 0 })?.text).toBe('Prepared · 11d ago')
     expect(chip({})?.text).toBe('Prepared · 11d ago')
   })
@@ -560,7 +560,7 @@ describe('describeField — the provenance chip', () => {
 
   it('warns once the repo has moved far enough to doubt the measurement', () => {
     expect(chip({ staleCommits: 213 })).toEqual({
-      text: 'Prepared · 11d ago · main +213',
+      text: 'Prepared · 11d ago · base +213',
       tone: 'warn',
     })
   })

@@ -381,6 +381,18 @@ export function IconGitMerge(p: IconProps) {
   )
 }
 
+/** A pull request: a branch on the left, its change arriving at the base on the right. */
+export function IconPullRequest(p: IconProps) {
+  return (
+    <svg {...base(p)}>
+      <circle cx="4.2" cy="3.8" r="1.7" />
+      <circle cx="4.2" cy="12.2" r="1.7" />
+      <circle cx="11.8" cy="12.2" r="1.7" />
+      <path d="M4.2 5.5v5M11.8 10.5V6.3a2 2 0 0 0-2-2H8M9.6 2.5 7.8 4.3l1.8 1.8" />
+    </svg>
+  )
+}
+
 export function IconExternalLink(p: IconProps) {
   return (
     <svg {...base(p)}>

@@ -4,6 +4,7 @@ import { docsRouter } from './routers/docs'
 import { eventsRouter } from './routers/events'
 import { featureRouter } from './routers/feature'
 import { phoneLinkRouter } from './routers/phone-link'
+import { pullRequestRouter } from './routers/pull-request'
 import { pushRouter } from './routers/push'
 import { projectRouter } from './routers/project'
 import { projectNotesRouter } from './routers/project-notes'
@@ -34,6 +35,7 @@ export const appRouter = router({
   thread: threadRouter,
   phoneLink: phoneLinkRouter,
   push: pushRouter,
+  pullRequest: pullRequestRouter,
   worker: workerRouter,
 })
 
