@@ -37,7 +37,7 @@ Involve me in: Result only
 
 ## Decisions
 
-1. **Decided without you.** The line under an agent's message (copy, model, time) hangs below it on hover and took no room, so it covered the next block (card, tool row, next message). Each agent message now reserves 20px below it (not on a phone, where the line is hidden), so the line always has its own space. Alternative: put the line inline only on the turn's last words. Cost: agent messages sit 20px further from what follows.
+1. The human saw the first fix (20px under every agent stretch) and said it looked odd: the line should appear once, at the end of the full message. So only the turn's last words carry the copy, branch, model and time line, and only they reserve 20px below it. Earlier stretches have no line and no extra gap. Their own stretch copy button is gone.
 
 ## Build notes
 
