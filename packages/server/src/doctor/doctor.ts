@@ -23,6 +23,7 @@ import { cliNeedsMissingNode, resolveTool } from '../util/resolve-executable'
 import { isOlderVersion, minimumCliVersion } from './adapter-requirements'
 import { parseAgentCliVersion } from '../services/agent-cli-versions'
 import { codexAuthFile } from '../services/codex-auth'
+import { type DriveHostProbe, missingDrivePieces, probeDriveHost } from '../services/drive-host'
 
 /** Outcome of one injected command. `ok:false` = spawn failed (ENOENT / not on PATH). */
 export interface ExecOutcome {
@@ -67,9 +68,11 @@ export type ProbeStatus =
  * How much a failing probe means. `error` is a genuine problem to fix; `info` is
  * reported for context only and never fails the report — a runtime nothing the
  * operator configured resolves to is reported honestly ("codex not found") but
- * is not a fault of their setup.
+ * is not a fault of their setup. `warning` sits between: an optional tool worth
+ * installing (the review's browser and recorder) — it never fails the report,
+ * but unlike `info` it is shown as a gap with its fix line.
  */
-export type ProbeSeverity = 'error' | 'info'
+export type ProbeSeverity = 'error' | 'warning' | 'info'
 
 /** Which readiness question a per-runtime probe answers. */
 export type RuntimeCheck =
@@ -119,6 +122,8 @@ export interface DoctorEnv {
   fileExists?: (path: string) => boolean
   /** Whether a CLI is a Node script on a machine with no Node; defaults to looking at the real file. */
   needsMissingNode?: (bin: string) => boolean
+  /** What the host has for driving a review (browser, recorder); defaults to the review's own probe. */
+  driveHost?: () => DriveHostProbe
 }
 
 export interface DoctorReport {
@@ -519,6 +524,70 @@ export async function gitIdentityProbe(exec: ExecFn, cwd?: string): Promise<Prob
 }
 
 // ---------------------------------------------------------------------------
+// Review tools: agent-browser and ffmpeg (warning only)
+// ---------------------------------------------------------------------------
+
+/** How to install agent-browser — its own README's commands; the second one downloads the Chrome it drives. */
+export function agentBrowserInstall(platform: NodeJS.Platform): string {
+  if (platform === 'darwin') return 'brew install agent-browser && agent-browser install'
+  if (platform === 'win32') return 'npm install -g agent-browser; agent-browser install'
+  return 'npm install -g agent-browser && agent-browser install'
+}
+
+/** How to install ffmpeg with the platform's usual package manager. */
+export function ffmpegInstall(platform: NodeJS.Platform): string {
+  if (platform === 'darwin') return 'brew install ffmpeg'
+  if (platform === 'win32') return 'winget install Gyan.FFmpeg'
+  return "sudo apt install ffmpeg (or your distro's package manager)"
+}
+
+const WITHOUT_THEM = 'Without it, reviews only read the code: they cannot drive your app or record a video.'
+
+/**
+ * The two tools a review needs to drive the app and record its video, read from
+ * the very probe and missing-piece list the review checks before a drive, so the
+ * doctor and the review cannot disagree. `warning`: missing them never blocks
+ * anything, it only costs reviews their drive.
+ */
+export function reviewToolProbes(probe: DriveHostProbe, platform: NodeJS.Platform): ProbeResult[] {
+  const missing = new Set(
+    // A dev command is a project's, not the host's: pass one so only the host's pieces come back.
+    missingDrivePieces(probe.browserPath, 'host-only', probe.browserFailure, probe.ffmpegPath).map((m) => m.piece),
+  )
+  const base = { tier: 2 as const, severity: 'warning' as const }
+  const browser: ProbeResult = missing.has('agent-browser')
+    ? {
+        ...base,
+        id: 'agent-browser',
+        label: 'agent-browser (review videos)',
+        status: 'missing',
+        detail: `agent-browser not found on PATH. Reviews use it to drive your app in a browser. ${WITHOUT_THEM}`,
+        fix: agentBrowserInstall(platform),
+      }
+    : missing.has('agent-browser-unhealthy')
+      ? {
+          ...base,
+          id: 'agent-browser',
+          label: 'agent-browser (review videos)',
+          status: 'unhealthy',
+          detail: `agent-browser failed its health check (${probe.browserFailure}). ${WITHOUT_THEM}`,
+          fix: agentBrowserInstall(platform),
+        }
+      : { ...base, id: 'agent-browser', label: 'agent-browser (review videos)', status: 'ok', detail: probe.browserPath ?? '' }
+  const ffmpeg: ProbeResult = missing.has('ffmpeg')
+    ? {
+        ...base,
+        id: 'ffmpeg',
+        label: 'ffmpeg (review videos)',
+        status: 'missing',
+        detail: `ffmpeg not found on PATH. agent-browser records the review's video through it. ${WITHOUT_THEM}`,
+        fix: ffmpegInstall(platform),
+      }
+    : { ...base, id: 'ffmpeg', label: 'ffmpeg (review videos)', status: 'ok', detail: probe.ffmpegPath ?? '' }
+  return [browser, ffmpeg]
+}
+
+// ---------------------------------------------------------------------------
 // Orchestration
 // ---------------------------------------------------------------------------
 
@@ -556,6 +625,7 @@ export async function runDoctor(env: DoctorEnv): Promise<DoctorReport> {
   }
   results.push(apiKeyBillingProbe(env.sessionEnv ?? process.env))
   results.push(await gitIdentityProbe(exec, env.cwd))
+  results.push(...reviewToolProbes((env.driveHost ?? probeDriveHost)(), env.platform ?? process.platform))
 
   const counts = (r: ProbeResult) => r.severity === 'error'
   return {

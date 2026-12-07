@@ -197,3 +197,38 @@ export function wizardSteps(current: SetupStep, identity: ProbeLike | undefined)
     return { ...s, state: i < idx ? 'done' : i === idx ? 'current' : 'todo' }
   })
 }
+
+/** The doctor rows for the two tools a review needs to drive the app and record its video. */
+const REVIEW_TOOL_IDS = ['agent-browser', 'ffmpeg'] as const
+
+/** One review tool this host lacks, as the first-project screen lists it. */
+export interface ReviewToolGap {
+  id: (typeof REVIEW_TOOL_IDS)[number]
+  label: string
+  /** "Not installed", or "Failed its check" for a browser that is there but broken. */
+  status: string
+  detail: string
+  /** The install command for the server's platform. */
+  fix?: string
+}
+
+/**
+ * The review tools (agent-browser, ffmpeg) this host is missing — empty when
+ * both are there. A warning only: these never enter {@link setupComplete},
+ * because a host without them still runs everything but a review's drive.
+ */
+export function reviewToolGaps(probes: readonly ProbeLike[]): ReviewToolGap[] {
+  return REVIEW_TOOL_IDS.flatMap((id) => {
+    const row = probes.find((p) => p.id === id)
+    if (!row || row.status === 'ok') return []
+    return [
+      {
+        id,
+        label: id,
+        status: row.status === 'unhealthy' ? 'Failed its check' : 'Not installed',
+        detail: row.detail,
+        ...(row.fix ? { fix: row.fix } : {}),
+      },
+    ]
+  })
+}
