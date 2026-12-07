@@ -69,3 +69,17 @@ The web reads the same `setup.doctor` query. A small component picks the two row
 Tests: the doctor's probe tests and report formatting, the first-run helper, and the component test for the notice.
 
 Left out: a README row naming the two tools; worth a backlog note.
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 5 commits · 12 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Doctor now runs agent-browser's health check synchronously on every app load, freezing the server up to ~6s when it hangs** (defect, medium) — fixed: The doctor now uses an async copy of the review's drive probe (probeDriveHostAsync): the same PATH lookups, the same --version check retried once, and the same failure text, but it no longer blocks the event loop. The review's own path is unchanged. Same fix commit.
+- **No scenario reaches the first-project screen with a review tool missing** (observation, low) — open
+- **Windows install line for agent-browser works in PowerShell only, not in cmd.exe** (observation, low) — open
+- **Review-tool rows are unreadable: status cut to "Not in…", explanation wraps in a 60px column, install command truncated** (defect, medium) — fixed: The install command now sits on its own line under the row's text, through the row's full-width slot, so the label, status and explanation get the full width back. Commit 9f… "fix(doctor): non-blocking agent-browser check; install command on its own line".
