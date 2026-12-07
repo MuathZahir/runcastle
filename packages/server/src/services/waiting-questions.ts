@@ -40,7 +40,7 @@ export function waitingQuestions(ctx: AppCtx, projectId?: string): WaitingQuesti
   for (const project of projects) {
     const base = { projectId: project.id, projectName: project.name }
     for (const row of projectSessions(ctx, project.id, 'project')) {
-      if (row.closedAt !== null) continue
+      if (row.closedAt !== undefined) continue
       const open = openOf(row)
       if (open.length) chats.push(open.map((q) => ({ ...q, ...base, threadId: row.id, home: { kind: 'epic', threadId: row.id, name: chatName(row) } })))
     }
