@@ -128,38 +128,38 @@ export const TYPED_ANSWER = 'A tip to split the note'
 /**
  * The clip, in time order. The agent is still finding its way around (reads
  * and test runs, no edits) when its first two questions arrive close together
- * (1.9s, 3.5s), so they queue up while the first is being read. Each of those
+ * (2.8s, 5s), so they queue up while the first is being read. Each of those
  * two answers brings a new question that follows from it ({@link FOLLOW_UPS}),
- * so the queue grows as it is answered. Work rows run on to 26s, so a slow
+ * so the queue grows as it is answered. Work rows run on to 37s, so a slow
  * answer never leaves the agent idle. Once the last answer is in, the agent
  * says it will build, and starts.
  */
 export const TIMELINE: Beat[] = [
-  { at: 400, event: say('Notes already render to HTML on the server, so the PDF can print that same page.') },
-  { at: 1000, event: tool('read', 'Read src/server/render.ts') },
-  { at: 1500, event: run('c_r1', 'bun test src/server/render.test.ts') },
-  { at: 1900, event: ask(Q_LONG) },
-  { at: 2600, event: ran('c_r1') },
-  { at: 3100, event: say('Rendering is covered by tests. Checking the routes next.') },
-  { at: 3500, event: ask(Q_SIZE) },
-  { at: 3900, event: tool('read', 'Read src/server/routes.ts') },
-  { at: 4500, event: run('c_r2', 'bun test src/server') },
-  { at: 5700, event: ran('c_r2') },
-  { at: 6300, event: tool('read', 'Read src/app/print.css') },
-  { at: 7000, event: say('There is a print stylesheet already. I can reuse it.') },
-  { at: 7700, event: tool('read', 'Read src/app/NoteMenu.tsx') },
-  { at: 8400, event: run('c_r3', 'bun run typecheck') },
-  { at: 9500, event: ran('c_r3') },
-  { at: 10100, event: say("Export belongs in the note's menu.") },
-  { at: 10900, event: tool('read', 'Read src/app/NoteMenu.test.tsx') },
-  { at: 11700, event: run('c_r4', 'bun test src/app') },
-  { at: 13100, event: ran('c_r4') },
-  { at: 14000, event: say('Checking which fonts the notes use.') },
-  { at: 15000, event: tool('read', 'Read src/server/fonts.ts') },
-  { at: 17000, event: run('c_r5', 'bun run build') },
-  { at: 19500, event: ran('c_r5') },
-  { at: 22000, event: tool('read', 'Read src/server/export.test.ts') },
-  { at: 26000, event: say('I have read everything the export touches.') },
+  { at: 500, event: say('Notes already render to HTML on the server, so the PDF can print that same page.') },
+  { at: 1300, event: tool('read', 'Read src/server/render.ts') },
+  { at: 2000, event: run('c_r1', 'bun test src/server/render.test.ts') },
+  { at: 2800, event: ask(Q_LONG) },
+  { at: 3600, event: ran('c_r1') },
+  { at: 4200, event: say('Rendering is covered by tests. Checking the routes next.') },
+  { at: 5000, event: ask(Q_SIZE) },
+  { at: 5500, event: tool('read', 'Read src/server/routes.ts') },
+  { at: 6200, event: run('c_r2', 'bun test src/server') },
+  { at: 7400, event: ran('c_r2') },
+  { at: 8200, event: tool('read', 'Read src/app/print.css') },
+  { at: 9200, event: say('There is a print stylesheet already. I can reuse it.') },
+  { at: 10200, event: tool('read', 'Read src/app/NoteMenu.tsx') },
+  { at: 11200, event: run('c_r3', 'bun run typecheck') },
+  { at: 12800, event: ran('c_r3') },
+  { at: 13700, event: say("Export belongs in the note's menu.") },
+  { at: 14900, event: tool('read', 'Read src/app/NoteMenu.test.tsx') },
+  { at: 16000, event: run('c_r4', 'bun test src/app') },
+  { at: 18100, event: ran('c_r4') },
+  { at: 19400, event: say('Checking which fonts the notes use.') },
+  { at: 20800, event: tool('read', 'Read src/server/fonts.ts') },
+  { at: 23700, event: run('c_r5', 'bun run build') },
+  { at: 27300, event: ran('c_r5') },
+  { at: 31000, event: tool('read', 'Read src/server/export.test.ts') },
+  { at: 36800, event: say('I have read everything the export touches.') },
 
   // After the last answer: the agent says it will build, and starts.
   { from: 'answers', at: 500, event: say(CLOSING_LINE) },
@@ -176,8 +176,8 @@ export const TIMELINE: Beat[] = [
  * another question is still open, so the sheet never closes in between.
  */
 export const FOLLOW_UPS: Array<{ after: string; at: number; event: ThreadEventBody }> = [
-  { after: Q_LONG.id, at: 700, event: ask(Q_TOLD) },
-  { after: Q_SIZE.id, at: 700, event: ask(Q_TABLES) },
+  { after: Q_LONG.id, at: 1300, event: ask(Q_TOLD) },
+  { after: Q_SIZE.id, at: 1300, event: ask(Q_TABLES) },
 ]
 
 // ---------------------------------------------------------------------------

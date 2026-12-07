@@ -43,16 +43,18 @@ export default {
   intro: [
     { lines: ['Tired of doomscrolling', 'between every question?'], accent: 'doomscrolling', seconds: 2.6 },
     OLD_WAY,
+    { lines: ['Now the same task', 'in runcastle.'], accent: 'runcastle', seconds: 2.4 },
   ],
   /** The line above the app at each moment the run names. */
   captions: {
-    queue: 'In runcastle, questions come in a queue.',
-    working: 'The agent keeps working while you answer.',
+    start: 'The agent starts working.',
+    queue: 'Its questions come in a queue.',
+    working: 'It keeps working while you answer.',
     more: 'Each answer brings the next question.',
     flow: 'No waiting. You keep going until none are left.',
     build: 'Then it builds. No hour lost.',
   },
-  outro: { line: 'Stop wasting hours doomscrolling.' },
+  outro: { line: 'Stop babysitting your coding agents.' },
   /** The frame the cover image is taken from: the queue, mid-clip. */
   cover: ({ durationInFrames }) => durationInFrames * 0.5,
   async prepare({ app }) {
@@ -66,19 +68,20 @@ export default {
     const done = () => app.evaluate(() => !!window.__clip.done)
     const tall = format === 'tall'
 
+    stage.caption('start')
     await app.evaluate(() => window.__clip.start())
     await stage.until(shows('over 200 pages'))
     stage.caption('queue')
-    await stage.wait(250)
+    await stage.wait(900)
     if (!tall) {
       await stage.zoom(sheet, { z: 1.5, at: { x: 0.5, y: 0.2 } })
       await stage.moveTo(field, { at: { x: 0.72, y: 0.5 }, ms: 1200 })
     }
     // The second arrives while the first is being read.
     await stage.until(shows('1 of 2'))
-    await stage.wait(300)
+    await stage.wait(700)
     stage.caption('working')
-    await stage.wait(1700)
+    await stage.wait(2600)
 
     // Each of the first two answers brings a new question: the count grows as it is answered.
     if (tall) await stage.click(app.getByRole('button', { name: 'Accept the recommendation' }))
@@ -86,28 +89,28 @@ export default {
     await stage.until(shows('page size'))
     await stage.until(shows('2 of 3'))
     stage.caption('more')
-    await stage.wait(1700)
+    await stage.wait(2800)
     if (tall) await stage.click(app.getByRole('button', { name: '2 Always A4' }))
     else {
       await stage.press('2', { label: ['2'] })
-      await stage.wait(400)
+      await stage.wait(500)
       await stage.press('Enter')
     }
     await stage.until(shows('writer see'))
     await stage.until(shows('3 of 4'))
-    await stage.wait(500)
+    await stage.wait(900)
     stage.caption('flow')
-    await stage.wait(500)
+    await stage.wait(1100)
     if (tall) {
       await stage.click(field)
       await stage.wait(300)
     }
     await stage.type('A tip to split the note')
-    await stage.wait(450)
+    await stage.wait(700)
     if (tall) await stage.click(app.getByRole('button', { name: 'Send your answer' }))
     else await stage.press('Enter')
     await stage.until(shows('wide tables'))
-    await stage.wait(1100)
+    await stage.wait(2000)
     if (tall) await stage.click(app.getByRole('button', { name: 'Accept the recommendation' }))
     else await stage.press('Enter')
     await stage.wait(600)
@@ -115,6 +118,6 @@ export default {
     await stage.zoom(null)
     await stage.until(done)
     stage.caption('build')
-    await stage.wait(3200)
+    await stage.wait(3800)
   },
 }

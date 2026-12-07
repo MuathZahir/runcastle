@@ -20,9 +20,13 @@ export interface OldWayScene {
 }
 
 /** A round's length in frames, and the last round's (it ends in the feed). */
-const ROUND = 300
-const LAST = 236
-const LEAVE = 138
+const ROUND = 506
+const LAST = 410
+/** Within a round: the human starts typing, sends, switches to the feed; the words over the feed come and go. */
+const TYPES = 84
+const SENDS = 144
+const LEAVE = 204
+const LATER = [372, 388, 462, 478] as const
 const RETURN = ROUND - 26
 export const oldWayFrames = (s: OldWayScene) => (s.rounds.length - 1) * ROUND + LAST
 
@@ -59,8 +63,8 @@ function Chat({ scene, g, u, side }: { scene: OldWayScene; g: number; u: number;
   let typing = ''
   scene.rounds.forEach((round, r) => {
     const asked = r === 0 ? 10 : r * ROUND - 26
-    const types = r * ROUND + 46
-    const sends = r * ROUND + 96
+    const types = r * ROUND + TYPES
+    const sends = r * ROUND + SENDS
     const thinks = sends + 12
     if (g < asked) return
     // The first question arrives as we watch; later ones were already waiting when the human came back.
@@ -109,8 +113,8 @@ function Chat({ scene, g, u, side }: { scene: OldWayScene; g: number; u: number;
 /** How far the feed has been flicked: a thumb's flick every so often, each one easing out. */
 function scrolled(g: number, u: number) {
   let y = 0
-  for (let k = 0; k * 44 <= g; k++) {
-    const p = Math.min(1, (g - k * 44) / 36)
+  for (let k = 0; k * 58 <= g; k++) {
+    const p = Math.min(1, (g - k * 58) / 40)
     y += (300 + 90 * ((k * 7) % 3)) * u * (1 - Math.pow(1 - p, 3))
   }
   return y
@@ -119,7 +123,7 @@ function scrolled(g: number, u: number) {
 function Feed({ scene, g, u, side }: { scene: OldWayScene; g: number; u: number; side: string }) {
   const bar = (w: number, h = 15, o = 0.14): CSSProperties => ({ width: w * u, height: h * u, borderRadius: h * u, background: `rgba(255,255,255,${o})` })
   // Enough posts to scroll through for the whole scene.
-  const posts = Array.from({ length: 30 }, (_, i) => scene.posts[i % scene.posts.length]!)
+  const posts = Array.from({ length: 60 }, (_, i) => scene.posts[i % scene.posts.length]!)
   return (
     <div style={{ position: 'absolute', inset: 0, background: '#000', fontFamily: SANS, overflow: 'hidden' }}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 78 * u, transform: `translateY(${-scrolled(g, u)}px)`, padding: `0 ${side}` }}>
@@ -173,7 +177,7 @@ export function OldWay({ scene, box, tall }: { scene: OldWayScene; box: { x: num
     at += spring({ frame: g - (r * ROUND + LEAVE), fps, config: SLIDE })
     if (r < scene.rounds.length - 1) {
       at -= spring({ frame: g - (r * ROUND + RETURN), fps, config: SLIDE })
-      dim = Math.max(dim, interpolate(g, [r * ROUND + 186, r * ROUND + 200, r * ROUND + 254, r * ROUND + 268], [0, 1, 1, 0], clamp))
+      dim = Math.max(dim, interpolate(g, LATER.map((f) => r * ROUND + f), [0, 1, 1, 0], clamp))
     }
   })
   return (
