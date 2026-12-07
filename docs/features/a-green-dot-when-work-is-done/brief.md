@@ -69,3 +69,17 @@ Check first: 2, 3, 4
 **Decision:** The Complete offer shows the green check on the epic's head, but it does not light the project in the rail or count in the tab, because today it is not a "needs you" wait.
 **Why:** The brief rules out changing what makes a chat need you. Alternative: make the offer a real wait, so it pings like a ready feature.
 **Decided without you.**
+
+## Build notes
+
+The look lives in one new mark, `DoneDot` (a 10px success-green disc with a check; gray with its check once seen), added beside `StatusDot` in the shared status primitives. The design page `apps/web/preview/done-dots.html` shows every state; once approved, it and the component changes are committed as the design and the build wires real data to them without restyling.
+
+Facts, no new agent-facing option: a feature is done when its need is a "Ready to test" wait (`isReadyToTestWhy`); an epic is done while its offer to close stands (`closeOfferedAt`). The server adds one flag to the thread entry, whether the human opened the epic since the offer (`closeOfferSeen`, from the chat's seen time), so the epic's mark can dim like every other dot. Nothing changes what counts as "needs you": the rail, the epic's count and the tab title count exactly what they count today; only the colour and shape of what they show changes.
+
+Wiring, all in `apps/web` apart from that flag: feature rows and the epic head (done in the design), the epic count (green with a check when every counted need is a ready to test), the project rail tile (`done` on the tile when every unseen thing waiting in that project is a ready to test), the Portfolio Home project card, the phone's chat bar and list. The project's waiting count must split ready from questions for the rail and Home; the server's count of chats that need you holds only questions, since an epic's own wait is never a ready to test.
+
+Tests: tier-1 static markup tests for the row, epic head, count and rail in each state (done, done seen, mixed, question only), and the theme contrast test already covers the success token. A new scenario, `epics/done-work-waiting.ts`, seeds the design's sidebar state (a mixed epic, an epic offering to complete, a done and an asking quick feature) for the drive. One drive review at the end.
+
+Who builds: the lead alone; it is a small, connected change across a handful of files, so a worker would cost more than it saves.
+
+Left out: the tab title and favicon (a count, not a dot), and any change to what makes a chat need you.
