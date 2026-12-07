@@ -38,6 +38,7 @@ import { emit, emitForSession, emitProject, type EmitInput } from './events'
 import { requireNotDraft } from './features'
 import * as git from './git'
 import { finishShipped } from './merge'
+import { promoteOutcomeDoc } from './outcome'
 import { openRequestFor, openRequestsOf, projectsWithOpenRequests, type PullRequestRow, requestView } from './pull-request-rows'
 import { getFeatureRow, getProjectById, requireProjectById, tryGetFeature } from './repo'
 import { listByFeature as listFindings } from './review-findings'
@@ -545,6 +546,21 @@ const eventData = (pr: PullRequestRow): Record<string, unknown> => ({
   completes: pr.completes,
 })
 
+/**
+ * Write the feature's review summary (an older feature's outcome.md) on its
+ * own branch, in the folder that holds it, before the branch is pushed: the
+ * record travels inside the request and reaches the base by the merge on
+ * GitHub, so nothing is committed on this machine's base afterwards. Nothing
+ * is committed when it already reads so; a failure is an event, not a refusal.
+ */
+async function recordOnBranch(ctx: AppCtx, project: Project, feature: Feature): Promise<void> {
+  // Only in the feature's own folder: the human's checkout is never switched for it.
+  const holder = await git.branchHolder(project.repoPath, feature.branch)
+  if (!holder || git.canon(holder) === git.canon(project.repoPath)) return
+  const delta = await git.mergeDelta(project, feature)
+  await promoteOutcomeDoc(ctx, project, feature, feature.branch, delta, { ifChanged: true })
+}
+
 async function requireSha(repoPath: string, branch: string): Promise<string> {
   const sha = await git.headSha(repoPath, `refs/heads/${branch}`)
   if (!sha) throw new GateError(`The branch ${branch} does not exist on this machine`)
@@ -575,6 +591,7 @@ export async function open(ctx: AppCtx, target: PullRequestTarget, input: OpenIn
   const row = await whileOpening(ctx, p.owner, folder ? 'Pushing the pictures…' : 'Pushing the branch…', async (step) => {
     if (folder) await pushMedia(repoPath, folder, files, `Media for ${title}`)
     step('Pushing the branch…')
+    if (p.kind === 'feature' && p.covered[0]) await recordOnBranch(ctx, p.project, p.covered[0].feature)
     const sha = await requireSha(repoPath, p.branch)
     await gitOut(repoPath, ['push', 'origin', `${sha}:refs/heads/${p.branch}`])
     step('Opening the pull request…')
@@ -649,10 +666,15 @@ export async function update(ctx: AppCtx, id: string): Promise<PullRequestView> 
   const project = requireProjectById(ctx, row.projectId)
   const owner = ownerOf(row)
   if (busyOf(owner)) throw new GateError(`This work is busy: ${busyOf(owner)?.step ?? 'working'}`)
-  const sha = await requireSha(project.repoPath, row.headBranch)
-  if (sha === row.pushedSha) return requestView(project.repoPath, row)
+  if ((await requireSha(project.repoPath, row.headBranch)) === row.pushedSha) return requestView(project.repoPath, row)
+  const sha = await whileOpening(ctx, owner, 'Pushing the branch…', async () => {
+    const feature = row.kind === 'feature' ? tryGetFeature(ctx, row.targetId) : undefined
+    if (feature) await recordOnBranch(ctx, project, feature)
+    const tip = await requireSha(project.repoPath, row.headBranch)
+    await gitOut(project.repoPath, ['push', 'origin', `${tip}:refs/heads/${row.headBranch}`])
+    return tip
+  })
   const commits = (await git.branchCommitsAhead(project.repoPath, row.pushedSha, row.headBranch)).length
-  await whileOpening(ctx, owner, 'Pushing the branch…', () => gitOut(project.repoPath, ['push', 'origin', `${sha}:refs/heads/${row.headBranch}`]))
   ctx.db.update(pullRequests).set({ pushedSha: sha }).where(eq(pullRequests.id, id)).run()
   const next = { ...row, pushedSha: sha }
   sayFor(ctx, next, {
@@ -839,12 +861,13 @@ async function finishFeature(ctx: AppCtx, project: Project, pr: PullRequestRow, 
   // Counted before the base moves: afterwards the branch has nothing its base lacks.
   const delta = await git.mergeDelta(project, feature)
   const down = await bringBaseDown(project, pr.baseBranch)
+  // The review summary went up inside the request: nothing is committed on this machine's base.
   await finishShipped(ctx, project, feature, {
     target: pr.baseBranch,
     sha: mergeSha,
     delta,
     pullRequest: { number: pr.number, url: pr.url },
-    record: down.holds,
+    record: false,
   })
   return down.note ? [down.note] : []
 }

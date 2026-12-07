@@ -406,7 +406,7 @@ posix('a feature with no epic', () => {
     expect(after.unpushed).toBe(0)
     expect(await remoteSha(feature.branch)).toBe(await sha(feature.branch))
     expect(requests()[0]?.pushedSha).toBe(await sha(feature.branch))
-    expect(eventsOf(PULL_REQUEST_UPDATED).map((e) => (e.data as { commits: number }).commits)).toEqual([2])
+    expect(eventsOf(PULL_REQUEST_UPDATED).map((e) => (e.data as { commits: number }).commits)).toEqual([3]) // the two, and the review summary's own
   })
 
   it('ships the feature when the request is found merged, and brings main down', async () => {
@@ -431,6 +431,48 @@ posix('a feature with no epic', () => {
     expect(existsSync(worktreeDir(project.id, feature.slug))).toBe(false)
   }, 20_000)
 
+  it('carries the review summary inside the request, so main here ends exactly at origin after a merge or a squash', async () => {
+    for (const how of ['merge', 'squash'] as const) {
+      const feature = await loneFeature(how === 'merge' ? 'Export CSV' : 'Import CSV')
+      const folder = worktreeDir(project.id, feature.slug)
+      const brief = `docs/features/${feature.slug}/brief.md`
+      // The human's uncommitted edit to another file stays as it is.
+      writeFileSync(join(folder, 'draft.txt'), 'mine\n')
+      const view = await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: feature.title, body: 'b', media: false, credit: true })
+
+      expect(await simpleGit(origin).raw(['show', `${feature.branch}:${brief}`])).toContain('## Review summary')
+      expect(await remoteSha(feature.branch)).toBe(await sha(feature.branch))
+      expect(view.unpushed).toBe(0)
+      expect(readFileSync(join(folder, 'draft.txt'), 'utf8')).toBe('mine\n')
+      expect((await simpleGit(folder).status()).not_added).toEqual(['draft.txt'])
+      // A second click with nothing new pushes nothing and commits nothing.
+      const before = await sha(feature.branch)
+      await caller().pullRequest.update({ id: view.id })
+      expect(await sha(feature.branch)).toBe(before)
+
+      const merged = await mergeOnGitHub(view.number, feature.branch, 'main', how)
+      await check(ctx, project.id)
+      await allCleanupsDone()
+
+      expect(await sha('main')).toBe(merged)
+      expect(await sha('main')).toBe(await remoteSha('main'))
+      const text = await g.raw(['show', `main:${brief}`])
+      expect(text.match(/^## Review summary$/gm)).toHaveLength(1)
+      expect(eventsOf('feature.shipped').at(-1)?.data).toMatchObject({ outcome: brief, reviewSummary: expect.stringContaining('## Review summary') })
+    }
+  }, 40_000)
+
+  it('pushes the summary again with newer commits on Update', async () => {
+    const feature = await loneFeature()
+    const folder = worktreeDir(project.id, feature.slug)
+    const view = await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: 'Export CSV', body: 'b', media: false, credit: true })
+    await commitIn(folder, 'more.txt', 'more\n')
+    await caller().pullRequest.update({ id: view.id })
+    const text = await simpleGit(origin).raw(['show', `${feature.branch}:docs/features/${feature.slug}/brief.md`])
+    expect(text.match(/^## Review summary$/gm)).toHaveLength(1)
+    expect(await remoteSha(feature.branch)).toBe(await sha(feature.branch))
+  })
+
   it('gives the merge back when the request is closed without merging', async () => {
     const feature = await loneFeature()
     await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: 'Export CSV', body: 'b', media: false, credit: true })
@@ -446,6 +488,10 @@ posix('a feature with no epic', () => {
     await allCleanupsDone()
     expect(local).toMatchObject({ ok: true })
     expect((await getFeatureFull(ctx, feature.id)).feature.status).toBe('shipped')
+    // The summary the request carried is replaced, not doubled.
+    const text = await g.raw(['show', `main:docs/features/${feature.slug}/brief.md`])
+    expect(text.match(/^## Review summary$/gm)).toHaveLength(1)
+    expect((await g.status()).isClean()).toBe(true)
   }, 20_000)
 
   it('leaves a request that is still open alone', async () => {

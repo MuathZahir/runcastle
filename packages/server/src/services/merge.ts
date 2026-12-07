@@ -123,7 +123,7 @@ export interface Landed {
   by?: string
   /** The pull request it merged through on GitHub, when it did not merge on this machine. */
   pullRequest?: { number: number; url: string }
-  /** False when `target` on this machine does not hold the work (a request merged on GitHub, the branch here not brought down): the review summary is not committed. */
+  /** False for a request merged on GitHub: the review summary travelled inside the request, so nothing is committed on this machine's base. */
   record?: boolean
 }
 
@@ -138,7 +138,14 @@ export interface Landed {
 export async function finishShipped(ctx: AppCtx, project: Project, feature: Feature, landed: Landed): Promise<void> {
   // `outcome.md` for an old-shape feature, `brief.md` (its `## Review summary`) for a one-file one.
   const promoted = await promoteOutcomeDoc(ctx, project, feature, landed.target, landed.delta, { commit: landed.record !== false })
-  const outcome = promoted.rel && (await git.headSha(project.repoPath, `${landed.target}:${promoted.rel}`)) ? promoted.rel : null
+  let outcome = promoted.rel && (await git.headSha(project.repoPath, `${landed.target}:${promoted.rel}`)) ? promoted.rel : null
+  if (landed.record === false) {
+    // Written on the feature's branch before it was pushed; here when the base came down.
+    const docs = featureDocsRel(feature.slug)
+    for (const rel of [`${docs}/outcome.md`, `${docs}/brief.md`]) {
+      if (!outcome && (await git.fileAtRef(project.repoPath, landed.target, rel).catch(() => null)) !== null) outcome = rel
+    }
+  }
   const shippedData: ShippedData = {
     base: landed.target,
     sha: landed.sha,
