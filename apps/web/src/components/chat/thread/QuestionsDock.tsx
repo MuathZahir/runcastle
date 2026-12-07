@@ -75,18 +75,21 @@ function settled(entries: Entry[]): string {
 export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onOpen: () => void; phone: boolean }) {
   const open = entries.filter(isOpen).length
   return (
+    // The raised ground is the wrapper's, so it stays solid: the button's own bare background and its see-through hover tint sit on top of it.
+    <span className="inline-flex rounded-full bg-surface-raised shadow-popover">
     <button
       type="button"
       onClick={onOpen}
       className={cx(
         BARE_BUTTON,
         TRANSITION,
-        'flex h-9 cursor-pointer items-center gap-2.5 rounded-full bg-surface-raised pr-2.5 pl-4 text-md shadow-popover hover:bg-fill-strong',
+        'flex h-9 cursor-pointer items-center gap-2.5 rounded-full pr-2.5 pl-4 text-md hover:bg-fill-strong',
       )}
     >
       {open ? <span className="text-text">{plural(open, 'question', 'questions')} for you</span> : <span className="text-text-secondary">{settled(entries)}</span>}
       {phone ? <IconChevronUp size={14} className="text-icon" /> : <Kbd>{`${MOD} ↑`}</Kbd>}
     </button>
+    </span>
   )
 }
 

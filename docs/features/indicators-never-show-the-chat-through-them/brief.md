@@ -30,3 +30,12 @@ A screenshot of the problem is at .runcastle-attachments/pnote_6xkeQ0UQa87W.png 
 Starts now, cut from main. Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+1. **Decided without you.** Two floating indicators let chat text through, both fixed by putting a solid `surface-raised` ground (with the popover shadow) on a wrapper around them: the "N questions for you" pill (its raised ground was overridden by the bare button background, and its hover tint is see-through) and the "Jump to the newest" button (a see-through hairline button). Alternative: a new solid button variant. Not chosen, to keep the change small beside the queue feature.
+2. **Decided without you.** Left alone: the toast stack, the routed popup, the drop-to-attach card and the annotation panel, which already wear `surface-raised`.
+
+## Build notes
+
+Only `QuestionPill` (a wrapper span) in `QuestionsDock.tsx` and the jump button in `ChatThread.tsx`; no key handling or state touched.

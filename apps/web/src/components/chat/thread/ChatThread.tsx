@@ -305,13 +305,15 @@ export function ChatThread({
         <div data-foot-fade className="absolute inset-x-0 top-0 bottom-0 bg-[linear-gradient(to_bottom,transparent_calc(100%-96px),var(--color-surface)_calc(100%-52px))]" />
         <div className="pointer-events-auto relative mx-auto w-full max-w-(--content-max)">
           {!atBottom && (
-            <IconButton
-              label="Jump to the newest"
-              icon={<IconChevronDown />}
-              variant="secondary"
-              onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })}
-              className="absolute -top-11 left-1/2 -translate-x-1/2 animate-pop-in"
-            />
+            // The wrapper is the solid ground; the button's own background is see-through.
+            <span className="absolute -top-11 left-1/2 inline-flex -translate-x-1/2 animate-pop-in rounded-md bg-surface-raised shadow-popover">
+              <IconButton
+                label="Jump to the newest"
+                icon={<IconChevronDown />}
+                variant="secondary"
+                onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })}
+              />
+            </span>
           )}
           {!centred && footer}
         </div>
