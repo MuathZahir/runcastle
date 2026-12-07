@@ -1,5 +1,5 @@
 /**
- * Captures the README's pictures from readme-shots.html: the seven screenshots
+ * Captures the README's pictures from readme-shots.html: the screenshots
  * in site/assets/screens, the banner (site/assets/readme-banner.png), and the
  * compare posts' WebPs (site/assets/posts), all from the app's own dev server.
  *
@@ -11,12 +11,14 @@
  * own Chromium when installed, else the newest one in the Playwright cache, else
  * `CHROME`.
  * `BASE` points it at another dev server. It serves the drive's sample app,
- * readme-shiplog.html, on 4600 itself. The app holds a live stream open, so it
+ * readme-shiplog.html, on 4600 itself; the same port stands in for the design
+ * pass-through (readme-shiplog-design.html) and serves the review's
+ * walkthrough, which it records first by playing that design's `?walk=1`. The app holds a live stream open, so it
  * waits on `load` and a settle time, never on the network going idle.
  */
 import { createServer } from 'node:http'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
@@ -25,12 +27,39 @@ const root = resolve(here, '../../..')
 const BASE = process.env.BASE ?? 'http://localhost:4513'
 const SCREENS = join(root, 'site/assets/screens')
 const SETTLE = 2500
+/** Where the review's walkthrough is paused: the tag being typed, its suggestions open. */
+const WALK_AT = 2.7
 
 /** What a person does on each shot before it is taken: the states behind a click. */
 const SHOTS = {
   tickets: async () => {},
+  // The sheet opens by itself on the first open question.
+  questions: async () => {},
+  // "Involve me in" sits in the feature's "⋯" menu; its levels open beside it.
+  involve: async (page) => {
+    await page.getByRole('button', { name: 'Feature actions' }).last().click()
+    await page.getByRole('menuitem', { name: /Involve me in/ }).click()
+    await page.waitForTimeout(500)
+  },
+  // The design the lead showed, opened from its card in the chat.
+  design: async (page) => {
+    await page.getByRole('button', { name: /^Open the design/ }).first().click()
+    await page.waitForTimeout(1500)
+  },
   build: async () => {},
-  review: async () => {},
+  // The package opened, its walkthrough in front, a moment in.
+  review: async (page) => {
+    await page.getByRole('button', { name: 'Open the review package' }).first().click()
+    await page.getByRole('button', { name: /^Walkthrough/ }).first().click()
+    await page.waitForTimeout(1200)
+    await page.evaluate(async (at) => {
+      const video = document.querySelector('video')
+      if (!video) return
+      video.pause()
+      video.currentTime = at
+      await new Promise((r) => video.addEventListener('seeked', r, { once: true }))
+    }, WALK_AT)
+  },
   'project-chat': async () => {},
   project: async (page) => {
     await page.getByRole('button', { name: /^Show the panel/ }).first().click()
@@ -52,16 +81,42 @@ const SHOTS = {
   },
 }
 
+/** Shots whose open menu would close if the pointer left it. */
+const HOLDS_POINTER = new Set(['involve'])
+
 /** The posts' pictures: a screenshot, scaled to 1840×1150. */
 const POSTS = { build: 'build', review: 'review', drive: 'drive' }
 
 const only = process.argv.slice(2)
 const wanted = (name) => only.length === 0 || only.includes(name)
 
-// The drive's app: shiplog, as one page.
-const shiplog = createServer((_, res) => {
+const tmp = mkdtempSync(join(tmpdir(), 'readme-shots-'))
+let walkthrough = null
+
+/** The video, with range requests, so the player can seek in it. */
+function sendVideo(req, res) {
+  if (!walkthrough) return void res.writeHead(404).end()
+  const size = statSync(walkthrough).size
+  const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range ?? '')
+  const body = readFileSync(walkthrough)
+  if (!range) {
+    res.writeHead(200, { 'content-type': 'video/webm', 'content-length': size, 'accept-ranges': 'bytes' })
+    return void res.end(body)
+  }
+  const start = Number(range[1] || 0)
+  const end = range[2] ? Number(range[2]) : size - 1
+  res.writeHead(206, { 'content-type': 'video/webm', 'content-length': end - start + 1, 'content-range': `bytes ${start}-${end}/${size}`, 'accept-ranges': 'bytes' })
+  res.end(body.subarray(start, end + 1))
+}
+
+// The drive's app (shiplog, as one page), the design pass-through's stand-in, and the walkthrough.
+const shiplog = createServer((req, res) => {
+  const path = new URL(req.url ?? '/', 'http://localhost').pathname
+  if (path === '/walkthrough.webm') return sendVideo(req, res)
+  if (path === '/__runcastle/ping') return void res.writeHead(200, { 'access-control-allow-origin': '*' }).end('ok')
+  const page = path.startsWith('/__runcastle/open/') || path === '/design' ? 'readme-shiplog-design.html' : 'readme-shiplog.html'
   res.writeHead(200, { 'content-type': 'text/html' })
-  res.end(readFileSync(join(here, 'readme-shiplog.html')))
+  res.end(readFileSync(join(here, page)))
 }).listen(4600)
 
 /** The newest Chromium the Playwright cache holds, for when playwright-core's own build is not downloaded. */
@@ -79,6 +134,17 @@ const own = chromium.executablePath()
 const executablePath = process.env.CHROME ?? (existsSync(own) ? undefined : cachedChrome())
 const browser = await chromium.launch(executablePath ? { executablePath } : {})
 try {
+  // The review's walkthrough: the tags design played through, recorded as a review pass would.
+  if (wanted('review')) {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark', recordVideo: { dir: tmp, size: { width: 1280, height: 800 } } })
+    const page = await context.newPage()
+    await page.goto('http://localhost:4600/design?walk=1', { waitUntil: 'load' })
+    await page.waitForTimeout(7500)
+    const video = page.video()
+    await context.close()
+    walkthrough = await video.path()
+  }
+
   for (const [name, act] of Object.entries(SHOTS)) {
     if (!wanted(name)) continue
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' })
@@ -86,7 +152,8 @@ try {
     await page.waitForTimeout(SETTLE)
     await act(page)
     await page.waitForTimeout(800)
-    await page.mouse.move(1, 899)
+    // The pointer out of the picture, except where it holds a menu open.
+    if (!HOLDS_POINTER.has(name)) await page.mouse.move(1, 899)
     await page.screenshot({ path: join(SCREENS, `${name}.png`) })
     console.log(`screens/${name}.png`)
     await page.close()
@@ -124,4 +191,5 @@ try {
 } finally {
   await browser.close()
   shiplog.close()
+  rmSync(tmp, { recursive: true, force: true })
 }
