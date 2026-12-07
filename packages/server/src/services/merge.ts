@@ -1,4 +1,4 @@
-import { AUTOSTART_FAILED, type DecidedWithoutYou, decidedWithoutYou, unresolvedMergeConflict } from '@runcastle/core'
+import { AUTOSTART_FAILED, type DecidedWithoutYou, decidedWithoutYou, type Feature, type Project, unresolvedMergeConflict } from '@runcastle/core'
 import { featureDocsRel, scenarioDataDir } from '@runcastle/core/paths'
 import { rm } from 'node:fs/promises'
 import type { AppCtx } from '../db/types'
@@ -10,6 +10,7 @@ import { retireShippedWorktree } from './feature-worktrees'
 import { requireNotDraft } from './features'
 import * as git from './git'
 import { promoteOutcomeDoc } from './outcome'
+import { refuseWhileRequestOpen } from './pull-request-rows'
 import { clearFeatureWaits } from './waits'
 import { deliverToLead } from './lead-delivery'
 import { announceMerge, type ShippedData } from './orchestrator-notify'
@@ -48,6 +49,9 @@ export async function mergeFeatureFlow(
 ): Promise<MergeFlowResult> {
   const feature = getFeatureRow(ctx, featureId)
   requireNotDraft(feature)
+  // An open pull request has taken this work over (open-a-pull-request-instead-of-merging decision 1):
+  // the Merge button, `merge_feature` and the automatic merge at "Nothing" all pass here.
+  refuseWhileRequestOpen(ctx, featureId)
   const project = projectForFeature(ctx, feature)
   const owner = { featureId }
   // A merge already running answers this click with a refusal, never a second merge.
@@ -104,61 +108,88 @@ export async function mergeFeatureFlow(
     step('Writing the outcome…')
     // The merge commit, read before the outcome doc commits on top of it.
     const sha = (await git.headSha(project.repoPath, res.target)) ?? null
-    // `outcome.md` for an old-shape feature, `brief.md` (its `## Review summary`) for a one-file one.
-    const promoted = await promoteOutcomeDoc(ctx, project, feature, res.target, delta)
-    const outcome = promoted.rel && (await git.headSha(project.repoPath, `${res.target}:${promoted.rel}`)) ? promoted.rel : null
-    const shippedData: ShippedData = {
-      base: res.target,
-      sha,
-      outcome,
-      mergedBy: opts.by ?? null,
-      reviewSummary: promoted.summary,
-      decidedWithoutYou: await mergedDecisions(project.repoPath, res.target, feature.slug),
-    }
-    const shipped = emit(ctx, featureId, {
-      type: 'feature.shipped',
-      message: `merged to ${res.target}`,
-      data: shippedData,
-    })
-    setFeatureStatus(ctx, featureId, 'shipped')
-    clearFeatureWaits(ctx, featureId)
-    // Everything below runs after the click is answered, in this order.
-    void cleanUpInBackground(ctx, owner, [
-      {
-        step: 'Starting the features waiting on it…',
-        run: async () => {
-          // Best-effort: the merge has landed, so a start that fails is an event on
-          // the dependent (startUpNextDependents records them), never a failed ship.
-          try {
-            await startUpNextDependents(ctx, getFeatureRow(ctx, featureId))
-          } catch (err) {
-            emit(ctx, featureId, {
-              type: AUTOSTART_FAILED,
-              message: `couldn't start up-next dependents: ${err instanceof Error ? err.message : String(err)}`,
-            })
-          }
-          // After the up-next starts, so the epic's news lists them as in progress (decision 5).
-          announceMerge(ctx, shipped.id)
-        },
-      },
-      // Before the worktree goes: the design server runs inside it.
-      { step: 'Stopping the design server…', run: () => stopDesignServer(ctx, featureId, 'shipped') },
-      // A shipped feature's workers go: each keeps a whole copy of the repo (interactive-workers decision 18).
-      { step: 'Removing workers…', run: () => removeFeatureWorkers(ctx, featureId, 'merged') },
-      // The feature's scenario data leaves with it. Best-effort: a stray copy is
-      // harmless, and the merge has landed.
-      {
-        step: 'Removing scenario data…',
-        run: async () => {
-          await rm(scenarioDataDir(featureId), { recursive: true, force: true }).catch(() => undefined)
-        },
-      },
-      // Last, and best-effort: the merge has landed, so a worktree that will
-      // not go is reported by an event, never by failing the ship.
-      { step: 'Removing the feature folder…', run: () => retireShippedWorktree(ctx, project, feature) },
-    ])
+    await finishShipped(ctx, project, feature, { target: res.target, sha, delta, by: opts.by })
     return { ok: true, base: res.target, files: [], sha }
   })
+}
+
+/** How a feature's work reached its base: where, at which commit, how much, and by whom. */
+export interface Landed {
+  target: string
+  /** The merge commit, when it could be read. */
+  sha: string | null
+  delta: { commits?: number; files?: number }
+  /** See {@link mergeFeatureFlow}'s `opts.by`; absent: the human. */
+  by?: string
+  /** The pull request it merged through on GitHub, when it did not merge on this machine. */
+  pullRequest?: { number: number; url: string }
+  /** False when `target` on this machine does not hold the work (a request merged on GitHub, the branch here not brought down): the review summary is not committed. */
+  record?: boolean
+}
+
+/**
+ * Where every merge of a feature ends, on this machine or through a pull
+ * request merged on GitHub (open-a-pull-request-instead-of-merging decision
+ * 1): the review summary written into the base, `feature.shipped`, the
+ * feature marked shipped, its waits cleared, and then, after the answer, the
+ * features waiting on it started, its epic told, its design server, workers,
+ * scenario data and folder removed.
+ */
+export async function finishShipped(ctx: AppCtx, project: Project, feature: Feature, landed: Landed): Promise<void> {
+  // `outcome.md` for an old-shape feature, `brief.md` (its `## Review summary`) for a one-file one.
+  const promoted = await promoteOutcomeDoc(ctx, project, feature, landed.target, landed.delta, { commit: landed.record !== false })
+  const outcome = promoted.rel && (await git.headSha(project.repoPath, `${landed.target}:${promoted.rel}`)) ? promoted.rel : null
+  const shippedData: ShippedData = {
+    base: landed.target,
+    sha: landed.sha,
+    outcome,
+    mergedBy: landed.by ?? null,
+    reviewSummary: promoted.summary,
+    decidedWithoutYou: await mergedDecisions(project.repoPath, landed.target, feature.slug),
+    ...(landed.pullRequest ? { pullRequest: landed.pullRequest } : {}),
+  }
+  const shipped = emit(ctx, feature.id, {
+    type: 'feature.shipped',
+    message: `merged to ${landed.target}`,
+    data: shippedData,
+  })
+  setFeatureStatus(ctx, feature.id, 'shipped')
+  clearFeatureWaits(ctx, feature.id)
+  // Everything below runs after the click is answered, in this order.
+  void cleanUpInBackground(ctx, { featureId: feature.id }, [
+    {
+      step: 'Starting the features waiting on it…',
+      run: async () => {
+        // Best-effort: the merge has landed, so a start that fails is an event on
+        // the dependent (startUpNextDependents records them), never a failed ship.
+        try {
+          await startUpNextDependents(ctx, getFeatureRow(ctx, feature.id))
+        } catch (err) {
+          emit(ctx, feature.id, {
+            type: AUTOSTART_FAILED,
+            message: `couldn't start up-next dependents: ${err instanceof Error ? err.message : String(err)}`,
+          })
+        }
+        // After the up-next starts, so the epic's news lists them as in progress (decision 5).
+        announceMerge(ctx, shipped.id)
+      },
+    },
+    // Before the worktree goes: the design server runs inside it.
+    { step: 'Stopping the design server…', run: () => stopDesignServer(ctx, feature.id, 'shipped') },
+    // A shipped feature's workers go: each keeps a whole copy of the repo (interactive-workers decision 18).
+    { step: 'Removing workers…', run: () => removeFeatureWorkers(ctx, feature.id, 'merged') },
+    // The feature's scenario data leaves with it. Best-effort: a stray copy is
+    // harmless, and the merge has landed.
+    {
+      step: 'Removing scenario data…',
+      run: async () => {
+        await rm(scenarioDataDir(feature.id), { recursive: true, force: true }).catch(() => undefined)
+      },
+    },
+    // Last, and best-effort: the merge has landed, so a worktree that will
+    // not go is reported by an event, never by failing the ship.
+    { step: 'Removing the feature folder…', run: () => retireShippedWorktree(ctx, project, feature) },
+  ])
 }
 
 /**

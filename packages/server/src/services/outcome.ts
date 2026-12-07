@@ -208,6 +208,8 @@ export interface PromotedOutcome {
 export async function promoteOutcomeDoc(
   ctx: AppCtx, project: Project, feature: Feature, target: string,
   delta: { commits?: number; files?: number },
+  /** `commit: false` composes the summary and writes nothing: `target` on this machine does not hold the feature (its pull request merged on GitHub and the branch here could not be brought down). */
+  opts: { commit?: boolean } = {},
 ): Promise<PromotedOutcome> {
   let summary: string | null = null
   try {
@@ -227,6 +229,7 @@ export async function promoteOutcomeDoc(
     }
     const composed = composeReviewSummary(outcomeInput)
     summary = composed
+    if (opts.commit === false) return { rel: null, summary }
     // An epic's feature records its outcome in the epic's folder, which holds the epic's branch.
     const rel = await git.inCheckoutOf(project.repoPath, target, async (root) => {
       const docsRel = featureDocsRel(feature.slug)

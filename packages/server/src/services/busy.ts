@@ -15,7 +15,7 @@ import { emit, emitForSession } from './events'
  */
 
 /** A feature's id, or an epic's thread id. */
-type Owner = { featureId: string } | { threadId: string }
+export type Owner = { featureId: string } | { threadId: string }
 
 const notes = new Map<string, Busy>()
 const cleanups = new Map<string, Promise<void>>()
