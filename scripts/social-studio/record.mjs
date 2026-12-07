@@ -91,9 +91,10 @@ export async function film({ clip, format, work }) {
   mkdirSync(join(work, 'frames'), { recursive: true })
   const cdp = await context.newCDPSession(page)
 
-  const touch = f.touch ?? format === 'tall'
+  // Taps or the mouse: a clip that cuts from one screen to another may switch (`stage.shot`).
+  let touch = f.touch ?? format === 'tall'
   const cur = { x: f.w * 0.62, y: f.h * 0.5, scale: 1, shown: false, press: 0 }
-  const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [] }
+  const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [], shots: [] }
   let tweens = []
   let frames = 0
 
@@ -239,6 +240,19 @@ export async function film({ clip, format, work }) {
     },
     /** The line of words above the app from now on, until the next one (`null` clears it). */
     caption: (text) => void track.captions.push({ f: frames, text }),
+    /**
+     * Cut to another shot from this frame on (the phone clip cuts from the
+     * desktop to the phone): `touch` films taps from here, or the mouse, and
+     * `phone`, an element, is the only part of the picture the composition
+     * shows, in a phone-shaped frame (remotion/Clip.tsx). The camera starts
+     * the shot where the last zoom asked, with no move across the cut.
+     */
+    async shot({ touch: taps = touch, phone } = {}) {
+      touch = taps
+      cur.shown = false
+      cur.press = 0
+      track.shots.push({ f: frames, touch, phone: phone ? await box(phone) : null })
+    },
     hideCursor: () => (cur.shown = false),
   }
 
