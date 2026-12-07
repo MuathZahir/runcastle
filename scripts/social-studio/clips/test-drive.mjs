@@ -62,10 +62,11 @@ export default {
     const flag = (key) => () => app.evaluate((k) => !!window.__clip[k], key)
 
     await app.evaluate(() => window.__clip.start())
-    await stage.until(flag('done'))
-    await stage.wait(700)
-    stage.caption('tests')
+    // The caption is up while the review's result arrives, so the opening has words too.
     await stage.wait(500)
+    stage.caption('tests')
+    await stage.until(flag('done'))
+    await stage.wait(900)
     await stage.zoom(card, { z: tall ? 1.35 : 1.6, at: { x: 0.5, y: 0.3 } })
     await stage.wait(2600)
 
@@ -75,15 +76,19 @@ export default {
     await stage.wait(2200)
 
     stage.caption('click')
-    await stage.click(drive)
+    // Out before the click, so the camera is still when the drive view appears.
     await stage.zoom(null)
-    await stage.until(shows('Running 0 credits left'))
-    await stage.wait(900)
+    await stage.wait(500)
+    await stage.click(drive)
     // In the narrow window the notes rail covers the app: fold it while the scenario sets up.
     if (tall) {
-      await stage.click(app.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Close' }))
+      const notes = app.getByRole('complementary', { name: 'Notes' })
+      await stage.until(() => notes.isVisible())
       await stage.wait(300)
+      await stage.click(notes.getByRole('button', { name: 'Close' }))
     }
+    await stage.until(shows('Running 0 credits left'))
+    await stage.wait(900)
     await stage.until(flag('landed'))
     await stage.wait(1000)
     stage.hideCursor()

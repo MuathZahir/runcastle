@@ -157,7 +157,7 @@ function App({ scene, g, u }: { scene: OldWayTestDriveScene; g: number; u: numbe
       <div style={{ ...card, width: '76%', maxWidth: 760 * u }}>
         <div style={{ padding: `${14 * u}px ${16 * u}px`, borderRadius: 10 * u, border: `${1.5 * u}px solid #c9ced4`, fontSize: 24 * u, color: '#1f2328' }}>a fox reading a newspaper</div>
         {button('Generate', down)}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 * u, minHeight: 240 * u }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 * u, minHeight: 240 * u, alignItems: 'start', alignContent: 'start' }}>
           {pics.map((n) => (
             <div key={n} style={{ aspectRatio: '1', borderRadius: 10 * u, background: `linear-gradient(135deg, hsl(${HUES[n % HUES.length]} 55% 70%), hsl(${HUES[(n + 3) % HUES.length]} 50% 52%))` }} />
           ))}
