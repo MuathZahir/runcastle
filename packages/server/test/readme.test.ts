@@ -64,16 +64,16 @@ describe('README for strangers', () => {
     expect(README).toContain('DO_NOT_TRACK')
   })
 
-  it('tells the loop in the four stages the app shows', () => {
-    for (const stage of ['Planning', 'Build', 'Review', 'Shipped']) {
-      expect(README).toContain(`**${stage}**`)
+  it('names the four "Involve me in" levels, not the retired stages', () => {
+    for (const level of ['Everything', 'Designs and result', 'Result only', 'Nothing']) {
+      expect(README).toContain(`**${level}**`)
     }
-    expect(README).not.toMatch(/six phases|ideation/i)
+    expect(README).not.toMatch(/six phases|ideation|four stages/i)
   })
 
-  it('lists prerequisites in two tiers: to run, and before the first round', () => {
+  it('lists prerequisites in two tiers: to run, and before the first build', () => {
     expect(README).toMatch(/to run runcastle/i)
-    expect(README).toMatch(/before your first round/i)
+    expect(README).toMatch(/before the first build/i)
   })
 
   it('says runcastle opens the browser, and how to skip it', () => {
