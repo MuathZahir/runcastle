@@ -76,3 +76,19 @@ Also: `runcastle demo` was dropped from this epic on 2026-12-07, so there is no 
 **Decision:** The catch-up has no line counting waiting questions. It is only the list of what merged while the human was away, so it shows only when something merged.
 **Why:** The "Questions waiting" card in the sidebar's foot (and under Portfolio Home's header) already does that job; a second copy inches away would be clutter. The human picked "Drop the line" over keeping it.
 Supersedes: the questions line in 2.
+
+### 5. Only the click clears it
+**Decision:** The catch-up stays, across visits, until the human clicks "Mark caught up". Opening or leaving the home screen does not clear it.
+**Why:** The point is not to miss a merge, and one click is cheap. The human picked "Only the click" over clearing it once seen.
+
+### 6. Pull requests merged on GitHub are in the list
+**Decision:** A feature whose pull request was merged on GitHub while the human was away is listed with the self-merges. Its line names the request's number and links to it, in place of the undo command. Merges the human clicked, or asked an epic for, are left out.
+**Why:** A teammate's merge would otherwise go unmentioned. The human picked "Include them" over self-merges only.
+
+## Build notes
+
+The list is read from the `feature.shipped` events the merge already writes, after a per-project "caught up" time stored on the project row. A new column holds it; the upgrade sets every project's to the upgrade's moment and a newly opened project's to its opening, so nothing from before shows. "Mark caught up" on a project's home sets that project's time; on Portfolio Home it sets every open project's. It emits a project event, so the screens refresh at once.
+
+Tests sit at the service (which merges show, the cursor, both kinds of merge) and the component (lines, opening one, the copy, nothing when empty).
+
+Left out: an epic's own pull request merged on GitHub (`epic.merged_to_main`); the brief and the question were about features.
