@@ -60,3 +60,7 @@ Involve me in: Everything
 ### 1. An open pull request takes over for that work
 **Decision:** While a pull request is open for some work, the local merge is hidden for it. When the request merges on GitHub, runcastle brings the base branch down and finishes as a local merge does (shipped, review summary, cleanup; an epic's "Complete" closes the epic then, not when the request opens). If the request is closed unmerged, the merge button and the pull request option come back. New commits while it is open are offered as "Update pull request", one click per push.
 **Why:** The human picked "Request takes over" over keeping both available, so the same work cannot land by two routes.
+
+### 2. What the description holds
+**Decision:** Top to bottom: what it does and why (the feature's one-liner and purpose); how it was checked (the review's verdict in one line, the checks that ran, each scenario the reviewer drove with its screenshots inline); a link to the walkthrough video when there is one; found and fixed (the review's defects and what fixed each, left out when none); and the credit line "Built & verified with runcastle" with a link, on by default, with a checkbox that remembers the choice. No file list of what changed, no decisions list, no "Decided without you".
+**Why:** The human accepted this list, credit line included. GitHub already shows the diff, and the decisions read as internal notes.
