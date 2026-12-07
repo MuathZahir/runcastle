@@ -104,3 +104,14 @@ Involve me in: Everything
 **Known gaps.** The description has no "checks that ran" line, because runcastle keeps no record of them. github.com only, not GitHub Enterprise.
 
 **Left out.** Requests for a feature going into its epic's branch, other hosts, any copied-text fallback, merging on GitHub for the human.
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 19 commits · 65 files
+
+### Review · drive review
+
+- Outcome: queued
+
+- No findings
