@@ -6,8 +6,9 @@ import { listItem } from '../test/fixtures'
 /**
  * The questions clip's sample (clip-questions.tsx): inkwell, a small notes
  * app, whose feature "Notes export to PDF" has its agent at work. The agent
- * pushes three questions while it keeps working; the human answers each in
- * the questions sheet; the agent finishes. Every name, file and line here is
+ * pushes two questions while it keeps working, and each answer brings one
+ * more that follows from it; the human answers each in the questions sheet;
+ * the agent says it will build. Every name, file and line here is
  * made up. The question wording is the questions-waiting scenario's
  * (.runcastle/scenarios/chat/questions-waiting.ts).
  *
@@ -28,7 +29,7 @@ export const PDF = { id: 'feat_pdf', slug: 'notes-export-to-pdf', title: 'Notes 
 export const LEAD = 'pdf_main'
 
 // ---------------------------------------------------------------------------
-// The three questions.
+// The questions.
 
 export const Q_LONG: PushedQuestion = {
   id: 'q_long',
@@ -53,15 +54,27 @@ export const Q_SIZE: PushedQuestion = {
   ],
 }
 
-export const Q_NAME: PushedQuestion = {
-  id: 'q_name',
-  title: 'File name',
-  question: 'What should the exported file be called?',
-  context: 'People find a file again by its title.',
-  pick: { answer: "The note's title" },
+/** Asked only once long notes are refused: it follows from that answer. */
+export const Q_TOLD: PushedQuestion = {
+  id: 'q_told',
+  title: 'Refused notes',
+  question: 'You refuse notes over 200 pages. What should the writer see?',
+  context: 'This follows from your last answer. Without a message, the export just fails.',
+  pick: { answer: 'A plain error' },
 }
 
-export const QUESTIONS = [Q_LONG, Q_SIZE, Q_NAME]
+/** Asked only once the page size is fixed: it follows from that answer. */
+export const Q_TABLES: PushedQuestion = {
+  id: 'q_tables',
+  title: 'Wide tables',
+  question: 'With A4 only, what should happen to wide tables?',
+  context: 'This follows from your last answer. A4 is narrower than Letter, and a few notes hold wide tables.',
+  pick: { answer: 'Shrink them to fit' },
+  options: [{ label: 'Shrink them to fit' }, { label: 'Turn the page sideways' }],
+}
+
+/** Every question of the clip, in the order they arrive. */
+export const QUESTIONS = [Q_LONG, Q_SIZE, Q_TOLD, Q_TABLES]
 
 // ---------------------------------------------------------------------------
 // The timeline.
@@ -109,16 +122,17 @@ export interface Beat {
 /** What the agent says once every question is answered; the clip waits for it. */
 export const CLOSING_LINE = "Alright, I'll start building this."
 
-/** What the clip types as its own answer to the third question. */
-export const TYPED_ANSWER = 'Note title and date'
+/** What the clip types as its own answer to the first follow-up question. */
+export const TYPED_ANSWER = 'A tip to split the note'
 
 /**
  * The clip, in time order. The agent is still finding its way around (reads
- * and test runs, no edits) when its three questions arrive close together
- * (1.9s, 3.5s, 5s), so they queue up while the first is being read and the
- * clip can answer them back to back. Work rows run on to 26s, so a slow answer
- * never leaves the agent idle. Once the last answer is in, the agent says it
- * will build, and starts.
+ * and test runs, no edits) when its first two questions arrive close together
+ * (1.9s, 3.5s), so they queue up while the first is being read. Each of those
+ * two answers brings a new question that follows from it ({@link FOLLOW_UPS}),
+ * so the queue grows as it is answered. Work rows run on to 26s, so a slow
+ * answer never leaves the agent idle. Once the last answer is in, the agent
+ * says it will build, and starts.
  */
 export const TIMELINE: Beat[] = [
   { at: 400, event: say('Notes already render to HTML on the server, so the PDF can print that same page.') },
@@ -130,7 +144,6 @@ export const TIMELINE: Beat[] = [
   { at: 3500, event: ask(Q_SIZE) },
   { at: 3900, event: tool('read', 'Read src/server/routes.ts') },
   { at: 4500, event: run('c_r2', 'bun test src/server') },
-  { at: 5000, event: ask(Q_NAME) },
   { at: 5700, event: ran('c_r2') },
   { at: 6300, event: tool('read', 'Read src/app/print.css') },
   { at: 7000, event: say('There is a print stylesheet already. I can reuse it.') },
@@ -155,6 +168,16 @@ export const TIMELINE: Beat[] = [
   { from: 'answers', at: 3200, event: ran('c_f1') },
   { from: 'answers', at: 3700, event: edit('src/server/routes.ts', 18, 1) },
   { from: 'answers', at: 4400, event: run('c_f2', 'bun run typecheck') },
+]
+
+/**
+ * The questions an answer brings: `at` milliseconds after the human answers
+ * `after`, the agent asks the one that follows from it. Each lands while
+ * another question is still open, so the sheet never closes in between.
+ */
+export const FOLLOW_UPS: Array<{ after: string; at: number; event: ThreadEventBody }> = [
+  { after: Q_LONG.id, at: 700, event: ask(Q_TOLD) },
+  { after: Q_SIZE.id, at: 700, event: ask(Q_TABLES) },
 ]
 
 // ---------------------------------------------------------------------------

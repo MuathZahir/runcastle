@@ -18,6 +18,7 @@ import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-
 import { PROJECT_ID, project, withShell } from '../../../.runcastle/preview/shell-fakes'
 import { installClipEventSource, pushSignals } from './clip-questions-stream'
 import {
+  FOLLOW_UPS,
   LEAD,
   MODELS,
   OPENING,
@@ -147,6 +148,8 @@ function answerQuestion(input: unknown): { changed: boolean; delivered: boolean 
   const { questionId, answer } = input as { questionId: string; answer: QuestionAnswer }
   const before = folded().questions.find((q) => q.id === questionId)
   if (!before) throw new Error('that question is gone')
+  // The first answer to a question brings the ones that follow from it.
+  if (!before.answer) for (const next of FOLLOW_UPS) if (next.after === questionId) pending.push(setTimeout(() => append(next.event), next.at))
   setTimeout(() => {
     append({ type: 'question_answered', id: questionId, answer, ...(before.answer ? { changed: true } : {}) })
     append({

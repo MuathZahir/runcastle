@@ -1,17 +1,18 @@
 /**
  * "Questions arrive while the agent works". The point: with other tools you
  * answer one question, wait for the next, and drift off; here the questions
- * queue up while the agent keeps working, and you answer them back to back.
+ * are a queue: as you answer one, new ones that follow from your answer come
+ * in, so you keep going with no wait until nothing is left.
  *
  * A card asks the question, then the old way is acted out in a drawn chat and
- * a drawn feed (remotion/OldWay.tsx), then the app: three questions pile up in
- * the message box's place ("1 of 3") and are answered with one key, one choice
- * and a few typed words, with no wait between them, and the agent says it will
- * build. Filmed on apps/web/preview/clip-questions.html, whose timeline
- * (clip-questions-data.ts TIMELINE) sets when each question arrives: 1.9s,
- * 3.5s and 5s after the start.
+ * a drawn feed (remotion/OldWay.tsx), then the app: two questions wait in the
+ * message box's place ("1 of 2"), each answer brings one more ("2 of 3",
+ * "3 of 4"), and the agent says it will build once all four are answered.
+ * Filmed on apps/web/preview/clip-questions.html, whose data file
+ * (clip-questions-data.ts) sets when each question arrives: TIMELINE for the
+ * first two, FOLLOW_UPS for the ones an answer brings.
  */
-/** The three questions, as the other agent asks them one at a time: the same ones the app's sample asks. */
+/** The first two questions, as the other agent asks them one at a time: the same ones the app's sample asks. */
 const OLD_WAY = {
   scene: 'old-way',
   rounds: [
@@ -45,9 +46,10 @@ export default {
   ],
   /** The line above the app at each moment the run names. */
   captions: {
-    queue: 'In runcastle, the questions queue up.',
-    working: 'The agent keeps working. Nobody waits.',
-    answer: 'Answer them all in one go.',
+    queue: 'In runcastle, questions come in a queue.',
+    working: 'The agent keeps working while you answer.',
+    more: 'Each answer brings the next question.',
+    flow: 'No waiting. You keep going until none are left.',
     build: 'Then it builds. No hour lost.',
   },
   outro: { line: 'Stop wasting hours doomscrolling.' },
@@ -72,39 +74,42 @@ export default {
       await stage.zoom(sheet, { z: 1.5, at: { x: 0.5, y: 0.2 } })
       await stage.moveTo(field, { at: { x: 0.72, y: 0.5 }, ms: 1200 })
     }
-    // The other two arrive while the first is being read.
-    await stage.until(shows('1 of 3'))
+    // The second arrives while the first is being read.
+    await stage.until(shows('1 of 2'))
     await stage.wait(300)
     stage.caption('working')
-    await stage.wait(1900)
-    stage.caption('answer')
-    await stage.wait(500)
+    await stage.wait(1700)
 
-    if (tall) {
-      await stage.click(app.getByRole('button', { name: 'Accept the recommendation' }))
-      await stage.until(shows('page size'))
-      await stage.wait(1200)
-      await stage.click(app.getByRole('button', { name: '2 Always A4' }))
-      await stage.until(shows('be called'))
-      await stage.wait(1000)
-      await stage.click(field)
-      await stage.wait(300)
-      await stage.type('Note title and date')
-      await stage.wait(450)
-      await stage.click(app.getByRole('button', { name: 'Send your answer' }))
-    } else {
-      await stage.press('Enter')
-      await stage.until(shows('page size'))
-      await stage.wait(1100)
+    // Each of the first two answers brings a new question: the count grows as it is answered.
+    if (tall) await stage.click(app.getByRole('button', { name: 'Accept the recommendation' }))
+    else await stage.press('Enter')
+    await stage.until(shows('page size'))
+    await stage.until(shows('2 of 3'))
+    stage.caption('more')
+    await stage.wait(1700)
+    if (tall) await stage.click(app.getByRole('button', { name: '2 Always A4' }))
+    else {
       await stage.press('2', { label: ['2'] })
       await stage.wait(400)
       await stage.press('Enter')
-      await stage.until(shows('be called'))
-      await stage.wait(800)
-      await stage.type('Note title and date')
-      await stage.wait(450)
-      await stage.press('Enter')
     }
+    await stage.until(shows('writer see'))
+    await stage.until(shows('3 of 4'))
+    await stage.wait(500)
+    stage.caption('flow')
+    await stage.wait(500)
+    if (tall) {
+      await stage.click(field)
+      await stage.wait(300)
+    }
+    await stage.type('A tip to split the note')
+    await stage.wait(450)
+    if (tall) await stage.click(app.getByRole('button', { name: 'Send your answer' }))
+    else await stage.press('Enter')
+    await stage.until(shows('wide tables'))
+    await stage.wait(1100)
+    if (tall) await stage.click(app.getByRole('button', { name: 'Accept the recommendation' }))
+    else await stage.press('Enter')
     await stage.wait(600)
     stage.hideCursor()
     await stage.zoom(null)
