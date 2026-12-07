@@ -64,3 +64,7 @@ Involve me in: Everything
 ### 2. What the description holds
 **Decision:** Top to bottom: what it does and why (the feature's one-liner and purpose); how it was checked (the review's verdict in one line, the checks that ran, each scenario the reviewer drove with its screenshots inline); a link to the walkthrough video when there is one; found and fixed (the review's defects and what fixed each, left out when none); and the credit line "Built & verified with runcastle" with a link, on by default, with a checkbox that remembers the choice. No file list of what changed, no decisions list, no "Decided without you".
 **Why:** The human accepted this list, credit line included. GitHub already shows the diff, and the decisions read as internal notes.
+
+### 3. A dialog with editable text before sending
+**Decision:** "Open pull request" opens a dialog with the title and description filled in and editable, a preview of how it renders, the branch it targets, and the checkboxes (screenshots, credit line). The button in the dialog then pushes and creates the request.
+**Why:** The human picked this over opening straight away and editing on GitHub. The request is visible to reviewers the moment it opens, and the dialog is the one place to see what gets pushed first.
