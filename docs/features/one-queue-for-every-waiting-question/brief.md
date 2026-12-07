@@ -45,12 +45,12 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 - **The queue is a full page, not an overlay** (2026-12-07). Their words: "I would like it to be a full page. Not an overlay..". In a project it fills the main area with the sidebar beside it; from Portfolio Home it takes the place of the project cards.
 - **A chat's questions open in a side panel, like the Design tab** (2026-12-07). Their note, relayed by the epic: the questions box "takes a very large amount of vertical space ... Do we try a dedicated question queue page? ... Or maybe open the tab like the design tab". Folding the background was turned down: "most of the time I would be expanding the "Show all" so it's practically just adding an extra keypress for no reason". Their answer to the panel: "1". In the chat the tall box becomes one slim line that opens the panel; on a phone the line opens the questions page, narrowed to that chat.
 - **A question stands on its own** (2026-12-07). Their words: "I feel like sometimes in the question, the agent references something in the chat. For example "I gave the reasons in the chat" which could be annoying." The agents' guidance for asking changes so a question never points back at the chat.
+- **A question can carry pictures and files, in this feature** (2026-12-07). Their words: "I feel like this body text in the question should be like the chat exactly, so anything can be embedded (images, etc..)". Asked whether it comes here or as its own feature; their answer: "You can do it yourself, I don't think it's that big of a deal, is it?". The asking step takes files the way the chat shows them, and each shows as the chat's own card in the question.
 
 ## Open
 
 - The questions page's design (the page, sidebar line, projects page line, phone): shown again as `preview/question-queue.html` after the full-page change, waiting for their yes.
 - The side panel's design: to add to the design page.
-- "this body text in the question should be like the chat exactly, so anything can be embedded (images, etc..)": asked whether pictures and files in a question come in this feature.
 
 ## Build notes
 
