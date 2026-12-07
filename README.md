@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="site/assets/readme-banner.png" alt="runcastle. Stop babysitting your coding agents. Talk an idea through once, get back a branch to test drive. Claude Code or Codex builds it unattended. The stages of a feature stand on top of the runcastle workspace." width="100%" />
+  <img src="site/assets/readme-banner.png" alt="runcastle. Stop babysitting your coding agents. An opinionated, local-first workspace for Claude Code and Codex. Under it, a feature's chat where the agent keeps working while its questions wait in a sheet in place of the message box." width="100%" />
 </p>
 
 <p align="center">
@@ -10,15 +10,13 @@
 </p>
 
 <p align="center">
-  <b>Idea in, merged branch out. On your machine, in your repo.</b>
+  <b>An opinionated, local-first workspace for Claude Code and Codex that ends agent babysitting.</b>
 </p>
 
 <p align="center">
   <a href="https://runcastle.dev">Website</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#install">Install</a>
-  &nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="#the-loop">The loop</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="#on-your-phone">On your phone</a>
   &nbsp;&nbsp;·&nbsp;&nbsp;
@@ -31,25 +29,72 @@
 
 ---
 
-Every feature you build gets its own chat, its own branch and its own memory,
-and moves through four stages: **Planning, Build, Review, Shipped**. You talk
-the idea through with its agent until there is a plan and a set of tickets.
-Once you say yes to the plan, rounds of workers build those tickets on
-the feature's branch while you are elsewhere. You test drive the result and
-merge.
+Talk a feature through with its agent once. It builds it, reviews it and test
+drives it while you work on something else; you try the branch and merge.
 
-Everything between your yes and the merge runs without you, so several features
-move at once and the sidebar only flags the ones actually waiting on you.
+**300+ features of runcastle were built with runcastle.** Each one's brief and
+decisions are in [`docs/features/`](docs/features/).
 
-It runs entirely on your machine: a Bun server plus a browser UI at
-`http://localhost:4512`. There is no runcastle account and no hosted backend.
+No runcastle account and no hosted backend: it runs on your machine and uses
+the Claude Code or Codex login you already have.
+
+Source-available under [FSL-1.1-ALv2](LICENSE): use it for anything except
+offering it, or something like it, as a commercial product. Each version
+becomes Apache 2.0 two years after its release.
+
+Made by Muath Zahir, [@ZaherMuath](https://x.com/ZaherMuath) on X.
+
+---
+
+## What you get
+
+### Answer questions while it works
+
+The agent asks in a sheet where your message box was, and keeps working while
+you answer, skip, or come back later.
 
 <p align="center">
-  <img src="site/assets/screens/tickets.png" alt="A feature starting: asked for entry tags, the agent says what it will build and who builds each part, names one thing it decided without you, and starts working" width="100%" />
+  <img src="site/assets/screens/questions.png" alt="A feature's chat: the agent is still reading and editing files while its three questions wait in a sheet in place of the message box, the first answered and the second open with numbered choices" width="100%" />
 </p>
 
-> New here? [runcastle.dev](https://runcastle.dev) has the sixty-second film,
-> and [`CONTEXT.md`](CONTEXT.md) has the vision and the locked decisions.
+### Choose how involved you are
+
+Set each feature to **Everything**, **Designs and result**, **Result only** or
+**Nothing**; it lists what it decided without you, and still stops for money,
+accounts and anything that cannot be undone.
+
+<p align="center">
+  <img src="site/assets/screens/involve.png" alt="A feature page with its Involve me in menu open: Everything, Designs and result, Result only and Nothing, each with one line on what you still do" width="100%" />
+</p>
+
+### Get back a recording and a ready test drive
+
+Before you look, the agent drives what it built and records it, and its
+scenarios open your test drive in a named state, like "0 credits left", in one
+click.
+
+<p align="center">
+  <img src="site/assets/screens/review.png" alt="A feature ready to try: the review package in its chat, with the verdict, the recorded walkthrough, what was decided without you, and the scenarios to drive" width="100%" />
+</p>
+
+### Design screens in your own frontend
+
+The agent shapes each new screen in your project's real dev server on fake
+data, with no backend running, and you approve it in the Design tab.
+
+<p align="center">
+  <img src="site/assets/screens/design.png" alt="A feature's Design tab showing a new screen of the sample app running in its own dev server, with a switcher between its states and an Approve button" width="100%" />
+</p>
+
+### Jot it anywhere, from anywhere
+
+**Ctrl+J** (**⌘J** on a Mac) takes a note on any screen, the orchestrator sorts
+your notes into features, and the whole app works from your phone over
+[Tailscale](#on-your-phone).
+
+<p align="center">
+  <img src="site/assets/screens/note.png" alt="The Ctrl+J note box open over a feature page, with a note typed in" width="100%" />
+</p>
 
 ---
 
@@ -95,15 +140,13 @@ command.
 
 The install handles these for you. Run `runcastle doctor` at any time: it
 probes each one and prints a copy-pasteable fix for whatever is missing.
-(`runcastle doctor --gate` is the stricter pre-boot gate that stops only on the
-must-haves.)
 
 | Needed | Requirement | Why runcastle needs it |
 |---|---|---|
 | **To run runcastle** | **[Bun](https://bun.sh) 1.3.14+** | The runtime. `curl -fsSL https://bun.sh/install \| bash`, or `irm bun.sh/install.ps1 \| iex` on Windows. |
 | **To run runcastle** | **A coding agent: [Claude Code](https://claude.com/claude-code), [Codex](https://developers.openai.com/codex), or both** | The engines runcastle drives. You need at least one, signed in. **Claude Code** needs a paid Claude plan (Pro, Max, Team, Enterprise, or Console); install it, then log in with `claude`. **Codex** installs with `curl -fsSL https://chatgpt.com/codex/install.sh \| sh`, or `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 \| iex"` on Windows; log in with `codex login`, on a ChatGPT plan or an API key. Use these standalone installers rather than npm: an agent installed through npm or `bun add -g` is a Node script and needs Node, which runcastle itself does not. |
 | **To run runcastle** | **[Git](https://git-scm.com)** | runcastle branches, worktrees, commits, and merges on your behalf. It also needs a commit identity: the first-run wizard collects one, or set it yourself. |
-| **Before your first round** | **Signed-in agent** | Workers use the login your agent already has on this machine. For **Claude Code**, run `claude` and log in. For **Codex**, run `codex login`. |
+| **Before the first build** | **Signed-in agent** | Workers use the login your agent already has on this machine. For **Claude Code**, run `claude` and log in. For **Codex**, run `codex login`. |
 
 Workers run on your machine. runcastle refuses edits outside the agent's own
 folder and a short list of destructive commands, but a script an agent runs can
@@ -111,8 +154,8 @@ still reach outside its folder, so run runcastle only on projects you trust.
 
 Platform baselines: macOS 13+, Windows 10 1809+ (64-bit), or a modern Linux.
 
-You can install and talk a feature through without the last row, but the
-first round of workers cannot build anything until it is in place. Either
+You can install and talk a feature through without the last row, but nothing
+gets built until it is in place. Either
 way you authenticate against your own subscription; nothing routes through
 runcastle. (A `CODEX_API_KEY` you put in `~/.runcastle/.env` by hand still wins
 over the borrowed login, if you would rather bill an OpenAI API key.)
@@ -129,173 +172,35 @@ over the borrowed login, if you would rather bill an OpenAI API key.)
      installed, which are signed in, and a button that runs the login for the
      ones that are not. One is enough.
    - **First project.** Point runcastle at a git repo.
-3. **Prepare the project.** One chat, once, that records how your repo
-   installs, verifies, and runs, so no agent has to guess.
-4. Start something from the **Create** menu (the pencil at the top of the
-   sidebar): **New chat** opens a chat
-   with the orchestrator, **Add to backlog** parks a feature for later, and
-   **Jot a note** takes a note. A new chat is the place to bring an idea or a
-   complaint; the orchestrator turns it into a feature.
+3. **Prepare the project.** A new project opens on one button that starts the
+   orchestrator's first chat. It records how your repo installs, verifies and
+   runs, so no agent has to guess.
+4. Bring an idea or a complaint to the box at the top of the sidebar, "What are
+   we building?". The orchestrator, the project's own agent, turns it into
+   features under an *epic*: a group of features with its own branch.
 
-Terms like *round*, *worker* and *test drive* are explained in the app: the
+Terms like *epic*, *worker* and *test drive* are explained in the app: the
 **?** icon in the sidebar's bottom row opens the Glossary (so does Ctrl+K), and
 a dotted underline on a word explains it where you first meet it.
 
 ---
 
-## The loop
-
-A feature moves through four stages, and the app always names the one next
-step. You are asked twice: say yes to the plan, then merge.
-
-| Stage | What happens |
-|---|---|
-| **Planning** | You talk the idea through with the feature's agent in the app's chat, an agent that starts with the brief, the rules and runcastle's skill pack. The decisions and the plan are written into your repo under `docs/features/<slug>/`, split into small tickets in dependency order, each with a model picked for it. **You say yes to the plan in the chat.** |
-| **Build** | Rounds of workers build the tickets in parallel, committing to the feature's branch. You can close the tab. |
-| **Review** | A review round checks the result: it test drives the running app, records a walkthrough, runs your checks, and reports what it finds. It leaves a review package of the verdict, the checks, the findings and the walkthrough, and the feature's agent fixes what it found. Then you test drive the branch yourself. **You merge.** |
-| **Shipped** | The branch is merged. The plan, decisions and round history stay queryable. |
-
-### Build: workers build tickets in parallel
-
-Every unblocked ticket starts at once, each with its own worker, each
-on its own model. Workers land their commits on the feature branch, and a ticket
-that fails says why, with retry, retry on another model, and waive one click
-away.
-
-<p align="center">
-  <img src="site/assets/screens/build.png" alt="A feature building: the agent has started two workers, Tag chips on 6 Sol and Tag filter on Sonnet 5.5, both working, and the sidebar shows them under the feature, with a Stop action" width="100%" />
-</p>
-
-### Review: the agent test drives it first
-
-Before you look, a review round runs the app, clicks through the feature, and
-records it. It changes no code: what it finds comes back to the feature's agent,
-which fixes it itself or in another round. You get a review package in the chat
-with the verdict, the checks, the findings and the walkthrough, and when nothing
-is left the one next step is **Merge & ship**.
-
-<p align="center">
-  <img src="site/assets/screens/review.png" alt="A feature ready to test: both workers landed, and the review package in the chat says it was verified on a test drive, with its walkthrough and screenshots, and Start test drive and Merge as the next step" width="100%" />
-</p>
-
----
-
-## Beyond one feature
-
-### The orchestrator
-
-Every feature has its own chat; the orchestrator is the one that does not. It
-is the project-level agent, for the part that happens *before* a feature
-exists. Bring it a complaint, a screenshot, a paragraph from a customer. It
-checks the idea against what is already built and in flight, talks through what
-is left, and cuts the rest into features, backlog items, or a quick change.
-
-<p align="center">
-  <img src="site/assets/screens/project-chat.png" alt="An orchestrator chat. Given an idea for a shared team feed with a Friday recap email, the agent reports that two-thirds of it is already in flight in two existing features, lists what neither covers, and asks the first deciding question" width="100%" />
-</p>
-
-It runs in a worktree runcastle owns, on `runcastle/project`, never in your
-checkout. It is also where `CONTEXT.md`, the project's standing decisions, gets
-written.
-
-The **backlog** holds features you parked: a title, a one-liner and an optional
-brief, with no branch cut and nothing committed. You add to it from the **Create**
-menu, and feature chats park the scope they find that does not belong to them.
-**Start** cuts the branch and opens Planning.
-
-### Test drive, and jot what you notice
-
-**Test drive** runs the app inside runcastle, with the app on the left and your
-notes on the right. Drive a feature's branch before you merge it, or what has
-shipped on `main`. A note can take a pasted screenshot, and it remembers the
-branch and commit it was written against.
-
-<p align="center">
-  <img src="site/assets/screens/drive.png" alt="A test drive of main: the shiplog demo app running inside runcastle, with a Notes panel listing three notes already open and the note just taken on this drive" width="100%" />
-</p>
-
-You do not have to be driving to take one. **Ctrl+J** (**⌘J** on a Mac) opens
-a note anywhere in the app, even with focus in a terminal:
-
-<p align="center">
-  <img src="site/assets/screens/note.png" alt="The Ctrl+J note popover open over a feature page, with a typed note, Paste a screenshot, and save, new line and close shortcuts" width="100%" />
-</p>
-
-Notes collect in the project's inbox. **Triage** opens an orchestrator chat that
-clusters them into themes, goes through them one theme at a time, and routes
-each one: a new feature, a batch of quick changes, another round on an existing
-feature, or nothing.
-
-<p align="center">
-  <img src="site/assets/screens/project.png" alt="The orchestrator: the project's conversations, and the Notes panel with three open notes and a Triage 3 button" width="100%" />
-</p>
-
----
-
 ## Claude Code or Codex
 
-runcastle drives either agent, and you can mix them. The runtime is a property
-of the *model*, so you choose models, not vendors:
+runcastle drives either agent, and you can mix them. You choose models, not
+vendors:
 
-- **Per step.** A default model, then one each for planning chats, the
-  orchestrator, implementation, and review. Plan with Claude and build on Codex,
-  or the other way round.
-- **Per ticket.** Give a model a use-case note in Settings and the planning
-  agent may assign it to the tickets that fit. Reassign any queued ticket
-  yourself, even mid-round.
+- **Per kind of work.** A default model, then one each for Planning, Running a
+  feature, Building parts, Reviewing and Test drives. Plan with Claude and
+  build on Codex, or the other way round.
+- **Per job.** Give a model a note in Settings ("use for mechanical work") and a
+  feature's agent picks the model whose note fits each job it hands out.
 - **Per project.** A project can pin its own model and override the machine
   default.
 
-Both runtimes get the same treatment: the same phase rules and skill pack, the
-same lifecycle hooks, the same runcastle MCP server. The model
-roster refreshes itself from each CLI, so a new model shows up without a
-runcastle release.
-
----
-
-## How it works
-
-runcastle is the orchestration, memory, and observation layer around the
-agents you already have.
-
-- **Chats** run your installed Claude Code or Codex through their official
-  [Agent Client Protocol](https://agentclientprotocol.com) adapters, as
-  processes the server owns, and runcastle shows the conversation in its own
-  chat view. Each chat starts with context pre-injected: a generated brief,
-  per-chat hooks and guards, stage-scoped skill packs, and runcastle's own MCP
-  server (for Codex, a per-chat `CODEX_HOME` holding the same things as files).
-  A chat's process starts on its first message and stops when it has been idle
-  for a while; the conversation stays readable either way. Terminals remain for
-  program output: dev servers and the sign-in flows in
-  Settings.
-- **Unattended work** runs headless on your machine, in the feature's folder,
-  committing back to the feature branch.
-- **Knowledge lives in your repo** at `docs/features/<slug>/`: spec, decisions,
-  research, notes. Versioned and agent-readable, and it outlives the tool.
-- **Machinery lives in the app's SQLite** at `~/.runcastle/`: stage state,
-  chat links, round history, notes, transcript index.
-- **Git topology:** one branch per feature; each feature's chat works in its
-  own worktree on that branch, so several features move in parallel; workers
-  build in the feature's folder and land on the branch; the orchestrator gets its own
-  worktree on `runcastle/project`.
-
-### Packages
-
-Bun workspaces, TypeScript strict, ESM only.
-
-| Package | Name | Role |
-|---|---|---|
-| `packages/core` | `@runcastle/core` | IO-free contracts: zod schemas, drizzle schema, pipeline and gates, paths, workflow types, config. |
-| `packages/server` | `@runcastle/server` | Hono + tRPC + services + launcher + MCP + workflows. Runs TS directly with Bun, no build step. |
-| `packages/skills` | `@runcastle/skills` | Vendored and forked skill packs, plus the worker prompt template. |
-| `apps/web` | `@runcastle/web` | Vite + React + tRPC client + TanStack Query. |
-| `site/` | | The static landing page and docs at [runcastle.dev](https://runcastle.dev). No build step. |
-
-The UI follows the **Runcastle Design System**: cool slate neutrals, one blue
-accent, Geist and Geist Mono, a hue per phase. `apps/web/DESIGN.md` is the
-contract; the tokens live in a Tailwind `@theme` block at
-`apps/web/src/theme.css` and the primitives in `apps/web/src/ui.tsx`. See
-`apps/web/STYLE.md` for how it is styled.
+Both get the same skills, hooks and runcastle MCP server, and the model list
+refreshes itself from each CLI, so a new model shows up without a runcastle
+release.
 
 ---
 
@@ -393,6 +298,14 @@ for the contracts before implementing anything. Styling `apps/web`? Read
 [`apps/web/DESIGN.md`](apps/web/DESIGN.md) and
 [`apps/web/STYLE.md`](apps/web/STYLE.md) first.
 
+| Package | Name | Role |
+|---|---|---|
+| `packages/core` | `@runcastle/core` | IO-free contracts: zod schemas, the drizzle schema, paths, config. |
+| `packages/server` | `@runcastle/server` | Hono + tRPC + services + launcher + MCP + workers. Runs TS directly with Bun, no build step. |
+| `packages/skills` | `@runcastle/skills` | Vendored and forked skill packs, plus the review worker's assignments. |
+| `apps/web` | `@runcastle/web` | Vite + React + tRPC client + TanStack Query. |
+| `site/` | | The static landing page and docs at [runcastle.dev](https://runcastle.dev). No build step. |
+
 `docs/features/` is runcastle's own build record: the plans and decisions for
 each feature, made with runcastle.
 
@@ -407,7 +320,7 @@ tree it opened. Set `RUNCASTLE_DATA_DIR` to point dev at any other scratch tree.
 ### `bun run dev:tool`
 
 Test-state surgery the product deliberately refuses to do — hard-delete a
-project, force a phase past its gate, replay onboarding. It only ever touches
+project, set a feature's status, replay onboarding. It only ever touches
 the dev data dir, and refuses to start if that resolves to `~/.runcastle/`.
 
 ```sh
@@ -417,7 +330,6 @@ bun run dev:tool project rm myapp              # by id, name, or `all` (+ --yes)
 bun run dev:tool project rm all --yes --branches   # also delete feature/* branches
 
 bun run dev:tool feature ls
-bun run dev:tool feature phase my-feature tickets  # phase names are the database's; nothing is checked
 bun run dev:tool feature status my-feature archived
 bun run dev:tool feature rm my-feature
 
@@ -432,7 +344,7 @@ bun run dev:tool reset --yes                   # delete the whole dev tree
 Two notes. `onboarding git clear` is the one command that reaches outside the
 dev tree — git identity is host-wide, so there is nowhere else it can live; it
 saves your values first and `restore` puts them back. And after a destructive
-change, restart `bun run dev`: `bun --hot` preserves in-memory chat and round
+change, restart `bun run dev`: `bun --hot` preserves in-memory chat
 state that the db no longer backs.
 
 ---
@@ -476,7 +388,7 @@ that worked: `curl -fsSL https://bun.sh/install | bash -s "bun-v1.3.14"`, or
 </details>
 
 <details>
-<summary><b>Rounds fail with an auth error</b></summary>
+<summary><b>Workers or reviews fail with an auth error</b></summary>
 
 <br />
 
