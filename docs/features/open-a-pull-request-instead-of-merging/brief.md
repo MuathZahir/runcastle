@@ -80,3 +80,7 @@ Involve me in: Everything
 ### 6. Every label names the real base branch
 **Decision:** The existing labels that say "main" ("Merge to main", "N not on main", "Merged to main" and the like) name the project's real base branch, in this feature.
 **Why:** The human picked fixing them here over parking it. The new option names the real branch, so on a `master` or `prod` project it would sit beside a button that says "main".
+
+### 7. Runcastle checks open requests by itself, cheaply, plus "Check now"
+**Decision:** Runcastle asks GitHub about a project's open requests in one call per project, every five minutes, only while that project has a request open and the app is in use, and once when the human comes back. A "Check now" button checks right away. Merged and closed are found the same way; watching stops once a request is merged or closed.
+**Why:** The human picked this over a button alone, after asking whether automatic checking is wasteful. With a button alone, merged work keeps showing as open and features waiting on it do not start.
