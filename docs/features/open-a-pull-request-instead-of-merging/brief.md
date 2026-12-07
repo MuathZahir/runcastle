@@ -68,3 +68,11 @@ Involve me in: Everything
 ### 3. A dialog with editable text before sending
 **Decision:** "Open pull request" opens a dialog with the title and description filled in and editable, a preview of how it renders, the branch it targets, and the checkboxes (screenshots, credit line). The button in the dialog then pushes and creates the request.
 **Why:** The human picked this over opening straight away and editing on GitHub. The request is visible to reviewers the moment it opens, and the dialog is the one place to see what gets pushed first.
+
+### 4. An epic's request: a section per feature, the rest folded
+**Decision:** An epic's pull request opens with the epic's name and the list of features, then one section per feature with its one-liner, the review's verdict and its two or three most telling screenshots. The rest of that feature's screenshots and its "found and fixed" list sit in a closed fold-out under the section. If the epic merged to the base before, the request covers only the features new since then.
+**Why:** The human picked this over every review in full and over a summary with no screenshots. Full reviews for many features make a description nobody reads and can pass GitHub's size limit.
+
+### 5. The media branch
+**Decision:** Screenshots go to a branch named `runcastle-media`, with one folder per request. Nothing is ever removed from it. The walkthrough video is pushed there too, so its link works for reviewers.
+**Why:** The human accepted the name, keeping everything and pushing the video. Removing media would break the pictures in old merged requests.
