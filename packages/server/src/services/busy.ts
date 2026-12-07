@@ -20,6 +20,8 @@ type Owner = { featureId: string } | { threadId: string }
 const notes = new Map<string, Busy>()
 const cleanups = new Map<string, Promise<void>>()
 
+const BUSY_WORDS: Record<Busy['kind'], string> = { merging: 'merging', cleaning: 'cleaning up', opening: 'opening a pull request' }
+
 const keyOf = (o: Owner): string => ('featureId' in o ? `f:${o.featureId}` : `t:${o.threadId}`)
 
 /** What runs for this feature or epic now, or null. */
@@ -36,7 +38,7 @@ export function setBusy(ctx: AppCtx, o: Owner, busy: Busy | null): void {
   if (was?.kind === busy?.kind && was?.step === busy?.step) return
   const e = {
     type: 'busy.changed',
-    message: busy ? `${busy.kind === 'merging' ? 'merging' : 'cleaning up'}: ${busy.step}` : 'done',
+    message: busy ? `${BUSY_WORDS[busy.kind]}: ${busy.step}` : 'done',
     data: { busy },
   }
   try {
@@ -61,6 +63,19 @@ export async function whileMerging<T>(ctx: AppCtx, o: Owner, step: string, work:
     return await work((s) => setBusy(ctx, o, { kind: 'merging', step: s }))
   } finally {
     if (notes.get(keyOf(o))?.kind === 'merging') setBusy(ctx, o, null)
+  }
+}
+
+/**
+ * Run `work` while the note says a pull request is `opening` at `step`; the
+ * note is cleared when it ends either way.
+ */
+export async function whileOpening<T>(ctx: AppCtx, o: Owner, step: string, work: (step: (s: string) => void) => Promise<T>): Promise<T> {
+  setBusy(ctx, o, { kind: 'opening', step })
+  try {
+    return await work((s) => setBusy(ctx, o, { kind: 'opening', step: s }))
+  } finally {
+    if (notes.get(keyOf(o))?.kind === 'opening') setBusy(ctx, o, null)
   }
 }
 
