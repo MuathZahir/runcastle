@@ -234,12 +234,13 @@ const trpcFetch: typeof fetch = async (input, init) => {
 /**
  * `AppAt` clears storage as it mounts; the sidebar's width is written straight
  * after, with the new epic's features drawer and each feature's workers open,
- * so the night shows in the sidebar.
+ * so the night shows in the sidebar. `?sidebar=<px>` sets another width.
  */
+const sidebarWidth = new URLSearchParams(location.search).get('sidebar') ?? '272'
 const clearStorage = localStorage.clear.bind(localStorage)
 localStorage.clear = () => {
   clearStorage()
-  localStorage.setItem('runcastle.sidebar.w', '272')
+  localStorage.setItem('runcastle.sidebar.w', sidebarWidth)
   localStorage.setItem('runcastle.preview.width', 'fit')
   localStorage.setItem(`runcastle.sidebar.epicDrawer:${EPIC}`, 'motion')
   for (const p of PLANNED) localStorage.setItem(`runcastle.sidebar.workersOpen:${p.id}`, '1')
