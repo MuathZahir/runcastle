@@ -29,3 +29,27 @@ export function takePendingWorker(projectId: string, now: number = Date.now()): 
   pending = null
   return now - at <= PENDING_WORKER_MS ? taken : null
 }
+
+/**
+ * The same handoff for a project's own chat (an epic's), asked for from
+ * outside its project: the one queue opened on the portfolio
+ * (one-queue-for-every-waiting-question), whose question waits in an epic.
+ */
+export interface PendingThread {
+  projectId: string
+  threadId: string
+}
+
+let pendingThread: (PendingThread & { at: number }) | null = null
+
+export function setPendingThread(next: PendingThread, now: number = Date.now()): void {
+  pendingThread = { ...next, at: now }
+}
+
+/** The chat asked for in `projectId`, once and while fresh. */
+export function takePendingThread(projectId: string, now: number = Date.now()): string | null {
+  if (!pendingThread || pendingThread.projectId !== projectId) return null
+  const { at, threadId } = pendingThread
+  pendingThread = null
+  return now - at <= PENDING_WORKER_MS ? threadId : null
+}

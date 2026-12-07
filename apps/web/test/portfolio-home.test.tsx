@@ -33,6 +33,8 @@ vi.mock('../src/trpc', () => ({
       rename: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
       close: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
     },
+    // The line over the cards counts questions waiting across projects — none here.
+    thread: { waitingQuestions: { useQuery: () => ({ data: [] }) } },
   },
 }))
 

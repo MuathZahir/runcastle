@@ -120,6 +120,12 @@ export interface WorkspaceApi {
    */
   allFeatures: AllFeaturesState | null
   /**
+   * The page of every waiting question fills the body
+   * (one-queue-for-every-waiting-question). It leaves the selection alone, so
+   * leaving it returns to what was open.
+   */
+  questions: boolean
+  /**
    * The selected feature's view — the panel view beside its chat, or the chat
    * alone. Shell state rather than the page's, so the address bar can name it
    * and drive it (one-chat-layout-everywhere decision 8).
@@ -149,6 +155,8 @@ export interface WorkspaceApi {
   openConversations: () => void
   /** The All features page: on Backlog over every epic unless told otherwise. */
   openAllFeatures: (page?: { shelf?: FeatureShelf | undefined; epicId?: string | null | undefined }) => void
+  /** The page of waiting questions. */
+  openQuestions: () => void
   setCmdk: (open: boolean) => void
   /** Open settings, on General unless the caller names somewhere else. */
   openSettings: (location?: SettingsLocation) => void
@@ -170,6 +178,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
   const [projectSelected, setProjectSelected] = useState(false)
   const [conversations, setConversations] = useState(false)
   const [allFeatures, setAllFeatures] = useState<AllFeaturesState | null>(null)
+  const [questions, setQuestions] = useState(false)
   const [cmdkOpen, setCmdk] = useState(false)
   const [settings, setSettings] = useState<SettingsLocation | null>(null)
   const [guidance, setGuidance] = useState(() => readLS(GUIDANCE_KEY) !== '0')
@@ -195,6 +204,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setProjectSelected(false)
     setConversations(false)
     setAllFeatures(null)
+    setQuestions(false)
     setCmdk(false)
   }, [])
 
@@ -204,12 +214,14 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setProjectSelected(true)
     setConversations(false)
     setAllFeatures(null)
+    setQuestions(false)
     setCmdk(false)
   }, [])
 
   const showProject = useCallback(() => {
     setProjectSelected(true)
     setAllFeatures(null)
+    setQuestions(false)
     setCmdk(false)
   }, [])
 
@@ -217,6 +229,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     setProjectSelected(true)
     setConversations(true)
     setAllFeatures(null)
+    setQuestions(false)
     setCmdk(false)
   }, [])
 
@@ -225,10 +238,16 @@ export function useWorkspace(projectId: string): WorkspaceApi {
       setAllFeatures({ shelf: page.shelf ?? 'backlog', epicId: page.epicId ?? null })
       setProjectSelected(false)
       setConversations(false)
+      setQuestions(false)
       setCmdk(false)
     },
     [],
   )
+
+  const openQuestions = useCallback(() => {
+    setQuestions(true)
+    setCmdk(false)
+  }, [])
 
   const selectView = useCallback(
     (view: FeatureView) => {
@@ -251,6 +270,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     projectSelected,
     conversations,
     allFeatures,
+    questions,
     featureView,
     cmdkOpen,
     settings,
@@ -261,6 +281,7 @@ export function useWorkspace(projectId: string): WorkspaceApi {
     showProject,
     openConversations,
     openAllFeatures,
+    openQuestions,
     setCmdk,
     openSettings,
     closeSettings,

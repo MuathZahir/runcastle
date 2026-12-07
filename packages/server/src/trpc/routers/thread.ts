@@ -35,6 +35,7 @@ import { beforeWorkerTurn, workerPrompted, workerTypedTo } from '../../workers/s
 import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
 import { answerQuestion } from '../../services/questions'
+import { waitingQuestions, type WaitingQuestion } from '../../services/waiting-questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
 import { mergeEpicToMain } from '../../services/epic-branch'
 import type { EpicMainMerge } from '../../services/git'
@@ -197,6 +198,14 @@ export const threadRouter = router({
    * told at once. Refused for a question the agent removed; the same answer
    * again changes nothing.
    */
+  /**
+   * Every open pushed question of a project, or of every open project when no
+   * project is given: the one queue (one-queue-for-every-waiting-question).
+   */
+  waitingQuestions: publicProcedure
+    .input(z.object({ projectId: z.string().optional() }))
+    .query(({ ctx, input }): WaitingQuestion[] => waitingQuestions(ctx, input.projectId)),
+
   answerQuestion: publicProcedure
     .input(threadId.extend({ questionId: z.string(), answer: QuestionAnswer }))
     .mutation(({ ctx, input }): Promise<{ changed: boolean; delivered: boolean }> => answerQuestion(ctx, input)),

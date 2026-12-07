@@ -36,6 +36,7 @@ vi.mock('../src/trpc', () => {
       thread: {
         list: { useQuery: query([]) },
         entry: { useQuery: query(null) },
+        waitingQuestions: { useQuery: query([]) },
         new: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         rename: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         // epic lifecycle (close-and-delete-epics; an-epic-has-its-own-branch)
