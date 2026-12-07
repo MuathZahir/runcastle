@@ -3,6 +3,7 @@ import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { QuestionAnswer } from '@runcastle/core'
 import { PENDING_WORKER_MS, setPendingThread, takePendingThread } from '../src/lib/pending-worker'
+import { useQuestionSheet } from '../src/components/chat/thread/QuestionsDock'
 import { homeParts, useQuestionQueue, useQueueShortcut, questionsWaitingWords, type WaitingQuestion } from '../src/components/QuestionQueue'
 
 /**
@@ -184,5 +185,36 @@ describe('an epic’s chat asked for from Portfolio Home', () => {
     expect(takePendingThread('p2')).toBeNull()
     setPendingThread({ projectId: 'p2', threadId: 'e9' }, 0)
     expect(takePendingThread('p2', PENDING_WORKER_MS + 1)).toBeNull()
+  })
+})
+
+describe('a chat’s questions where the panel or a phone page holds them', () => {
+  const asked = (ids: string[]) => ids.map((id) => ({ id, title: id, question: `${id}?`, pick: { answer: 'Yes' } }))
+  const sheet = (opensItself: boolean | undefined, first: string[]) =>
+    renderHook(
+      ({ ids }) =>
+        useQuestionSheet({
+          threadId: 't1',
+          ready: true,
+          questions: asked(ids) as never,
+          onAnswer: () => {},
+          messageBox: () => null,
+          phone: true,
+          ...(opensItself === undefined ? {} : { opensItself }),
+        }),
+      { initialProps: { ids: first } },
+    )
+
+  it('opens by itself in the chat’s own box, as before', () => {
+    expect(sheet(undefined, ['q1']).result.current.shown).toBe(true)
+  })
+
+  it('waits for the line when it would cover the chat: neither the first question nor a new one opens it', () => {
+    const s = sheet(false, ['q1'])
+    expect(s.result.current.shown).toBe(false)
+    s.rerender({ ids: ['q1', 'q2'] })
+    expect(s.result.current.shown).toBe(false)
+    act(() => s.result.current.open())
+    expect(s.result.current.shown).toBe(true)
   })
 })

@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { RefObject } from 'react'
+import { ChatQuestions, type WaitingQuestion } from './QuestionQueue'
 import { trpc } from '../trpc'
 import { useEventLog } from '../lib/events'
 import { useLivePoll } from '../lib/live'
@@ -225,6 +226,13 @@ export function Workspace({
     { projectId: projectId ?? '' },
     { enabled: !!projectId, refetchInterval: poll },
   )
+  // The lead's waiting questions, answered in the panel (one-queue-for-every-waiting-question).
+  const waitingQ = trpc.thread.waitingQuestions.useQuery(
+    { projectId: projectId ?? '' },
+    { enabled: !!projectId && !phone, refetchInterval: poll },
+  )
+  const isLeadQuestion = useCallback((w: WaitingQuestion) => w.home.kind === 'feature' && w.home.featureId === featureId, [featureId])
+  const leadAsks = (waitingQ.data ?? []).some(isLeadQuestion)
   // The status line's inputs (`the-feature-lead-runs-rounds` decision 21): the
   // agent's ready declarations, and the workers at work (Stop cancels their turns).
   const workers = useFeatureWorkers(featureId)
@@ -299,6 +307,8 @@ export function Workspace({
         hasTickets: q.data.tickets.length > 0,
         shipped,
         driveActive,
+        // Offered while the lead asks; and while the panel is on them, for their "All caught up".
+        hasQuestions: !phone && (leadAsks || requested === 'questions'),
       })
     : []
   const panel = usePanel(requested && views.includes(requested) ? requested : null, onViewChange)
@@ -1063,6 +1073,8 @@ export function Workspace({
         />
       )
     switch (v) {
+      case 'questions':
+        return projectId ? <ChatQuestions projectId={projectId} isHere={isLeadQuestion} onClose={() => panel.dispatch({ type: 'close' })} /> : null
       case 'work':
         // The tickets the feature ran before workers, read only (burns-become-workers decision 19).
         return documentView(v, <HistoryView featureId={featureId} />)
@@ -1347,6 +1359,10 @@ export function Workspace({
                     if (views.includes(target)) panel.dispatch({ type: 'open', view: target, origin: 'human' })
                   }}
                   epicName={epicNameOf(feature, projectThreads.data ?? [])}
+                  questionsAside={{
+                    open: () => panel.dispatch({ type: 'open', view: 'questions', origin: 'human' }),
+                    shown: shown === 'questions' && !panel.state.collapsed,
+                  }}
                 />
               }
               panel={

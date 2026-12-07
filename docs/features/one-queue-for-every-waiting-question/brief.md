@@ -50,7 +50,7 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 ## Open
 
 - The questions page's design (the page, sidebar line, projects page line, phone): shown again as `preview/question-queue.html` after the full-page change, waiting for their yes.
-- The side panel's design: to add to the design page.
+- The side panel's design (the chat's slim line, the panel, the phone's page of a chat's questions): added to the same design page, waiting for their yes.
 
 ## Build notes
 
@@ -59,6 +59,8 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 - On Portfolio Home the queue opens from a line under the page header (same as the sidebar's) or G; there is no Ctrl+K palette on that page. Opening an epic's question there enters its project and opens that chat through a short-lived in-memory handoff (`setPendingThread`), the way the working list's foot already hands over a worker's chat.
 
 - The page has its own address: `/p/<project>/questions` in a project, `/questions` on Portfolio Home, so Back and a reload both work. Esc, the page's close button and "Back" on the caught-up screen go back in history when the entry is the app's own, and otherwise to the project's home (or the projects page). The sidebar's line shows as the current page while it is open. On a phone it is a page with a Back bar.
+
+- A chat's questions panel is a tab like Design, offered while that chat (a feature's lead, or the epic in front) has a question waiting. It opens only from the human: the chat's slim line or Ctrl/⌘+↑, as every panel view opens only from their click. On a phone, which has no panel, the same line opens the chat's questions over the whole chat; there too nothing opens by itself, where the old box opened on each new question.
 
 ## Ordering
 

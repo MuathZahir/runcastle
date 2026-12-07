@@ -142,7 +142,8 @@ export function QuestionSheet({
   /** The sheet's own frame and height, in place of the message box's. */
   frame?: string | undefined
   /** What closing does, said on its button and with its icon: back to the message box by default. */
-  closeAs?: { label: string; icon: ReactNode } | undefined
+  /** `null`: no close button of its own (a panel has one); Esc still closes. */
+  closeAs?: { label: string; icon: ReactNode } | null | undefined
   /** Which chat a question waits in: the bar sets the chats a little apart. */
   groupOf?: ((e: Entry) => string) | undefined
   /** A question's key across every sheet: its id is only unique within its own chat. */
@@ -270,14 +271,16 @@ export function QuestionSheet({
             {at + 1} of {entries.length}
           </span>
         )}
-        <IconButton
-          label={closeAs?.label ?? 'Back to the message box'}
-          {...(phone ? {} : { kbd: 'Esc' })}
-          size="sm"
-          icon={closeAs?.icon ?? <IconChevronDown />}
-          onClick={onClose}
-          className="-mr-2"
-        />
+        {closeAs !== null && (
+          <IconButton
+            label={closeAs?.label ?? 'Back to the message box'}
+            {...(phone ? {} : { kbd: 'Esc' })}
+            size="sm"
+            icon={closeAs?.icon ?? <IconChevronDown />}
+            onClick={onClose}
+            className="-mr-2"
+          />
+        )}
       </nav>
 
       <div className={cx('-mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
@@ -404,6 +407,7 @@ export function useQuestionSheet({
   onAnswer,
   messageBox,
   phone,
+  opensItself = true,
 }: {
   threadId: string | null
   /** The thread's log has loaded, so its questions are the ones it already had. */
@@ -412,6 +416,11 @@ export function useQuestionSheet({
   onAnswer: (questionId: string, answer: QuestionAnswer) => void
   messageBox: () => HTMLTextAreaElement | null | undefined
   phone: boolean
+  /**
+   * A question that arrives opens the sheet. Off where the sheet would cover
+   * the whole chat (a phone's own questions page): only the pill opens it.
+   */
+  opensItself?: boolean
 }) {
   const [opened, setOpened] = useState(false)
   const [atId, setAtId] = useState<string | null>(null)
@@ -456,7 +465,12 @@ export function useQuestionSheet({
     const writing = !!box && (box.value.trim() !== '' || document.activeElement === box)
     if (first) {
       setAtId(open[0]!.id)
-      setOpened(true)
+      if (opensItself) setOpened(true)
+    } else if (!opensItself) {
+      setOpened((was) => {
+        if (!was) setAtId(newest ?? null)
+        return was
+      })
     } else if (!writing) {
       setOpened((was) => {
         // Already answering: stay on the question in view. Otherwise the new one is in front.

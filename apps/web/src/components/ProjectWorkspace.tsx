@@ -1,4 +1,5 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { ChatQuestions, type WaitingQuestion } from './QuestionQueue'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { useSessionBranch } from '../lib/use-session-branch'
@@ -333,9 +334,19 @@ export function ProjectWorkspace({
   const openNotes = (notesQ.data ?? []).filter((n) => n.status === 'open').length
   const hasNotes = (notesQ.data ?? []).length > 0
 
+  // The epic's waiting questions, answered in the panel (one-queue-for-every-waiting-question).
+  const waitingQ = trpc.thread.waitingQuestions.useQuery({ projectId }, { enabled: !phone, refetchInterval: useLivePoll() })
+  const isEpicQuestion = useCallback((w: WaitingQuestion) => w.home.kind === 'epic' && w.threadId === inFront, [inFront])
+  const epicAsks = !!inFront && (waitingQ.data ?? []).some(isEpicQuestion)
+
   // The panel: the views this page offers, and the one open. It opens when asked.
-  const views = projectViews({ driveActive: !!drive || projectDrive.starting, hasNotes })
   const [picked, setPicked] = useState<PanelView | null>(null)
+  const views = projectViews({
+    driveActive: !!drive || projectDrive.starting,
+    hasNotes,
+    // Offered while the epic asks; and while the panel is on them, for their "All caught up".
+    hasQuestions: !phone && (epicAsks || picked === 'questions'),
+  })
   const panel = usePanel(picked && views.includes(picked) ? picked : null, (v) => setPicked(v === 'chat' ? null : v))
   const tabs = panelTabs(views)
   const shown = panel.state.view
@@ -484,6 +495,8 @@ export function ProjectWorkspace({
 
   const panelView = (view: PanelView) => {
     switch (view) {
+      case 'questions':
+        return <ChatQuestions key={inFront ?? ''} projectId={projectId} isHere={isEpicQuestion} onClose={() => panel.dispatch({ type: 'close' })} />
       case 'details':
         return (
           <div className="px-6 py-5">
@@ -644,6 +657,7 @@ export function ProjectWorkspace({
                     ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
                     : {})}
                   routing={{ epics: routeEpics(drafting ? null : inFront), onRouted }}
+                  questionsAside={{ open: () => openView('questions'), shown: shown === 'questions' && !panel.state.collapsed }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}

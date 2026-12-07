@@ -42,4 +42,10 @@ describe('the project page’s panel', () => {
     expect(projectViewLabel('details')).toBe('Notes')
     expect(projectViewLabel('drive')).toBe('Drive')
   })
+
+  it('offers the epic’s questions first while it asks (one-queue-for-every-waiting-question)', () => {
+    expect(projectViews({ driveActive: false, hasNotes: false, hasQuestions: true })).toEqual(['questions'])
+    expect(projectViews({ driveActive: true, hasNotes: true, hasQuestions: true })).toEqual(['questions', 'drive', 'details'])
+    expect(projectViewLabel('questions')).toBe('Questions')
+  })
 })

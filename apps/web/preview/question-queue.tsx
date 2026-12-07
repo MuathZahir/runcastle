@@ -12,11 +12,11 @@ import { cx } from '../src/ui'
 import { THEME_STORAGE_KEY, applyStoredTheme, useTheme } from '../src/lib/theme'
 import type { WaitingQuestion } from '../src/components/QuestionQueue'
 import { AppAt } from '../../../.runcastle/preview/app-at'
-import { fakeTrpcFetch } from '../../../.runcastle/preview/fake-api'
+import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-api'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
 import { PROJECT_ID, project, withShell } from '../../../.runcastle/preview/shell-fakes'
 import { useDesignReport } from '../../../.runcastle/preview/design-report'
-import { ARRIVING, ELSEWHERE, EPICS, FEATURES, SITE_FEATURE, WAITING } from './question-queue-data'
+import { ARRIVING, ELSEWHERE, EPIC_LONG, EPICS, FEATURES, SITE_FEATURE, WAITING, epicLog } from './question-queue-data'
 
 /**
  * One queue for every waiting question (one-queue-for-every-waiting-question):
@@ -26,7 +26,10 @@ import { ARRIVING, ELSEWHERE, EPICS, FEATURES, SITE_FEATURE, WAITING } from './q
  * page); each answer is "sent" (the fake drops it from the waiting list) and
  * the next comes up.
  *
- * States: ?state=sidebar | queue | arriving | clear | phone.
+ * A chat's own questions open in the panel beside it, like the Design tab
+ * (`chat`, `chat-panel`); on a phone, over the whole chat (`phone-chat`).
+ *
+ * States: ?state=sidebar | queue | arriving | clear | portfolio | portfolio-queue | phone | chat | chat-panel | phone-chat.
  * `&frame=1` is the phone frame's own inner page.
  */
 
@@ -40,7 +43,8 @@ document.addEventListener(
   true,
 )
 
-type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'portfolio-queue' | 'phone'
+type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'portfolio-queue' | 'phone' | 'chat' | 'chat-panel' | 'phone-chat'
+const CHAT_STATES: StateKey[] = ['chat', 'chat-panel', 'phone-chat']
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'sidebar', label: 'Sidebar line', hint: 'Six questions wait across four chats: the line over the epics says so. Click it, or press G anywhere outside a field, to open the questions page.' },
@@ -50,6 +54,9 @@ const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: one line over the cards counts the questions in all of them. Click it, or press G.' },
   { key: 'portfolio-queue', label: 'Questions, every project', hint: 'Opened from the projects page: the same page in place of the cards, across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
   { key: 'phone', label: 'Phone', hint: 'At 390 px: the questions page fills the screen, with Back in its bar. Tap a choice, or type and send.' },
+  { key: 'chat', label: 'In a chat', hint: 'The epic asked two questions. Where the tall questions box sat over the message box, one slim line now says so. Click it, or press ⌘↑ / Ctrl+↑, to open them in the panel. The panel never opens by itself: you choose when.' },
+  { key: 'chat-panel', label: 'Chat’s panel', hint: 'The questions in the panel beside the chat, like the Design tab: the whole height for a long question, the chat still readable. Same keys as everywhere. Esc or the panel’s × closes it; once both are answered it says so.' },
+  { key: 'phone-chat', label: 'Phone chat', hint: 'A phone has no panel: the chat’s slim line (as on a computer) opens its questions over the whole chat, the chat’s own questions page, shown here. The ⌄ in its corner goes back to the chat. Nothing opens by itself here either.' },
 ]
 
 const params = new URLSearchParams(location.search)
@@ -67,6 +74,16 @@ function whenThere<T extends Element>(find: () => T | null | undefined, then: (e
   else if (tries > 0) setTimeout(() => whenThere(find, then, tries - 1), 100)
 }
 
+const IDLE = { items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }
+const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }], current: 'claude-opus-5-5' }
+
+/** The epic's row in the sidebar. */
+const epicRow = () => [...document.querySelectorAll<HTMLElement>('nav button, nav a, aside button, aside a')].find((b) => b.textContent?.trim().startsWith('Launch features'))
+
+/** The chat's slim "2 questions for you" line. */
+const questionsLine = () =>
+  [...document.querySelectorAll<HTMLButtonElement>('section[data-thread-column] button')].find((b) => b.textContent?.includes('for you'))
+
 const answerField = () => document.querySelector<HTMLTextAreaElement>('section[aria-label="Questions waiting"] textarea')
 
 function pressEnter(field: HTMLTextAreaElement, times: number): void {
@@ -78,7 +95,10 @@ function pressEnter(field: HTMLTextAreaElement, times: number): void {
 function App({ state }: { state: StateKey }) {
   const [setup] = useState(() => {
     // As the server orders them: the chat waiting longest first.
-    const waiting: WaitingQuestion[] = [...ELSEWHERE, ...WAITING]
+    const inChat = CHAT_STATES.includes(state)
+    const waiting: WaitingQuestion[] = [...ELSEWHERE, ...WAITING, ...(inChat ? [EPIC_LONG] : [])]
+    const askedHere = waiting.filter((q) => q.threadId === 'epic_launch')
+    // In the chat states the epic that asked is the newest chat, so the chat page opens it.
     const site = { ...project, id: 'proj_site', name: 'marketing-site', repoPath: '/home/you/code/marketing-site' }
     const fakes = withShell({
       project: { list: () => [{ ...project, name: 'notes-app' }, site] },
@@ -92,6 +112,12 @@ function App({ state }: { state: StateKey }) {
       },
       thread: {
         list: () => EPICS,
+        ...({
+          view: () => ({ ...IDLE, questions: askedHere }),
+          page: () => ({ seed: null, events: epicLog(askedHere) }),
+          events: () => ({ events: [] }),
+          models: () => MODELS,
+        } as unknown as Pick<NonNullable<TrpcFakes['thread']>, 'view' | 'page' | 'events' | 'models'>),
         waitingQuestions: (input) => {
           const { projectId } = (input ?? {}) as { projectId?: string }
           return waiting.filter((q) => !projectId || q.projectId === projectId)
@@ -119,10 +145,17 @@ function App({ state }: { state: StateKey }) {
     const timers: number[] = []
     if (savedTheme) localStorage.setItem(THEME_STORAGE_KEY, savedTheme)
     // The app read its address as it mounted; now the page's own comes back.
-    const own = `${PAGE_PATH}?state=${inFrame ? 'queue&frame=1' : state}`
+    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}`
     timers.push(window.setTimeout(() => history.replaceState(null, '', own), 600))
     if (state === 'arriving') timers.push(window.setTimeout(() => live && setup.waiting.push(ARRIVING), 2000))
     if (state === 'clear') whenThere(answerField, (f) => live && pressEnter(f, WAITING.length))
+    // The chat states open the epic that asked from its row in the sidebar (on a phone, the list).
+    if (CHAT_STATES.includes(state))
+      whenThere(epicRow, (row) => {
+        if (!live) return
+        row.click()
+        if (state === 'chat-panel' || state === 'phone-chat') whenThere(questionsLine, (b) => live && b.click())
+      })
     return () => {
       live = false
       timers.forEach(clearTimeout)
@@ -147,6 +180,7 @@ function pathOf(state: StateKey): string {
   if (state === 'portfolio') return '/'
   if (state === 'portfolio-queue') return '/questions'
   if (state === 'sidebar') return `/p/${PROJECT_ID}`
+  if (CHAT_STATES.includes(state)) return `/p/${PROJECT_ID}`
   return `/p/${PROJECT_ID}/questions`
 }
 
@@ -194,12 +228,12 @@ function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey)
 }
 
 /** The phone: the same page at 390 px in a frame of its own, so the app sees a phone's width. */
-function PhoneFrame() {
+function PhoneFrame({ inner }: { inner: StateKey }) {
   return (
     <div className="flex h-dvh items-center justify-center bg-[color-mix(in_oklab,var(--color-canvas)_70%,black)]">
       <iframe
         title="Phone"
-        src={`${location.pathname}?state=queue&frame=1`}
+        src={`${location.pathname}?state=${inner}&frame=1`}
         className="h-[844px] max-h-[calc(100dvh-48px)] rounded-[28px] border-0 shadow-[0_0_0_1px_var(--color-border)]"
         style={{ width: 390 }}
       />
@@ -216,7 +250,11 @@ function Page() {
   }
   return (
     <>
-      {state === 'phone' ? <PhoneFrame /> : <App key={state} state={state} />}
+      {state === 'phone' || state === 'phone-chat' ? (
+        <PhoneFrame key={state} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
+      ) : (
+        <App key={state} state={state} />
+      )}
       <DesignPanel state={state} onPick={go} />
     </>
   )

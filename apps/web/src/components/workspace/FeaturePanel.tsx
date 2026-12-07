@@ -13,6 +13,7 @@ import { IconButton, Tabs, cx } from '../../ui'
 import {
   IconArrowLeft,
   IconChevronRight,
+  IconHelp,
   IconInfo,
   IconList,
   IconPanelRight,
@@ -30,6 +31,7 @@ import {
 
 /** Every view leads with an icon (DESIGN.md principle 7). */
 export const PANEL_VIEW_ICON: Record<PanelView, ReactNode> = {
+  questions: <IconHelp />,
   work: <IconList />,
   design: <IconPen />,
   drive: <IconPlay />,

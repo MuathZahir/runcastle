@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { QuestionAnswer } from '@runcastle/core'
 import { trpc } from '../trpc'
@@ -150,6 +150,53 @@ export function QuestionsPage({
   return <QueuePage queue={queue} everyProject={!projectId} onClose={onClose} onOpenChat={onOpenChat} />
 }
 
+/**
+ * One chat's waiting questions, in the panel beside that chat (the human's
+ * "open the tab like the design tab"): the same queue, narrowed to the chat
+ * `isHere` picks, at the panel's full height. `onClose` is Esc and the close
+ * button: the panel closes.
+ */
+export function ChatQuestions({
+  projectId,
+  isHere,
+  onClose,
+}: {
+  projectId: string
+  /** Whether a waiting question is this chat's. */
+  isHere: (q: WaitingQuestion) => boolean
+  onClose: () => void
+}) {
+  const toast = useToast()
+  const list = trpc.thread.waitingQuestions.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  const here = useRef(isHere)
+  here.current = isHere
+  const mine = useMemo(() => list.data?.filter((q) => here.current(q)), [list.data])
+  const answerM = trpc.thread.answerQuestion.useMutation({ onError: (e) => toast.push(e.message) })
+  const queue = useQuestionQueue(mine, (q, answer) => answerM.mutateAsync({ threadId: q.threadId, questionId: q.id, answer }))
+  return <ChatQuestionsView queue={queue} onClose={onClose} />
+}
+
+/** The panel over one chat's queue: what the design page mounts with canned questions. */
+export function ChatQuestionsView({ queue, onClose }: { queue: ReturnType<typeof useQuestionQueue>; onClose: () => void }) {
+  if (!queue.loaded) return null
+  if (queue.clear) return <ClearPanel answered={queue.answered} skipped={queue.skipped} onClose={onClose} phone={false} done="Close" />
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-6 pt-5 pb-5">
+      <QuestionSheet
+        entries={queue.entries}
+        at={queue.at}
+        onAt={queue.setAt}
+        onAnswer={queue.answer}
+        onClose={onClose}
+        phone={false}
+        frame="relative flex min-h-0 flex-1 flex-col -mx-6"
+        closeAs={null}
+        keyOf={(e) => keyOf(e.q as WaitingQuestion)}
+      />
+    </div>
+  )
+}
+
 /** The page over a queue's state: what the design page mounts with canned questions. */
 export function QueuePage({
   queue,
@@ -252,7 +299,20 @@ function HomeLine({ q, withProject, onOpen }: { q: WaitingQuestion; withProject:
 }
 
 /** None left open: how it went, and the way out. */
-function ClearPanel({ answered, skipped, onClose, phone }: { answered: number; skipped: number; onClose: () => void; phone: boolean }) {
+function ClearPanel({
+  answered,
+  skipped,
+  onClose,
+  phone,
+  done: doneLabel = 'Back',
+}: {
+  answered: number
+  skipped: number
+  onClose: () => void
+  phone: boolean
+  /** The way out's words: Back from the page, Close from a chat's panel. */
+  done?: string
+}) {
   const done = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!phone) done.current?.focus({ preventScroll: true })
@@ -274,12 +334,17 @@ function ClearPanel({ answered, skipped, onClose, phone }: { answered: number; s
         ref={done}
         type="button"
         onClick={onClose}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape') return
+          e.preventDefault()
+          onClose()
+        }}
         className={cx(
           BARE_BUTTON,
           'mt-6 flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text focus-visible:bg-fill',
         )}
       >
-        Back
+        {doneLabel}
         {!phone && <Kbd>Esc</Kbd>}
       </button>
     </div>

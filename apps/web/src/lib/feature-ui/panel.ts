@@ -7,14 +7,15 @@
  */
 
 /**
- * What the panel can show, one at a time: History (`work`: old tickets, read only), Details,
+ * What the panel can show, one at a time: the chat's waiting questions
+ * (one-queue-for-every-waiting-question), History (`work`: old tickets, read only), Details,
  * Design (the list of the feature's designs), and Drive while it runs
  * (the-feature-s-right-panel decisions 14, 17).
  */
-export type PanelView = 'work' | 'details' | 'design' | 'drive'
+export type PanelView = 'questions' | 'work' | 'details' | 'design' | 'drive'
 
 /** Every view, in the order the switcher and the topbar list them. */
-export const PANEL_VIEWS: readonly PanelView[] = ['work', 'details', 'design', 'drive']
+export const PANEL_VIEWS: readonly PanelView[] = ['questions', 'work', 'details', 'design', 'drive']
 
 export function isPanelView(value: string): value is PanelView {
   return (PANEL_VIEWS as readonly string[]).includes(value)
@@ -59,6 +60,8 @@ export interface PanelFacts {
   shipped: boolean
   /** A drive of the feature is up. */
   driveActive: boolean
+  /** Its chat has questions waiting, or the panel is on them (their "All caught up"). */
+  hasQuestions?: boolean
 }
 
 /**
@@ -71,6 +74,7 @@ export interface PanelFacts {
 export function availableViews(facts: PanelFacts): PanelView[] {
   if (facts.isDraft) return []
   const offered: Record<PanelView, boolean> = {
+    questions: !!facts.hasQuestions,
     work: facts.hasTickets,
     details: true,
     design: !facts.shipped,
@@ -94,8 +98,8 @@ export function panelTabs(views: readonly PanelView[]): PanelView[] {
  * project drive while one is up, and the Notes inbox as its details once the
  * project has jotted a note.
  */
-export function projectViews({ driveActive, hasNotes }: { driveActive: boolean; hasNotes: boolean }): PanelView[] {
-  return [...(driveActive ? (['drive'] as const) : []), ...(hasNotes ? (['details'] as const) : [])]
+export function projectViews({ driveActive, hasNotes, hasQuestions = false }: { driveActive: boolean; hasNotes: boolean; hasQuestions?: boolean }): PanelView[] {
+  return [...(hasQuestions ? (['questions'] as const) : []), ...(driveActive ? (['drive'] as const) : []), ...(hasNotes ? (['details'] as const) : [])]
 }
 
 /** What the Orchestrator calls its views: its details are the Notes inbox. */
@@ -134,6 +138,7 @@ export function panelShowRequest(
 }
 
 export const PANEL_VIEW_LABEL: Record<PanelView, string> = {
+  questions: 'Questions',
   work: 'History',
   design: 'Design',
   drive: 'Drive',

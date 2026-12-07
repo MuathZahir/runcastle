@@ -149,3 +149,50 @@ export const SITE_FEATURE: FeatureListItem = {
   title: 'Pricing page',
   need: { why: '1 question', since: now - 22 * MIN, threadId: 'lead_site', by: 'agent', quiet: true },
 } as FeatureListItem
+
+/**
+ * The epic's second question, for the chat states: a long one, the kind whose
+ * background ran to most of the chat's height in the questions box.
+ */
+export const EPIC_LONG: WaitingQuestion = {
+  ...base('epic_launch', 5),
+  home: { kind: 'epic', threadId: 'epic_launch', name: 'Launch features' },
+  id: 'q8',
+  title: 'Tools a review video needs',
+  question: 'Should the first-run check also look for the two tools review videos need, as a warning that does not block?',
+  context:
+    'A review that drives the app and records a video needs two tools on the machine: `ffmpeg`, and `agent-browser` (the browser tool the review agent drives; it is not bundled). Neither is checked at first run or by `runcastle doctor`. They are only checked when a review is about to drive. If one is missing, the review skips the drive and says to install it and restart.\n\nThe sample project ships with its screenshots and video already recorded, so the sample itself needs neither tool. They only matter once someone runs a real review.\n\nMy pick: add both to the first-run check and to `runcastle doctor` as a warning with the install command, never a block. Someone without them still gets in. The cost of leaving it out is a first real review with no video, and a message most people will not expect.',
+  pick: { answer: 'Warn, do not block' },
+  options: [
+    { label: 'Warn, do not block', description: 'Shown at first run and in doctor, with how to install' },
+    { label: 'Block until installed', description: 'No sample and no project until both are present' },
+    { label: 'Leave it as it is', description: 'Checked only when a review is about to drive' },
+  ],
+}
+
+/** The epic's chat, as its log holds it: a word from the agent, then its two questions. */
+export function epicLog(questions: WaitingQuestion[]): unknown[] {
+  const said = [
+    { i: 0, at: now - 9 * MIN, type: 'prompt', id: 'p1', text: 'Plan the onboarding and the review checks for launch.', source: 'human' },
+    { i: 1, at: now - 9 * MIN, type: 'turn_started' },
+    {
+      i: 2,
+      at: now - 6 * MIN,
+      type: 'agent_text',
+      messageId: 'm1',
+      text: 'Two things to settle before I cut the onboarding features. I pushed both as questions; I keep reading the setup code meanwhile.',
+    },
+  ]
+  const asked = questions.map((q, k) => ({
+    i: 3 + k,
+    at: q.at,
+    type: 'question_pushed',
+    id: q.id,
+    title: q.title,
+    question: q.question,
+    ...(q.context ? { context: q.context } : {}),
+    pick: q.pick,
+    ...(q.options ? { options: q.options } : {}),
+  }))
+  return [...said, ...asked]
+}
