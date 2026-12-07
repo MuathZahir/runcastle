@@ -19,7 +19,9 @@ import {
 
 const LOCATIONS: AppLocation[] = [
   { kind: 'home' },
+  { kind: 'home', questions: true },
   { kind: 'project', projectId: 'proj_a' },
+  { kind: 'questions', projectId: 'proj_a' },
   { kind: 'chat', projectId: 'proj_a' },
   { kind: 'conversations', projectId: 'proj_a' },
   { kind: 'features', projectId: 'proj_a' },
@@ -36,7 +38,9 @@ describe('pathFor', () => {
   it('gives every location a canonical path', () => {
     expect(LOCATIONS.map(pathFor)).toEqual([
       '/',
+      '/questions',
       '/p/proj_a',
+      '/p/proj_a/questions',
       '/p/proj_a/chat',
       '/p/proj_a/conversations',
       '/p/proj_a/features',
@@ -106,6 +110,14 @@ describe('parsePath', () => {
   it('knows no other shelf and no deeper path under All features', () => {
     expect(parsePath('/p/proj_a/features/drafts')).toBeNull()
     expect(parsePath('/p/proj_a/features/shipped/th_9/more')).toBeNull()
+  })
+
+  it('gives the questions page its own entry, apart from the page it opened over', () => {
+    expect(samePage({ kind: 'home' }, { kind: 'home', questions: true })).toBe(false)
+    expect(samePage({ kind: 'home', questions: true }, { kind: 'home', questions: true })).toBe(true)
+    expect(samePage({ kind: 'project', projectId: 'p1' }, { kind: 'questions', projectId: 'p1' })).toBe(false)
+    expect(parsePath('/questions/more')).toBeNull()
+    expect(insideProject({ kind: 'questions', projectId: 'p1' }, 'p1')).toEqual({ kind: 'questions', projectId: 'p1' })
   })
 
   it('takes one shelf to another as the same page', () => {
@@ -237,6 +249,12 @@ describe('locationFor', () => {
       projectId: 'proj_a',
       featureSlug: 'x',
     })
+  })
+
+  it('names the questions page over everything else', () => {
+    expect(
+      locationFor({ ...base, projectSelected: true, featureSlug: 'x', allFeatures: { shelf: 'backlog', epicId: null }, questions: true }),
+    ).toEqual({ kind: 'questions', projectId: 'proj_a' })
   })
 
   it('names the Conversations page, under the project selection only', () => {

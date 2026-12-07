@@ -139,7 +139,7 @@ export function QuestionSheet({
   phone: boolean
   /** A line over the question, such as where it was asked (the one queue's). */
   head?: ((e: Entry) => ReactNode) | undefined
-  /** The sheet's own frame, in place of the message box's. */
+  /** The sheet's own frame and height, in place of the message box's. */
   frame?: string | undefined
   /** What closing does, said on its button and with its icon: back to the message box by default. */
   closeAs?: { label: string; icon: ReactNode } | undefined
@@ -227,7 +227,10 @@ export function QuestionSheet({
   const rec = recommended(q)
 
   return (
-    <section aria-label="The agent's questions" className={cx(frame ?? DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'max-h-[min(640px,72dvh)] px-6 pt-4 pb-5')}>
+    <section
+      aria-label="The agent's questions"
+      className={cx(frame ?? cx(DOCK_FRAME, phone ? 'max-h-[80dvh]' : 'max-h-[min(640px,72dvh)]'), phone ? 'px-5 pt-3 pb-4' : 'px-6 pt-4 pb-5')}
+    >
       <nav aria-label="Questions" className="flex h-7 shrink-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {multi &&

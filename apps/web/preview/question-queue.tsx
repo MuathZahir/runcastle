@@ -21,8 +21,10 @@ import { ARRIVING, ELSEWHERE, EPICS, FEATURES, SITE_FEATURE, WAITING } from './q
 /**
  * One queue for every waiting question (one-queue-for-every-waiting-question):
  * the real app on a busy project, six questions waiting across three feature
- * leads and an epic. The sidebar's line and G open the queue; each answer is
- * "sent" (the fake drops it from the waiting list) and the next comes up.
+ * leads and an epic. The sidebar's line and G open the questions page, a full
+ * page beside the sidebar (`/p/<id>/questions`; `/questions` from the projects
+ * page); each answer is "sent" (the fake drops it from the waiting list) and
+ * the next comes up.
  *
  * States: ?state=sidebar | queue | arriving | clear | phone.
  * `&frame=1` is the phone frame's own inner page.
@@ -41,13 +43,13 @@ document.addEventListener(
 type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'portfolio-queue' | 'phone'
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
-  { key: 'sidebar', label: 'Sidebar line', hint: 'Six questions wait across four chats: the line over the epics says so. Click it, or press G anywhere outside a field.' },
-  { key: 'queue', label: 'Queue', hint: 'One question at a time; the line over it names its chat (click to go there). Enter takes the pick; type and Enter for your own words; ← → move; ⌘⌫ / Ctrl+⌫ skips; Esc closes. The bar sets each chat’s questions a little apart.' },
+  { key: 'sidebar', label: 'Sidebar line', hint: 'Six questions wait across four chats: the line over the epics says so. Click it, or press G anywhere outside a field, to open the questions page.' },
+  { key: 'queue', label: 'Questions page', hint: 'A page of its own beside the sidebar, at its own address. One question at a time; the line over it names its chat (click to go there). Enter takes the pick; type and Enter for your own words; ← → move; ⌘⌫ / Ctrl+⌫ skips; Esc goes back where you were. The bar sets each chat’s questions a little apart.' },
   { key: 'arriving', label: 'A question arrives', hint: 'The invoices lead pushes a new question 2 s in: it joins the end of the bar, and the cursor stays where it is.' },
-  { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and the way out.' },
+  { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and Back (Esc) to where you were.' },
   { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: one line over the cards counts the questions in all of them. Click it, or press G.' },
-  { key: 'portfolio-queue', label: 'Queue, every project', hint: 'Opened from the projects page: the same queue across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
-  { key: 'phone', label: 'Phone', hint: 'At 390 px: the line tops the list, the queue rises from the foot. Tap a choice, or type and send.' },
+  { key: 'portfolio-queue', label: 'Questions, every project', hint: 'Opened from the projects page: the same page in place of the cards, across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
+  { key: 'phone', label: 'Phone', hint: 'At 390 px: the questions page fills the screen, with Back in its bar. Tap a choice, or type and send.' },
 ]
 
 const params = new URLSearchParams(location.search)
@@ -58,15 +60,14 @@ const PAGE_PATH = location.pathname
 // AppAt clears storage as it mounts: read the theme first, put it back after.
 const savedTheme = localStorage.getItem(THEME_STORAGE_KEY)
 
-/** Find the sidebar's line and click it, once the app has drawn it. */
+/** Find an element once the app has drawn it. */
 function whenThere<T extends Element>(find: () => T | null | undefined, then: (el: T) => void, tries = 60): void {
   const el = find()
   if (el) then(el)
   else if (tries > 0) setTimeout(() => whenThere(find, then, tries - 1), 100)
 }
 
-const queueLine = () => [...document.querySelectorAll('button')].find((b) => /questions? waiting/.test(b.textContent ?? '') && !b.closest('[role="dialog"]'))
-const answerField = () => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')
+const answerField = () => document.querySelector<HTMLTextAreaElement>('section[aria-label="Questions waiting"] textarea')
 
 function pressEnter(field: HTMLTextAreaElement, times: number): void {
   if (times === 0) return
@@ -120,14 +121,8 @@ function App({ state }: { state: StateKey }) {
     // The app read its address as it mounted; now the page's own comes back.
     const own = `${PAGE_PATH}?state=${inFrame ? 'queue&frame=1' : state}`
     timers.push(window.setTimeout(() => history.replaceState(null, '', own), 600))
-    if (state !== 'sidebar' && state !== 'portfolio') {
-      whenThere(queueLine, (b) => {
-        if (!live) return
-        b.click()
-        if (state === 'arriving') timers.push(window.setTimeout(() => setup.waiting.push(ARRIVING), 2000))
-        if (state === 'clear') whenThere(answerField, (f) => pressEnter(f, WAITING.length))
-      })
-    }
+    if (state === 'arriving') timers.push(window.setTimeout(() => live && setup.waiting.push(ARRIVING), 2000))
+    if (state === 'clear') whenThere(answerField, (f) => live && pressEnter(f, WAITING.length))
     return () => {
       live = false
       timers.forEach(clearTimeout)
@@ -139,12 +134,20 @@ function App({ state }: { state: StateKey }) {
       <QueryClientProvider client={setup.queryClient}>
         <TooltipProvider>
           <ToastProvider>
-            <AppAt path={state.startsWith('portfolio') ? '/' : `/p/${PROJECT_ID}`} />
+            <AppAt path={pathOf(state)} />
           </ToastProvider>
         </TooltipProvider>
       </QueryClientProvider>
     </trpc.Provider>
   )
+}
+
+/** Where the app opens for a state: the questions page's own address, or what leads to it. */
+function pathOf(state: StateKey): string {
+  if (state === 'portfolio') return '/'
+  if (state === 'portfolio-queue') return '/questions'
+  if (state === 'sidebar') return `/p/${PROJECT_ID}`
+  return `/p/${PROJECT_ID}/questions`
 }
 
 /** "Design · states". */

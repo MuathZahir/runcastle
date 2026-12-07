@@ -18,7 +18,7 @@ import {
   type AppLocation,
   type FeatureView,
 } from '../lib/routes'
-import { AddressSettled, currentPath, threadInUrl, useHistorySync } from '../lib/use-history-sync'
+import { AddressSettled, backInApp, currentPath, threadInUrl, useHistorySync } from '../lib/use-history-sync'
 import { LandOnChatProvider, landingView } from '../lib/land-on-chat'
 import { SidebarThreadsProvider } from '../lib/sidebar-threads'
 import { FeatureCommandsProvider } from '../lib/feature-commands'
@@ -33,7 +33,7 @@ import { ErrorBoundary } from './ErrorBoundary'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import { AllFeaturesView } from './project/AllFeaturesView'
 import { CommandPalette } from './lazy'
-import { QuestionQueue, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
+import { QuestionsPage, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 import { NoteCapture } from './NoteCapture'
 import { OpenSettingsProvider } from './settings/MessageWithSettingsLink'
 import { SettingsDialog } from './settings/SettingsDialog'
@@ -74,6 +74,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     showProject,
     openConversations,
     openAllFeatures,
+    openQuestions,
     setCmdk,
   } = ws
   const [startedDrive, setDriving] = useState<DriveState | null>(null)
@@ -255,6 +256,12 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     }
     else if (addressed?.kind === 'conversations') openConversations()
     else if (addressed?.kind === 'features') openAllFeatures(addressed)
+    else if (addressed?.kind === 'questions') {
+      // Over the project's home, so leaving the page from a link lands there.
+      selectProject()
+      setHomeRequest(true)
+      openQuestions()
+    }
     else if (addressed) {
       // A view in the address wins, Work included when the address names it; a
       // bare feature path restores the remembered one — which, after a reload,
@@ -286,6 +293,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     selectProject,
     openConversations,
     openAllFeatures,
+    openQuestions,
   ])
 
   // A worker's chat asked for from another project's line (pending-worker.ts):
@@ -331,6 +339,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           projectSelected,
           conversations: ws.conversations,
           allFeatures: ws.allFeatures,
+          questions: ws.questions,
           featureSlug: selectedSlug,
           featureView,
         })
@@ -350,6 +359,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     }
     else if (inside.kind === 'conversations') openConversations()
     else if (inside.kind === 'features') openAllFeatures(inside)
+    else if (inside.kind === 'questions') openQuestions()
     else {
       // The popped path says exactly which view — a bare one is Work, not
       // "whatever was remembered", or Back from a tab could never reach it.
@@ -382,11 +392,16 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // A feature's page asked for the thread holding it.
   const [threadRequest, setThreadRequest] = useState<string | null>(null)
 
-  // The one queue of every waiting question (one-queue-for-every-waiting-question):
+  // The page of every waiting question (one-queue-for-every-waiting-question):
   // G anywhere outside a field, the sidebar's line, or the palette.
-  const [queueOpen, setQueueOpen] = useState(false)
   const waitingCount = trpc.thread.waitingQuestions.useQuery({ projectId }, { enabled: ws.cmdkOpen }).data?.length ?? 0
-  useQueueShortcut(() => setQueueOpen(true))
+  useQueueShortcut(openQuestions)
+  // Leaving it steps back to where it was opened from; opened by a link, to the project's home.
+  const leaveQuestions = () =>
+    backInApp(() => {
+      selectProject()
+      setHomeRequest(true)
+    })
   const openQuestionChat = (q: WaitingQuestion) => {
     if (q.home.kind === 'feature') openFeature(q.home.featureId, 'chat')
     else {
@@ -414,7 +429,9 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     view === 'feature' ? () => ws.selectView(featureView === 'details' ? 'chat' : 'details') : undefined
 
   const body =
-    view === 'features' && ws.allFeatures ? (
+    view === 'questions' ? (
+      <QuestionsPage projectId={projectId} onClose={leaveQuestions} onOpenChat={openQuestionChat} />
+    ) : view === 'features' && ws.allFeatures ? (
       <AllFeaturesView
         projectId={projectId}
         shelf={ws.allFeatures.shelf}
@@ -493,7 +510,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // address, which on a desktop is the project home. Before the landing it
   // trusts the address rather than a stored selection the landing will drop.
   const nothingOpen = landed
-    ? !projectSelected && !ws.allFeatures && !selectedFeatureId
+    ? !projectSelected && !ws.allFeatures && !ws.questions && !selectedFeatureId
     : !insideProject(urlAtMount, projectId)
 
   const shell = (
@@ -517,7 +534,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onOpenAllFeatures={openAllFeatures}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}
-            onOpenQueue={() => setQueueOpen(true)}
+            onOpenQueue={openQuestions}
             onOpenSettings={() => ws.openSettings()}
             onOpenPhoneSetup={openPhoneSetup}
             projectDriveBranch={projectDrive?.branch ?? null}
@@ -557,15 +574,13 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           // home, where the conversation list decides new-versus-resume.
           onOpenProjectChat={ws.selectProject}
           onOpenNote={jot}
-          onOpenQueue={() => setQueueOpen(true)}
+          onOpenQueue={openQuestions}
           questionsWaiting={waitingCount}
           onToggleSidebar={frame.toggleSidebar}
           onToggleDetails={detailsToggle}
           nav={nav}
         />
       )}
-
-      <QuestionQueue open={queueOpen} onClose={() => setQueueOpen(false)} projectId={projectId} onOpenChat={openQuestionChat} />
 
       {/* Mounted by the in-project shell, so capture is on every screen inside a
           project and on none of the portfolio home (decisions #2). */}

@@ -221,7 +221,8 @@ export function useProjectNav(): ProjectNavApi {
       }
     } else {
       // The portfolio home, and the first-run flow that has no project to name.
-      replacePath('/')
+      // The home's questions page (`/questions`) is the home too: a reload stays on it.
+      if (parsePath(currentPath())?.kind !== 'home') replacePath('/')
     }
   }, [landing])
 

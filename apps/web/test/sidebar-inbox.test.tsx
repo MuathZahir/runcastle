@@ -49,6 +49,7 @@ vi.mock('../src/trpc', () => ({
     },
     projectNotes: { openCount: { useQuery: () => ({ data: data.notes }) } },
     thread: {
+      waitingQuestions: { useQuery: () => ({ data: [] }) },
       list: { useQuery: () => ({ data: data.threads }) },
       // The sidebar thread rows' Rename (threads-in-the-sidebar decision 5).
       rename: { useMutation: () => ({ mutate: () => {} }) },

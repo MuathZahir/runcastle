@@ -386,7 +386,7 @@ export function Sidebar(props: SidebarProps) {
       )}
 
         <div className="-mx-2 mt-3 flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-2 pt-px pb-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]">
-          {waiting > 0 && props.onOpenQueue && <QueueEntry count={waiting} onOpen={props.onOpenQueue} phone={phone} />}
+          {waiting > 0 && props.onOpenQueue && <QueueEntry count={waiting} onOpen={props.onOpenQueue} phone={phone} current={view === 'questions'} />}
           {projectWork}
           {list.isLoading ? (
             <FeatureRowsSkeleton />

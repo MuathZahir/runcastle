@@ -42,16 +42,19 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
   Their third note, about the see-through "2 questions for you" pill overlapping chat text, is not this feature's: it is its own quick fix from main.
 - **A digit picks a choice by digit then Enter**, as the questions box does today (2026-12-07). Their answer: "Digit then Enter". Their brief's "digit picks a numbered choice" means this, not an instant key.
 - **The queue from Portfolio Home is in this first build** (2026-12-07). Asked whether to include it now or let it follow; their answer: "Include it now".
+- **The queue is a full page, not an overlay** (2026-12-07). Their words: "I would like it to be a full page. Not an overlay..". In a project it fills the main area with the sidebar beside it; from Portfolio Home it takes the place of the project cards.
 
 ## Open
 
-- The queue's design (sheet, sidebar line, projects page line, phone): shown as `preview/question-queue.html`, waiting for their yes.
+- The questions page's design (the page, sidebar line, projects page line, phone): shown again as `preview/question-queue.html` after the full-page change, waiting for their yes.
 
 ## Build notes
 
 - Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
 
 - On Portfolio Home the queue opens from a line under the page header (same as the sidebar's) or G; there is no Ctrl+K palette on that page. Opening an epic's question there enters its project and opens that chat through a short-lived in-memory handoff (`setPendingThread`), the way the working list's foot already hands over a worker's chat.
+
+- The page has its own address: `/p/<project>/questions` in a project, `/questions` on Portfolio Home, so Back and a reload both work. Esc, the page's close button and "Back" on the caught-up screen go back in history when the entry is the app's own, and otherwise to the project's home (or the projects page). The sidebar's line shows as the current page while it is open. On a phone it is a page with a Back bar.
 
 ## Ordering
 

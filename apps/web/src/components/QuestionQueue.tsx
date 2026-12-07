@@ -8,14 +8,16 @@ import { useIsPhone } from '../lib/use-phone'
 import { useLivePoll } from '../lib/live'
 import { isTyping } from '../lib/stage-expand'
 import { IconCheck, IconChevronRight, IconX } from '../icons'
-import { BARE_BUTTON, Dialog, Kbd, cx } from '../ui'
+import { BARE_BUTTON, Kbd, Page, PageHeader, cx } from '../ui'
+import { PhoneChatBar } from './phone/PhoneChatBar'
 import { QuestionSheet, nextOpen, questionKey, sameAnswer, type Entry } from './chat/thread/QuestionsDock'
 
 /**
  * One queue for every waiting question (one-queue-for-every-waiting-question):
  * every open question the project's leads and epics pushed, answered in one
  * flow. The questions box's own sheet (`QuestionSheet`), so the keys are the
- * same ones, in a dialog over the app; on a phone, a sheet from the foot.
+ * same ones, on a page of its own (the human asked for a full page, not an
+ * overlay).
  * Each answer goes to its own chat at once, as it does from that chat's box.
  */
 
@@ -35,7 +37,7 @@ export function isQueueShortcut(e: KeyboardEvent): boolean {
   return (e.key === 'g' || e.key === 'G') && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)
 }
 
-/** G opens the queue, unless a dialog (the palette, the queue itself) has the keys. */
+/** G opens the questions page, unless a dialog (the palette, Settings) has the keys. */
 export function useQueueShortcut(open: () => void): void {
   const latest = useRef(open)
   latest.current = open
@@ -123,48 +125,33 @@ export function useQuestionQueue(open: readonly WaitingQuestion[] | undefined, s
   }
 }
 
-/* ─────────────────────────── the queue ─────────────────────────── */
+/* ─────────────────────────── the page ─────────────────────────── */
 
 /**
- * The queue's dialog. `projectId` absent: every open project's questions
- * (opened from Portfolio Home), each line then naming its project too.
+ * The page of every waiting question, in the body beside the sidebar (on
+ * Portfolio Home, in place of the cards). `projectId` absent: every open
+ * project's questions, each line then naming its project too. `onClose` is
+ * Esc and the phone bar's Back: the shell steps back to where you were.
  */
-export function QuestionQueue({
-  open,
-  onClose,
+export function QuestionsPage({
   projectId,
+  onClose,
   onOpenChat,
 }: {
-  open: boolean
-  onClose: () => void
   projectId?: string | undefined
-  /** Go to the chat a question waits in; the queue closes first. */
+  onClose: () => void
+  /** Go to the chat a question waits in. */
   onOpenChat: (q: WaitingQuestion) => void
 }) {
-  if (!open) return null
-  return <QueueDialog onClose={onClose} projectId={projectId} onOpenChat={onOpenChat} />
-}
-
-function QueueDialog({ onClose, projectId, onOpenChat }: { onClose: () => void; projectId?: string | undefined; onOpenChat: (q: WaitingQuestion) => void }) {
   const toast = useToast()
   const list = trpc.thread.waitingQuestions.useQuery(projectId ? { projectId } : {}, { refetchInterval: useLivePoll() })
   const answerM = trpc.thread.answerQuestion.useMutation({ onError: (e) => toast.push(e.message) })
   const queue = useQuestionQueue(list.data, (q, answer) => answerM.mutateAsync({ threadId: q.threadId, questionId: q.id, answer }))
-  return (
-    <QueueView
-      queue={queue}
-      everyProject={!projectId}
-      onClose={onClose}
-      onOpenChat={(q) => {
-        onClose()
-        onOpenChat(q)
-      }}
-    />
-  )
+  return <QueuePage queue={queue} everyProject={!projectId} onClose={onClose} onOpenChat={onOpenChat} />
 }
 
-/** The dialog over a queue's state: what the design page mounts with canned questions. */
-export function QueueView({
+/** The page over a queue's state: what the design page mounts with canned questions. */
+export function QueuePage({
   queue,
   everyProject,
   onClose,
@@ -177,32 +164,62 @@ export function QueueView({
 }) {
   const phone = useIsPhone()
   const { entries, at, clear } = queue
-  return (
-    <Dialog
-      open
+  const left = entries.filter((e) => !e.answer).length
+  const chats = new Set(entries.filter((e) => !e.answer).map((e) => e.q.threadId)).size
+  // The page has no field to hold the keys once the queue is clear: Esc still leaves.
+  useEffect(() => {
+    if (!clear || phone) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('[role="dialog"]')) onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [clear, phone, onClose])
+
+  const body = !queue.loaded ? null : clear ? (
+    <ClearPanel answered={queue.answered} skipped={queue.skipped} onClose={onClose} phone={phone} />
+  ) : (
+    <QuestionSheet
+      entries={entries}
+      at={at}
+      onAt={queue.setAt}
+      onAnswer={queue.answer}
       onClose={onClose}
-      size={phone ? 'sheet' : 'md'}
-      label="Questions waiting"
-      className={phone ? 'max-h-[88dvh]' : undefined}
-    >
-      {!queue.loaded ? null : clear ? (
-        <ClearPanel answered={queue.answered} skipped={queue.skipped} onClose={onClose} phone={phone} />
-      ) : (
-        <QuestionSheet
-          entries={entries}
-          at={at}
-          onAt={queue.setAt}
-          onAnswer={queue.answer}
-          onClose={onClose}
-          phone={phone}
-          frame={cx('relative flex flex-col', phone ? 'min-h-0' : 'max-h-[min(680px,84dvh)]')}
-          closeAs={{ label: 'Close the queue', icon: <IconX /> }}
-          groupOf={(e) => (e.q as WaitingQuestion).threadId}
-          keyOf={(e) => keyOf(e.q as WaitingQuestion)}
-          head={(e) => <HomeLine q={e.q as WaitingQuestion} withProject={everyProject} onOpen={onOpenChat} />}
+      phone={phone}
+      frame={cx('relative flex min-h-0 flex-col', phone ? 'flex-1' : '-mx-6')}
+      closeAs={{ label: 'Leave the questions', icon: <IconX /> }}
+      groupOf={(e) => (e.q as WaitingQuestion).threadId}
+      keyOf={(e) => keyOf(e.q as WaitingQuestion)}
+      head={(e) => <HomeLine q={e.q as WaitingQuestion} withProject={everyProject} onOpen={onOpenChat} />}
+    />
+  )
+
+  if (phone) {
+    return (
+      <section aria-label="Questions waiting" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+        <PhoneChatBar title="Questions waiting" onBack={onClose} />
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{body}</div>
+      </section>
+    )
+  }
+  return (
+    <section aria-label="Questions waiting" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      <Page routeKey="questions">
+        <PageHeader
+          title="Questions waiting"
+          meta={
+            queue.loaded && !clear
+              ? [
+                  { strong: left, text: 'left' },
+                  { strong: chats, text: chats === 1 ? 'chat' : 'chats' },
+                  everyProject && { strong: new Set(entries.filter((e) => !e.answer).map((e) => e.q.projectId)).size, text: 'projects' },
+                ]
+              : undefined
+          }
         />
-      )}
-    </Dialog>
+        <div className="mt-8">{body}</div>
+      </Page>
+    </section>
   )
 }
 
@@ -247,7 +264,7 @@ function ClearPanel({ answered, skipped, onClose, phone }: { answered: number; s
         ? `${answered} answered. Each went to its chat as you went.`
         : `${answered} answered, ${skipped} skipped. Each went to its chat as you went.`
   return (
-    <section aria-label="Questions waiting" className={cx('flex flex-col items-center text-center', phone ? 'px-5 pt-6 pb-4' : 'px-6 pt-10 pb-8')}>
+    <div className={cx('flex flex-col items-center text-center', phone ? 'px-5 pt-10 pb-4' : 'pt-12 pb-8')}>
       <span className="flex size-9 items-center justify-center rounded-full bg-fill text-success">
         <IconCheck size={18} />
       </span>
@@ -262,10 +279,10 @@ function ClearPanel({ answered, skipped, onClose, phone }: { answered: number; s
           'mt-6 flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text focus-visible:bg-fill',
         )}
       >
-        Close
+        Back
         {!phone && <Kbd>Esc</Kbd>}
       </button>
-    </section>
+    </div>
   )
 }
 
@@ -275,15 +292,17 @@ function ClearPanel({ answered, skipped, onClose, phone }: { answered: number; s
  * The sidebar's way in, over the epics while any question waits: the count
  * beside the needs-you dot, and G. Nothing while none waits.
  */
-export function QueueEntry({ count, onOpen, phone }: { count: number; onOpen: () => void; phone: boolean }) {
+export function QueueEntry({ count, onOpen, phone, current = false }: { count: number; onOpen: () => void; phone: boolean; current?: boolean }) {
   if (count === 0) return null
   return (
     <button
       type="button"
       onClick={onOpen}
+      aria-current={current ? 'page' : undefined}
       className={cx(
         BARE_BUTTON,
         'flex w-full shrink-0 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left transition-colors duration-(--dur-1) ease-app hover:bg-fill animate-rise-in',
+        current && 'bg-fill',
         phone ? 'h-11' : 'h-8',
       )}
     >
