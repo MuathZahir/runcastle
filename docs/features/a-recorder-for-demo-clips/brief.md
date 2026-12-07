@@ -33,6 +33,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 - **The growing-queue take** (2026-12-07, the human's words): "There's a weird cut in the 13-14 second mark. Also, we're moving way too quickly, slow down so the user gets it, keep the scrolling on X screen longer. Also, after the non-runcastle phase, we just immediately move to the runcastle UI without any introductions which is weird. There should be a text only scene between them to make sure the user knows that this is runcastle now. And at the end, don't say the "Dont waste hours doomscrolling" thing as a caption (so it seems the whole project is just for this small purpose." So: a slower pace, longer on the feed, a text-only scene before the runcastle part, and an end card that does not sell the whole project on doomscrolling.
 - **The slower take, and its colours** (2026-12-07, the human's words): "This is perfect. One thing though, the colors, gradients, etc.. feel like AI slop (everyone is used to this purple gradient thing). I don't think this is the color palette of runcastle now anyway. Just make it a little more professional and add nice touches to elevate the whole thing (maybe some grids in the back or dots, etc..)." So the story, pace, text scene and end line are settled; the backdrop drops the purple and teal glows for runcastle's own dark slate and one blue, with a grid and dots behind.
 - **The new backdrop** (2026-12-07): shown on both sizes; the human took the recommendation, "Yes, this look is right. Build the rest." The look is settled.
+- **The post text and covers** (2026-12-07): shown; the human took the recommendation, "Yes, the text and covers are fine."
 - **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
 - **Post text:** "X and Instagram only". No Reddit drafts.
 - **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
@@ -51,10 +52,6 @@ The human brought an agent-written brief and said plainly they had not read all 
 - This repo has no `.claude/` or `.agents/` folder today, and runcastle's own skills live in `packages/skills`, which ships to every user. This skill is for marketing runcastle itself, so it must not ship in the published package. Where it lives so the human's agents can find it is open; ask.
 - Look at frames yourself before showing the human anything: clipped edges, unreadable text and a cursor that jumps are yours to catch.
 - The recorder must work on Linux (this machine), and should not assume it: the human also works on Windows.
-
-## Open
-
-- The post text for X and Instagram (`marketing/posts/questions/post.md`): shown for a yes.
 
 ## Build notes
 
