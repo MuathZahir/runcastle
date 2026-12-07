@@ -28,6 +28,8 @@ vi.mock('../src/trpc', async () => {
   return {
     trpc: {
       useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
+      // The first-run screen's review-tools notice reads the doctor; a host with both tools.
+      setup: { doctor: { useQuery: () => ({ data: { results: [] } }) } },
       project: {
         open: {
           useMutation: (opts?: {
