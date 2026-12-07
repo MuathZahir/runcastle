@@ -4,11 +4,13 @@ import { Ticks } from './OldWay'
 
 /**
  * The old way of checking a change, acted out for the test drive clip: some
- * other agent says it is done, and the human makes the state by hand: signs
- * up, confirms the email, spends the free credits one press at a time, and
- * twenty minutes later finds the screen broken. Neither screen is a runcastle
+ * other agent says it is done, and the human makes the state by hand: signs up
+ * and subscribes with a test card, then in the payment provider's test
+ * dashboard swaps in a card that fails and moves the test clock on a month,
+ * and twenty minutes later finds the screen broken. No screen is a runcastle
  * screen or copies a real product: the chat is OldWay.tsx's, plainer than the
- * app that follows, and pixelpond is the clip's made-up app.
+ * app that follows, pagekiln is the clip's made-up app, and the dashboard is a
+ * plain made-up one with no provider's name or test card numbers.
  */
 export interface OldWayTestDriveScene {
   scene: 'old-way-test-drive'
@@ -17,12 +19,16 @@ export interface OldWayTestDriveScene {
   done: string
   /** The email typed into the sign-up form. */
   email: string
-  /** The free credits a new account starts with. */
-  credits: number
-  /** The words over the app once time has passed. */
+  /** The plan subscribed to, and its price line. */
+  plan: string
+  price: string
+  /** The test clock's date before and after it is moved on. */
+  from: string
+  to: string
+  /** The words over the screen once time has passed. */
   later: string
   /** The line above the window at each step. */
-  captions: { done: string; account: string; spend: string; broken: string }
+  captions: { done: string; account: string; fake: string; broken: string }
 }
 
 /** Where each step starts, in frames from the scene's start, and the scene's length. */
@@ -31,20 +37,28 @@ const AT = {
   app: 220,
   /** The form fills and is sent. */
   types: 250,
-  sends: 330,
-  /** The inbox line, then the confirmed account with its credits. */
-  confirms: 395,
-  home: 445,
-  /** Generate is pressed again and again. */
-  spend: 505,
-  presses: 10,
-  every: 24,
-  /** The words over the app come and go; the counter is at 0 under them. */
-  later: [770, 786, 856, 872] as const,
-  /** The last press, and the broken screen it opens. */
-  last: 890,
+  sends: 320,
+  /** The plan's checkout: the test card is typed and Subscribe pressed. */
+  checkout: 345,
+  card: 372,
+  subscribes: 430,
+  /** Subscribed: the Pro badge. */
+  pro: 450,
+  /** Over to the payment dashboard. */
+  dash: 505,
+  /** The card is replaced with one that fails. */
+  replace: 560,
+  swapped: 578,
+  /** The test clock is moved on a month, then the dashboard waits on the app. */
+  advance: 640,
+  ticks: [652, 712] as const,
+  waits: 730,
+  /** The words over the screen come and go. */
+  later: [790, 806, 876, 892] as const,
+  /** Back in the app, on the broken screen. */
+  back: 900,
   broken: 912,
-  end: 1100,
+  end: 1110,
 }
 export const oldWayTestDriveFrames = (_s: OldWayTestDriveScene) => AT.end
 
@@ -53,7 +67,7 @@ export function oldWayTestDriveCaptions(s: OldWayTestDriveScene): Array<{ f: num
   return [
     { f: 0, text: s.captions.done },
     { f: AT.app, text: s.captions.account },
-    { f: AT.spend, text: s.captions.spend },
+    { f: AT.dash, text: s.captions.fake },
     { f: AT.broken, text: s.captions.broken },
   ]
 }
@@ -62,8 +76,8 @@ const SANS = 'Geist, system-ui, sans-serif'
 const MONO = '"Geist Mono", ui-monospace, monospace'
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 const SLIDE = { damping: 200, stiffness: 150 }
-const BLUE = '#3b5bdb'
-const HUES = [212, 28, 150, 268, 340, 52, 190]
+/** pagekiln's own colour: deliberately not runcastle's blue. */
+const BRAND = '#d9480f'
 
 /** The other agent's chat: the human's ask, and its "done". */
 function Chat({ scene, g, u, side }: { scene: OldWayTestDriveScene; g: number; u: number; side: string }) {
@@ -113,103 +127,177 @@ function Pointer({ x, y, u, down }: { x: number; y: number; u: number; down: num
 /** How hard the pointer is pressing at `g`: a quick dip at each press frame. */
 const pressing = (g: number, presses: number[]) => Math.max(0, ...presses.map((p) => interpolate(g - p, [-4, 0, 8], [0, 1, 0], clamp)))
 
-/** pixelpond, drawn: the sign-up, the confirmed account, the Generate presses, and the broken Buy credits screen. */
-function App({ scene, g, u }: { scene: OldWayTestDriveScene; g: number; u: number }) {
-  const presses = Array.from({ length: AT.presses }, (_, i) => AT.spend + 40 + i * AT.every)
-  const spent = presses.filter((p) => g >= p).length
-  // Under the "later" words the counter runs out.
-  const credits = g >= AT.later[1] ? 0 : scene.credits - spent
-  const signedIn = g >= AT.home
-  const broken = g >= AT.broken
+/** A made-up app's card, its field and its button, drawn at scale `u`. */
+function kit(u: number, accent: string) {
+  const card: CSSProperties = { width: '62%', minWidth: 420 * u, maxWidth: 640 * u, background: '#fff', borderRadius: 18 * u, border: '1px solid #e3e6ea', padding: `${34 * u}px ${36 * u}px`, display: 'flex', flexDirection: 'column', gap: 20 * u, boxShadow: '0 10px 30px rgba(0,0,0,0.06)' }
   const field = (label: string, value: string, caret: boolean): ReactNode => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 * u }}>
       <div style={{ fontSize: 20 * u, color: '#6e7781' }}>{label}</div>
-      <div style={{ padding: `${14 * u}px ${16 * u}px`, borderRadius: 10 * u, border: `${1.5 * u}px solid ${caret ? BLUE : '#c9ced4'}`, fontSize: 24 * u, color: '#1f2328', minHeight: 30 * u }}>
+      <div style={{ padding: `${14 * u}px ${16 * u}px`, borderRadius: 10 * u, border: `${1.5 * u}px solid ${caret ? accent : '#c9ced4'}`, fontSize: 24 * u, color: '#1f2328', minHeight: 30 * u, fontVariantNumeric: 'tabular-nums' }}>
         {value}
         {caret ? <span style={{ display: 'inline-block', width: 2 * u, height: 26 * u, background: '#1f2328', marginLeft: 2, verticalAlign: 'text-bottom' }} /> : null}
       </div>
     </div>
   )
-  const card: CSSProperties = { width: '62%', minWidth: 420 * u, maxWidth: 640 * u, background: '#fff', borderRadius: 18 * u, border: '1px solid #e3e6ea', padding: `${34 * u}px ${36 * u}px`, display: 'flex', flexDirection: 'column', gap: 20 * u, boxShadow: '0 10px 30px rgba(0,0,0,0.06)' }
-  const button = (text: string, down = 0, color = BLUE): ReactNode => (
-    <div style={{ padding: `${16 * u}px`, borderRadius: 10 * u, background: color, color: '#fff', fontSize: 26 * u, fontWeight: 600, textAlign: 'center', transform: `scale(${1 - down * 0.04})` }}>{text}</div>
+  const button = (text: string, down = 0, color = accent, pointer = false): ReactNode => (
+    <div style={{ position: 'relative' }}>
+      <div style={{ padding: `${16 * u}px`, borderRadius: 10 * u, background: color, color: '#fff', fontSize: 26 * u, fontWeight: 600, textAlign: 'center', transform: `scale(${1 - down * 0.04})` }}>{text}</div>
+      {pointer && <Tip u={u} down={down} />}
+    </div>
   )
+  return { card, field, button }
+}
+
+/** pagekiln, drawn: the sign-up, the Pro checkout with a test card, and later the broken Update your card screen. */
+function App({ scene, g, u }: { scene: OldWayTestDriveScene; g: number; u: number }) {
+  const { card, field, button } = kit(u, BRAND)
+  const pro = g >= AT.pro
+  const broken = g >= AT.broken
+  const typing = (from: number, text: string, frames: number) => text.slice(0, Math.round(interpolate(g, [from, from + frames], [0, text.length], clamp)))
 
   let body: ReactNode
   if (broken) {
     body = (
       <div style={{ ...card, gap: 14 * u }}>
-        <div style={{ fontSize: 36 * u, fontWeight: 700, color: '#1f2328' }}>Buy credits</div>
+        <div style={{ fontSize: 34 * u, fontWeight: 700, color: '#1f2328' }}>Update your card</div>
         <div style={{ padding: `${18 * u}px ${20 * u}px`, borderRadius: 10 * u, background: '#fdecec', color: '#c92a2a', fontSize: 24 * u, fontWeight: 600 }}>
           Something went wrong.
-          <div style={{ fontFamily: MONO, fontSize: 18 * u, fontWeight: 400, marginTop: 8 * u, opacity: 0.85 }}>TypeError: undefined is not an object (evaluating 'plan.price')</div>
+          <div style={{ fontFamily: MONO, fontSize: 18 * u, fontWeight: 400, marginTop: 8 * u, opacity: 0.85 }}>TypeError: undefined is not an object (evaluating 'invoice.card.last4')</div>
         </div>
         <div style={{ height: 60 * u, borderRadius: 10 * u, background: '#eef0f2' }} />
-        <div style={{ height: 60 * u, borderRadius: 10 * u, background: '#eef0f2' }} />
-        {button('Buy', 0, '#a5b4e8')}
+        {button('Update card', 0, '#eea98a')}
       </div>
     )
-  } else if (signedIn) {
-    const down = pressing(g, [...presses, AT.last])
-    // A new picture for each press, the newest first.
-    const pics = Array.from({ length: Math.min(spent, 6) }, (_, i) => spent - i)
-    body = (
-      <div style={{ ...card, width: '76%', maxWidth: 760 * u }}>
-        <div style={{ padding: `${14 * u}px ${16 * u}px`, borderRadius: 10 * u, border: `${1.5 * u}px solid #c9ced4`, fontSize: 24 * u, color: '#1f2328' }}>a fox reading a newspaper</div>
-        {button('Generate', down)}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 * u, minHeight: 240 * u, alignItems: 'start', alignContent: 'start' }}>
-          {pics.map((n) => (
-            <div key={n} style={{ aspectRatio: '1', borderRadius: 10 * u, background: `linear-gradient(135deg, hsl(${HUES[n % HUES.length]} 55% 70%), hsl(${HUES[(n + 3) % HUES.length]} 50% 52%))` }} />
-          ))}
-        </div>
-      </div>
-    )
-  } else if (g >= AT.confirms) {
+  } else if (pro) {
     body = (
       <div style={{ ...card, alignItems: 'center', textAlign: 'center' }}>
-        <div style={{ fontSize: 34 * u, fontWeight: 700, color: '#1f2328' }}>Check your inbox</div>
-        <div style={{ fontSize: 22 * u, color: '#6e7781' }}>We sent a link to {scene.email}</div>
-        <div style={{ width: '100%' }}>{button('Confirm email', pressing(g, [AT.home - 14]))}</div>
+        <div style={{ width: 64 * u, height: 64 * u, borderRadius: '50%', background: '#e6f4ea', display: 'grid', placeItems: 'center' }}>
+          <svg width={34 * u} height={34 * u} viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" stroke="#2f9e44" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        </div>
+        <div style={{ fontSize: 34 * u, fontWeight: 700, color: '#1f2328' }}>You're on {scene.plan}</div>
+        <div style={{ fontSize: 22 * u, color: '#6e7781' }}>Renews {scene.from}</div>
+      </div>
+    )
+  } else if (g >= AT.checkout) {
+    body = (
+      <div style={card}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <div style={{ fontSize: 34 * u, fontWeight: 700, color: '#1f2328' }}>{scene.plan}</div>
+          <div style={{ fontSize: 24 * u, color: '#6e7781' }}>{scene.price}</div>
+        </div>
+        {field('Card number', typing(AT.card, '•••• •••• •••• 4444', 34), g >= AT.card && g < AT.card + 38)}
+        {field('Expires', typing(AT.card + 40, '12 / 30', 12), g >= AT.card + 40 && g < AT.subscribes)}
+        {button('Subscribe', pressing(g, [AT.subscribes]), BRAND, true)}
       </div>
     )
   } else {
-    const typed = interpolate(g, [AT.types, AT.types + 46], [0, scene.email.length], clamp)
-    const dots = Math.round(interpolate(g, [AT.types + 52, AT.types + 72], [0, 10], clamp))
     body = (
       <div style={card}>
         <div style={{ fontSize: 34 * u, fontWeight: 700, color: '#1f2328' }}>Create your account</div>
-        {field('Email', scene.email.slice(0, Math.round(typed)), g >= AT.types && g < AT.types + 50)}
-        {field('Password', '•'.repeat(dots), g >= AT.types + 50 && g < AT.sends)}
-        {button('Sign up', pressing(g, [AT.sends]))}
+        {field('Email', typing(AT.types, scene.email, 40), g >= AT.types && g < AT.types + 44)}
+        {field('Password', '•'.repeat(Math.round(interpolate(g, [AT.types + 46, AT.types + 64], [0, 10], clamp))), g >= AT.types + 44 && g < AT.sends)}
+        {button('Sign up', pressing(g, [AT.sends]), BRAND, true)}
       </div>
     )
   }
 
-  // The pointer rests on whatever is pressed next.
-  const tip = broken ? null : signedIn ? { x: 0.56, y: 0.43 } : g >= AT.confirms ? { x: 0.56, y: 0.58 } : { x: 0.56, y: 0.7 }
   return (
-    <div style={{ position: 'absolute', inset: 0, background: '#f6f7f9', fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 * u, padding: `${16 * u}px ${28 * u}px`, background: '#fff', borderBottom: '1px solid #e3e6ea' }}>
-        <div style={{ width: 22 * u, height: 22 * u, borderRadius: '50%', background: BLUE }} />
-        <div style={{ fontSize: 26 * u, fontWeight: 700, color: '#1f2328' }}>pixelpond</div>
+    <div style={{ position: 'absolute', inset: 0, background: '#faf8f6', fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 * u, padding: `${16 * u}px ${28 * u}px`, background: '#fff', borderBottom: '1px solid #ece6e1' }}>
+        <div style={{ width: 22 * u, height: 22 * u, borderRadius: 6 * u, background: BRAND }} />
+        <div style={{ fontSize: 26 * u, fontWeight: 700, color: '#1f2328' }}>pagekiln</div>
         <div style={{ flex: 1 }} />
-        {signedIn ? (
-          <div style={{ padding: `${6 * u}px ${18 * u}px`, borderRadius: 999, background: credits === 0 ? '#fdecec' : '#eef1fb', color: credits === 0 ? '#c92a2a' : BLUE, fontSize: 24 * u, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
-            {credits} credits
-          </div>
+        {pro ? (
+          <div style={{ padding: `${6 * u}px ${18 * u}px`, borderRadius: 999, background: '#fff0e8', color: BRAND, fontSize: 22 * u, fontWeight: 700 }}>Pro</div>
         ) : (
           <div style={{ fontSize: 22 * u, color: '#57606a' }}>Sign in</div>
         )}
       </div>
       <div style={{ flex: 1, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 48 * u }}>{body}</div>
-      {tip && <PointerAt tip={tip} u={u} down={pressing(g, [AT.sends, AT.home - 14, ...presses, AT.last])} />}
     </div>
   )
 }
 
-function PointerAt({ tip, u, down }: { tip: { x: number; y: number }; u: number; down: number }) {
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** "Mar 3" plus `days`, in a non-leap year: the test clock's face as it moves. */
+function addDays(date: string, days: number): string {
+  const [m, d] = date.split(' ')
+  const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  let month = MONTHS.indexOf(m!)
+  let day = Number(d) + days
+  while (day > lengths[month]!) {
+    day -= lengths[month]!
+    month = (month + 1) % 12
+  }
+  return `${MONTHS[month]} ${day}`
+}
+
+/** A payment provider's test dashboard, made up and plain: the card swapped for one that fails, and the clock moved on a month. */
+function Dash({ scene, g, u, tall }: { scene: OldWayTestDriveScene; g: number; u: number; tall: boolean }) {
+  const { fps } = useVideoConfig()
+  const swapped = g >= AT.swapped
+  const span = (() => {
+    const [fm, fd] = scene.from.split(' ')
+    const [tm, td] = scene.to.split(' ')
+    const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    let days = Number(td) - Number(fd)
+    for (let m = MONTHS.indexOf(fm!); m !== MONTHS.indexOf(tm!); m = (m + 1) % 12) days += lengths[m]!
+    return days
+  })()
+  const day = Math.round(interpolate(g, [...AT.ticks], [0, span], { ...clamp, easing: (t) => 1 - (1 - t) * (1 - t) }))
+  const clock = addDays(scene.from, day)
+  const waiting = g >= AT.waits
+  const spin = (g * 9) % 360
+  const row = (label: string, value: ReactNode, action: ReactNode): ReactNode => (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 20 * u, padding: `${22 * u}px ${26 * u}px`, borderTop: '1px solid #eceef1' }}>
+      <div style={{ width: (tall ? 120 : 170) * u, flexShrink: 0, fontSize: 21 * u, color: '#6e7781' }}>{label}</div>
+      <div style={{ flex: 1, fontSize: (tall ? 22 : 24) * u, color: '#1f2328', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{value}</div>
+      {action}
+    </div>
+  )
+  const small = (text: string, down: number, pointer: boolean): ReactNode => (
+    <div style={{ position: 'relative', flexShrink: 0 }}>
+      <div style={{ padding: `${10 * u}px ${20 * u}px`, borderRadius: 8 * u, border: '1px solid #c9ced4', background: '#fff', fontSize: 21 * u, fontWeight: 600, color: '#1f2328', whiteSpace: 'nowrap', transform: `scale(${1 - down * 0.06})` }}>{text}</div>
+      {pointer && <Tip u={u} down={down} />}
+    </div>
+  )
+  const flash = spring({ frame: g - AT.swapped, fps, config: SLIDE })
   return (
-    <div style={{ position: 'absolute', left: `${tip.x * 100}%`, top: `${tip.y * 100}%` }}>
+    <div style={{ position: 'absolute', inset: 0, background: '#f3f4f6', fontFamily: 'system-ui, sans-serif', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 * u, padding: `${16 * u}px ${28 * u}px`, background: '#fff', borderBottom: '1px solid #e3e6ea' }}>
+        <div style={{ fontSize: 26 * u, fontWeight: 700, color: '#1f2328' }}>Payments</div>
+        <div style={{ padding: `${4 * u}px ${12 * u}px`, borderRadius: 6 * u, background: '#fff3bf', color: '#8a6100', fontSize: 18 * u, fontWeight: 700, letterSpacing: '0.04em', whiteSpace: 'nowrap' }}>TEST MODE</div>
+        <div style={{ flex: 1 }} />
+        {!tall && <div style={{ fontSize: 22 * u, color: '#57606a' }}>Customers › {scene.email}</div>}
+      </div>
+      <div style={{ flex: 1, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 44 * u }}>
+        <div style={{ width: tall ? '92%' : '80%', maxWidth: 880 * u, background: '#fff', borderRadius: 14 * u, border: '1px solid #e3e6ea', overflow: 'hidden', boxShadow: '0 10px 30px rgba(0,0,0,0.05)' }}>
+          <div style={{ padding: `${22 * u}px ${26 * u}px`, fontSize: 28 * u, fontWeight: 700, color: '#1f2328' }}>Subscription · {scene.plan}</div>
+          {row('Status', waiting ? <span style={{ color: '#c92a2a', fontWeight: 600 }}>Renewal failed</span> : <span style={{ color: '#2f9e44', fontWeight: 600 }}>Active</span>, null)}
+          {row(
+            'Card',
+            <span style={{ background: swapped ? `rgba(255,236,153,${0.9 * (1 - flash)})` : undefined, borderRadius: 6 * u, padding: `0 ${4 * u}px` }}>
+              {swapped ? 'Ending 0002 · always declines' : 'Ending 4444'}
+            </span>,
+            small('Replace', pressing(g, [AT.replace]), g < AT.swapped),
+          )}
+          {row('Test clock', <span style={{ fontWeight: 600 }}>{clock}, 9:00</span>, small('Advance 1 month', pressing(g, [AT.advance]), g >= AT.swapped && g < AT.waits))}
+          {waiting && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 * u, padding: `${22 * u}px ${26 * u}px`, borderTop: '1px solid #eceef1', background: '#fafbfc', fontSize: 22 * u, color: '#57606a' }}>
+              <div style={{ width: 22 * u, height: 22 * u, borderRadius: '50%', border: `${3 * u}px solid #d0d5db`, borderTopColor: '#57606a', transform: `rotate(${spin}deg)` }} />
+              Sending the renewal notice to your app…
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** The pointer resting on the control it is drawn inside, pressing it on `down`. */
+function Tip({ u, down }: { u: number; down: number }) {
+  return (
+    <div style={{ position: 'absolute', left: '58%', top: '48%' }}>
       <Pointer x={0} y={0} u={u} down={down} />
     </div>
   )
@@ -223,19 +311,23 @@ export function OldWayTestDrive({ scene, box, tall }: { scene: OldWayTestDriveSc
   const total = oldWayTestDriveFrames(scene)
   const enter = spring({ frame: g, fps, config: { damping: 200, stiffness: 90 } })
   const leave = interpolate(g, [total - 16, total - 1], [0, 1], { ...clamp, easing: (t) => t * t })
-  // 0 the chat in front, 1 the app.
-  const at = spring({ frame: g - AT.app, fps, config: SLIDE })
+  // Where the strip of screens sits: 0 the chat, 1 the app, 2 the dashboard, then back to the app.
+  const at = spring({ frame: g - AT.app, fps, config: SLIDE }) + spring({ frame: g - AT.dash, fps, config: SLIDE }) - spring({ frame: g - AT.back, fps, config: SLIDE })
+  const slot = (i: number): CSSProperties => ({ position: 'absolute', inset: 0, transform: `translateX(${(i - at) * 100}%)` })
   const dim = interpolate(g, [...AT.later], [0, 1, 1, 0], clamp)
   return (
     <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
       <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((box.y + box.h / 2) / height) * 100}%` }}>
         <Ticks box={box} />
         <div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.radius, overflow: 'hidden', background: '#000', boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7)' }}>
-          <div style={{ position: 'absolute', inset: 0, transform: `translateX(${-at * 100}%) scale(${1 - at * 0.04})`, opacity: 1 - at * 0.5 }}>
+          <div style={slot(0)}>
             <Chat scene={scene} g={g} u={u} side={tall ? '5%' : '13%'} />
           </div>
-          <div style={{ position: 'absolute', inset: 0, transform: `translateX(${(1 - at) * 100}%)` }}>
+          <div style={slot(1)}>
             <App scene={scene} g={g} u={u} />
+          </div>
+          <div style={slot(2)}>
+            <Dash scene={scene} g={g} u={u} tall={tall} />
           </div>
           <div style={{ position: 'absolute', inset: 0, background: `rgba(4,5,9,${0.78 * dim})`, backdropFilter: dim > 0 ? `blur(${dim * 7}px)` : undefined, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             <div style={{ fontFamily: SANS, fontSize: 104 * (tall ? 1.05 : 1), fontWeight: 640, letterSpacing: '-0.045em', color: '#eceef4', opacity: dim, transform: `scale(${0.94 + 0.06 * dim})` }}>{scene.later}</div>

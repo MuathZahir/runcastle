@@ -15,5 +15,5 @@
       "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
-  "include": ["./clip-test-drive.tsx", "./clip-test-drive-data.ts", "./clip-questions-stream.ts"]
+  "include": ["./clip-test-drive.tsx", "./clip-renewal-data.ts", "./clip-questions-stream.ts"]
 }

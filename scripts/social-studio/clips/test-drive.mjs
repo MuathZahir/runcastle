@@ -1,16 +1,19 @@
 /**
  * "Test drive in a named state". The point: with other tools, checking a change
- * means making its state by hand (an account, a confirmed email, credits spent
- * one by one) before you can even look; here the agent tests its own work, and
- * its review package hands you ready-made states, each one click away.
+ * means making its state by hand (here a subscription a month old whose
+ * renewal failed: sign up, subscribe with a test card, swap in a card that
+ * fails and fast-forward the payment provider's test clock) before you can
+ * even look; here the agent tests its own work, and its review package hands
+ * you ready-made states, each one click away.
  *
- * A card asks the question, then the old way is acted out on a drawn chat and a
- * drawn made-up app (remotion/OldWayTestDrive.tsx), then the app: the review
- * finishes, the lead shows its package (recording, pictures, three scenarios),
- * the feature turns Ready to test, and "Drive this" on "0 credits left" opens
- * pixelpond signed in at 0 credits on its Buy credits screen.
+ * A card asks the question, then the old way is acted out on a drawn chat, a
+ * drawn made-up app and a drawn made-up payment dashboard
+ * (remotion/OldWayTestDrive.tsx), then the app: the review finishes, the lead
+ * shows its package (recording, pictures, three scenarios), the feature turns
+ * Ready to test, and "Drive this" on "Renewal declined" opens pagekiln a month
+ * into Pro, on its "Your payment didn't go through" screen.
  * Filmed on apps/web/preview/clip-test-drive.html, whose data file
- * (clip-test-drive-data.ts) sets when each line arrives (TIMELINE) and how long
+ * (clip-renewal-data.ts) sets when each line arrives (TIMELINE) and how long
  * the drive takes to land (DRIVE_STEPS).
  *
  * The tall cut is the desktop layout in a narrow window (the phone never opens
@@ -18,15 +21,18 @@
  */
 const OLD_WAY = {
   scene: 'old-way-test-drive',
-  ask: 'When someone runs out of credits, show them a screen to buy more.',
-  done: 'Done! Users with 0 credits now see a Buy credits screen.',
+  ask: 'When a renewal payment fails, ask the user to update their card.',
+  done: 'Done! A failed renewal now shows an Update your card screen.',
   email: 'test+7@example.com',
-  credits: 50,
+  plan: 'Pro',
+  price: '$12 / month',
+  from: 'Mar 3',
+  to: 'Apr 3',
   later: '20 minutes later',
   captions: {
     done: "Your agent says it's done.",
-    account: 'To check it, you need an account with 0 credits.',
-    spend: 'So you spend them. One by one.',
+    account: 'To check it, you need a subscription a month old.',
+    fake: 'So you fake a card, then fast-forward a month.',
     broken: "And it's broken.",
   },
 }
@@ -57,7 +63,7 @@ export default {
     const tall = format === 'tall'
     const scenarios = app.getByRole('list', { name: 'Scenarios to drive' })
     const card = app.locator('div:has(> ul[aria-label="Scenarios to drive"])')
-    const drive = app.getByRole('button', { name: 'Drive 0 credits left' })
+    const drive = app.getByRole('button', { name: 'Drive Renewal declined' })
     const shows = (text) => () => app.evaluate((t) => document.body.innerText.includes(t), text)
     const flag = (key) => () => app.evaluate((k) => !!window.__clip[k], key)
 
@@ -87,7 +93,7 @@ export default {
       await stage.wait(300)
       await stage.click(notes.getByRole('button', { name: 'Close' }))
     }
-    await stage.until(shows('Running 0 credits left'))
+    await stage.until(shows('Running Renewal declined'))
     await stage.wait(900)
     await stage.until(flag('landed'))
     await stage.wait(1000)

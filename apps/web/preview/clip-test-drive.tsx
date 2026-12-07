@@ -22,7 +22,7 @@ import {
   APP_URL,
   BRANCH,
   CLOSING_LINE,
-  CREDITS,
+  FEATURE,
   DRIVE_STEPS,
   LEAD,
   MODELS,
@@ -34,23 +34,23 @@ import {
   SEED_OUTPUT,
   TIMELINE,
   WALKTHROUGH,
-  ZERO,
-  creditsFull,
+  DECLINED,
+  featureFull,
   features,
   leadChat,
   readyNeed,
   type Beat,
-} from './clip-test-drive-data'
+} from './clip-renewal-data'
 
 /**
  * The page the test drive clip is filmed on (scripts/social-studio): the whole
- * app, on pixelpond's sample data, with "Buy credits when you run out" open
+ * app, on pagekiln's sample data, with "Update the card when a renewal fails" open
  * while its review runs. Nothing moves until `window.__clip.start()`; then the
- * review finishes on the timeline in clip-test-drive-data.ts, the lead shows its
+ * review finishes on the timeline in clip-renewal-data.ts, the lead shows its
  * package, and the feature turns Ready to test. "Drive this" on a scenario calls
  * the app's real mutation, which this page's fake accepts: the drive starts,
- * the scenario sets pixelpond up line by line, and the drive lands on the
- * made-up app (clip-test-drive-app.html) at that state. Every wait is a
+ * the scenario sets pagekiln up line by line, and the drive lands on the
+ * made-up app (clip-renewal-app.html) at that state. Every wait is a
  * `setTimeout`, so the recorder's stopped clock drives it frame by frame.
  *
  *   window.__clip.start()   starts the story (once)
@@ -70,7 +70,7 @@ document.addEventListener(
 )
 
 type Project = RouterOutputs['project']['list'][number]
-const pixelpond = { ...project, name: PROJECT_NAME, repoPath: REPO_PATH, devCommand: 'bun run dev' } as Project
+const pagekiln = { ...project, name: PROJECT_NAME, repoPath: REPO_PATH, devCommand: 'bun run dev' } as Project
 
 // ---------------------------------------------------------------------------
 // The lead's log, which grows, and the feature's state.
@@ -81,7 +81,7 @@ let ids = 0
 let readySince: number | null = null
 
 const signal = () =>
-  pushSignals({ kind: 'thread', threadId: LEAD }, { kind: 'turn', sessionId: LEAD, projectId: PROJECT_ID, featureId: CREDITS.id })
+  pushSignals({ kind: 'thread', threadId: LEAD }, { kind: 'turn', sessionId: LEAD, projectId: PROJECT_ID, featureId: FEATURE.id })
 
 /** Log one line, as the server does, and push the signals its write sends. */
 function append(beat: Beat): void {
@@ -102,7 +102,7 @@ const folded = () => foldThread(log, null)
 const need = () => (readySince === null ? null : readyNeed(readySince))
 // Its review is at work until the lead shows the package.
 const rows = () => features({ working: readySince === null || folded().state === 'working', need: need() })
-const creditsRow = () => rows().find((f) => f.id === CREDITS.id)!
+const featureRow = () => rows().find((f) => f.id === FEATURE.id)!
 
 // ---------------------------------------------------------------------------
 // The drive.
@@ -110,7 +110,7 @@ const creditsRow = () => rows().find((f) => f.id === CREDITS.id)!
 let drive: SlotDrive | null = null
 
 const serving = {
-  featureId: CREDITS.id,
+  featureId: FEATURE.id,
   holderLabel: `the test drive of ${BRANCH}`,
   purpose: 'human',
   branch: BRANCH,
@@ -129,7 +129,7 @@ function setDrive(next: SlotDrive | null): void {
 /** `feature.testDrive` start, as the server's: the slot is taken at once, then the app starts and the scenario runs. */
 function testDrive(input: unknown): { ok: true; branch: string } {
   const { scenario } = input as { action: 'start' | 'stop'; scenario?: string }
-  const picked = SCENARIOS.find((s) => s.file === scenario) ?? ZERO
+  const picked = SCENARIOS.find((s) => s.file === scenario) ?? DECLINED
   const slug = picked.file.split('/').at(-1)!.replace(/\.ts$/, '')
   setTimeout(() => setDrive({ ...serving, state: 'starting', devUrl: undefined, devReady: false } as SlotDrive))
   SEED_OUTPUT.forEach((_, i) => {
@@ -202,13 +202,13 @@ readyCheck()
 // The app's reads.
 
 const fakes: TrpcFakes = withShell({
-  project: { list: () => [pixelpond], drivePrerequisites: () => ({ missing: [] }) as never },
+  project: { list: () => [pagekiln], drivePrerequisites: () => ({ missing: [] }) as never },
   feature: {
     list: () => rows(),
     listRows: (input) => rows().filter((f) => (input as { ids: string[] }).ids.includes(f.id)),
-    get: () => creditsFull(creditsRow()),
+    get: () => featureFull(featureRow()),
     readyDeclarations: () =>
-      (readySince === null ? [] : [{ id: 'rd1', featureId: CREDITS.id, runId: null, scenario: ZERO.name, scenarios: null, createdAt: readySince }]) as never,
+      (readySince === null ? [] : [{ id: 'rd1', featureId: FEATURE.id, runId: null, scenario: DECLINED.name, scenarios: null, createdAt: readySince }]) as never,
     driveInfo: () => drive as never,
     driveScenarios: () => ({ scenarios: SCENARIOS, runnerConfigured: true, handedAtReady: true }) as never,
     testDrive,
@@ -228,7 +228,7 @@ const fakes: TrpcFakes = withShell({
   thread: {
     list: (input) => {
       const i = input as { featureId?: string }
-      if (i.featureId !== CREDITS.id) return [] as never
+      if (i.featureId !== FEATURE.id) return [] as never
       return [leadChat(folded().state, need(), log.at(-1)!.at)] as never
     },
     events: (input) => {
@@ -238,7 +238,7 @@ const fakes: TrpcFakes = withShell({
     models: () => MODELS as never,
     working: () =>
       (folded().state === 'working'
-        ? [{ threadId: LEAD, role: 'lead', name: CREDITS.title, featureId: CREDITS.id, featureSlug: CREDITS.slug, featureTitle: CREDITS.title, projectId: PROJECT_ID, projectName: PROJECT_NAME, since: log.findLast((e) => e.type === 'turn_started')!.at }]
+        ? [{ threadId: LEAD, role: 'lead', name: FEATURE.title, featureId: FEATURE.id, featureSlug: FEATURE.slug, featureTitle: FEATURE.title, projectId: PROJECT_ID, projectName: PROJECT_NAME, since: log.findLast((e) => e.type === 'turn_started')!.at }]
         : []) as never,
     seen: () => ({ ok: true }) as never,
   },
@@ -263,7 +263,7 @@ const clearStorage = localStorage.clear.bind(localStorage)
 localStorage.clear = () => {
   clearStorage()
   localStorage.setItem('runcastle.sidebar.w', '272')
-  // The drive's frame fills its pane, so pixelpond reads at the size it is filmed.
+  // The drive's frame fills its pane, so pagekiln reads at the size it is filmed.
   localStorage.setItem('runcastle.preview.width', 'fit')
   if (sidebarClosed) localStorage.setItem('runcastle.sidebar.collapsed', '1')
 }
@@ -283,7 +283,7 @@ function Root() {
         <TooltipProvider>
           <ToastProvider>
             <GlossaryProvider>
-              <AppAt path={`/p/${PROJECT_ID}/f/${CREDITS.slug}`} />
+              <AppAt path={`/p/${PROJECT_ID}/f/${FEATURE.slug}`} />
             </GlossaryProvider>
           </ToastProvider>
         </TooltipProvider>
