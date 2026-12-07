@@ -33,7 +33,7 @@ import { EpicMerge, EpicPhoneBar } from './project/EpicMerge'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
-import type { RouteResult } from '@runcastle/core'
+import type { ConductorConfig, RouteResult } from '@runcastle/core'
 import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
 import { epicIsOpen } from '@runcastle/core'
 import type { ThreadEntry } from '../lib/chat-thread'
@@ -78,6 +78,7 @@ export function ProjectWorkspace({
   inboxRequest = 0,
   onConsumeInboxRequest,
   empty = false,
+  conductor = null,
   repoKnown = true,
   conversations = false,
   threadRequest = null,
@@ -103,6 +104,8 @@ export function ProjectWorkspace({
   onConsumeInboxRequest?: () => void
   /** Born-empty: nothing to drive, so no Test drive (drive decision 7). */
   empty?: boolean
+  /** The repo's `conductor.json`, for the Start card's one line about it (setup-reads-a-repo-s-conductor-json). */
+  conductor?: ConductorConfig | null
   /** Whether `empty` has been answered yet: the Start card waits for it rather than guess. */
   repoKnown?: boolean
   /** The Conversations page is open instead of a chat. */
@@ -655,6 +658,7 @@ export function ProjectWorkspace({
                   name={project?.name ?? ''}
                   {...(project?.repoPath ? { repoPath: project.repoPath } : {})}
                   empty={empty}
+                  conductor={conductor}
                   starting={launch.isPending}
                   onStart={askOrchestrator}
                 />

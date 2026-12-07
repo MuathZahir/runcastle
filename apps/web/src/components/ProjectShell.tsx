@@ -417,6 +417,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         inboxRequest={inboxRequest}
         onConsumeInboxRequest={consumeInboxRequest}
         empty={empty}
+        conductor={prep.data?.conductor ?? null}
         repoKnown={prep.data !== undefined}
         conversations={ws.conversations}
         threadRequest={threadRequest}
