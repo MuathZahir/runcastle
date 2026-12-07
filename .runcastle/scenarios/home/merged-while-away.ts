@@ -3,7 +3,8 @@
  * of a project where work landed overnight, so the "While you were away"
  * panel sits under the message box.
  *
- * The project, away-demo, was last marked caught up ten hours ago. Since then:
+ * The project, away-demo, has one epic, Notes polish, started eleven hours ago,
+ * and was last marked caught up ten hours ago. Since then:
  *
  * - **Export notes as Markdown** merged itself into main 1h ago, with two
  *   decisions made without the human.
@@ -29,15 +30,10 @@ import { markCaughtUp } from '../../../packages/server/src/services/catch-up.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { emit } from '../../../packages/server/src/services/events.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
-import { AUTHOR, demoProject, git, HOUR, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
-
-/** The database's own client (bun:sqlite). */
-function sqlite(ctx: AppCtx): { query(sql: string): { run(...args: unknown[]): unknown } } {
-  return (ctx.db as unknown as { $client: { query(sql: string): { run(...args: unknown[]): unknown } } }).$client
-}
+import { AUTHOR, demoProject, exec, git, HOUR, runScenario, scenarioRun, seedEpic } from '../_fixtures/drive-seed.ts'
 
 /** A shipped feature and its `feature.shipped`, dated `ago` back. */
-function shipped(ctx: AppCtx, project: Project, title: string, ago: number, data: Record<string, unknown>): void {
+function shipped(ctx: AppCtx, project: Project, epicId: string, title: string, ago: number, data: Record<string, unknown>): void {
   const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-')
   const at = Date.now() - ago
   const id = newId('feat')
@@ -54,11 +50,12 @@ function shipped(ctx: AppCtx, project: Project, title: string, ago: number, data
       status: 'shipped',
       createdAt: at - 3 * HOUR,
       involvement: 'nothing',
+      chatId: epicId,
     })
     .run()
   const event = emit(ctx, id, { type: 'feature.shipped', message: 'merged to main', data: { base: 'main', outcome: null, ...data } })
-  // Dated back: the merge flow stamps it now. The scenarios reach SQLite through the client, not drizzle.
-  sqlite(ctx).query('UPDATE events SET ts = ? WHERE id = ?').run(at, event.id)
+  // Dated back: the merge flow stamps it now.
+  exec(ctx, 'UPDATE events SET ts = ? WHERE id = ?', at, event.id)
 }
 
 /** A real merge of a one-file branch into main; returns the merge commit. */
@@ -77,21 +74,36 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
   const project = await demoProject(ctx, dataDir, `away-demo-${run}`, 'away-demo')
   const entry = `/p/${encodeURIComponent(project.id)}/chat`
   markCaughtUp(ctx, { projectId: project.id, at: Date.now() - 10 * HOUR })
+  // The epic the human left running: without a started chat the project opens on "Start the project", not its home.
+  const epic = seedEpic(
+    ctx,
+    project.id,
+    project.repoPath,
+    {
+      name: 'Notes polish',
+      color: 'teal',
+      icon: null,
+      startedAgo: 11 * HOUR,
+      said: 'Polish the notes app while I sleep: search, undo, export.',
+      answered: 'Cut into four features. They run on their own overnight.',
+    },
+    Date.now(),
+  )
 
   const repo = project.repoPath
-  shipped(ctx, project, 'Faster search', 7 * HOUR, {
+  shipped(ctx, project, epic, 'Faster search', 7 * HOUR, {
     sha: null,
     mergedBy: null,
     pullRequest: { number: 42, url: 'https://github.com/example/tiny-notes/pull/42' },
     decidedWithoutYou: [],
   })
-  shipped(ctx, project, 'Pinned notes', 5 * HOUR, { sha: mergeCommit(repo, 'pinned-notes', 'pins.ts'), mergedBy: null, decidedWithoutYou: [] })
-  shipped(ctx, project, 'Undo for deleted notes', 4 * HOUR, {
+  shipped(ctx, project, epic, 'Pinned notes', 5 * HOUR, { sha: mergeCommit(repo, 'pinned-notes', 'pins.ts'), mergedBy: null, decidedWithoutYou: [] })
+  shipped(ctx, project, epic, 'Undo for deleted notes', 4 * HOUR, {
     sha: mergeCommit(repo, 'undo-for-deleted-notes', 'trash.ts'),
     mergedBy: 'runcastle',
     decidedWithoutYou: [{ n: 3, title: 'Deleted notes are kept for 30 days' }],
   })
-  shipped(ctx, project, 'Export notes as Markdown', 1 * HOUR, {
+  shipped(ctx, project, epic, 'Export notes as Markdown', 1 * HOUR, {
     sha: mergeCommit(repo, 'export-notes-as-markdown', 'export.ts'),
     mergedBy: 'runcastle',
     decidedWithoutYou: [
