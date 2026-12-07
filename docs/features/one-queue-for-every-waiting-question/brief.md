@@ -51,6 +51,7 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 ## Open
 
 - **The whole look, redone** (2026-12-07). Their words on the first build: "I hate the button with the questions.. It looks so basic and ugly. I don't even like its position. The page itself is fine but I want a better indicator to show the epic/feature the question came from ... Also the questions tab in features/epics looks trash too. ... revamp the whole thing". On the second showing: "Remove all the clutter I crossed out. Don't add random components for the sake of it. Keep things simple and clean." (crossed out: the panel's "Questions for you" title, the list of all the chat's questions, and the epic icons and "in 4 chats" on the sidebar card). Shown again as `preview/question-queue.html`, waiting for their yes.
+- **The questions page's layout, redone** (2026-12-07). Their words: "It feels weird. The "Questions waiting" is awkward. The text box feels like it should be at the bottom (maybe). I feel like we need better layouting there." Shown again: no page title, one column at the chat's width, the answer box at the foot and the question right over it. A switch on the design page puts the question at the top instead.
 - **Where the sidebar's questions card sits**: in the sidebar's foot (my pick) or at the top. Both are on the design page as a switch.
 
 ## Build notes

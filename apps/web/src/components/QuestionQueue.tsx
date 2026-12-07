@@ -11,7 +11,7 @@ import { initialsOf } from '../lib/project-rail'
 import { epicStyle } from '../lib/epic-look'
 import { EpicGlyph } from './SidebarEpics'
 import { IconArrowRight, IconCheck, IconChevronRight, IconX } from '../icons'
-import { BARE_BUTTON, Kbd, Page, PageHeader, cx } from '../ui'
+import { BARE_BUTTON, Kbd, cx } from '../ui'
 import { PhoneChatBar } from './phone/PhoneChatBar'
 import { QuestionSheet, nextOpen, questionKey, sameAnswer, type Entry } from './chat/thread/QuestionsDock'
 
@@ -214,9 +214,6 @@ export function QueuePage({
 }) {
   const phone = useIsPhone()
   const { entries, at, clear } = queue
-  const left = entries.filter((e) => !e.answer).length
-  const chats = new Set(entries.filter((e) => !e.answer).map((e) => e.q.threadId)).size
-  const projects = new Set(entries.filter((e) => !e.answer).map((e) => e.q.projectId)).size
   // The page has no field to hold the keys once the queue is clear: Esc still leaves.
   useEffect(() => {
     if (!clear || phone) return
@@ -237,7 +234,8 @@ export function QueuePage({
       onAnswer={queue.answer}
       onClose={onClose}
       phone={phone}
-      frame={cx('relative flex min-h-0 flex-col', phone ? 'flex-1' : '-mx-6')}
+      frame={cx('relative flex min-h-0 flex-1 flex-col', !phone && '-mx-6 [&_h3]:text-xl')}
+      bodyClass={phone ? undefined : designTweak.questionAtTop ? 'pt-6' : 'mt-auto pt-6'}
       closeAs={{ label: 'Leave the questions', icon: <IconX /> }}
       groupOf={(e) => (e.q as WaitingQuestion).threadId}
       keyOf={(e) => keyOf(e.q as WaitingQuestion)}
@@ -253,23 +251,11 @@ export function QueuePage({
       </section>
     )
   }
+  // One column at the chat's width: the bar of questions on top, the answer box
+  // at the foot where the message box sits in every chat, the question over it.
   return (
-    <section aria-label="Questions waiting" className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      <Page routeKey="questions">
-        <PageHeader
-          title="Questions waiting"
-          meta={
-            queue.loaded && !clear
-              ? [
-                  { strong: left, text: 'left' },
-                  { strong: chats, text: chats === 1 ? 'chat' : 'chats' },
-                  everyProject && { strong: projects, text: projects === 1 ? 'project' : 'projects' },
-                ]
-              : undefined
-          }
-        />
-        <div className="mt-8">{body}</div>
-      </Page>
+    <section aria-label="Questions waiting" className="flex h-full min-h-0 min-w-0 flex-1 animate-fade-in flex-col">
+      <div className={cx('mx-auto flex min-h-0 w-full max-w-[808px] flex-1 flex-col px-6 pt-3 pb-1', clear && 'justify-center')}>{body}</div>
     </section>
   )
 }
@@ -403,7 +389,7 @@ function ClearPanel({
  * Design-only, while the look waits for the human's yes: the design page's
  * Tweaks menu moves the sidebar's card back over the epics to compare.
  */
-export const designTweak = { entryAtTop: false, chatPanel: false }
+export const designTweak = { entryAtTop: false, chatPanel: false, questionAtTop: false }
 
 
 /**

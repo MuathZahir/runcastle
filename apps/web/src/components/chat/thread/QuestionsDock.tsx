@@ -166,6 +166,7 @@ export function QuestionSheet({
   phone,
   head,
   frame,
+  bodyClass,
   closeAs,
   groupOf,
   keyOf = (e) => e.q.id,
@@ -180,6 +181,8 @@ export function QuestionSheet({
   head?: ((e: Entry) => ReactNode) | undefined
   /** The sheet's own frame and height, in place of the message box's. */
   frame?: string | undefined
+  /** Where the question sits in a frame taller than it: classes for the block inside the scrolling middle. */
+  bodyClass?: string | undefined
   /** What closing does, said on its button and with its icon: back to the message box by default. */
   /** `null`: no close button of its own (a panel has one); Esc still closes. */
   closeAs?: { label: string; icon: ReactNode } | null | undefined
@@ -325,7 +328,8 @@ export function QuestionSheet({
         )}
       </nav>
 
-      <div className={cx('-mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
+      <div className={cx('-mx-3 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
+        <div className={bodyClass}>
         {head?.(entry)}
         <h3 className="m-0 text-lg font-semibold text-pretty text-text">{q.question}</h3>
         {q.context && <Markdown source={q.context} size="base" tone="secondary" className="mt-2" />}
@@ -363,6 +367,7 @@ export function QuestionSheet({
             })}
           </div>
         )}
+        </div>
       </div>
 
       <div className={cx('relative shrink-0', q.options ? 'mt-4' : 'mt-6')}>
