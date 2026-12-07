@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { rememberAddress } from './last-place'
 import { parsePath, pathFor, samePage, type AppLocation } from './routes'
 
 /**
@@ -32,6 +33,16 @@ interface InAppEntry {
   overlay?: string
 }
 
+/**
+ * Note the address now showing as the last place in its project, so switching
+ * back to that project reopens it (each-project-reopens-where-you-left-it).
+ * Called after every write this module makes and on every `popstate`, which is
+ * every way the address can change.
+ */
+function noteAddress(): void {
+  rememberAddress(window.location.pathname, window.location.search)
+}
+
 function entryState(): Partial<InAppEntry> | null {
   const state: unknown = window.history.state
   return state && typeof state === 'object' ? (state as Partial<InAppEntry>) : null
@@ -40,6 +51,7 @@ function entryState(): Partial<InAppEntry> | null {
 function pushEntry(path: string, extra: { overlay?: string } = {}): void {
   const entry: InAppEntry = { runcastle: true, from: currentPath(), ...extra }
   window.history.pushState(entry, '', path)
+  noteAddress()
 }
 
 /**
@@ -50,6 +62,7 @@ function pushEntry(path: string, extra: { overlay?: string } = {}): void {
  */
 function replaceEntry(path: string): void {
   window.history.replaceState(window.history.state, '', path)
+  noteAddress()
 }
 
 /** Set by an on-screen Back with nothing of the app's behind it: the move its fallback makes replaces, never pushes. */
@@ -99,6 +112,7 @@ function whenSettled(write: () => void): void {
 }
 
 function onPop(): void {
+  noteAddress()
   if (stepping > 0) {
     stepping--
     if (stepping === 0) settle()
@@ -182,7 +196,10 @@ export function backInApp(fallback: () => void): void {
 export function replacePath(path: string): void {
   if (typeof window === 'undefined') return
   whenSettled(() => {
-    if (currentPath() !== path) window.history.replaceState(null, '', path)
+    if (currentPath() !== path) {
+      window.history.replaceState(null, '', path)
+      noteAddress()
+    }
   })
 }
 
@@ -310,6 +327,7 @@ export function useThreadInUrl(threadId: string | null | undefined): void {
           if (threadInUrl() === threadId) return
           const search = threadId ? `?${new URLSearchParams({ [THREAD_PARAM]: threadId })}` : ''
           window.history.replaceState(window.history.state, '', `${currentPath()}${search}`)
+          noteAddress()
         }),
       0,
     )
@@ -370,6 +388,7 @@ export function useHistorySync(
       // the address already names (a view the path left out) keeps it.
       const keep = location && samePage(parsePath(currentPath()), location) ? window.location.search : ''
       window.history.replaceState(null, '', `${path}${keep}`)
+      noteAddress()
     })
   }, [path])
 
