@@ -7,15 +7,14 @@
  */
 
 /**
- * What the panel can show, one at a time: the chat's waiting questions
- * (one-queue-for-every-waiting-question), History (`work`: old tickets, read only), Details,
+ * What the panel can show, one at a time: History (`work`: old tickets, read only), Details,
  * Design (the list of the feature's designs), and Drive while it runs
  * (the-feature-s-right-panel decisions 14, 17).
  */
-export type PanelView = 'questions' | 'work' | 'details' | 'design' | 'drive'
+export type PanelView = 'work' | 'details' | 'design' | 'drive'
 
 /** Every view, in the order the switcher and the topbar list them. */
-export const PANEL_VIEWS: readonly PanelView[] = ['questions', 'work', 'details', 'design', 'drive']
+export const PANEL_VIEWS: readonly PanelView[] = ['work', 'details', 'design', 'drive']
 
 export function isPanelView(value: string): value is PanelView {
   return (PANEL_VIEWS as readonly string[]).includes(value)
@@ -60,8 +59,6 @@ export interface PanelFacts {
   shipped: boolean
   /** A drive of the feature is up. */
   driveActive: boolean
-  /** Its chat has questions waiting, or the panel is on them (their "All caught up"). */
-  hasQuestions?: boolean
 }
 
 /**
@@ -74,7 +71,6 @@ export interface PanelFacts {
 export function availableViews(facts: PanelFacts): PanelView[] {
   if (facts.isDraft) return []
   const offered: Record<PanelView, boolean> = {
-    questions: !!facts.hasQuestions,
     work: facts.hasTickets,
     details: true,
     design: !facts.shipped,
@@ -94,21 +90,12 @@ export function panelTabs(views: readonly PanelView[]): PanelView[] {
 }
 
 /**
- * The views the panel's header switches between. The chat's questions are not
- * one of them: they open from the chat's own line, under a head of their own,
- * so answering never looks like one more tab of the feature.
- */
-export function panelSwitcher(views: readonly PanelView[]): PanelView[] {
-  return views.filter((view) => view !== 'questions')
-}
-
-/**
  * The views the Orchestrator's panel offers (design-mode decision 11): the
  * project drive while one is up, and the Notes inbox as its details once the
  * project has jotted a note.
  */
-export function projectViews({ driveActive, hasNotes, hasQuestions = false }: { driveActive: boolean; hasNotes: boolean; hasQuestions?: boolean }): PanelView[] {
-  return [...(hasQuestions ? (['questions'] as const) : []), ...(driveActive ? (['drive'] as const) : []), ...(hasNotes ? (['details'] as const) : [])]
+export function projectViews({ driveActive, hasNotes }: { driveActive: boolean; hasNotes: boolean }): PanelView[] {
+  return [...(driveActive ? (['drive'] as const) : []), ...(hasNotes ? (['details'] as const) : [])]
 }
 
 /** What the Orchestrator calls its views: its details are the Notes inbox. */
@@ -147,7 +134,6 @@ export function panelShowRequest(
 }
 
 export const PANEL_VIEW_LABEL: Record<PanelView, string> = {
-  questions: 'Questions',
   work: 'History',
   design: 'Design',
   drive: 'Drive',
@@ -237,7 +223,7 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
     case 'close': {
       const { path: _path, width: _width, origin: _origin, doc: _doc, ...rest } = state
       // The view the shell opened (the address bar, the palette) counts as last too.
-      const last = state.view && state.view !== 'questions' ? state.view : state.last
+      const last = state.view ?? state.last
       return { ...rest, view: null, collapsed: false, ...(last ? { last } : {}) }
     }
     case 'setWidth':
@@ -250,9 +236,7 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
       return { ...state, collapsed: false }
     case 'toggle': {
       if (state.view) return panelReducer(state, { type: 'close' })
-      // The toggle is the feature's views; the questions open from the chat's line. Alone, they are all there is.
-      const views = panelSwitcher(action.views)
-      const view = state.last && views.includes(state.last) ? state.last : (views[0] ?? action.views[0])
+      const view = state.last && action.views.includes(state.last) ? state.last : action.views[0]
       return view ? withView(state, view, 'human') : state
     }
     case 'openDoc':
@@ -280,7 +264,7 @@ function withView(state: PanelState, view: PanelView, origin: PanelOrigin, path?
   return {
     ...(view === state.view ? state : withoutDoc(state)),
     view,
-    ...(view !== 'questions' ? { last: view } : {}),
+    last: view,
     origin,
     collapsed: false,
     ...(view === 'design' && path !== undefined ? { path } : {}),

@@ -10,7 +10,7 @@ import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider } from '../src/lib/toast'
 import { cx } from '../src/ui'
 import { THEME_STORAGE_KEY, applyStoredTheme, useTheme } from '../src/lib/theme'
-import { designTweak, type WaitingQuestion } from '../src/components/QuestionQueue'
+import { type WaitingQuestion } from '../src/components/QuestionQueue'
 import { AppAt } from '../../../.runcastle/preview/app-at'
 import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-api'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
@@ -27,9 +27,9 @@ import { ARRIVING, ELSEWHERE, EPIC_LONG, EPICS, FEATURES, SITE_FEATURE, WAITING,
  * the next comes up.
  *
  * A chat's own questions open in the panel beside it, like the Design tab
- * (`chat`, `chat-panel`); on a phone, over the whole chat (`phone-chat`).
+ * (`chat`); on a phone, over the whole chat (`phone-chat`).
  *
- * States: ?state=sidebar | queue | arriving | clear | portfolio | portfolio-queue | phone | chat | chat-panel | phone-chat.
+ * States: ?state=sidebar | queue | arriving | clear | portfolio | portfolio-queue | phone | chat | phone-chat.
  * `&frame=1` is the phone frame's own inner page.
  */
 
@@ -43,11 +43,11 @@ document.addEventListener(
   true,
 )
 
-type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'portfolio-queue' | 'phone' | 'chat' | 'chat-panel' | 'phone-chat'
-const CHAT_STATES: StateKey[] = ['chat', 'chat-panel', 'phone-chat']
+type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'portfolio-queue' | 'phone' | 'chat' | 'phone-chat'
+const CHAT_STATES: StateKey[] = ['chat', 'phone-chat']
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
-  { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. One line in the sidebar’s foot: the count and G. Click it, or press G anywhere outside a field. Tweaks moves it to the top to compare.' },
+  { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. One line in the sidebar’s foot: the count and G. Click it, or press G anywhere outside a field.' },
   { key: 'queue', label: 'Questions page', hint: 'One column at the chat’s width, with no page title. The bar of questions on top: one piece per question, a gap between chats. Under it, with room to breathe: the line that says where the question came from, the question, and the answer box.' },
   { key: 'arriving', label: 'A question arrives', hint: 'The invoices lead pushes a new question 2 s in: it joins the end of the bar, and the cursor stays where it is.' },
   { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and Back (Esc) to where you were.' },
@@ -55,16 +55,12 @@ const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'portfolio-queue', label: 'Questions, every project', hint: 'Opened from the projects page: the same page in place of the cards, across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
   { key: 'phone', label: 'Phone', hint: 'At 390 px: the questions page fills the screen, with Back in its bar. Tap a choice, or type and send.' },
   { key: 'chat', label: 'Chat’s questions', hint: 'The questions are back over the message box, where they were, but shorter: at most about half the window, and a long question scrolls inside. Esc folds them into one line on the message box; Ctrl/⌘+↑ or a click brings them back.' },
-  { key: 'chat-panel', label: 'The side panel instead', hint: 'The other way, kept to compare: the chat’s questions beside the chat, with no tabs and no title. Not what ships unless you pick it.' },
   { key: 'phone-chat', label: 'Phone chat', hint: 'On a phone the chat’s questions sit over the message box too, as they did.' },
 ]
 
 const params = new URLSearchParams(location.search)
 const inFrame = params.get('frame') === '1'
 const asked = params.get('state') as StateKey | null
-const entryAtTop = params.get('entry') === 'top'
-designTweak.entryAtTop = entryAtTop
-designTweak.chatPanel = params.get('state') === 'chat-panel'
 const initial: StateKey = STATES.some((s) => s.key === asked) ? asked! : 'sidebar'
 const PAGE_PATH = location.pathname
 // AppAt clears storage as it mounts: read the theme first, put it back after.
@@ -82,10 +78,6 @@ const MODELS = { runtime: 'claude-code', models: [{ id: 'claude-opus-5-5', label
 
 /** The epic's row in the sidebar. */
 const epicRow = () => [...document.querySelectorAll<HTMLElement>('nav button, nav a, aside button, aside a')].find((b) => b.textContent?.trim().startsWith('Launch features'))
-
-/** The chat's slim "2 questions for you" line. */
-const questionsLine = () =>
-  [...document.querySelectorAll<HTMLButtonElement>('section[data-thread-column] button')].find((b) => b.textContent?.includes('for you'))
 
 const answerField = () => document.querySelector<HTMLTextAreaElement>('section[aria-label="Questions waiting"] textarea')
 
@@ -148,7 +140,7 @@ function App({ state }: { state: StateKey }) {
     const timers: number[] = []
     if (savedTheme) localStorage.setItem(THEME_STORAGE_KEY, savedTheme)
     // The app read its address as it mounted; now the page's own comes back.
-    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}${designTweak.entryAtTop ? '&entry=top' : ''}`
+    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}`
     timers.push(window.setTimeout(() => history.replaceState(null, '', own), 600))
     if (state === 'arriving') timers.push(window.setTimeout(() => live && setup.waiting.push(ARRIVING), 2000))
     if (state === 'clear') whenThere(answerField, (f) => live && pressEnter(f, WAITING.length))
@@ -157,7 +149,6 @@ function App({ state }: { state: StateKey }) {
       whenThere(epicRow, (row) => {
         if (!live) return
         row.click()
-        if (state === 'chat-panel' || state === 'phone-chat') whenThere(questionsLine, (b) => live && b.click())
       })
     return () => {
       live = false
@@ -188,7 +179,7 @@ function pathOf(state: StateKey): string {
 }
 
 /** "Design · states". */
-function DesignPanel({ state, onPick, top, onTop }: { state: StateKey; onPick: (s: StateKey) => void; top: boolean; onTop: (top: boolean) => void }) {
+function DesignPanel({ state, onPick }: { state: StateKey; onPick: (s: StateKey) => void }) {
   const theme = useTheme()
   const [open, setOpen] = useState(true)
   const pill = (on: boolean) =>
@@ -226,16 +217,6 @@ function DesignPanel({ state, onPick, top, onTop }: { state: StateKey; onPick: (
         ))}
       </div>
       <p className="m-0 px-2 leading-4">{STATES.find((s) => s.key === state)!.hint}</p>
-      <div role="radiogroup" aria-label="Sidebar card" className="flex items-center gap-1 border-t border-border px-1.5 pt-1.5">
-        <span className="mr-1 font-mono text-text-secondary">Tweaks</span>
-        <span className="mr-1">Sidebar card</span>
-        <button type="button" role="radio" aria-checked={!top} onClick={() => onTop(false)} className={pill(!top)}>
-          In the foot
-        </button>
-        <button type="button" role="radio" aria-checked={top} onClick={() => onTop(true)} className={pill(top)}>
-          At the top
-        </button>
-      </div>
     </div>
   )
 }
@@ -246,7 +227,7 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
     <div className="flex h-dvh items-center justify-center bg-[color-mix(in_oklab,var(--color-canvas)_70%,black)]">
       <iframe
         title="Phone"
-        src={`${location.pathname}?state=${inner}&frame=1${designTweak.entryAtTop ? '&entry=top' : ''}`}
+        src={`${location.pathname}?state=${inner}&frame=1`}
         className="h-[844px] max-h-[calc(100dvh-48px)] rounded-[28px] border-0 shadow-[0_0_0_1px_var(--color-border)]"
         style={{ width: 390 }}
       />
@@ -256,28 +237,19 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
 
 function Page() {
   const [state, setState] = useState<StateKey>(initial)
-  const [top, setTop] = useState(entryAtTop)
-  useDesignReport(state, { sidebarCard: top ? 'top' : 'foot' })
-  designTweak.entryAtTop = top
-  designTweak.chatPanel = state === 'chat-panel'
-  const address = (s: StateKey, t: boolean) => history.replaceState(null, '', `?${new URLSearchParams({ state: s, ...(t ? { entry: 'top' } : {}) }).toString()}`)
+  useDesignReport(state, {})
   const go = (next: StateKey) => {
     setState(next)
-    address(next, top)
-  }
-  const onTop = (t: boolean) => {
-    designTweak.entryAtTop = t
-    setTop(t)
-    address(state, t)
+    history.replaceState(null, '', `?${new URLSearchParams({ state: next }).toString()}`)
   }
   return (
     <>
       {state === 'phone' || state === 'phone-chat' ? (
-        <PhoneFrame key={`${state}${top}`} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
+        <PhoneFrame key={state} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
       ) : (
-        <App key={`${state}${top}`} state={state} />
+        <App key={state} state={state} />
       )}
-      <DesignPanel state={state} onPick={go} top={top} onTop={onTop} />
+      <DesignPanel state={state} onPick={go} />
     </>
   )
 }

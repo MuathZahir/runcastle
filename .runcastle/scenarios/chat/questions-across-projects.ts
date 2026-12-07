@@ -10,8 +10,8 @@
  *
  * The page shows four questions in three chats over two projects. The epic's
  * question names the epic and shows its picture as the chat's file card; the
- * sidebar of each project shows its own count, and opening the epic chat shows
- * its slim "1 question for you" line, which opens the Questions tab.
+ * sidebar of each project shows its own count, and the epic chat shows its question over
+ * the message box.
  *
  * Run by the project's scenario runner (`bun {file}`) inside a test drive of
  * runcastle; it seeds the DRIVEN instance and prints `ENTRY_URL=/questions`.

@@ -95,7 +95,7 @@ export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onO
 }
 
 /**
- * The questions answered beside the chat (one-queue-for-every-waiting-question):
+ * The questions folded away on a computer (one-queue-for-every-waiting-question):
  * one line resting on the message box, at its width, so it reads as part of
  * the place you answer from and never floats over the chat. It names what is
  * asked, and opens the questions.

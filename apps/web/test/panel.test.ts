@@ -53,16 +53,7 @@ describe('availableViews', () => {
   })
 
   it('has no phase-keyed body, no separate preview view, no Review and no Plan', () => {
-    expect(PANEL_VIEWS).toEqual(['questions', 'work', 'details', 'design', 'drive'])
-  })
-
-  it('offers the lead’s questions first while it asks, as a tab like Design (one-queue-for-every-waiting-question)', () => {
-    expect(availableViews({ ...none, hasQuestions: true })).toEqual(['questions', 'details', 'design'])
-    expect(panelTabs(availableViews({ ...none, hasQuestions: true, driveActive: true }))).toEqual(['questions', 'details', 'design'])
-  })
-
-  it('offers no questions view to a draft', () => {
-    expect(availableViews({ ...none, isDraft: true, hasQuestions: true })).toEqual([])
+    expect(PANEL_VIEWS).toEqual(['work', 'details', 'design', 'drive'])
   })
 
   it('never offers a Plan view, whatever the feature has (building-starts-without-a-plan-approval decision 3)', () => {

@@ -53,7 +53,6 @@ export function FeatureChat({
   refusal,
   onView,
   epicName = null,
-  questionsAside,
 }: {
   full: FeatureFull
   column: FeatureChatColumn
@@ -79,8 +78,6 @@ export function FeatureChat({
   onView: (target: ChatNoticeTarget) => void
   /** Its epic's name: what the epic's messages in the chat are signed with (decision 22). */
   epicName?: string | null
-  /** The lead's questions are answered in the panel: see ThreadColumn's `questionsAside`. */
-  questionsAside?: { open: () => void; shown: boolean }
 }) {
   const { inFront, main, scenario } = column
   const isMain = inFront === main
@@ -162,7 +159,6 @@ export function FeatureChat({
               ),
             }
           : {})}
-        {...(isMain && questionsAside ? { questionsAside } : {})}
         draftKey={`feature:${full.feature.id}:main`}
         emptyHint={isMain ? MAIN_HINT : isScenario ? scenarioErrandHint(scenario.errand) : (workerProps?.emptyHint ?? WORKER_PENDING_HINT)}
         {...(workerProps ? workerProps : isScenario ? {} : { meta: `Feature worktree · ${full.feature.branch}` })}

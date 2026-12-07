@@ -9,9 +9,8 @@ import { useIsPhone } from '../../lib/use-phone'
 import { useMarkSeen } from '../../lib/use-mark-seen'
 import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
-import { Spinner, cx } from '../../ui'
+import { Spinner } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
-import { designTweak } from '../QuestionQueue'
 import { QuestionPill, QuestionSheet, QuestionsBar, QuestionsFooter, isOpenShortcut, questionKey, useQuestionSheet } from './thread/QuestionsDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
@@ -88,7 +87,6 @@ export function ThreadColumn({
   composerStrip,
   routing,
   door = false,
-  questionsAside,
 }: {
   threadId: string | null
   /** The thread's runtime, until its models (which know it, unstarted or not) say. */
@@ -134,14 +132,6 @@ export function ThreadColumn({
   composerStrip?: ReactNode
   /** A New chat: its agent's routing card docks where the composer is. */
   routing?: RoutingDockProps
-  /**
-   * The questions are answered in the panel beside the chat, not in the
-   * message box's place (one-queue-for-every-waiting-question): the chat keeps
-   * only the pill, which (like Ctrl/⌘+↑) opens the panel. A phone has no
-   * panel: there the pill opens the questions over the whole column, the
-   * chat's own questions page.
-   */
-  questionsAside?: { open: () => void; shown: boolean }
   /**
    * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
    * decision 9): the composer takes the focus with the caret after what it holds.
@@ -198,8 +188,6 @@ export function ThreadColumn({
   // a sheet in the message box's place, or a pill over it. An ask, a routing card
   // or a closed chat comes first.
   const messageBox = () => root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
-  // The questions sit over the message box again; the panel beside the chat is the design page's other way.
-  const inPanel = designTweak.chatPanel ? questionsAside : undefined
   const asked = useQuestionSheet({
     threadId,
     ready: !t.loading,
@@ -207,15 +195,11 @@ export function ThreadColumn({
     onAnswer: t.answerQuestion,
     messageBox,
     phone,
-    opensItself: !inPanel,
   })
   const questionsHere = !docked && !closed && asked.entries.length > 0
-  const aside = phone ? undefined : inPanel
-  const sheetShown = questionsHere && asked.shown && !aside
-  // A phone's own page of the chat's questions: the sheet takes the column.
-  const fullSheet = sheetShown && phone && !!inPanel
+  const sheetShown = questionsHere && asked.shown
   const reopen = useRef<(() => void) | null>(null)
-  reopen.current = !questionsHere ? null : aside ? (aside.shown ? null : aside.open) : asked.shown ? null : asked.open
+  reopen.current = questionsHere && !asked.shown ? asked.open : null
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!reopen.current || !isOpenShortcut(e)) return
@@ -323,11 +307,6 @@ export function ThreadColumn({
 
   function withQuestions(box: ReactNode) {
     if (!questionsHere) return box
-    if (aside) {
-      if (aside.shown) return box
-      return <QuestionsFooter open={false} wide pill={<QuestionsBar entries={asked.entries} onOpen={aside.open} />} sheet={null} box={box} />
-    }
-    if (fullSheet) return box
     return (
       <QuestionsFooter
         open={sheetShown}
@@ -374,19 +353,7 @@ export function ThreadColumn({
   return (
     <section ref={root} aria-label={label} data-thread-column="" className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
       {notices && <div className="flex flex-none flex-col gap-2 px-4 pt-2 empty:hidden">{notices}</div>}
-      {fullSheet && (
-        <QuestionSheet
-          entries={asked.entries}
-          at={asked.at}
-          onAt={asked.setAt}
-          onAnswer={asked.answer}
-          onClose={asked.close}
-          phone
-          frame="relative flex min-h-0 flex-1 flex-col"
-          keyOf={(e) => questionKey(threadId, e.q.id)}
-        />
-      )}
-      <div className={cx('relative flex min-h-0 flex-1 flex-col', fullSheet && 'hidden')}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
         <ChatThread
           items={view.items}
           state={view.state}

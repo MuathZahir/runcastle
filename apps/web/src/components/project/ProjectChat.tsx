@@ -34,7 +34,6 @@ export function ProjectChat({
   tail,
   composerStrip,
   home,
-  questionsAside,
 }: {
   threadId: string | null
   /** What the column is called to a screen reader: "New chat" until it is an epic. */
@@ -59,8 +58,6 @@ export function ProjectChat({
   composerStrip?: ReactNode
   /** The project's home around the unstarted New screen (a-home-screen-worth-opening decision 7). */
   home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
-  /** The epic's questions are answered in the panel: see ThreadColumn's `questionsAside`. */
-  questionsAside?: { open: () => void; shown: boolean }
 }) {
   return (
     <ThreadColumn
@@ -80,7 +77,6 @@ export function ProjectChat({
       {...(tail ? { tail } : {})}
       {...(composerStrip ? { composerStrip } : {})}
       {...(home ? { home } : {})}
-      {...(questionsAside ? { questionsAside } : {})}
       {...(onStarted ? { onStarted } : {})}
       onOpenThread={onOpenThread}
       // The home's question only stands on the New screen (unstarted) or with the

@@ -54,7 +54,7 @@ import {
 import { SidebarEpics } from './SidebarEpics'
 import { useEpicActions } from './epic-actions'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
-import { QuestionsCard, designTweak } from './QuestionQueue'
+import { QuestionsCard } from './QuestionQueue'
 
 export interface SidebarProps {
   projectId: string
@@ -389,7 +389,6 @@ export function Sidebar(props: SidebarProps) {
       )}
 
         <div className="-mx-2 mt-3 flex min-h-0 flex-1 flex-col gap-5 overflow-x-hidden overflow-y-auto px-2 pt-px pb-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]">
-          {designTweak.entryAtTop && questionsCard}
           {projectWork}
           {list.isLoading ? (
             <FeatureRowsSkeleton />
@@ -431,7 +430,7 @@ export function Sidebar(props: SidebarProps) {
         </div>
 
       {/* Every waiting question's way in, with the foot's cards: it stays put while the list scrolls. */}
-      {!designTweak.entryAtTop && questionsCard && <div className="shrink-0 pt-2">{questionsCard}</div>}
+      {questionsCard && <div className="shrink-0 pt-2">{questionsCard}</div>}
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 
       {deleteDialog}

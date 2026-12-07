@@ -153,53 +153,6 @@ export function QuestionsPage({
   return <QueuePage queue={queue} everyProject={!projectId} onClose={onClose} onOpenChat={onOpenChat} />
 }
 
-/**
- * One chat's waiting questions, in the panel beside that chat (the human's
- * "open the tab like the design tab"): the same queue, narrowed to the chat
- * `isHere` picks, at the panel's full height. `onClose` is Esc and the close
- * button: the panel closes.
- */
-export function ChatQuestions({
-  projectId,
-  isHere,
-  onClose,
-}: {
-  projectId: string
-  /** Whether a waiting question is this chat's. */
-  isHere: (q: WaitingQuestion) => boolean
-  onClose: () => void
-}) {
-  const toast = useToast()
-  const list = trpc.thread.waitingQuestions.useQuery({ projectId }, { refetchInterval: useLivePoll() })
-  const here = useRef(isHere)
-  here.current = isHere
-  const mine = useMemo(() => list.data?.filter((q) => here.current(q)), [list.data])
-  const answerM = trpc.thread.answerQuestion.useMutation({ onError: (e) => toast.push(e.message) })
-  const queue = useQuestionQueue(mine, (q, answer) => answerM.mutateAsync({ threadId: q.threadId, questionId: q.id, answer }))
-  return <ChatQuestionsView queue={queue} onClose={onClose} />
-}
-
-/** The panel over one chat's queue: what the design page mounts with canned questions. */
-export function ChatQuestionsView({ queue, onClose }: { queue: ReturnType<typeof useQuestionQueue>; onClose: () => void }) {
-  if (!queue.loaded) return null
-  if (queue.clear) return <ClearPanel answered={queue.answered} skipped={queue.skipped} onClose={onClose} phone={false} done="Close" />
-  return (
-    <div className="flex flex-col px-6 pt-5 pb-6">
-      <QuestionSheet
-        entries={queue.entries}
-        at={queue.at}
-        onAt={queue.setAt}
-        onAnswer={queue.answer}
-        onClose={onClose}
-        phone={false}
-        frame="relative flex flex-col -mx-6"
-        closeAs={null}
-        keyOf={(e) => keyOf(e.q as WaitingQuestion)}
-      />
-    </div>
-  )
-}
-
 /** The page over a queue's state: what the design page mounts with canned questions. */
 export function QueuePage({
   queue,
@@ -384,13 +337,6 @@ function ClearPanel({
 }
 
 /* ─────────────────────────── the way in ─────────────────────────── */
-
-/**
- * Design-only, while the look waits for the human's yes: the design page's
- * Tweaks menu moves the sidebar's card back over the epics to compare.
- */
-export const designTweak = { entryAtTop: false, chatPanel: false }
-
 
 /**
  * The way into the questions page, a card while any question waits: the count
