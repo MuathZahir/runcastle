@@ -61,6 +61,14 @@ Check first: 4
 **Why:** The app cannot be changed to film better, and a real device can't be recorded the same way every time. Chosen over filming a real phone with a screen recorder.
 **Decided without you.**
 
+### 5. Which clips, and in what order
+**Decision:** All five, in this order: test drive in a named state, notes (Ctrl+J, then Triage), Involve me in, designs, phone.
+**Why:** The human took the recommended order ("Everything else is fine"), with clip 3 reshaped as below. Chosen over dropping the phone clip for "one idea becomes several features".
+
+### 6. What the Involve me in clip shows
+**Decision:** Not a feature being switched to another level. The human's words: "the fact that it's automatically decided by the agent creating the features and you can edit those so you're not stopped by trivial things, you're only stopped for features that need that. And the fact that you can just turn all levels in an epic to "Nothing" so the feature works while you're sleeping (which I think could look good in a video)."
+**Why:** "I don't think switching a feature to a different level shows its power."
+
 ## Build notes
 
 Every clip is made with the recorder exactly as the recorder feature left it: the look (dark slate, one blue, grid and dots), the owner's rulings in the demo-clip skill, a wide cut and a tall cut where the tall one is the app's real phone layout filmed on its own, and post text for X and Instagram only. Length follows the story at a slow pace; the old 20 to 35 second limit no longer holds (the first clip runs about 49 seconds).
@@ -69,7 +77,7 @@ One clip at a time. For each: write its story and every on-screen word (cards, c
 
 What the screens really do today (checked on this branch; the proposal was written from memory):
 - Test drive: when the lead declares a feature ready, its chat shows a "Review package" card with pictures and a list of scenarios, each with a "Drive this" button; the status reads "Ready to test" and the main button "Test drive · <scenario>". "0 credits left" is a name the clip's made-up sample gives a scenario.
-- Involve me in: four levels (Everything, Designs and result, Result only, Nothing) in the feature's "⋯" menu. "Decided without you" is a section of the opened review package, not a list of its own.
+- Involve me in: four levels (Everything, Designs and result, Result only, Nothing). The orchestrator picks each new feature's level when it creates it, and the created-feature rows in its chat let the human change it; an epic's "⋯" menu has "Set all N features to…". "Decided without you" is a section of the opened review package, not a list of its own.
 - Designs: the lead shows a design, it opens in the Design view, the human approves it with "Approve & next". Iterating happens through the chat; nothing is edited in the app. The design frame loads from a second local port, so the clip's prepare step starts a small server for it.
 - Notes: Ctrl+J opens "Jot a note"; the screenshot is pasted, not taken by the app; sorting starts when the human presses "Triage N" in the Notes panel and the orchestrator answers with created features.
 - Phone: Settings → "On your phone" → Turn on shows a QR code and four steps; on the phone, a design has Approve in its own bar. Answering questions on the phone is already the first clip's tall cut.
