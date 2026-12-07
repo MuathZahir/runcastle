@@ -2,6 +2,7 @@ import { Button, IconButton, cx } from '../ui'
 import { DropdownMenuItem } from '../ui/dropdown-menu'
 import { SplitButton } from '../ui/split-button'
 import { Tooltip } from '../ui/tooltip'
+import { UNKNOWN_BASE, baseStarts } from '../lib/base-branch'
 import { IconAlert, IconBranch, IconCheck, IconExternalLink, IconGitMerge, IconPullRequest, IconRefresh, IconX } from '../icons'
 
 /**
@@ -14,9 +15,9 @@ export type EpicMergeRefusal =
   { kind: 'conflict'; files?: readonly string[]; message?: string } | { kind: 'dirty'; files: readonly string[]; message?: string }
 
 /** A refusal in the human's words: what stopped it, then what to do. */
-export function refusalWords(r: EpicMergeRefusal, base = 'main'): string {
+export function refusalWords(r: EpicMergeRefusal, base = UNKNOWN_BASE): string {
   if (r.message) return r.message
-  if (r.kind === 'conflict') return `${base} has moved and conflicts with this epic. Ask the epic to bring ${base} in.`
+  if (r.kind === 'conflict') return `${baseStarts(base)} has moved and conflicts with this epic. Ask the epic to bring ${base} in.`
   const n = r.files.length
   return `${n} uncommitted ${n === 1 ? 'file' : 'files'} the merge would touch: ${r.files.join(', ')}. Commit or discard them first.`
 }
@@ -27,7 +28,7 @@ export function offMain(features: number, notes: boolean): boolean {
 }
 
 /** The hover tip on the epic's main status: its branch, and what of it main lacks. */
-export function offMainTip(branch: string, features: number, notes: boolean, base = 'main'): string {
+export function offMainTip(branch: string, features: number, notes: boolean, base = UNKNOWN_BASE): string {
   if (features > 0) {
     const what = `${features} ${features === 1 ? 'feature' : 'features'} merged into ${branch}`
     return `${what}${notes ? ', and the epic’s notes,' : ''} not on ${base} yet`
@@ -73,7 +74,7 @@ export function pullRequestTip(pr: EpicPullRequest, branch: string, base: string
  */
 export function EpicMainStatus({
   branch,
-  base = 'main',
+  base = UNKNOWN_BASE,
   features,
   notes,
   pullRequest = null,
@@ -134,7 +135,7 @@ export function EpicMainStatus({
  * only a passing toast.
  */
 export function EpicMergeButton({
-  base = 'main',
+  base = UNKNOWN_BASE,
   features,
   notes,
   merging = false,
@@ -216,7 +217,7 @@ export function EpicMergeButton({
  */
 export function EpicRefusalCard({
   refusal,
-  base = 'main',
+  base = UNKNOWN_BASE,
   className,
   onDismiss,
   onAskEpic,

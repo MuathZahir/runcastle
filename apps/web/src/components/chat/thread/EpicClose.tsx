@@ -4,6 +4,7 @@ import { relTimeAgo } from '../../../lib/format'
 import { EpicIcon, epicStyle, type EpicColor, type EpicIconId } from '../../../lib/epic-look'
 import { RuncastleMark } from './FeatureCards'
 import { RAISED } from './surfaces'
+import { UNKNOWN_BASE } from '../../../lib/base-branch'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -48,7 +49,7 @@ export interface ShippedFeature {
 }
 
 /** What Complete will do, in a line: merge what main lacks, then close; or only close. */
-export function completeWords(offMain: number, base = 'main'): string {
+export function completeWords(offMain: number, base = UNKNOWN_BASE): string {
   if (offMain <= 0) return `Everything is on ${base}; this closes the epic.`
   return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to ${base}, then closes the epic.`
 }
@@ -70,7 +71,7 @@ export function EpicCompleteOffer({
   startedAt,
   recent,
   offMain = 0,
-  base = 'main',
+  base = UNKNOWN_BASE,
   now: nowProp,
   busy = false,
   pullRequest,

@@ -115,6 +115,10 @@ export const FEATURE_PROPOSAL: PullRequestProposal = {
   video: true,
   firstMedia: false,
   pictures,
+  mediaFolder: 'export-as-csv',
+  mediaDefault: true,
+  creditDefault: true,
+  featureIds: [],
 }
 
 export const EPIC_PROPOSAL: PullRequestProposal = {
@@ -127,6 +131,10 @@ export const EPIC_PROPOSAL: PullRequestProposal = {
   video: true,
   firstMedia: false,
   pictures,
+  mediaFolder: 'billing-export',
+  mediaDefault: true,
+  creditDefault: true,
+  featureIds: [],
 }
 
 /** A feature whose review took no pictures (it read the diff). */
@@ -146,4 +154,9 @@ Reviewed by reading the diff: **passed**. Typecheck and 412 tests pass.
   shots: 0,
   video: false,
   firstMedia: false,
+  pictures: {},
+  mediaFolder: 'faster-invoice-queries',
+  mediaDefault: true,
+  creditDefault: true,
+  featureIds: [],
 }

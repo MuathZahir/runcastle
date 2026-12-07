@@ -36,6 +36,8 @@ export interface Epic {
    * main has everything.
    */
   offMain?: number
+  /** The branch the epic's work goes to, by its real name; absent when not known. */
+  base?: string
 }
 
 /** One group of the list, in display order: an epic. Features with no epic have their own section (new-work-finds-its-own-home). */
@@ -146,6 +148,7 @@ export function epicsFrom(
     shipped: features.filter((f) => f.status === 'shipped' && f.chatId === chat.id).length,
     // The server counts what of the epic's branch main lacks (an-epic-has-its-own-branch decision 4).
     offMain: chat.featuresOffMain ?? 0,
+    ...(chat.baseBranch ? { base: chat.baseBranch } : {}),
   }))
   const other = moving.filter((f) => !f.chatId || !ids.has(f.chatId))
   return { epics, other }

@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { CREDIT_LINE, type PullRequestProposal } from '@runcastle/core'
 import { Button, Dialog, DialogBody, DialogFooter, DialogHeader, FailureNote, cx } from '../../ui'
 import { Checkbox } from '../../ui/choice'
 import { Field, TextArea, TextField } from '../../ui/field'
@@ -6,8 +7,8 @@ import { Tabs } from '../../ui/tabs'
 import { IconPullRequest } from '../../icons'
 import { Markdown } from '../Markdown'
 
-/** The credit line a description ends with while its checkbox is on. */
-export const CREDIT_LINE = 'Built & verified with [runcastle](https://runcastle.dev)'
+/** The credit line a description ends with while its checkbox is on; the server's own. */
+export { CREDIT_LINE }
 
 /** What the human sends: the text as they left it, and the two choices. */
 export interface PullRequestDraft {
@@ -19,26 +20,8 @@ export interface PullRequestDraft {
   credit: boolean
 }
 
-/** What a pull request would carry, as the server wrote it. */
-export interface PullRequestProposal {
-  /** The branch that gets pushed. */
-  branch: string
-  /** The branch the request asks to merge into, whatever it is called. */
-  base: string
-  /** The GitHub repo, "owner/name". */
-  repo: string
-  title: string
-  /** The description in GitHub's Markdown, without the credit line. Pictures are `![caption](address)` on lines of their own. */
-  body: string
-  /** How many screenshots the reviews hold. */
-  shots: number
-  /** Whether a walkthrough video goes with them. */
-  video: boolean
-  /** The remote has no media branch yet: this request would add it. */
-  firstMedia: boolean
-  /** Each picture's address in the description, to where this app can show it now. */
-  pictures?: Readonly<Record<string, string>>
-}
+/** What a pull request would carry, as the server wrote it (`pullRequest.propose`). */
+export type { PullRequestProposal }
 
 type View = 'preview' | 'edit'
 
@@ -118,7 +101,7 @@ export function OpenPullRequestDialog({
             <TextArea mono rows={16} value={body} onChange={(e) => setBody(e.target.value)} disabled={busy} aria-label="Description" />
           ) : (
             <div className="max-h-[46vh] min-h-40 overflow-y-auto rounded-md border border-border px-4 py-3">
-              <DescriptionPreview source={shown} pictures={proposal.pictures ?? {}} />
+              <DescriptionPreview source={shown} pictures={proposal.pictures} />
             </div>
           )}
         </div>

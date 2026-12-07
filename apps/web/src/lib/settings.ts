@@ -271,7 +271,7 @@ const FIELD_META: Record<string, FieldMeta> = {
   knownFailures: {
     label: 'Known failing tests',
     tooltip:
-      'Tests already red on main — a count plus suite names is enough. Saves every worker a full pre-work run to establish its own baseline.',
+      'Tests already red on the base branch — a count plus suite names is enough. Saves every worker a full pre-work run to establish its own baseline.',
     control: 'textarea',
     page: 'project',
     group: 'commands',
@@ -348,7 +348,7 @@ const FIELD_META: Record<string, FieldMeta> = {
     control: 'text',
     page: 'project',
     group: 'chat',
-    placeholder: 'main (detected)',
+    placeholder: 'the base branch (detected)',
   },
 }
 
@@ -548,7 +548,7 @@ function provenanceChipFor(f: FindingLike): ProvenanceChip {
   const parts = [who, relativeAge(f.establishedAt)]
   // Distance from main is meaningless for a value the human owns — nothing
   // measured it, so nothing about it has rotted.
-  if (f.source !== 'human' && f.staleCommits) parts.push(`main +${f.staleCommits}`)
+  if (f.source !== 'human' && f.staleCommits) parts.push(`base +${f.staleCommits}`)
   const dryRun = isVerifiable(f.key)
     ? f.verifiedAt === undefined
       ? 'unverified'
