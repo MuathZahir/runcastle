@@ -94,6 +94,10 @@ Check first: 4
 **Why:** The human took the recommendation ("Yes, build it as written").
 **Kept:** both cuts (42 and 46 seconds) and the post text ("Keep it").
 
+### 12. The phone clip's story and words
+**Decision:** About 30 seconds, continuing pagekiln's "Seats page" design, with the link screen shown on a made-up address (decision 4). Opening card "Your agents need you. You're not at your desk.". On the desktop, Settings → On your phone, you press Turn on and the QR code and four steps appear (*"Turn on the private link once. Scan the code."*). Cut to runcastle's real phone layout, where "Seats page" says it is waiting for you (*"Every feature, in your pocket."*). Tap it and the chat opens; tap the design and it opens full screen, live (*"See the new screen wherever you are."*). Tap Approve (*"Approve it, and the agent builds on."*). Last phone shot (*"Only your own devices can reach it."*). End card "Stop babysitting your coding agents.". The settings screen keeps its real mention of Tailscale. Tall cut: the settings in a narrow desktop window, then the phone layout filling the frame. Wide cut: the settings fill the frame, then the real phone layout sits in a plain phone-shaped rounded frame in the middle, with no device or brand drawn; that frame is the clip's one new visual element.
+**Why:** The human took the recommendation ("Yes, build it as written").
+
 ## Build notes
 
 Every clip is made with the recorder exactly as the recorder feature left it: the look (dark slate, one blue, grid and dots), the owner's rulings in the demo-clip skill, a wide cut and a tall cut where the tall one is the app's real phone layout filmed on its own, and post text for X and Instagram only. Length follows the story at a slow pace; the old 20 to 35 second limit no longer holds (the first clip runs about 49 seconds).
