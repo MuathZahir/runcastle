@@ -55,8 +55,8 @@ export default {
     build: 'Then it builds. No hour lost.',
   },
   outro: { line: 'Stop babysitting your coding agents.' },
-  /** The frame the cover image is taken from: the queue, mid-clip. */
-  cover: ({ durationInFrames }) => durationInFrames * 0.5,
+  /** The cover image: the queue after the first answer has brought a new question ("2 of 3"). */
+  cover: { caption: 'more', after: 1.6 },
   async prepare({ app }) {
     await app.waitForFunction(() => window.__clip?.ready)
   },

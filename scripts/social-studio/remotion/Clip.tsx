@@ -38,6 +38,8 @@ export interface ClipProps {
   intro: Array<Card | OldWayScene>
   headline: string
   outro: { line: string }
+  /** The frame the app's film starts on. Worked out here (index.tsx), read back by record.mjs to place the cover. */
+  appStart?: number
 }
 
 const ENTER = 20
@@ -45,6 +47,8 @@ const OUTRO = 130
 const partFrames = (part: Card | OldWayScene, fps: number) => ('scene' in part ? oldWayFrames(part) : Math.round(part.seconds * fps))
 const introFrames = (p: ClipProps) => p.intro.reduce((n, part) => n + partFrames(part, p.track.fps), 0)
 export const clipFrames = (p: ClipProps) => introFrames(p) + ENTER + p.track.frames + OUTRO
+/** The frame of the finished clip that shows the film's first frame. */
+export const appStart = (p: ClipProps) => introFrames(p) + ENTER
 
 const SANS = 'Geist, system-ui, sans-serif'
 const MONO = '"Geist Mono", ui-monospace, monospace'

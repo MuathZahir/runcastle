@@ -32,6 +32,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 - **What "queue" has to mean on screen** (2026-12-07, the human's words, after seeing the acted-out take): "This is better. Just one thing. I want it to be obvious that by queueing, I don't mean just "the agent can ask multiple questions at once" since this is obviously already there in most systems. The point here is that it's a queue, as you answer questions, new questions that depend on them come in, so you're constantly working until you finish everything." So in the runcastle part, answering a question brings in a new one that follows from that answer, and the count grows while the human answers. The acted-out story itself got a yes ("This is better").
 - **The growing-queue take** (2026-12-07, the human's words): "There's a weird cut in the 13-14 second mark. Also, we're moving way too quickly, slow down so the user gets it, keep the scrolling on X screen longer. Also, after the non-runcastle phase, we just immediately move to the runcastle UI without any introductions which is weird. There should be a text only scene between them to make sure the user knows that this is runcastle now. And at the end, don't say the "Dont waste hours doomscrolling" thing as a caption (so it seems the whole project is just for this small purpose." So: a slower pace, longer on the feed, a text-only scene before the runcastle part, and an end card that does not sell the whole project on doomscrolling.
 - **The slower take, and its colours** (2026-12-07, the human's words): "This is perfect. One thing though, the colors, gradients, etc.. feel like AI slop (everyone is used to this purple gradient thing). I don't think this is the color palette of runcastle now anyway. Just make it a little more professional and add nice touches to elevate the whole thing (maybe some grids in the back or dots, etc..)." So the story, pace, text scene and end line are settled; the backdrop drops the purple and teal glows for runcastle's own dark slate and one blue, with a grid and dots behind.
+- **The new backdrop** (2026-12-07): shown on both sizes; the human took the recommendation, "Yes, this look is right. Build the rest." The look is settled.
 - **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
 - **Post text:** "X and Instagram only". No Reddit drafts.
 - **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
@@ -53,7 +54,17 @@ The human brought an agent-written brief and said plainly they had not read all 
 
 ## Open
 
-- The new backdrop (runcastle's own colours, grid and dots): shown for a yes.
+- The post text for X and Instagram (`marketing/posts/questions/post.md`): shown for a yes.
+
+## Build notes
+
+The recorder works in two steps. It films the real app on a made-up sample with the page's clock stopped, one frame at a time, and writes down what the script did (cursor, keys, camera targets, caption moments). Then Remotion composes the finished clip from those frames: backdrop, window, camera, cursor, captions, the cards and drawn scenes before the app, and the end card. Because the look is composed afterwards, words and colours change without filming again.
+
+A clip is three things: a filming page under `apps/web/preview/` that mounts the whole app on faked data and plays a timeline, a clip file under `scripts/social-studio/clips/` with the words and the acted story, and the shared look under `scripts/social-studio/remotion/`. Remotion is installed in `scripts/social-studio/` only, so it never ships with runcastle. The skill (`.claude/skills/demo-clip/`) tells an agent how to run it and holds the human's rulings on what a good clip is.
+
+Where to test it: run the recorder for both sizes and look at the frame sheet and cover it writes beside each video; the filming page's own typecheck is `bunx tsc --noEmit -p preview/tsconfig.clip-questions.json` in `apps/web`. There are no unit tests: the output is a picture, and the frame sheet is the check.
+
+Left out: the other five clips (the parked feature "Five more demo clips"), posting, sound, and any change to the app. Two things film as the real app shows them and were left alone: the sidebar re-sorts when a question arrives, and long summary lines are cut short on the phone layout.
 
 ## Ordering
 

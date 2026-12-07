@@ -1,7 +1,7 @@
 /**
  * Records a demo clip of the real runcastle screens.
  *
- *   node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only]
+ *   node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only] [--cover-only] [--script=<name>]
  *
  * Run it with node, not bun (bun hangs on Chrome's pipe). Two steps:
  *
@@ -17,9 +17,15 @@
  *
  * `--render-only` composes again from the frames of the last filming, which is
  * the quick way to work on the look. `--keep` leaves the frames on disk.
+ * `--cover-only` redraws just the cover image from those frames, in seconds.
  * `--script=<name>` picks one of a clip's sets of words, and names the file after it.
+ *
+ * Beside each video it writes a cover image (`<size>-cover.png`) and, when the
+ * machine has ffmpeg, a sheet of frames two seconds apart (`<size>-sheet.png`):
+ * look at the sheet before calling a clip done.
  */
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { createServer } from 'node:http'
 import { homedir, tmpdir } from 'node:os'
 import { extname, join, normalize, resolve } from 'node:path'
@@ -255,8 +261,35 @@ function serveFiles(dirs) {
   })
 }
 
+/**
+ * The frame of the finished clip a cover is taken from. A clip names it as a
+ * moment of its film, `{ caption: '<key>', after: <seconds> }` (that long after
+ * the caption comes up), or works it out itself from the clip's length.
+ */
+function coverFrame(cover, composition, track) {
+  let frame
+  if (typeof cover === 'function') frame = cover(composition)
+  else {
+    // `track.captions` still holds the lines' keys in `key`, see compose().
+    const cap = track.captions.find((c) => c.key === cover.caption)
+    if (!cap) throw new Error(`cover: the clip never calls stage.caption('${cover.caption}')`)
+    frame = (composition.props.appStart ?? 0) + cap.f + (cover.after ?? 1) * FPS
+  }
+  return Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(frame)))
+}
+
+/** A sheet of the finished clip's frames, two seconds apart, to look over in one go. Needs ffmpeg; without it the sheet is skipped. */
+function sheet({ out, format, seconds }) {
+  const cols = format === 'tall' ? 8 : 5
+  const rows = Math.ceil(Math.ceil(seconds / 2) / cols)
+  const width = format === 'tall' ? 270 : 480
+  const file = out.replace(/\.mp4$/, '-sheet.png')
+  const made = spawnSync(process.env.FFMPEG ?? 'ffmpeg', ['-y', '-loglevel', 'error', '-i', out, '-vf', `fps=1/2,scale=${width}:-1,tile=${cols}x${rows}`, '-frames:v', '1', file])
+  if (made.error || made.status !== 0) console.warn(`no frame sheet: ffmpeg ${made.error ? 'is not on this machine' : 'failed: ' + String(made.stderr).trim()}`)
+}
+
 /** Step 2: compose the finished clip from the frames and the track, with Remotion. */
-export async function compose({ clip, format, work, out, script }) {
+export async function compose({ clip, format, work, out, script, coverOnly = false }) {
   const { bundle } = await import('@remotion/bundler')
   const { renderMedia, renderStill, selectComposition, ensureBrowser } = await import('@remotion/renderer')
   const f = FORMATS[format]
@@ -265,7 +298,7 @@ export async function compose({ clip, format, work, out, script }) {
   const words = (v) => (typeof v === 'function' ? v({ format, script }) : v)
   // With a `captions` table, what the clip filmed are the moments' names, and the table gives each its line (or none).
   const lines = words(clip.captions)
-  if (lines) track.captions = track.captions.map((c) => ({ ...c, text: lines[c.text] ?? '' }))
+  if (lines) track.captions = track.captions.map((c) => ({ ...c, key: c.text, text: lines[c.text] ?? '' }))
   const files = await serveFiles([work, join(root, 'site', 'assets', 'fonts')])
   const inputProps = {
     format,
@@ -282,22 +315,25 @@ export async function compose({ clip, format, work, out, script }) {
   const serveUrl = await bundle({ entryPoint: join(here, 'remotion', 'index.tsx') })
   const composition = await selectComposition({ serveUrl, id: 'Clip', inputProps })
   mkdirSync(resolve(out, '..'), { recursive: true })
-  await renderMedia({
-    composition,
-    serveUrl,
-    inputProps,
-    codec: 'h264',
-    crf: 16,
-    pixelFormat: 'yuv420p',
-    imageFormat: 'jpeg',
-    jpegQuality: 96,
-    outputLocation: out,
-    chromiumOptions: { gl: 'angle' },
-    // On a small or busy machine Remotion's own pick of parallel tabs can run it out of memory: CONCURRENCY=2 is the safe setting.
-    ...(process.env.CONCURRENCY ? { concurrency: Number(process.env.CONCURRENCY) } : {}),
-  })
+  if (!coverOnly) {
+    await renderMedia({
+      composition,
+      serveUrl,
+      inputProps,
+      codec: 'h264',
+      crf: 16,
+      pixelFormat: 'yuv420p',
+      imageFormat: 'jpeg',
+      jpegQuality: 96,
+      outputLocation: out,
+      chromiumOptions: { gl: 'angle' },
+      // On a small or busy machine Remotion's own pick of parallel tabs can run it out of memory: CONCURRENCY=2 is the safe setting.
+      ...(process.env.CONCURRENCY ? { concurrency: Number(process.env.CONCURRENCY) } : {}),
+    })
+    sheet({ out, format, seconds: composition.durationInFrames / FPS })
+  }
   if (clip.cover !== undefined) {
-    await renderStill({ composition, serveUrl, inputProps, frame: Math.min(composition.durationInFrames - 1, Math.round(clip.cover(composition) )), output: out.replace(/\.mp4$/, '-cover.png') })
+    await renderStill({ composition, serveUrl, inputProps: composition.props, frame: coverFrame(clip.cover, composition, track), output: out.replace(/\.mp4$/, '-cover.png') })
   }
   files.server.close()
   console.log(`${out}: ${(composition.durationInFrames / FPS).toFixed(1)}s, composed in ${((Date.now() - started) / 1000).toFixed(0)}s`)
@@ -309,15 +345,17 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const script = args.find((a) => a.startsWith('--script='))?.slice('--script='.length)
   const [name, format = 'wide'] = args.filter((a) => !a.startsWith('--'))
   if (!name || !FORMATS[format]) {
-    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only] [--script=<name>]')
+    console.error('usage: node scripts/social-studio/record.mjs <clip> [wide|tall] [--keep] [--render-only] [--cover-only] [--script=<name>]')
     process.exit(1)
   }
   const clip = (await import(pathToFileURL(join(here, 'clips', `${name}.mjs`)).href)).default
   // The frames are large and only needed until the clip is composed.
   const work = join(tmpdir(), 'social-studio', name, format)
   mkdirSync(work, { recursive: true })
-  if (!flags.has('--render-only')) await film({ clip, format, work })
-  await compose({ clip, format, work, script, out: join(root, 'marketing', 'posts', name, `${format}${script ? '-' + script : ''}.mp4`) })
-  if (!flags.has('--keep') && !flags.has('--render-only')) rmSync(join(work, 'frames'), { recursive: true, force: true })
+  const coverOnly = flags.has('--cover-only')
+  const refilm = !coverOnly && !flags.has('--render-only')
+  if (refilm) await film({ clip, format, work })
+  await compose({ clip, format, work, script, coverOnly, out: join(root, 'marketing', 'posts', name, `${format}${script ? '-' + script : ''}.mp4`) })
+  if (refilm && !flags.has('--keep')) rmSync(join(work, 'frames'), { recursive: true, force: true })
   process.exit(0)
 }

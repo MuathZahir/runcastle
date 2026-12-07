@@ -1,5 +1,5 @@
 import { Composition, registerRoot } from 'remotion'
-import { Clip, clipFrames, type ClipProps } from './Clip'
+import { Clip, appStart, clipFrames, type ClipProps } from './Clip'
 
 const empty: ClipProps = {
   format: 'wide',
@@ -23,7 +23,7 @@ function Root() {
       height={1080}
       durationInFrames={60}
       defaultProps={empty}
-      calculateMetadata={({ props }) => ({ width: props.width, height: props.height, fps: props.track.fps, durationInFrames: clipFrames(props) })}
+      calculateMetadata={({ props }) => ({ width: props.width, height: props.height, fps: props.track.fps, durationInFrames: clipFrames(props), props: { ...props, appStart: appStart(props) } })}
     />
   )
 }
