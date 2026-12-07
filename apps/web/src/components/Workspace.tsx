@@ -104,6 +104,7 @@ import { useResumeFailedAlert } from './workspace/use-resume-failed-alert'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar, PhoneViewScreen } from './phone/PhoneChatBar'
 import { backInApp } from '../lib/use-history-sync'
+import { rememberWorkerInFront } from '../lib/last-place'
 import { featurePhoneStatus, phoneViewChoices, phoneViewOf } from './phone/phone-views'
 
 export { FeatureCrash } from './workspace/FeaturePanes'
@@ -359,6 +360,14 @@ export function Workspace({
   const workerHeader = useWorkerHeader(
     workerInFront(workers, column.threads, column.inFront !== column.main ? column.inFront : null),
   )
+  // Which worker's chat is in front, so switching back to this project brings
+  // it forward again (each-project-reopens-where-you-left-it decision 2).
+  const frontWorkerId =
+    column.inFront !== column.main ? (workers.find((w) => w.id === column.inFront)?.id ?? null) : null
+  const slug = q.data?.feature.slug
+  useEffect(() => {
+    if (projectId && slug) rememberWorkerInFront(projectId, { id: featureId, slug }, frontWorkerId)
+  }, [projectId, slug, featureId, frontWorkerId])
   // The page's root, where Reply finds the composer to put the cursor in.
   const frame = useRef<HTMLElement>(null)
   // A started, unshipped feature takes new workers with no assignment: the
