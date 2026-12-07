@@ -261,10 +261,7 @@ export function FeaturePanel({
       <div className="flex h-(--topbar-h) shrink-0 items-center gap-2 border-b border-border pr-2 pl-3">
         {view === 'questions' ? (
           // The chat's questions are no tab among the feature's views: a head of their own.
-          <span className="flex min-w-0 items-center gap-2 pl-1.5 text-md font-medium text-text">
-            <StatusDot tone="warning" />
-            <span className="truncate">Questions for you</span>
-          </span>
+          null
         ) : (
           <PanelTabs view={view} views={panelSwitcher(views)} label={label} fresh={fresh} onSwitch={onSwitch} />
         )}

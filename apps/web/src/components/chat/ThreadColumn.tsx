@@ -11,6 +11,7 @@ import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner, cx } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
+import { designTweak } from '../QuestionQueue'
 import { QuestionPill, QuestionSheet, QuestionsBar, QuestionsFooter, isOpenShortcut, questionKey, useQuestionSheet } from './thread/QuestionsDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
@@ -197,6 +198,8 @@ export function ThreadColumn({
   // a sheet in the message box's place, or a pill over it. An ask, a routing card
   // or a closed chat comes first.
   const messageBox = () => root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+  // The questions sit over the message box again; the panel beside the chat is the design page's other way.
+  const inPanel = designTweak.chatPanel ? questionsAside : undefined
   const asked = useQuestionSheet({
     threadId,
     ready: !t.loading,
@@ -204,13 +207,13 @@ export function ThreadColumn({
     onAnswer: t.answerQuestion,
     messageBox,
     phone,
-    opensItself: !questionsAside,
+    opensItself: !inPanel,
   })
   const questionsHere = !docked && !closed && asked.entries.length > 0
-  const aside = phone ? undefined : questionsAside
+  const aside = phone ? undefined : inPanel
   const sheetShown = questionsHere && asked.shown && !aside
   // A phone's own page of the chat's questions: the sheet takes the column.
-  const fullSheet = sheetShown && phone && !!questionsAside
+  const fullSheet = sheetShown && phone && !!inPanel
   const reopen = useRef<(() => void) | null>(null)
   reopen.current = !questionsHere ? null : aside ? (aside.shown ? null : aside.open) : asked.shown ? null : asked.open
   useEffect(() => {
@@ -328,7 +331,8 @@ export function ThreadColumn({
     return (
       <QuestionsFooter
         open={sheetShown}
-        pill={<QuestionPill entries={asked.entries} phone={phone} onOpen={asked.open} />}
+        wide={!phone}
+        pill={phone ? <QuestionPill entries={asked.entries} phone onOpen={asked.open} /> : <QuestionsBar entries={asked.entries} onOpen={asked.open} />}
         sheet={
           <QuestionSheet
             entries={asked.entries}

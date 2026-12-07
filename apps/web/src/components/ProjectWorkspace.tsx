@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ChatQuestions, type WaitingQuestion } from './QuestionQueue'
+import { ChatQuestions, designTweak, type WaitingQuestion } from './QuestionQueue'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { useSessionBranch } from '../lib/use-session-branch'
@@ -348,7 +348,7 @@ export function ProjectWorkspace({
     driveActive: !!drive || projectDrive.starting,
     hasNotes,
     // Offered while the epic asks; and while the panel is on them, for their "All caught up".
-    hasQuestions: !phone && (epicAsks || picked === 'questions'),
+    hasQuestions: designTweak.chatPanel && !phone && (epicAsks || picked === 'questions'),
   })
   const panel = usePanel(picked && views.includes(picked) ? picked : null, (v) => setPicked(v === 'chat' ? null : v))
   const tabs = panelTabs(views)

@@ -272,7 +272,7 @@ export function QuestionSheet({
   return (
     <section
       aria-label="The agent's questions"
-      className={cx(frame ?? cx(DOCK_FRAME, phone ? 'max-h-[80dvh]' : 'max-h-[min(640px,72dvh)]'), phone ? 'px-5 pt-3 pb-4' : 'px-6 pt-4 pb-5')}
+      className={cx(frame ?? cx(DOCK_FRAME, phone ? 'max-h-[80dvh]' : 'max-h-[min(400px,48dvh)]'), phone ? 'px-5 pt-3 pb-4' : 'px-6 pt-4 pb-5')}
     >
       <nav aria-label="Questions" className="flex h-7 shrink-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">

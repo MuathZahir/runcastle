@@ -47,16 +47,16 @@ type StateKey = 'sidebar' | 'queue' | 'arriving' | 'clear' | 'portfolio' | 'port
 const CHAT_STATES: StateKey[] = ['chat', 'chat-panel', 'phone-chat']
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
-  { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. The card sits in the sidebar’s foot, where the live drives sit: it stays put while the list scrolls and pushes nothing down when a question arrives. The count wears the needs-you colour; the marks are the epics asking. Click it, or press G anywhere outside a field. Tweaks moves it back to the top to compare.' },
+  { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. One line in the sidebar’s foot: the count and G. Click it, or press G anywhere outside a field. Tweaks moves it to the top to compare.' },
   { key: 'queue', label: 'Questions page', hint: 'The page as before, with one change: the band over the question wears its epic’s colour and icon, the same as that epic’s head in the sidebar, then the feature, how long it has waited, and Open chat. Answer and watch the band change colour as the queue moves to the next epic. Same keys as before.' },
   { key: 'arriving', label: 'A question arrives', hint: 'The invoices lead pushes a new question 2 s in: it joins the end of the bar, and the cursor stays where it is.' },
   { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and Back (Esc) to where you were.' },
   { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: the same card over the project cards, counting the questions in all of them. Click it, or press G.' },
   { key: 'portfolio-queue', label: 'Questions, every project', hint: 'Opened from the projects page: the same page in place of the cards, across every open project, the line over each question naming its project too. Clicking it enters that project, on that chat.' },
   { key: 'phone', label: 'Phone', hint: 'At 390 px: the questions page fills the screen, with Back in its bar. Tap a choice, or type and send.' },
-  { key: 'chat', label: 'In a chat', hint: 'The epic asked two questions. One line rests on the message box, at its width: how many, what the first is about, and Answer (⌘↑ / Ctrl+↑). It does not float over the chat, and nothing opens by itself.' },
-  { key: 'chat-panel', label: 'Chat’s questions', hint: 'The questions beside the chat, under a head of their own: no tabs. They are not one more view of the feature like Details or Design; the header’s panel button still opens those. Esc or × closes; the line over the message box brings them back.' },
-  { key: 'phone-chat', label: 'Phone chat', hint: 'A phone has no panel: the chat’s slim line (as on a computer) opens its questions over the whole chat, the chat’s own questions page, shown here. The ⌄ in its corner goes back to the chat. Nothing opens by itself here either.' },
+  { key: 'chat', label: 'Chat’s questions', hint: 'The questions are back over the message box, where they were, but shorter: at most about half the window, and a long question scrolls inside. Esc folds them into one line on the message box; Ctrl/⌘+↑ or a click brings them back.' },
+  { key: 'chat-panel', label: 'The side panel instead', hint: 'The other way, kept to compare: the chat’s questions beside the chat, with no tabs and no title. Not what ships unless you pick it.' },
+  { key: 'phone-chat', label: 'Phone chat', hint: 'On a phone the chat’s questions sit over the message box too, as they did.' },
 ]
 
 const params = new URLSearchParams(location.search)
@@ -64,6 +64,7 @@ const inFrame = params.get('frame') === '1'
 const asked = params.get('state') as StateKey | null
 const entryAtTop = params.get('entry') === 'top'
 designTweak.entryAtTop = entryAtTop
+designTweak.chatPanel = params.get('state') === 'chat-panel'
 const initial: StateKey = STATES.some((s) => s.key === asked) ? asked! : 'sidebar'
 const PAGE_PATH = location.pathname
 // AppAt clears storage as it mounts: read the theme first, put it back after.
@@ -258,6 +259,7 @@ function Page() {
   const [top, setTop] = useState(entryAtTop)
   useDesignReport(state, { sidebarCard: top ? 'top' : 'foot' })
   designTweak.entryAtTop = top
+  designTweak.chatPanel = state === 'chat-panel'
   const address = (s: StateKey, t: boolean) => history.replaceState(null, '', `?${new URLSearchParams({ state: s, ...(t ? { entry: 'top' } : {}) }).toString()}`)
   const go = (next: StateKey) => {
     setState(next)

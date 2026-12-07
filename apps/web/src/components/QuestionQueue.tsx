@@ -196,40 +196,6 @@ export function ChatQuestionsView({ queue, onClose }: { queue: ReturnType<typeof
         closeAs={null}
         keyOf={(e) => keyOf(e.q as WaitingQuestion)}
       />
-      {queue.entries.length > 1 && (
-        // Everything this chat asked, under the one in view: what is still to come, and the way back to one.
-        <div className="mt-3 border-t border-border pt-5">
-          <h4 className="m-0 mb-2 text-xs font-medium text-text-tertiary">All {queue.entries.length} questions</h4>
-          <ol className="m-0 -mx-2.5 flex list-none flex-col gap-px p-0">
-            {queue.entries.map((e, i) => (
-              <li key={keyOf(e.q)}>
-                <button
-                  type="button"
-                  aria-current={i === queue.at ? 'step' : undefined}
-                  onMouseDown={(ev) => ev.preventDefault()}
-                  onClick={() => queue.setAt(i)}
-                  className={cx(
-                    BARE_BUTTON,
-                    'flex h-9 w-full min-w-0 cursor-pointer items-center gap-3 rounded-md px-2.5 text-left text-md transition-colors duration-(--dur-1) ease-app',
-                    i === queue.at ? 'card text-text' : 'text-text-secondary hover:bg-fill hover:text-text',
-                  )}
-                >
-                  <span className="w-3 shrink-0 font-mono text-xs text-text-tertiary tabular-nums">{i + 1}</span>
-                  <span className="min-w-0 flex-1 truncate">{e.q.title}</span>
-                  {e.answer ? (
-                    <span className="flex shrink-0 items-center gap-1 text-xs text-text-tertiary">
-                      {e.answer.kind !== 'skip' && <IconCheck size={12} className="text-accent" />}
-                      {e.answer.kind === 'skip' ? 'Skipped' : 'Answered'}
-                    </span>
-                  ) : (
-                    <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
-                  )}
-                </button>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
     </div>
   )
 }
@@ -437,32 +403,12 @@ function ClearPanel({
  * Design-only, while the look waits for the human's yes: the design page's
  * Tweaks menu moves the sidebar's card back over the epics to compare.
  */
-export const designTweak = { entryAtTop: false }
+export const designTweak = { entryAtTop: false, chatPanel: false }
 
-
-/** The epics asking, each once, in the order their questions wait; `null` stands for features outside every epic. */
-export function askingEpics(questions: readonly WaitingQuestion[]) {
-  const seen = new Map<string, ReturnType<typeof epicOf>>()
-  for (const q of questions) {
-    const epic = epicOf(q)
-    const key = epic?.threadId ?? ''
-    if (!seen.has(key)) seen.set(key, epic)
-  }
-  return [...seen.values()]
-}
-
-/** "in 4 chats", "in 5 chats across 2 projects", or the one chat's name. */
-export function askingWords(questions: readonly WaitingQuestion[], everyProject: boolean): string {
-  const chats = new Set(questions.map((q) => q.threadId)).size
-  const projects = new Set(questions.map((q) => q.projectId)).size
-  const first = questions[0]
-  if (chats === 1 && first) return first.home.kind === 'epic' ? first.home.name : first.home.title
-  return `in ${chats} chats${everyProject && projects > 1 ? ` across ${projects} projects` : ''}`
-}
 
 /**
  * The way into the questions page, a card while any question waits: the count
- * in the needs-you colour, the epics asking as their own marks, and G. In the
+ * in the needs-you colour and G. In the
  * sidebar's foot with the live drives (it stays put while the list above
  * scrolls and never pushes it down), and over the projects page's cards.
  * Nothing while none waits.
@@ -482,7 +428,6 @@ export function QuestionsCard({
 }) {
   const count = questions.length
   if (count === 0) return null
-  const epics = askingEpics(questions)
   return (
     <button
       type="button"
@@ -493,23 +438,13 @@ export function QuestionsCard({
         BARE_BUTTON,
         'card flex w-full shrink-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left transition-colors duration-(--dur-1) ease-app animate-rise-in',
         current ? 'bg-fill-strong' : 'hover:bg-fill-strong',
-        phone ? 'py-3' : 'py-2',
+        phone ? 'h-11' : 'h-10',
       )}
     >
-      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--color-warning)_16%,transparent)] text-md font-semibold text-warning-text tabular-nums">
+      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_oklab,var(--color-warning)_16%,transparent)] text-sm font-semibold text-warning-text tabular-nums">
         {count > 99 ? '99+' : count}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-md text-text">{count === 1 ? 'Question waiting' : 'Questions waiting'}</span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-text-tertiary">
-          <span className="flex shrink-0 items-center gap-0.5">
-            {epics.slice(0, 4).map((epic) => (
-              <EpicGlyph key={epic?.threadId ?? ''} small quiet={!epic} color={epic?.color} icon={epic?.icon} />
-            ))}
-          </span>
-          <span className="truncate">{askingWords(questions, everyProject)}</span>
-        </span>
-      </span>
+      <span className="min-w-0 flex-1 truncate text-md text-text">{count === 1 ? 'Question waiting' : 'Questions waiting'}</span>
       {!phone && <Kbd>G</Kbd>}
     </button>
   )

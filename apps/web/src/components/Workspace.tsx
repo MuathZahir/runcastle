@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { RefObject } from 'react'
-import { ChatQuestions, type WaitingQuestion } from './QuestionQueue'
+import { ChatQuestions, designTweak, type WaitingQuestion } from './QuestionQueue'
 import { trpc } from '../trpc'
 import { useEventLog } from '../lib/events'
 import { useLivePoll } from '../lib/live'
@@ -309,7 +309,7 @@ export function Workspace({
         shipped,
         driveActive,
         // Offered while the lead asks; and while the panel is on them, for their "All caught up".
-        hasQuestions: !phone && (leadAsks || requested === 'questions'),
+        hasQuestions: designTweak.chatPanel && !phone && (leadAsks || requested === 'questions'),
       })
     : []
   const panel = usePanel(requested && views.includes(requested) ? requested : null, onViewChange)
