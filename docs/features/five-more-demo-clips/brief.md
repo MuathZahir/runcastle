@@ -39,3 +39,41 @@ The five clips an agent proposed; the human has not gone through them one by one
 Starts by itself when "A recorder for demo clips" merges.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 4
+
+### 1. The cut
+**Decision:** "One clip first, five after". These are the five after.
+**Why:** Decided with the human in the recorder feature.
+
+### 2. Where it lives
+**Decision:** Bundles go in `marketing/posts/<slug>/`, kept out of git ("Tool in the repo, bundles untracked"). What the clips need that is code (filming pages, clip files) is committed beside the recorder.
+**Why:** Decided with the human.
+
+### 3. Who sees it
+**Decision:** The human, who posts the clips.
+**Why:** Decided with the human.
+
+### 4. The phone clip shows the link, not a real scan
+**Decision:** The phone clip films the desktop's "On your phone" settings (Turn on, the QR code, the four steps) with a made-up address in the code, then cuts to the app's real phone layout. No real phone, tailnet or notification is filmed, and the desktop never shows "phone connected" because the app has no such state.
+**Why:** The app cannot be changed to film better, and a real device can't be recorded the same way every time. Chosen over filming a real phone with a screen recorder.
+**Decided without you.**
+
+## Build notes
+
+Every clip is made with the recorder exactly as the recorder feature left it: the look (dark slate, one blue, grid and dots), the owner's rulings in the demo-clip skill, a wide cut and a tall cut where the tall one is the app's real phone layout filmed on its own, and post text for X and Instagram only. Length follows the story at a slow pace; the old 20 to 35 second limit no longer holds (the first clip runs about 49 seconds).
+
+One clip at a time. For each: write its story and every on-screen word (cards, captions, end line), get the human's yes on them, then build the filming page and film. Show both cuts, take their words, then write the post text and get a yes on it. Nothing is filmed for the next clip before the current one is settled.
+
+What the screens really do today (checked on this branch; the proposal was written from memory):
+- Test drive: when the lead declares a feature ready, its chat shows a "Review package" card with pictures and a list of scenarios, each with a "Drive this" button; the status reads "Ready to test" and the main button "Test drive · <scenario>". "0 credits left" is a name the clip's made-up sample gives a scenario.
+- Involve me in: four levels (Everything, Designs and result, Result only, Nothing) in the feature's "⋯" menu. "Decided without you" is a section of the opened review package, not a list of its own.
+- Designs: the lead shows a design, it opens in the Design view, the human approves it with "Approve & next". Iterating happens through the chat; nothing is edited in the app. The design frame loads from a second local port, so the clip's prepare step starts a small server for it.
+- Notes: Ctrl+J opens "Jot a note"; the screenshot is pasted, not taken by the app; sorting starts when the human presses "Triage N" in the Notes panel and the orchestrator answers with created features.
+- Phone: Settings → "On your phone" → Turn on shows a QR code and four steps; on the phone, a design has Approve in its own bar. Answering questions on the phone is already the first clip's tall cut.
+
+Each filming page mounts the whole app on made-up data like the first clip's, and answers every write it uses (the fake API refuses any it does not answer). `apps/web/preview/readme-shots.tsx` already has fakes for the review package, involvement, designs, notes and drives to borrow from; it is read, never edited.
+
+Where to test: each filming page's typecheck, the recorder's own type check, and the frame sheets the recorder writes beside each video. Left out: posting, sound, changes to the app or to the recorder's look.
