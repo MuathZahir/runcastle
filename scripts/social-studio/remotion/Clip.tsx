@@ -27,7 +27,7 @@ export interface Card {
   accent?: string
 }
 
-export interface ClipProps {
+export type ClipProps = {
   format: 'wide' | 'tall'
   width: number
   height: number

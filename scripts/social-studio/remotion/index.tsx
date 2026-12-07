@@ -1,4 +1,4 @@
-import { Composition, registerRoot } from 'remotion'
+import { type CalculateMetadataFunction, Composition, registerRoot } from 'remotion'
 import { Clip, appStart, clipFrames, type ClipProps } from './Clip'
 
 const empty: ClipProps = {
@@ -12,6 +12,14 @@ const empty: ClipProps = {
   outro: { line: '' },
 }
 
+const metadata: CalculateMetadataFunction<ClipProps> = ({ props }) => ({
+  width: props.width,
+  height: props.height,
+  fps: props.track.fps,
+  durationInFrames: clipFrames(props),
+  props: { ...props, appStart: appStart(props) },
+})
+
 /** One composition draws every clip: its size and length come from what was filmed (record.mjs). */
 function Root() {
   return (
@@ -23,7 +31,7 @@ function Root() {
       height={1080}
       durationInFrames={60}
       defaultProps={empty}
-      calculateMetadata={({ props }) => ({ width: props.width, height: props.height, fps: props.track.fps, durationInFrames: clipFrames(props), props: { ...props, appStart: appStart(props) } })}
+      calculateMetadata={metadata}
     />
   )
 }

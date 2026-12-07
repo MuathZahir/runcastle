@@ -36,6 +36,7 @@ machine from running out of memory while composing.
 - `--keep` leaves the filmed frames in the temp folder. Then `--render-only` composes again without
   filming: use it for every change to words, cards, colours or camera.
 - `--cover-only` redraws just the cover, in seconds.
+- After changing the look (`remotion/`), check its types: `bunx tsc --noEmit -p scripts/social-studio`.
 - `--script=<name>` picks one of a clip's sets of words and names the file after it, to compare wordings.
 
 What was filmed changes only when the clip's `run` or the filming page changes; then film again.

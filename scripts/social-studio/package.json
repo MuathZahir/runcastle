@@ -10,5 +10,10 @@
     "react": "19",
     "react-dom": "19",
     "remotion": "^4.0.548"
+  },
+  "devDependencies": {
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "typescript": "^7.0.2"
   }
 }

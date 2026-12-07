@@ -13,5 +13,7 @@
   "include": [".", "../.runcastle/**/*.ts", "../vitest.config.ts", "../vitest.setup.ts", "../vitest.git-guard.ts"],
   // The preview helpers are browser code with their own config, which the
   // root typecheck runs separately: `.runcastle/preview/tsconfig.json`.
-  "exclude": ["../.runcastle/preview"]
+  // The demo clip recorder is its own small package with its own packages and
+  // config: `bunx tsc --noEmit -p scripts/social-studio` after `bun install` there.
+  "exclude": ["../.runcastle/preview", "social-studio"]
 }
