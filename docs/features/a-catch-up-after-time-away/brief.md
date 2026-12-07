@@ -57,3 +57,17 @@ So the catch-up has two parts, not three:
 It follows, as the epic's reading and not the human's words: the catch-up shows only when something merged itself since they last looked. Waiting questions alone should not make it appear, since the home screen and the sidebar already show them. Confirm that with the human when you design it.
 
 Also: `runcastle demo` was dropped from this epic on 2026-12-07, so there is no sample project to account for.
+
+## Decisions
+
+### 1. Who sees it, and where
+**Decision:** Solo developers coming back after features ran on their own. It sits on the project's home and on Portfolio Home, and shows only when something happened while they were away; otherwise nothing renders.
+**Why:** The human's brief, quoted under "Decided with the human".
+
+### 2. The catch-up is smaller: merges, not "ready to test"
+**Decision:** The catch-up lists the features that merged while the human was away, each with its "Decided without you" highlights and the undo command. "Ready to test drive" stays in the home's "Waiting on you" group.
+**Why:** The human picked "Smaller" over the three-part list, since "Waiting on you" already lists features ready to test.
+
+### 3. "Mark caught up" empties it
+**Decision:** One click on "Mark caught up" clears it. It never reverts anything: it shows the undo command with a copy button.
+**Why:** The human's brief.
