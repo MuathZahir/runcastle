@@ -44,13 +44,13 @@ import {
  * questions, the answered lines and the end. Answering in the questions sheet
  * calls the app's real mutation, which this page's fake accepts and logs as the
  * server would. Every wait is a `setTimeout`, so the recorder's stopped clock
- * drives it frame by frame. Works at desktop size (1440x810) and in the phone
+ * drives it frame by frame. Works at desktop size (filmed at 1280x720) and in the phone
  * layout (430x640) alike.
  *
  * On desktop the app hands the focus back to the message box after an answer,
  * and a question that arrives while the box has the focus waits in a pill
- * instead of sliding in. A clip clicks the chat's empty space after each
- * answer, so the next question slides in by itself. The phone never focuses
+ * instead of sliding in. The clip never meets that: another question is always
+ * waiting when it answers, so the sheet stays up until the last one. The phone never focuses
  * the box. The clip itself (scripts/social-studio/clips/questions.mjs) plays
  * the whole story both ways, and stops if a step never shows.
  *

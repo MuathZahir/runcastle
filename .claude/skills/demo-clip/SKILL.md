@@ -20,6 +20,8 @@ What you hand over is a bundle in `marketing/posts/<clip>/` (the folder is not i
   `BASE=http://localhost:<port>`. Never 4512 to 4514: a running runcastle uses them.
 - Chrome comes from `playwright-core`'s cache; `CHROME=<path>` names another. `ffmpeg` on the PATH
   (or `FFMPEG=<path>`) makes the frame sheet; without it the sheet is skipped.
+- The first compose downloads Remotion's own headless browser once, so it needs the network and
+  takes a minute longer.
 
 ## Recording
 
@@ -37,7 +39,8 @@ machine from running out of memory while composing.
   filming: use it for every change to words, cards, colours or camera.
 - `--cover-only` redraws just the cover, in seconds.
 - After changing the look (`remotion/`), check its types: `bunx tsc --noEmit -p scripts/social-studio`.
-- `--script=<name>` picks one of a clip's sets of words and names the file after it, to compare wordings.
+- `--script=<name>` names the file after a set of words, to compare wordings. It only does something
+  when the clip file gives `intro`, `captions` or `outro` as a function of `{ format, script }`.
 
 What was filmed changes only when the clip's `run` or the filming page changes; then film again.
 
@@ -48,8 +51,9 @@ What was filmed changes only when the clip's `run` or the filming page changes; 
   a new page for a new clip. Never change `apps/web/src` or `packages/**` to make a screen film
   better, and leave `apps/web/preview/readme-shots*` alone: say so if a screen cannot be filmed.
 - **The clip file**, `scripts/social-studio/clips/<clip>.mjs`: the page's path, `intro` (text cards
-  and drawn scenes before the app), `captions` (a table of lines by key), `outro`, `cover`, and
-  `run`, which acts the story through `stage`: `wait`, `until`, `caption('<key>')`, `zoom`,
+  and drawn scenes before the app), `captions` (a table of lines by key), `outro`, `cover`,
+  an optional `prepare({ app, format })` that runs before filming (wait there until the page is
+  ready), and `run`, which acts the story through `stage`: `wait`, `until`, `caption('<key>')`, `zoom`,
   `moveTo`, `click`, `press`, `type`, `hideCursor`. Times are milliseconds of film. `format` is
   `wide` or `tall`; the tall one is the app's phone layout with taps in place of keys.
 - **The look**, `scripts/social-studio/remotion/`: backdrop, window, camera, cursor, key caps,

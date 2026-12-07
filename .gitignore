@@ -27,9 +27,10 @@ AFK-REPORT.md
 # is a literal directory, and one such tree (a 284 KB transcript) was committed
 # before the child env was fixed. `.claude/` is the same state under a real home.
 ~/
-.claude/*
-# The repo's own skills are tracked: every Claude Code session opened here loads them.
-!.claude/skills/
+**/.claude/*
+# The repo's own skills are tracked: every Claude Code session opened here loads
+# them. Only the root folder's: a `.claude/` deeper in the tree stays ignored whole.
+!/.claude/skills/
 
 # Claude Design round-trip output (.ds-sync tooling + generated ds-bundle).
 # Retired with the Tailwind adoption; apps/web/src/theme.css is the token source.

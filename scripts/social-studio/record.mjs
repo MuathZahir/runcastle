@@ -15,8 +15,9 @@
  *    frames and the track: backdrop, window, camera, cursor, keys, captions,
  *    the text cards before and the end card after.
  *
- * `--render-only` composes again from the frames of the last filming, which is
- * the quick way to work on the look. `--keep` leaves the frames on disk.
+ * `--keep` leaves the frames on disk; without it they are deleted once the clip
+ * is composed. `--render-only` composes again from kept frames, which is the
+ * quick way to work on the look.
  * `--cover-only` redraws just the cover image from those frames, in seconds.
  * `--script=<name>` picks one of a clip's sets of words, and names the file after it.
  *
