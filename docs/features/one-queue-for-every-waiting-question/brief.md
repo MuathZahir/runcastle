@@ -6,7 +6,6 @@ Part of the "Launch Features" epic: features that must ship in the published npm
 
 - Rebuilding the per-chat questions box (`QuestionsDock.tsx`), how agents ask (`push_question`), or how an answer is sent (`thread.answerQuestion`). The human listed these as already built: "must NOT rebuild from scratch".
 - The "while you were away" digest. That is a later feature of this epic; it only needs a way to open this queue.
-- The `runcastle demo` sample project (another feature of this epic). Its seeded questions should simply show up here because they are ordinary questions.
 
 ## Decided with the human
 
