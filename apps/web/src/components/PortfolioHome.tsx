@@ -14,6 +14,7 @@ import { ProjectCard, QuietProject } from './ProjectCard'
 import { Frame } from './Frame'
 import { SidebarBackdrop } from './SidebarParts'
 import { PhoneRail } from './ProjectRail'
+import { CatchUp } from './project/CatchUp'
 import { QuestionsCard, QuestionsPage, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 
 /**
@@ -56,6 +57,10 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
       replacePath(pathFor({ kind: 'home' }))
     })
   const waiting = trpc.thread.waitingQuestions.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
+  // What merged without the human in any open project (a-catch-up-after-time-away).
+  const utils = trpc.useUtils()
+  const merged = trpc.project.catchUp.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
+  const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })
   useQueueShortcut(openQuestions)
   const openQuestionChat = (q: WaitingQuestion) => {
     if (q.home.kind === 'feature') return nav.enterProject(q.projectId, q.home.slug)
@@ -71,6 +76,14 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
       nav={nav}
       phone={phone}
       queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}
+      catchUp={
+        <CatchUp
+          merged={merged}
+          everyProject
+          onMarkCaughtUp={() => markCaughtUp.mutate({})}
+          onOpenFeature={(m) => nav.enterProject(m.projectId, m.slug)}
+        />
+      }
     />
   )
 
@@ -121,11 +134,13 @@ function PortfolioContent({
   nav,
   phone,
   queueLine,
+  catchUp,
 }: {
   entries: PortfolioEntry[]
   nav: ProjectNavApi
   phone: boolean
   queueLine: ReactNode
+  catchUp: ReactNode
 }) {
   const totals = portfolioTotals(entries)
   const cards = entries.filter((e) => e.kind === 'card')
@@ -149,6 +164,7 @@ function PortfolioContent({
         }
       />
       {queueLine && <div className={cx('mt-6', !phone && 'max-w-[320px]')}>{queueLine}</div>}
+      {catchUp && <div className={cx('mt-6 empty:hidden', !phone && 'max-w-[640px]')}>{catchUp}</div>}
       {cards.length > 0 ? (
         <section aria-label="Busy projects" className={cx('mt-8 grid gap-3', grid)}>
           {cards.map((e) => (

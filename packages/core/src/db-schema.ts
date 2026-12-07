@@ -95,6 +95,11 @@ export const projects = sqliteTable('projects', {
   // Subject prefix for commits authored by runcastle's docs machinery. Null
   // uses the product default; burn-agent ticket subjects stay unchanged.
   docsCommitPrefix: text('docs_commit_prefix'),
+  // When the human last marked this project caught up (a-catch-up-after-time-away):
+  // the home's catch-up lists what landed without them after it. The migration
+  // sets it to the upgrade's moment and an opened project to its opening, so the
+  // catch-up never lists merges from before it existed. Null reads as "now".
+  caughtUpAt: integer('caught_up_at'),
 })
 
 /**

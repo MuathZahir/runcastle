@@ -526,6 +526,7 @@ export function useLiveSync(): LiveStatus {
       // outlive the run that disproved it until the next remount.
       refetches.push(u.project.prep.invalidate())
       refetches.push(u.project.list.invalidate())
+      refetches.push(u.project.catchUp.invalidate())
       // Spec/plan documents — their text, and the size of the digest a burn
       // would hand every ticket off them. These queries have no polling interval
       // at all, so before push they only ever refreshed on remount — this is
