@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
-import { OldWay, oldWayCaptions, oldWayFrames, type OldWayScene } from './OldWay'
+import { OldWay, Ticks, oldWayCaptions, oldWayFrames, type OldWayScene } from './OldWay'
 import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 
 /** What the filming step wrote down (record.mjs `film`). Positions are the app's own pixels. */
@@ -51,7 +51,8 @@ const MONO = '"Geist Mono", ui-monospace, monospace'
 const TEXT = '#eceef4'
 const DIM = 'rgba(236, 238, 244, 0.5)'
 const ACCENT = '#4f8ef7'
-const GRADIENT = 'linear-gradient(92deg, #7aaafa 0%, #8f9bff 45%, #5fe0c2 100%)'
+/** Words picked out on a card wear the app's accent (theme.css `accent-text`). */
+const ACCENT_TEXT = '#7aaafa'
 const SOFT = { damping: 200 }
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
@@ -74,34 +75,44 @@ function useFonts(base: string) {
   }, [base, handle])
 }
 
-/** The site's dark, with slow light behind it so the picture never sits still. */
+/**
+ * The app's own ground (theme.css `canvas`) with the site's drawing-board grid
+ * on it: fine lines, a dot where they cross, fading out toward the edges, and
+ * one quiet blue light behind the window. The grid drifts slowly, so the
+ * picture never sits still.
+ */
 function Backdrop() {
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
   const t = frame / 60
-  const blob = (color: string, x: number, y: number, r: number, phase: number): CSSProperties => ({
-    position: 'absolute',
-    left: (x + 0.05 * Math.sin(t * 0.35 + phase)) * width - r,
-    top: (y + 0.04 * Math.cos(t * 0.28 + phase)) * height - r,
-    width: 2 * r,
-    height: 2 * r,
-    background: `radial-gradient(closest-side, ${color}, transparent)`,
-  })
-  const r = Math.max(width, height)
+  const cell = 64
+  const drift = (t * 5) % cell
+  const line = 'rgba(200, 215, 255, 0.085)'
+  const fade = 'radial-gradient(ellipse 75% 70% at 50% 46%, black 30%, transparent 100%)'
+  const glow = Math.max(width, height) * 0.62
   return (
-    <AbsoluteFill style={{ background: '#06080e', overflow: 'hidden' }}>
-      <div style={blob('rgba(79, 110, 247, 0.42)', 0.22, 0.02, r * 0.55, 0)} />
-      <div style={blob('rgba(126, 87, 255, 0.26)', 0.86, 0.2, r * 0.45, 2)} />
-      <div style={blob('rgba(45, 200, 170, 0.2)', 0.78, 1.02, r * 0.5, 4)} />
-      <div style={blob('rgba(79, 142, 247, 0.16)', 0.08, 0.95, r * 0.4, 1)} />
-      <AbsoluteFill
+    <AbsoluteFill style={{ background: 'linear-gradient(180deg, #080c13 0%, #04060b 70%)', overflow: 'hidden' }}>
+      <div
         style={{
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.055) 1px, transparent 1.4px)',
-          backgroundSize: '28px 28px',
-          maskImage: 'radial-gradient(ellipse at 50% 40%, black 20%, transparent 75%)',
+          position: 'absolute',
+          left: width / 2 - glow,
+          top: height * 0.46 - glow,
+          width: 2 * glow,
+          height: 2 * glow,
+          background: 'radial-gradient(closest-side, rgba(79, 142, 247, 0.13), rgba(79, 142, 247, 0.04) 55%, transparent)',
+          opacity: 0.85 + 0.15 * Math.sin(t * 0.5),
         }}
       />
-      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 45%, transparent 45%, rgba(3, 4, 8, 0.6) 100%)' }} />
+      <AbsoluteFill
+        style={{
+          backgroundImage: `linear-gradient(${line} 1px, transparent 1px), linear-gradient(90deg, ${line} 1px, transparent 1px), radial-gradient(circle at 0.5px 0.5px, rgba(200, 215, 255, 0.5) 1.8px, transparent 2.6px)`,
+          backgroundSize: `${cell}px ${cell}px`,
+          backgroundPosition: `${width / 2}px ${drift}px, ${width / 2}px ${drift}px, ${width / 2 - 0.5}px ${drift - 0.5}px`,
+          maskImage: fade,
+          WebkitMaskImage: fade,
+        }}
+      />
+      <AbsoluteFill style={{ background: 'radial-gradient(ellipse at 50% 46%, transparent 50%, rgba(2, 3, 6, 0.55) 100%)' }} />
     </AbsoluteFill>
   )
 }
@@ -125,7 +136,7 @@ function Words({ text, from = 0, step = 3, accent }: { text: string; from?: numb
               opacity: p,
               transform: `translateY(${(1 - p) * 0.4}em)`,
               filter: p < 0.98 ? `blur(${(1 - p) * 10}px)` : undefined,
-              ...(on ? { backgroundImage: GRADIENT, WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' } : {}),
+              ...(on ? { color: ACCENT_TEXT } : {}),
             }}
           >
             {word + ' '}
@@ -232,7 +243,7 @@ function AppWindow({ props, f }: { props: ClipProps; f: number }) {
         borderRadius: L.radius,
         overflow: 'hidden',
         background: '#04060b',
-        boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 160px rgba(79,142,247,0.2)',
+        boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)',
       }}
     >
       <Img
@@ -354,6 +365,7 @@ function AppScene({ props }: { props: ClipProps }) {
   return (
     <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
       <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((L.y + H / 2) / height) * 100}%` }}>
+        <Ticks box={{ x: L.x, y: L.y, w: L.w, h: H }} />
         <AppWindow props={props} f={f} />
       </div>
       <div style={{ opacity: enter }}>

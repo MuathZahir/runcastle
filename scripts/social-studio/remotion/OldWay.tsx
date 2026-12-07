@@ -161,6 +161,29 @@ function Feed({ scene, g, u, side }: { scene: OldWayScene; g: number; u: number;
   )
 }
 
+/** Four small corner marks just outside a window, as on a drawing board. */
+export function Ticks({ box }: { box: { x: number; y: number; w: number; h: number } }) {
+  const gap = 22
+  const len = 20
+  const color = 'rgba(200, 215, 255, 0.34)'
+  return (
+    <>
+      {[0, 1, 2, 3].map((i) => {
+        const right = i % 2 === 1
+        const bottom = i > 1
+        const x = right ? box.x + box.w + gap : box.x - gap
+        const y = bottom ? box.y + box.h + gap : box.y - gap
+        return (
+          <div key={i} style={{ position: 'absolute', left: x - (right ? 0 : len), top: y - (bottom ? 0 : len), width: len, height: len }}>
+            <div style={{ position: 'absolute', [right ? 'left' : 'right']: 0, top: 0, width: 1.5, height: len, background: color }} />
+            <div style={{ position: 'absolute', left: 0, [bottom ? 'top' : 'bottom']: 0, width: len, height: 1.5, background: color }} />
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 /** Rendered inside a Sequence: frame 0 is where the window comes in. `box` is where the app's window will sit. */
 export function OldWay({ scene, box, tall }: { scene: OldWayScene; box: { x: number; y: number; w: number; h: number; radius: number }; tall: boolean }) {
   const g = useCurrentFrame()
@@ -183,6 +206,7 @@ export function OldWay({ scene, box, tall }: { scene: OldWayScene; box: { x: num
   return (
     <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
       <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((box.y + box.h / 2) / height) * 100}%` }}>
+        <Ticks box={box} />
         <div style={{ position: 'absolute', left: box.x, top: box.y, width: box.w, height: box.h, borderRadius: box.radius, overflow: 'hidden', background: '#000', boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7)' }}>
           <div style={{ position: 'absolute', inset: 0, transform: `translateX(${-at * 100}%) scale(${1 - at * 0.04})`, opacity: 1 - at * 0.5 }}>
             <Chat scene={scene} g={g} u={u} side={tall ? '5%' : '13%'} />
