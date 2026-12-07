@@ -16,12 +16,12 @@ import {
   IconX,
 } from '../../../icons'
 import { cx } from '../../../ui'
-import { StatusDot } from '../../../ui/status'
+import { DoneDot, StatusDot } from '../../../ui/status'
 import type { FeatureListItem } from '../../../lib/api'
 import type { FeatureAction } from '../../../lib/chat-thread'
 import { triageOf } from '../../../lib/feature-ui/sidebar'
 import { FeatureProgressIcon, featureStateWords } from '../../SidebarParts'
-import { rosterLabel, type Involvement } from '@runcastle/core'
+import { isReadyToTestWhy, rosterLabel, type Involvement } from '@runcastle/core'
 import { InvolvementSelect } from '../../involvement/Involvement'
 import { EFFORT_LABEL } from './ComposerParts'
 import { INSET, WELL } from './surfaces'
@@ -130,6 +130,7 @@ export function featuresCardHeading(rows: readonly FeatureActionRow[]): { text: 
  */
 export function LiveState({ feature }: { feature: FeatureListItem }) {
   const needsYou = triageOf(feature) === 'needsYou'
+  const done = needsYou && isReadyToTestWhy(feature.need?.why ?? '')
   const words = featureStateWords(feature)
   const label = needsYou ? (words.split(' · ')[0] ?? words) : words
   return (
@@ -137,7 +138,7 @@ export function LiveState({ feature }: { feature: FeatureListItem }) {
       title={words === label ? undefined : words}
       className={cx('inline-flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap', needsYou ? 'text-warning-text' : 'text-text-tertiary')}
     >
-      {needsYou && <StatusDot tone="warning" />}
+      {done ? <DoneDot /> : needsYou && <StatusDot tone="warning" />}
       <span className="truncate">{label}</span>
     </span>
   )

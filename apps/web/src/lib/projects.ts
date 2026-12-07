@@ -1,5 +1,6 @@
 import type { FeatureListItem, Project, ProjectOverview } from './api'
 import type { AppLocation } from './routes'
+import { isReadyToTestWhy } from '@runcastle/core'
 import { needsMe, unseenNeed } from './feature-ui/sidebar'
 
 /**
@@ -137,6 +138,17 @@ function unseenByYou(f: FeatureListItem): boolean {
  */
 export function projectNeedsYou(features: readonly FeatureListItem[], chatsNeedYou = 0): boolean {
   return chatsNeedYou > 0 || features.some(unseenByYou)
+}
+
+/**
+ * Whether everything in a project that waits on the human unseen is a ready to
+ * test (a-green-dot-when-work-is-done decision 5): the rail's dot is the green
+ * done mark instead of amber. An epic chat's own wait is always a question.
+ */
+export function projectAllDone(features: readonly FeatureListItem[], chatsNeedYou = 0): boolean {
+  if (chatsNeedYou > 0) return false
+  const waiting = features.filter(unseenByYou)
+  return waiting.length > 0 && waiting.every((f) => isReadyToTestWhy(f.need?.why ?? ''))
 }
 
 /** Coarse health lens for a portfolio card, most-urgent first. */

@@ -145,6 +145,8 @@ export function SidebarEpicRow({
 }) {
   const words = epicWords(chat);
   const asking = !!standingNeed(chat.need);
+  // Offered to complete and asks nothing: the green done mark (a-green-dot-when-work-is-done decision 6).
+  const offersClose = !asking && !!chat.closeOfferedAt;
   return (
     <div
       data-epic={chat.id}
@@ -175,6 +177,16 @@ export function SidebarEpicRow({
                 )}
               >
                 <StatusDot tone="warning" />
+              </span>
+            )}
+            {offersClose && (
+              <span
+                className={cx(
+                  "inline-flex transition-opacity duration-(--dur-1)",
+                  actions.length > 0 && CONCEAL,
+                )}
+              >
+                <DoneDot label="Ready to complete" seen={!!chat.closeOfferSeen} />
               </span>
             )}
           </span>

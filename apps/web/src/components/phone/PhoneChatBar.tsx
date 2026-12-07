@@ -4,7 +4,7 @@ import { INVOLVEMENT_HINT, INVOLVEMENT_LABEL, INVOLVEMENT_LEVELS, INVOLVEMENT_NA
 import { IconArrowLeft, IconChevronDown, IconMore, IconPlus } from '../../icons'
 import type { PanelView } from '../../lib/feature-ui/panel'
 import { sidebarThreadOrder, useSidebarThreads } from '../../lib/sidebar-threads'
-import { cx, IconButton, Sheet, SheetRow, StatusDot } from '../../ui'
+import { cx, DoneDot, IconButton, Sheet, SheetRow, StatusDot } from '../../ui'
 import { ThreadGlyph } from '../SidebarParts'
 import { PANEL_VIEW_ICON } from '../workspace/FeaturePanel'
 import { LevelMark, LevelName } from '../involvement/Involvement'
@@ -18,7 +18,8 @@ import { LevelMark, LevelName } from '../involvement/Involvement'
 /** What the chat bar says under its title: the words, and whether it waits on you or works. */
 export interface PhoneChatStatus {
   words: string
-  tone: 'waiting' | 'working' | 'quiet'
+  /** `done`: ready to test, the green done mark (a-green-dot-when-work-is-done decision 5). */
+  tone: 'waiting' | 'done' | 'working' | 'quiet'
   /** Tapping the words opens what they refer to; none, and they are plain text. */
   onOpen?: () => void
 }
@@ -98,6 +99,7 @@ export function PhoneChatBar({
   const statusBody = status && (
     <>
       {status.tone === 'waiting' && <StatusDot tone="warning" />}
+      {status.tone === 'done' && <DoneDot />}
       <span className={cx('truncate', status.tone === 'working' && 'text-shimmer')}>{status.words}</span>
     </>
   )

@@ -6,7 +6,8 @@ import { useIsPhone } from '../lib/use-phone'
 import { cardLines, type PortfolioEntry } from '../lib/portfolio'
 import { initialsOf } from '../lib/project-rail'
 import type { Project } from '../lib/api'
-import { Button, cx, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
+import { isReadyToTestWhy } from '@runcastle/core'
+import { Button, cx, DoneDot, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
 import { IconTrash } from '../icons'
 import { FeatureActionsMenu } from './FeatureActionsMenu'
 import { usePrefetchProps } from '../lib/prefetch-feature'
@@ -241,7 +242,7 @@ export function ProjectCard({
             {...prefetch(feature.id)}
             className="group/line pointer-events-auto flex min-w-0 cursor-pointer items-center gap-2 text-left text-sm"
           >
-            <StatusDot tone="warning" />
+            {isReadyToTestWhy(feature.need?.why ?? '') ? <DoneDot /> : <StatusDot tone="warning" />}
             <span className="min-w-0 truncate text-text-secondary group-hover/line:text-text">{feature.title}</span>
             <span className="ml-auto shrink-0 text-xs text-text-tertiary">{words}</span>
           </button>

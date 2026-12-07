@@ -29,7 +29,7 @@ import { list as listFeatures, startDraft } from '../src/services/features'
 import { __resetTestDriveState } from '../src/services/git'
 import { openProject } from '../src/services/projects'
 import { openEpics } from '../src/services/routing'
-import { setWait, waitOf } from '../src/services/waits'
+import { markSeen, setWait, waitOf } from '../src/services/waits'
 import { epicIsListed } from '../src/threads/epic-look'
 import { writeEpicName } from '../src/threads/epic-name'
 import { chatsToName } from '../src/threads/epic-naming-pass'
@@ -269,6 +269,18 @@ describe('the close offer (decision 8)', () => {
     expect(entry(e.id)?.closeOfferedAt).toBeTypeOf('number')
     expect(eventsOf(THREAD_CLOSE_OFFERED)).toHaveLength(2)
     expect(eventsOf(THREAD_CLOSE_OFFER_DISMISSED)).toHaveLength(1)
+  })
+
+  it('says when the human opened the epic since the offer, and forgets it on a newer offer (a-green-dot-when-work-is-done decision 3)', async () => {
+    const e = epic('Payments')
+    offerCloseEpic(ctx, e.id)
+    expect(entry(e.id)?.closeOfferSeen).toBeUndefined()
+    await new Promise((r) => setTimeout(r, 2))
+    markSeen(ctx, e.id)
+    expect(entry(e.id)?.closeOfferSeen).toBe(true)
+    await new Promise((r) => setTimeout(r, 2))
+    offerCloseEpic(ctx, e.id)
+    expect(entry(e.id)?.closeOfferSeen).toBeUndefined()
   })
 
   it('goes when the epic closes, and does not come back on reopening', async () => {
