@@ -39,7 +39,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 2, 3, 4
+The human approved the design with these on 2026-12-07 ("Yes this looks good"), asking only for more room around the done count's text.
 
 ### 1. What counts as done
 **Decision:** A feature is done when its lead has declared it ready to test. An epic is done when its agent has offered to complete it (the Complete card). Green comes from these facts runcastle already records; agents say nothing new.

@@ -31,6 +31,32 @@ import { cx } from './floating'
 /** The six tones a dot or status glyph can take. `live` is `accent` and breathes. */
 export type StatusTone = 'success' | 'warning' | 'danger' | 'accent' | 'live' | 'neutral'
 
+/**
+ * Done, come and look (a-green-dot-when-work-is-done decision 2): a 10px disc
+ * with a check cut out of it, so "done" differs from a question's plain dot by
+ * shape, not hue alone. `seen` dims it to the quiet gray every seen dot wears,
+ * keeping the check (decision 3).
+ */
+export function DoneDot({ label, seen = false, className }: { label?: string; seen?: boolean; className?: string }) {
+  return (
+    <span
+      role={label ? 'img' : undefined}
+      aria-label={label ? (seen ? `${label} · seen` : label) : undefined}
+      aria-hidden={label ? undefined : true}
+      title={label}
+      className={cx(
+        'inline-flex size-2.5 shrink-0 items-center justify-center rounded-full text-canvas',
+        seen ? 'bg-[color-mix(in_oklab,var(--color-text-tertiary)_65%,transparent)]' : 'bg-success',
+        className,
+      )}
+    >
+      <svg viewBox="0 0 10 10" className="size-2.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="M2.9 5.2 4.3 6.6 7.1 3.6" />
+      </svg>
+    </span>
+  )
+}
+
 const DOT_TONE: Record<StatusTone, string> = {
   success: 'bg-success',
   warning: 'bg-warning',

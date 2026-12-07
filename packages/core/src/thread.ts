@@ -966,6 +966,8 @@ export interface ThreadEntry {
    * set only while that offer stands — not dismissed since, and the epic still open.
    */
   closeOfferedAt?: number
+  /** The human opened the epic since its offer to close: its green done mark dims (a-green-dot-when-work-is-done decision 3). */
+  closeOfferSeen?: boolean
   /**
    * When the human archived this epic (an-epic-has-its-own-branch decision 9):
    * hidden from the sidebar and from routing, listed on the All epics page's

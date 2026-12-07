@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { isReadyToTestWhy, USAGE_LIMIT_WORDS, usageLimitResumes, usageLimitWords } from "@runcastle/core";
-import { cx, UsageLimitMark } from "../ui";
+import { cx, DoneDot, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
 import { limitHeldUntil, needsMe, triageOf, unseenNeed, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
@@ -173,6 +173,12 @@ export function needCount(items: readonly EpicFeatureItem[]): number {
   return items.filter((x) => triageOf(x.feature) === "needsYou" && unseenNeed(x.feature.need)).length;
 }
 
+/** Whether every unseen need {@link needCount} counts is a ready to test: the head's count turns green (a-green-dot-when-work-is-done decision 4). */
+export function needsAllDone(items: readonly EpicFeatureItem[]): boolean {
+  const counted = items.filter((x) => triageOf(x.feature) === "needsYou" && unseenNeed(x.feature.need));
+  return counted.length > 0 && counted.every((x) => isReadyToTestWhy(x.feature.need?.why ?? ""));
+}
+
 /**
  * A chat's own needs-you dot, on a feature row or at an epic's name: the
  * epic's colour (`--need`) until opened, then a quiet gray while the question
@@ -220,11 +226,10 @@ function hasFailedWorker(workers: FeatureWorkers | undefined): boolean {
 function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
   const need = needsMe(f);
   if (need)
-    return (
-      <NeedDot
-        label={NEED_LABEL[isReadyToTestWhy(need.why) ? "ready" : "question"]}
-        seen={!!need.seen}
-      />
+    return isReadyToTestWhy(need.why) ? (
+      <DoneDot label={NEED_LABEL.ready} seen={!!need.seen} />
+    ) : (
+      <NeedDot label={NEED_LABEL.question} seen={!!need.seen} />
     );
   if (failed || upNextProblem(f))
     return (

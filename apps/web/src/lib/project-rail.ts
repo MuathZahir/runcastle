@@ -16,6 +16,8 @@ export interface RailTile {
   initials: string
   /** A feature here waits on the human (never true for the project in front). */
   needsYou: boolean
+  /** Everything here that waits on the human is ready to test: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
+  done?: boolean
   /** The Alt+digit that reaches it (1–9), or null past the ninth tile. */
   shortcut: number | null
 }
