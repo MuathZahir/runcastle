@@ -62,3 +62,14 @@ Every address the app writes inside a project (a feature, a chat with its thread
 Entering a project with no feature named pushes the remembered address instead of the bare one, and hands the remembered worker to the existing "bring this worker forward once landed" carry-over. The project shell already opens whatever an address names, so it needs no change.
 
 Tests: unit tests for the remember/recall module, and the project-nav test seam for "enter a project with a remembered place". Built by the lead alone; one drive review at the end.
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 3 commits · 6 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Deleted-feature fallback checked by pointing the remembered place at a missing feature, not by a real delete** (observation, low) — open
