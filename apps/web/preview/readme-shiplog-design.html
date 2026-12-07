@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>shiplog · entry tags</title>
+    <!--
+      The design the README's Design picture shows (readme-shots.tsx, ?shot=design):
+      shiplog's feed with tags, as a lead's design page would be, with its
+      "Design · states" switcher in the corner. Static and made up.
+      readme-shots-capture.mjs serves it on http://localhost:4600 as the design
+      server's page. `?walk=1` plays the review's walkthrough instead (tagging an
+      entry, then filtering the feed), which the capture script records as video.
+      `?panel=hidden` drops the switcher.
+    -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; background: #15171c; color: #e8e9ec; font: 16px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      main { max-width: 680px; margin: 0 auto; padding: 40px 28px 140px; }
+      h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+      .lede { margin: 2px 0 22px; color: #9aa0ab; font-size: 16px; }
+      .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; color: #9aa0ab; font-size: 14px; align-items: center; }
+      .chip { border: 1px solid #2c3039; border-radius: 999px; padding: 3px 12px; }
+      .chip.on { background: #22324d; border-color: #3a5a8f; color: #cfe0ff; }
+      .entry { position: relative; border: 1px solid #2c3039; border-radius: 12px; background: #1c1f26; padding: 16px 20px; margin-bottom: 12px; }
+      .mood { display: inline-block; border-radius: 6px; padding: 1px 9px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; }
+      .win { background: #173a26; color: #5fd08a; }
+      .grind { background: #3b3214; color: #e6c35c; }
+      .block { background: #3d1c1f; color: #f08a8f; }
+      .text { margin: 8px 0 10px; font-size: 17px; }
+      .foot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .when { color: #7c828e; font-size: 13px; margin-right: 6px; }
+      .tag { border-radius: 999px; background: #22324d; color: #8db4ff; font-size: 13px; padding: 1px 10px; }
+      .tag .x { margin-left: 6px; color: #6d8fcc; }
+      .add { border: 1px dashed #3a4150; border-radius: 999px; color: #9aa0ab; font-size: 13px; padding: 0 10px; height: 23px; display: inline-flex; align-items: center; }
+      .add.typing { border-style: solid; border-color: #3b82f6; color: #e8e9ec; min-width: 120px; }
+      .caret { display: inline-block; width: 1px; height: 14px; background: #e8e9ec; margin-left: 1px; animation: blink 1s steps(1) infinite; }
+      @keyframes blink { 50% { opacity: 0; } }
+      .suggest { position: absolute; left: 150px; top: 100%; margin-top: -8px; z-index: 2; width: 200px; border: 1px solid #363b47; border-radius: 10px; background: #232731; padding: 4px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45); }
+      .suggest div { padding: 6px 10px; border-radius: 6px; color: #9aa0ab; font-size: 14px; }
+      .suggest div.on { background: #2d3340; color: #e8e9ec; }
+      .suggest small { float: right; color: #6f7581; }
+      .empty { border: 1px dashed #2c3039; border-radius: 12px; padding: 40px 20px; text-align: center; color: #9aa0ab; }
+      .empty b { display: block; color: #e8e9ec; font-size: 17px; margin-bottom: 4px; }
+      .link { color: #8db4ff; }
+      .cursor { position: fixed; z-index: 5; width: 18px; height: 18px; pointer-events: none; transition: left 0.5s ease, top 0.5s ease; }
+      #states { position: fixed; right: 12px; bottom: 12px; width: 320px; z-index: 10; border: 1px dashed #4a5160; border-radius: 10px; background: #1f232b; padding: 6px; font-size: 12px; color: #8a909b; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); }
+      #states .head { display: flex; align-items: center; padding: 2px 6px 4px; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; color: #b5bac3; }
+      #states .row { display: flex; flex-wrap: wrap; gap: 4px; }
+      #states button { height: 24px; border: 0; border-radius: 6px; background: none; color: #8a909b; font: inherit; padding: 0 8px; cursor: pointer; }
+      #states button[aria-pressed='true'] { background: #2f3542; color: #e8e9ec; }
+      #states p { margin: 4px 8px 2px; line-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <div id="states" hidden>
+      <div class="head">Design · states</div>
+      <div class="row" id="state-buttons"></div>
+      <p id="state-hint"></p>
+    </div>
+    <script>
+      const ENTRIES = [
+        { mood: 'win', text: 'Markdown export works end to end, tables included.', when: 'Today, 4:12 PM', tags: ['release', 'export'] },
+        { mood: 'grind', text: 'Untangling a gnarly bug in the entry store.', when: 'Yesterday, 6:30 PM', tags: ['bug'] },
+        { mood: 'win', text: 'Streak counter counts local days now.', when: 'Tue, 10:20 AM', tags: ['release'] },
+        { mood: 'block', text: 'Waiting on the design for the weekly digest.', when: 'Mon, 11:05 AM', tags: [] },
+      ]
+      const STATES = [
+        { key: 'feed', label: 'Feed', hint: 'Every entry, its tags as chips under the text.' },
+        { key: 'adding', label: 'Adding a tag', hint: 'Typing suggests the tags already in use.' },
+        { key: 'filtered', label: 'Filtered', hint: 'The feed narrowed to #release.' },
+        { key: 'none', label: 'No matches', hint: 'A filter nothing matches.' },
+      ]
+      const params = new URLSearchParams(location.search)
+      let state = STATES.some((s) => s.key === params.get('state')) ? params.get('state') : 'feed'
+      let typed = 're'
+      let added = false
+
+      const tagChip = (t) => `<span class="tag">#${t}</span>`
+      function entryCard(e, i) {
+        const adding = state === 'adding' && i === 3
+        const tags = e.tags.concat(i === 3 && added ? ['research'] : [])
+        const add = adding && !added
+          ? `<span class="add typing">#${typed}<span class="caret"></span></span>`
+          : `<span class="add">+ tag</span>`
+        const suggest = adding && !added
+          ? `<div class="suggest">${['release', 'refactor', 'research']
+              .filter((t) => t.startsWith(typed))
+              .map((t, n) => `<div class="${n === 0 ? 'on' : ''}">#${t}<small>${{ release: 6, refactor: 2, research: 1 }[t]}</small></div>`)
+              .join('')}</div>`
+          : ''
+        return `<div class="entry"><span class="mood ${e.mood}">${e.mood.toUpperCase()}</span><p class="text">${e.text}</p>
+          <div class="foot"><span class="when">${e.when}</span>${tags.map(tagChip).join('')}${add}</div>${suggest}</div>`
+      }
+      function render() {
+        const filter = state === 'filtered' ? 'release' : state === 'none' ? 'design' : null
+        const shown = filter ? ENTRIES.filter((e) => e.tags.includes(filter)) : ENTRIES
+        const chips = ['release', 'export', 'bug']
+          .map((t) => `<span class="chip ${filter === t ? 'on' : ''}">#${t}</span>`)
+          .join('')
+        const chosen = filter && !['release', 'export', 'bug'].includes(filter) ? `<span class="chip on">#${filter}</span>` : ''
+        document.getElementById('app').innerHTML = `
+          <h1>shiplog</h1>
+          <p class="lede">A tiny ship-journal. Log the win, the grind, the block.</p>
+          <div class="filters"><span>Tags</span><span class="chip ${filter ? '' : 'on'}">All</span>${chips}${chosen}</div>
+          ${shown.length
+            ? shown.map((e) => entryCard(e, ENTRIES.indexOf(e))).join('')
+            : `<div class="empty"><b>No entries tagged #${filter}</b>Try another tag, or <span class="link">show all entries</span>.</div>`}`
+        const buttons = document.getElementById('state-buttons')
+        buttons.innerHTML = STATES.map((s) => `<button type="button" data-k="${s.key}" aria-pressed="${s.key === state}">${s.label}</button>`).join('')
+        document.getElementById('state-hint').textContent = STATES.find((s) => s.key === state)?.hint ?? ''
+        if (window.parent !== window) window.parent.postMessage({ type: 'runcastle-design-report', state, tweaks: {} }, '*')
+      }
+      document.getElementById('state-buttons').addEventListener('click', (e) => {
+        const k = e.target.closest('button')?.dataset.k
+        if (!k) return
+        state = k
+        const url = new URL(location.href)
+        url.searchParams.set('state', k)
+        history.replaceState(null, '', url)
+        render()
+      })
+      if (params.get('panel') !== 'hidden' && !params.has('walk')) document.getElementById('states').hidden = false
+
+      // The walkthrough: tag the last entry #research, then filter the feed to #release.
+      async function walk() {
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+        state = 'feed'
+        render()
+        await wait(1200)
+        state = 'adding'
+        typed = ''
+        for (const c of 'res') {
+          typed += c
+          render()
+          await wait(350)
+        }
+        await wait(900)
+        added = true
+        render()
+        await wait(1400)
+        state = 'filtered'
+        render()
+        await wait(1800)
+      }
+      if (params.has('walk')) walk()
+      else render()
+    </script>
+  </body>
+</html>
+
