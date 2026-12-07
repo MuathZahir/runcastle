@@ -28,6 +28,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 - **The look of the first takes** (the human's words): "The movements are not very smooth (especially camera). The caret blinks very quickly in a weird way, the frame, phone layout, etc.. is fine. But make sure that the video actually shows the point (that the user doesn't wait between questions, the questions get queued as he answers)." So the frame and the phone layout stay; the camera and cursor motion and the caret get fixed.
 - **Made with Remotion** (2026-12-06, after the second takes; the human's words): "Use remotion and make it look better. This just looks ugly". So the app is still filmed frame by frame on faked data, but the finished clip (background, window, camera, cursor, text cards, type) is composed and rendered with Remotion. The second takes' look is turned down as a whole.
 - **The Remotion takes' words** (2026-12-06, the human's words): "This is like the worst script I've ever seen. Give me a handoff I can give to a script agent. That agent will give you a better script with good wording." So every on-screen word (cards, captions, end line) and the post text come from the human's script agent; the lead writes the handoff and builds what comes back. The handoff is `marketing/posts/questions/script-handoff.md` (untracked). They said nothing against the Remotion look.
+- **The script agent's words, and the story that replaces them** (2026-12-07, the human's words, after seeing both of the script agent's directions on takes): "The copywriting is still bad... I don't like this. Most people wouldn't get this. We need to actually explain things. "Are you tired of doomscrolling between every question?" (should show this actually happen in a non-runcastle interface. The agent asks, the user answers, the agent loads, the user switches to scrolling on an X-like interface, a "1 hour later" text shows, the user goes back, finds another question waiting for him, he answers, goes back to doomscrolling). Then it shows runcastle's queue, when the user answers all questions, the agent says "Alright, I'll start building this". Then ends with something like "Stop wasting hours doomscrolling" (or something similar so we tell the user what value this feature brings)". So the old way is acted out, not written on a card: a plain chat with some other agent and a made-up feed, both drawn (neither is a runcastle screen). This replaces "Text card first" and both of the script agent's directions.
 - **Where the skill lives:** "In the repo's .claude/skills/". Committed; only `.claude/skills/` is let through `.gitignore`.
 - **Post text:** "X and Instagram only". No Reddit drafts.
 - **The tall clip:** "Phone layout, filmed on its own". The app's real phone layout fills the tall frame, with taps in place of keys; it is a second take of the same story, not the desktop recording in a frame.
@@ -49,7 +50,7 @@ The human brought an agent-written brief and said plainly they had not read all 
 
 ## Open
 
-- The clip's words: waiting on the script the human brings back from their script agent, then shown on a take for a yes.
+- The acted-out story's take: shown for a yes, words and look together.
 - The Remotion look: not yet given a yes of its own.
 
 ## Ordering
