@@ -84,3 +84,21 @@ Involve me in: Everything
 ### 7. Runcastle checks open requests by itself, cheaply, plus "Check now"
 **Decision:** Runcastle asks GitHub about a project's open requests in one call per project, every five minutes, only while that project has a request open and the app is in use, and once when the human comes back. A "Check now" button checks right away. Merged and closed are found the same way; watching stops once a request is merged or closed.
 **Why:** The human picked this over a button alone, after asking whether automatic checking is wasteful. With a button alone, merged work keeps showing as open and features waiting on it do not start.
+
+## Build notes
+
+**Approach.** One new server service owns pull requests, built around "a branch going into its base" so a feature inside an epic can be added later as a setting. It keeps one row per request (which feature or epic, number, link, branch, base, the last commit pushed, open/merged/closed, whether it completes the epic, which features it covers). The server runs `git push` and `gh` itself, with argument lists and no shell, so it works on macOS, Windows and Linux from the published package. No agent tool opens or updates a request: only the human's click in the app does. The orchestrator's merge tool and the automatic merge at "Nothing" keep merging on this machine, and refuse while a request is open for that work.
+
+**Offered only where it works.** The option shows when the project has a GitHub remote and `gh` is installed and signed in. Otherwise the bars look as they do today. Nothing is added to the doctor.
+
+**Pictures.** The media branch is written with git's low-level commands, never by checking it out, so no folder on disk changes. Each request gets its own folder on that branch. The dialog's preview shows the same pictures from the review's folder on this machine.
+
+**When a request merges.** The server fetches the base, moves the local base branch up to it when that is a plain fast-forward, and then finishes exactly as the local merge does: the same review summary in the brief, the same `feature.shipped` event, the same cleanup. For an epic it records the merge to the base, and closes the epic if the request was opened from Complete. It then brings the base back into the epic's branch at once, so a squash merge on GitHub does not turn into a conflict later.
+
+**When a request closes unmerged.** The row is marked closed, one line says so, and Merge and its pull request option come back. A request reopened on GitHub afterwards is not noticed; the human opens a new one.
+
+**Checking.** One `gh` call per project with open requests, every five minutes while the app is in use and once when the human returns, plus "Check now".
+
+**Where to test.** The service is tested against a real local git repo with a bare repo standing in for GitHub and a fake `gh` on the path; the description builder is tested as plain text in, text out. The screens are tested at the components the design pages use.
+
+**Left out.** Requests for a feature going into its epic's branch, other hosts, any copied-text fallback, merging on GitHub for the human.
