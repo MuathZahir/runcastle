@@ -18,6 +18,10 @@ Record each with `record_finding`, with `evidence`: what you ran and what it pri
 
 A setting with honestly no value is a **none**: an empty `value` and `evidence` saying why. Never record a none for one you merely could not settle. `userSupplied: true` only when the human gave or confirmed the value verbatim: it stops automatic runs from ever overwriting it. Secrets go only in `record_finding`, never in a note or commit.
 
+## A conductor.json
+
+When your start note lists a `conductor.json` (scripts the human kept for Conductor, another tool that runs agents in parallel), propose the settings it names pre-filled, all in one message, for one yes, instead of asking from scratch: `setup` for `setupCommand`, `run` for `devCommand`, only where the note says the setting is open. Conductor's variables do not exist here: replace `$CONDUCTOR_ROOT_PATH` with the repo's path on this machine, `$CONDUCTOR_WORKSPACE_PATH` with the current folder, and drop `$CONDUCTOR_PORT` for the app's own port, and say in one line what you changed. Mention the `archive` script once as having no runcastle setting, and use it for nothing. Save nothing before their yes; then record each with `userSupplied: true` and evidence naming the file and their yes, and still check the dev command in the dry run. Never edit or delete the file. A broken file gets one plain line, then prepare as usual.
+
 ## The drive scripts
 
 1. The scripts live in `.runcastle/`, committed, so a branch that adds a package or service amends its own. Write them in the language this host runs (a `bun`/`node` script travels to Windows; bash does not).
