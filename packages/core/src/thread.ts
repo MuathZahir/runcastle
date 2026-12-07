@@ -465,6 +465,12 @@ export const PushedQuestion = z.object({
   pick: z.object({ answer: z.string() }),
   /** Only when the question is truly one of a few; the pick names one of them. */
   options: z.array(PushedQuestionOption).optional(),
+  /**
+   * Pictures and files the question carries, copied as `show_file` copies them
+   * and shown with the chat's own cards (one-queue-for-every-waiting-question):
+   * a question answered away from its chat still has what it points at.
+   */
+  files: z.array(ShownFile).optional(),
 })
 export type PushedQuestion = z.infer<typeof PushedQuestion>
 

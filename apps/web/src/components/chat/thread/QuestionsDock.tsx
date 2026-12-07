@@ -7,6 +7,7 @@ import { Tooltip } from '../../../ui/tooltip'
 import { Markdown } from '../../Markdown'
 import { isMacLike } from '../../../lib/platform'
 import { DOCK_FRAME } from './AskDock'
+import { ShownFiles } from './ShownFiles'
 
 /**
  * Questions the agent pushed while it keeps working
@@ -287,6 +288,11 @@ export function QuestionSheet({
         {head?.(entry)}
         <h3 className="m-0 text-lg font-semibold text-pretty text-text">{q.question}</h3>
         {q.context && <Markdown source={q.context} size="base" tone="secondary" className="mt-2" />}
+        {q.files && q.files.length > 0 && (
+          <div className="mt-4">
+            <ShownFiles key={keyOf(entry)} files={q.files} />
+          </div>
+        )}
 
         {q.options && (
           <div role="list" className="-mx-3 mt-5 flex flex-col">

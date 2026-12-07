@@ -61,6 +61,7 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 - The page has its own address: `/p/<project>/questions` in a project, `/questions` on Portfolio Home, so Back and a reload both work. Esc, the page's close button and "Back" on the caught-up screen go back in history when the entry is the app's own, and otherwise to the project's home (or the projects page). The sidebar's line shows as the current page while it is open. On a phone it is a page with a Back bar.
 
 - A chat's questions panel is a tab like Design, offered while that chat (a feature's lead, or the epic in front) has a question waiting. It opens only from the human: the chat's slim line or Ctrl/⌘+↑, as every panel view opens only from their click. On a phone, which has no panel, the same line opens the chat's questions over the whole chat; there too nothing opens by itself, where the old box opened on each new question.
+- A question's pictures and files: `push_question` takes up to six paths, checked exactly as `show_file` checks them (inside the project, its worktrees, review evidence or the temp folder; at most 100 MB). Any refused file refuses the whole question and copies nothing. Each is copied beside the chat's log when asked, so the question keeps it if the original changes, and shows as the chat's own file card under the question's context.
 
 ## Ordering
 

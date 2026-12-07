@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { foldThread, type ShownFile } from '@runcastle/core'
@@ -6,7 +6,7 @@ import { sessionDir } from '@runcastle/core/paths'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
-import { GateError } from '../src/errors'
+import { GateError, InvalidInputError } from '../src/errors'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, markSessionLive } from '../src/launcher/sessions'
 import { toolReadFeatureChat } from '../src/mcp/orchestrator-run-tools'
@@ -14,6 +14,8 @@ import mcpApp, { toolsForAudience } from '../src/mcp/server'
 import threads from '../src/routes/threads'
 import { readThreadEvents } from '../src/threads/log'
 import { SHOWN_MAX_BYTES, showFile, sortFile } from '../src/threads/shown'
+import { toolPushQuestion } from '../src/mcp/question-tools'
+import { threadQuestions } from '../src/threads/read'
 import { makeTestCtx } from './helpers/db'
 import { seedFeature, seedProject, tmpRepo } from './helpers/fixtures'
 
@@ -100,6 +102,43 @@ describe('show_file', () => {
     } finally {
       clearRuntimeCtx()
     }
+  })
+
+  describe('a pushed question’s files', () => {
+    const ask = (files: { path: string; caption?: string }[]) =>
+      toolPushQuestion(ctx, session, { title: 'Which layout', question: 'Which layout?', context: 'Two mocks.', recommendation: { answer: 'The first' }, files })
+    const copies = () => (existsSync(join(sessionDir(session.id), 'shown')) ? readdirSync(join(sessionDir(session.id), 'shown')) : [])
+
+    beforeEach(() => markSessionLive(ctx, session.id))
+
+    it('copies each file and carries it in the question, never as a line in the chat', async () => {
+      const path = write('a.png', 'one')
+      write('plan.md', '# Plan')
+      ask([{ path: 'a.png', caption: ' The  first ' }, { path: 'plan.md' }])
+      const [q] = threadQuestions(session.id)
+      expect(q.files).toMatchObject([
+        { name: 'a.png', path: 'a.png', size: 3, as: 'image', caption: 'The first' },
+        { name: 'plan.md', path: 'plan.md', as: 'markdown' },
+      ])
+      expect(shown()).toEqual([])
+      writeFileSync(path, 'changed')
+      expect(await (await app.request(q.files![0].src)).text()).toBe('one')
+    })
+
+    it('refuses the question when any file is refused, and copies nothing', () => {
+      write('a.png', 'one')
+      expect(() => ask([{ path: 'a.png' }, { path: 'nope.png' }])).toThrow(/there is no file at/)
+      expect(threadQuestions(session.id)).toEqual([])
+      expect(copies()).toEqual([])
+    })
+
+    it('takes at most six', () => {
+      write('a.png', 'one')
+      expect(() => ask(Array.from({ length: 7 }, () => ({ path: 'a.png' })))).toThrow(InvalidInputError)
+      expect(copies()).toEqual([])
+      ask(Array.from({ length: 6 }, () => ({ path: 'a.png' })))
+      expect(threadQuestions(session.id)[0].files).toHaveLength(6)
+    })
   })
 
   it('sorts a file by what it is', () => {

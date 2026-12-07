@@ -1,7 +1,7 @@
 import { QUESTION_TITLE_MAX, type SessionRow } from '@runcastle/core'
 import * as z from 'zod'
 import type { AppCtx } from '../db/types'
-import { QUESTION_OPTIONS_MAX, QUESTION_OPTIONS_MIN, pushQuestion, removeQuestion, type PushQuestionInput } from '../services/questions'
+import { QUESTION_FILES_MAX, QUESTION_OPTIONS_MAX, QUESTION_OPTIONS_MIN, pushQuestion, removeQuestion, type PushQuestionInput } from '../services/questions'
 
 /**
  * `push_question` and `remove_question` (questions-arrive-while-the-agent-works
@@ -38,6 +38,16 @@ export const PUSH_QUESTION_INPUT = {
     .array(z.object({ label: z.string().describe('The choice, in a few words.'), description: z.string().optional().describe('One line on what it means.') }))
     .optional()
     .describe(`Only when the answer truly is one of a few: ${QUESTION_OPTIONS_MIN} to ${QUESTION_OPTIONS_MAX} choices. Leave out for an "agree or correct me" question.`),
+  files: z
+    .array(
+      z.object({
+        path: z.string().min(1).describe('The file, as show_file takes it. A relative path starts at your working folder.'),
+        caption: z.string().max(200).optional().describe('One line saying what it shows.'),
+      }),
+    )
+    .max(QUESTION_FILES_MAX)
+    .optional()
+    .describe(`Pictures or files the question needs (a screenshot, a mock, a plan page), up to ${QUESTION_FILES_MAX}: they show with it wherever it is answered, as in the chat.`),
 }
 
 export const REMOVE_QUESTION_INPUT = {
