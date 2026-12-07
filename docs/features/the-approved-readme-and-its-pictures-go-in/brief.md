@@ -45,3 +45,15 @@ What is lost: every change that agent made under `apps/web/preview/` (new states
 Waits on nothing. Nothing waits on it.
 
 Involve me in: Result only
+
+## Build notes
+
+The README and the six pictures went in first, byte for byte from the copies runcastle kept of what the earlier chat showed; each picture was checked against the path the draft gives it. The only text change is the one the brief allows: the three lines about what `runcastle` does on start keep the branch's newer wording ("opens the app in your browser").
+
+The capture code was not rewritten: the earlier capture agent made every edit through shell scripts, and those scripts are still in its saved conversation. They were replayed in order against the same files (unchanged on the branch since 2026-11-29), each replacement checked to have matched. One doc comment had not matched in the first run either and was fixed by hand. `node apps/web/preview/readme-shots-capture.mjs questions involve design review note banner`, against the web dev server, redoes the six pictures.
+
+Proof: a full capture with the rebuilt code differs from the approved pictures in at most 0.08% of pixels, all of it in things that move (spinners, the message box's shimmer, the "Working 6m 5s" clock). The approved files stay as committed. `site/assets/posts/review.webp` was regenerated from the approved `review.png` at 1840×1150 by the script's own `post-review` step.
+
+The README content test pinned two retired things the approved text no longer says: the four stages (Planning, Build, Review, Shipped) and "before your first round". Those two checks now pin the four "Involve me in" levels and "before the first build". The grep for retired words finds only the idiom "the other way round".
+
+No scenarios: nothing in the app changed, and the README is read on GitHub. The review reads the diff.
