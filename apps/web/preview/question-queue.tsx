@@ -48,7 +48,7 @@ const CHAT_STATES: StateKey[] = ['chat', 'chat-panel', 'phone-chat']
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'sidebar', label: 'Sidebar card', hint: 'Six questions wait across four chats. One line in the sidebar’s foot: the count and G. Click it, or press G anywhere outside a field. Tweaks moves it to the top to compare.' },
-  { key: 'queue', label: 'Questions page', hint: 'One column at the chat’s width, with no page title. The bar of questions on top: one piece per question, a gap between chats. The answer box at the foot, where the message box sits in every chat, and the question right over it with the line that says where it came from. Tweaks moves the question to the top to compare.' },
+  { key: 'queue', label: 'Questions page', hint: 'One column at the chat’s width, with no page title. The bar of questions on top: one piece per question, a gap between chats. Under it, with room to breathe: the line that says where the question came from, the question, and the answer box.' },
   { key: 'arriving', label: 'A question arrives', hint: 'The invoices lead pushes a new question 2 s in: it joins the end of the bar, and the cursor stays where it is.' },
   { key: 'clear', label: 'All caught up', hint: 'Every question answered: what was sent, and Back (Esc) to where you were.' },
   { key: 'portfolio', label: 'Projects page', hint: 'The page of every open project: the same card over the project cards, counting the questions in all of them. Click it, or press G.' },
@@ -64,8 +64,6 @@ const inFrame = params.get('frame') === '1'
 const asked = params.get('state') as StateKey | null
 const entryAtTop = params.get('entry') === 'top'
 designTweak.entryAtTop = entryAtTop
-const questionAtTop = params.get('q') === 'top'
-designTweak.questionAtTop = questionAtTop
 designTweak.chatPanel = params.get('state') === 'chat-panel'
 const initial: StateKey = STATES.some((s) => s.key === asked) ? asked! : 'sidebar'
 const PAGE_PATH = location.pathname
@@ -150,7 +148,7 @@ function App({ state }: { state: StateKey }) {
     const timers: number[] = []
     if (savedTheme) localStorage.setItem(THEME_STORAGE_KEY, savedTheme)
     // The app read its address as it mounted; now the page's own comes back.
-    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}${designTweak.entryAtTop ? '&entry=top' : ''}${designTweak.questionAtTop ? '&q=top' : ''}`
+    const own = `${PAGE_PATH}?state=${inFrame ? `${state}&frame=1` : state}${designTweak.entryAtTop ? '&entry=top' : ''}`
     timers.push(window.setTimeout(() => history.replaceState(null, '', own), 600))
     if (state === 'arriving') timers.push(window.setTimeout(() => live && setup.waiting.push(ARRIVING), 2000))
     if (state === 'clear') whenThere(answerField, (f) => live && pressEnter(f, WAITING.length))
@@ -190,21 +188,7 @@ function pathOf(state: StateKey): string {
 }
 
 /** "Design · states". */
-function DesignPanel({
-  state,
-  onPick,
-  top,
-  onTop,
-  qTop,
-  onQTop,
-}: {
-  state: StateKey
-  onPick: (s: StateKey) => void
-  top: boolean
-  onTop: (top: boolean) => void
-  qTop: boolean
-  onQTop: (top: boolean) => void
-}) {
+function DesignPanel({ state, onPick, top, onTop }: { state: StateKey; onPick: (s: StateKey) => void; top: boolean; onTop: (top: boolean) => void }) {
   const theme = useTheme()
   const [open, setOpen] = useState(true)
   const pill = (on: boolean) =>
@@ -252,16 +236,6 @@ function DesignPanel({
           At the top
         </button>
       </div>
-      <div role="radiogroup" aria-label="Question on its page" className="flex items-center gap-1 px-1.5">
-        <span className="mr-1 font-mono text-transparent">Tweaks</span>
-        <span className="mr-1">Question on its page</span>
-        <button type="button" role="radio" aria-checked={!qTop} onClick={() => onQTop(false)} className={pill(!qTop)}>
-          Over the answer box
-        </button>
-        <button type="button" role="radio" aria-checked={qTop} onClick={() => onQTop(true)} className={pill(qTop)}>
-          At the top
-        </button>
-      </div>
     </div>
   )
 }
@@ -272,7 +246,7 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
     <div className="flex h-dvh items-center justify-center bg-[color-mix(in_oklab,var(--color-canvas)_70%,black)]">
       <iframe
         title="Phone"
-        src={`${location.pathname}?state=${inner}&frame=1${designTweak.entryAtTop ? '&entry=top' : ''}${designTweak.questionAtTop ? '&q=top' : ''}`}
+        src={`${location.pathname}?state=${inner}&frame=1${designTweak.entryAtTop ? '&entry=top' : ''}`}
         className="h-[844px] max-h-[calc(100dvh-48px)] rounded-[28px] border-0 shadow-[0_0_0_1px_var(--color-border)]"
         style={{ width: 390 }}
       />
@@ -283,12 +257,10 @@ function PhoneFrame({ inner }: { inner: StateKey }) {
 function Page() {
   const [state, setState] = useState<StateKey>(initial)
   const [top, setTop] = useState(entryAtTop)
-  const [qTop, setQTop] = useState(questionAtTop)
-  useDesignReport(state, { sidebarCard: top ? 'top' : 'foot', question: qTop ? 'top' : 'over the answer box' })
+  useDesignReport(state, { sidebarCard: top ? 'top' : 'foot' })
   designTweak.entryAtTop = top
-  designTweak.questionAtTop = qTop
   designTweak.chatPanel = state === 'chat-panel'
-  const address = (s: StateKey, t: boolean) => history.replaceState(null, '', `?${new URLSearchParams({ state: s, ...(t ? { entry: 'top' } : {}), ...(designTweak.questionAtTop ? { q: 'top' } : {}) }).toString()}`)
+  const address = (s: StateKey, t: boolean) => history.replaceState(null, '', `?${new URLSearchParams({ state: s, ...(t ? { entry: 'top' } : {}) }).toString()}`)
   const go = (next: StateKey) => {
     setState(next)
     address(next, top)
@@ -298,19 +270,14 @@ function Page() {
     setTop(t)
     address(state, t)
   }
-  const onQTop = (t: boolean) => {
-    designTweak.questionAtTop = t
-    setQTop(t)
-    address(state, top)
-  }
   return (
     <>
       {state === 'phone' || state === 'phone-chat' ? (
-        <PhoneFrame key={`${state}${top}${qTop}`} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
+        <PhoneFrame key={`${state}${top}`} inner={state === 'phone' ? 'queue' : 'phone-chat'} />
       ) : (
-        <App key={`${state}${top}${qTop}`} state={state} />
+        <App key={`${state}${top}`} state={state} />
       )}
-      <DesignPanel state={state} onPick={go} top={top} onTop={onTop} qTop={qTop} onQTop={onQTop} />
+      <DesignPanel state={state} onPick={go} top={top} onTop={onTop} />
     </>
   )
 }

@@ -234,8 +234,8 @@ export function QueuePage({
       onAnswer={queue.answer}
       onClose={onClose}
       phone={phone}
-      frame={cx('relative flex min-h-0 flex-1 flex-col', !phone && '-mx-6 [&_h3]:text-xl')}
-      bodyClass={phone ? undefined : designTweak.questionAtTop ? 'pt-6' : 'mt-auto pt-6'}
+      frame={cx('relative flex min-h-0 flex-col', phone ? 'flex-1' : '-mx-6 [&_h3]:text-xl [&_h3+*]:mt-3')}
+      bodyClass={phone ? undefined : 'pt-8 pb-4'}
       closeAs={{ label: 'Leave the questions', icon: <IconX /> }}
       groupOf={(e) => (e.q as WaitingQuestion).threadId}
       keyOf={(e) => keyOf(e.q as WaitingQuestion)}
@@ -251,11 +251,11 @@ export function QueuePage({
       </section>
     )
   }
-  // One column at the chat's width: the bar of questions on top, the answer box
-  // at the foot where the message box sits in every chat, the question over it.
+  // One column at the chat's width, from the top: the bar of questions, the
+  // question, the answer box under it. No page title: the bar is the head.
   return (
     <section aria-label="Questions waiting" className="flex h-full min-h-0 min-w-0 flex-1 animate-fade-in flex-col">
-      <div className={cx('mx-auto flex min-h-0 w-full max-w-[808px] flex-1 flex-col px-6 pt-3 pb-1', clear && 'justify-center')}>{body}</div>
+      <div className={cx('mx-auto flex min-h-0 w-full max-w-[808px] flex-1 flex-col px-6 pt-8 pb-6', clear && 'justify-center')}>{body}</div>
     </section>
   )
 }
@@ -389,7 +389,7 @@ function ClearPanel({
  * Design-only, while the look waits for the human's yes: the design page's
  * Tweaks menu moves the sidebar's card back over the epics to compare.
  */
-export const designTweak = { entryAtTop: false, chatPanel: false, questionAtTop: false }
+export const designTweak = { entryAtTop: false, chatPanel: false }
 
 
 /**
