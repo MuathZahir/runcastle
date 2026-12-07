@@ -71,3 +71,8 @@ Also: `runcastle demo` was dropped from this epic on 2026-12-07, so there is no 
 ### 3. "Mark caught up" empties it
 **Decision:** One click on "Mark caught up" clears it. It never reverts anything: it shows the undo command with a copy button.
 **Why:** The human's brief.
+
+### 4. No questions line
+**Decision:** The catch-up has no line counting waiting questions. It is only the list of what merged while the human was away, so it shows only when something merged.
+**Why:** The "Questions waiting" card in the sidebar's foot (and under Portfolio Home's header) already does that job; a second copy inches away would be clutter. The human picked "Drop the line" over keeping it.
+Supersedes: the questions line in 2.

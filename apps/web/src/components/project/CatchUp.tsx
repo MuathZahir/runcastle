@@ -20,15 +20,12 @@ export function CatchUp({
   merged,
   everyProject = false,
   now = Date.now(),
-  questions,
   onMarkCaughtUp,
   onOpenFeature,
 }: {
   merged: CatchUpMerge[]
   everyProject?: boolean
   now?: number
-  /** The questions line under the merges, while the human keeps it. */
-  questions?: { count: number; onOpen: () => void }
   onMarkCaughtUp: () => void
   onOpenFeature: (merge: CatchUpMerge) => void
 }) {
@@ -75,11 +72,6 @@ export function CatchUp({
           Show {hidden} more
           <IconChevronRight size={12} />
         </button>
-      )}
-      {questions && questions.count > 0 && (
-        <div className="mt-1 border-t border-border pt-1">
-          <CatchUpQuestions count={questions.count} onOpen={questions.onOpen} />
-        </div>
       )}
     </section>
   )
@@ -202,25 +194,6 @@ function UndoLine({ sha, base }: { sha: string | null; base: string | null }) {
           }}
         />
       </div>
-    </div>
-  )
-}
-
-/** The questions line: how many wait, and the way into the queue. */
-function CatchUpQuestions({ count, onOpen }: { count: number; onOpen: () => void }) {
-  if (count === 0) return null
-  return (
-    <div className="flex h-8 items-center gap-2.5 px-2 text-sm text-text-secondary">
-      <span>
-        {count} {count === 1 ? 'question waits' : 'questions wait'}
-      </span>
-      <button
-        type="button"
-        onClick={onOpen}
-        className="ml-auto cursor-pointer rounded-sm text-xs text-text-tertiary hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        Answer all {count}
-      </button>
     </div>
   )
 }
