@@ -26,7 +26,7 @@ type QueueEntry = Entry & { q: WaitingQuestion }
 const keyOf = (q: Pick<WaitingQuestion, 'threadId' | 'id'>) => questionKey(q.threadId, q.id)
 
 /** "5 questions waiting". */
-export function waitingWords(n: number): string {
+export function questionsWaitingWords(n: number): string {
   return `${n} ${n === 1 ? 'question' : 'questions'} waiting`
 }
 
@@ -290,7 +290,7 @@ export function QueueEntry({ count, onOpen, phone }: { count: number; onOpen: ()
       <span className="flex size-4 shrink-0 items-center justify-center">
         <span aria-hidden className="size-1.5 rounded-full bg-warning" />
       </span>
-      <span className="min-w-0 flex-1 truncate text-md text-text">{waitingWords(count)}</span>
+      <span className="min-w-0 flex-1 truncate text-md text-text">{questionsWaitingWords(count)}</span>
       {!phone && <Kbd>G</Kbd>}
     </button>
   )
