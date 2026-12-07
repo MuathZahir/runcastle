@@ -54,7 +54,7 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 
 ## Build notes
 
-- Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
+- Both notes were reproduced in a test before the fix (`apps/web/test/question-sheet-keys.test.tsx`). A held Ctrl+Backspace's repeats skipped every question once the box emptied; now only a fresh press skips (`e.repeat`), and not one within 0.6 s of you emptying the box by deleting (the review found one tap too many still skipped). Typed text lived in the sheet's own state and died when it closed; now it is kept per question outside the sheet until sent or the page reloads, keyed by chat and question, so the chat's box and the queue share one draft.
 
 - On Portfolio Home the queue opens from a line under the page header (same as the sidebar's) or G; there is no Ctrl+K palette on that page. Opening an epic's question there enters its project and opens that chat through a short-lived in-memory handoff (`setPendingThread`), the way the working list's foot already hands over a worker's chat.
 
