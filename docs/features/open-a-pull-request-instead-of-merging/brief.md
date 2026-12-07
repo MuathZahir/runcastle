@@ -93,12 +93,14 @@ Involve me in: Everything
 
 **Pictures.** The media branch is written with git's low-level commands, never by checking it out, so no folder on disk changes. Each request gets its own folder on that branch. The dialog's preview shows the same pictures from the review's folder on this machine.
 
-**When a request merges.** The server fetches the base, moves the local base branch up to it when that is a plain fast-forward, and then finishes exactly as the local merge does: the same review summary in the brief, the same `feature.shipped` event, the same cleanup. For an epic it records the merge to the base, and closes the epic if the request was opened from Complete. It then brings the base back into the epic's branch at once, so a squash merge on GitHub does not turn into a conflict later.
+**When a request merges.** The server fetches the base, moves the local base branch up to it when that is a plain fast-forward, and then finishes as the local merge does: the same `feature.shipped` event, the same cleanup. A feature's review summary is written on the feature's own branch just before each push, so it travels inside the request and nothing is committed on the local base afterwards. For an epic it records the merge to the base, and closes the epic if the request was opened from Complete. It then brings the base back into the epic's branch at once, so a squash merge on GitHub does not turn into a conflict later.
 
 **When a request closes unmerged.** The row is marked closed, one line says so, and Merge and its pull request option come back. A request reopened on GitHub afterwards is not noticed; the human opens a new one.
 
 **Checking.** One `gh` call per project with open requests, every five minutes while the app is in use and once when the human returns, plus "Check now".
 
 **Where to test.** The service is tested against a real local git repo with a bare repo standing in for GitHub and a fake `gh` on the path; the description builder is tested as plain text in, text out. The screens are tested at the components the design pages use.
+
+**Known gaps.** The description has no "checks that ran" line, because runcastle keeps no record of them. github.com only, not GitHub Enterprise.
 
 **Left out.** Requests for a feature going into its epic's branch, other hosts, any copied-text fallback, merging on GitHub for the human.
