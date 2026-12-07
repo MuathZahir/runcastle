@@ -34,3 +34,11 @@ The epic's reading of the screenshot on 2026-12-07; check it on your branch.
 Starts now, cut from main. Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+1. **Decided without you.** The line under an agent's message (copy, model, time) hangs below it on hover and took no room, so it covered the next block (card, tool row, next message). Each agent message now reserves 20px below it (not on a phone, where the line is hidden), so the line always has its own space. Alternative: put the line inline only on the turn's last words. Cost: agent messages sit 20px further from what follows.
+
+## Build notes
+
+- One change, `AgentMessage` in `apps/web/src/components/chat/thread/ChatThread.tsx`. Lead built it alone; no workers. Typecheck and tests could not run here (dependencies not installed in this worktree).

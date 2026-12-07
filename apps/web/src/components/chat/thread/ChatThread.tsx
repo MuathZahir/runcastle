@@ -578,9 +578,9 @@ function Divider({ children }: { children: ReactNode }) {
 }
 
 /**
- * A message's actions, shown on hover or focus within it. They take no room,
- * so a thread's rhythm is its messages alone: an answer's hang under it, on
- * the turn's 12px step (`start`); yours sit beside your bubble (`beside`),
+ * A message's actions, shown on hover or focus within it. They take no room
+ * themselves: an answer's hang under it (`start`) in the 20px its message
+ * reserves below (`AgentMessage`), so they never cover what follows; yours sit beside your bubble (`beside`),
  * because what follows it in the turn is only 12px away. A phone has no
  * hover, so there they are not shown at all: nothing in a chat needs them.
  */
@@ -733,10 +733,11 @@ function AgentMessage({
   /** Set on the turn's last words: every word the turn said. */
   turnWords?: string
 }) {
+  const phone = useIsPhone()
   const lastWords = turnWords !== undefined
   const about = [lastWords ? item.model : undefined, lastWords && item.turnSeconds !== undefined ? duration(item.turnSeconds) : undefined].filter(Boolean)
   return (
-    <div className="group/msg relative flex flex-col gap-3 animate-fade-in">
+    <div className={cx('group/msg relative flex flex-col gap-3 animate-fade-in', !phone && 'mb-5')}>
       <Markdown source={item.text} size="base" tone="primary" breaks />
       {changes && <ChangesCard files={changes.files} {...(changes.at !== undefined ? { at: changes.at } : {})} />}
       <Actions align="start">
