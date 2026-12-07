@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pixelpond</title>
+    <!-- The made-up app the test drive clip drives (clip-test-drive.tsx): pixelpond,
+         signed in as Ana at 0 credits, on its Buy credits screen. Deliberately not
+         runcastle's look, so the drive's frame around it reads. Without a
+         ?scenario it is the signed-out home, as the dev server serves it before
+         a scenario sets it up. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #f6f7f9; }
+      header { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #e3e6ea; }
+      .dot { width: 18px; height: 18px; border-radius: 50%; background: #3b5bdb; }
+      header b { font-size: 18px; }
+      .grow { flex: 1; }
+      .pill { padding: 4px 12px; border-radius: 999px; background: #fdecec; color: #c92a2a; font-weight: 600; font-size: 13px; }
+      .who { display: flex; align-items: center; gap: 8px; color: #57606a; font-size: 14px; }
+      .avatar { width: 28px; height: 28px; border-radius: 50%; background: #e7ecfb; color: #3b5bdb; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+      main { max-width: 440px; margin: 40px auto; padding: 0 20px; }
+      .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 14px; padding: 26px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.05); }
+      h1 { font-size: 24px; margin: 0 0 4px; text-align: center; }
+      .sub { margin: 0 0 20px; color: #6e7781; text-align: center; }
+      .pack { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; margin-bottom: 10px; border: 1.5px solid #d0d7de; border-radius: 10px; }
+      .pack.on { border: 2px solid #3b5bdb; background: #f5f7ff; }
+      .pack small { display: block; color: #6e7781; font-size: 12px; }
+      body.out .in, body:not(.out) .out-only { display: none; }
+      .hero { text-align: center; padding-top: 40px; }
+      .hero h1 { font-size: 30px; }
+      .hero button { width: auto; padding: 12px 28px; }
+      button { width: 100%; margin-top: 12px; padding: 12px; border: 0; border-radius: 8px; background: #3b5bdb; color: #fff; font: 600 16px system-ui; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="dot"></span><b>pixelpond</b><span class="grow"></span>
+      <span class="pill in">0 credits</span>
+      <span class="who in"><span class="avatar">A</span>Ana</span>
+      <span class="who out-only">Sign in</span>
+    </header>
+    <main class="out-only">
+      <section class="hero">
+        <h1>Make a picture from a sentence.</h1>
+        <p class="sub">50 free credits when you sign up.</p>
+        <button>Sign up free</button>
+      </section>
+    </main>
+    <main class="in">
+      <section class="card">
+        <h1>You're out of credits</h1>
+        <p class="sub">Buy more to keep making pictures.</p>
+        <div class="pack on"><span>100 credits<small>about 100 pictures</small></span><b>$5</b></div>
+        <div class="pack"><span>500 credits<small>about 500 pictures</small></span><b>$20</b></div>
+        <button>Buy 100 credits</button>
+      </section>
+    </main>
+    <script>
+      if (!new URLSearchParams(location.search).get('scenario')) document.body.classList.add('out')
+    </script>
+  </body>
+</html>

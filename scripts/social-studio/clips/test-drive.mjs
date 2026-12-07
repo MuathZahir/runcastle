@@ -1,0 +1,95 @@
+/**
+ * "Test drive in a named state". The point: with other tools, checking a change
+ * means making its state by hand (an account, a confirmed email, credits spent
+ * one by one) before you can even look; here the agent tests its own work, and
+ * its review package hands you ready-made states, each one click away.
+ *
+ * A card asks the question, then the old way is acted out on a drawn chat and a
+ * drawn made-up app (remotion/OldWayTestDrive.tsx), then the app: the review
+ * finishes, the lead shows its package (recording, pictures, three scenarios),
+ * the feature turns Ready to test, and "Drive this" on "0 credits left" opens
+ * pixelpond signed in at 0 credits on its Buy credits screen.
+ * Filmed on apps/web/preview/clip-test-drive.html, whose data file
+ * (clip-test-drive-data.ts) sets when each line arrives (TIMELINE) and how long
+ * the drive takes to land (DRIVE_STEPS).
+ *
+ * The tall cut is the desktop layout in a narrow window (the phone never opens
+ * a drive), with the sidebar folded and a mouse, not taps.
+ */
+const OLD_WAY = {
+  scene: 'old-way-test-drive',
+  ask: 'When someone runs out of credits, show them a screen to buy more.',
+  done: 'Done! Users with 0 credits now see a Buy credits screen.',
+  email: 'test+7@example.com',
+  credits: 50,
+  later: '20 minutes later',
+  captions: {
+    done: "Your agent says it's done.",
+    account: 'To check it, you need an account with 0 credits.',
+    spend: 'So you spend them. One by one.',
+    broken: "And it's broken.",
+  },
+}
+
+export default {
+  path: (format) => `/preview/clip-test-drive.html${format === 'tall' ? '?sidebar=closed' : ''}`,
+  /** The tall cut: the desktop layout in a narrow, tall window, filmed with the mouse. */
+  viewport: (format) => (format === 'tall' ? { w: 860, h: 1180, dsf: 2, touch: false } : undefined),
+  intro: [
+    { lines: ['Tired of clicking for 20 minutes', 'to test one change?'], accent: '20 minutes', seconds: 2.8 },
+    OLD_WAY,
+    { lines: ['Now the same check', 'in runcastle.'], accent: 'runcastle', seconds: 2.4 },
+  ],
+  /** The line above the app at each moment the run names. */
+  captions: {
+    tests: 'The agent tests its own work first.',
+    states: 'Then hands you ready-made test states.',
+    click: "One click, and you're there.",
+    nosetup: 'No setup. No 20 minutes.',
+  },
+  outro: { line: 'Stop babysitting your coding agents.' },
+  /** The cover image: the package with its three scenarios. */
+  cover: { caption: 'states', after: 1.6 },
+  async prepare({ app }) {
+    await app.waitForFunction(() => window.__clip?.ready)
+  },
+  async run({ stage, app, format }) {
+    const tall = format === 'tall'
+    const scenarios = app.getByRole('list', { name: 'Scenarios to drive' })
+    const card = app.locator('div:has(> ul[aria-label="Scenarios to drive"])')
+    const drive = app.getByRole('button', { name: 'Drive 0 credits left' })
+    const shows = (text) => () => app.evaluate((t) => document.body.innerText.includes(t), text)
+    const flag = (key) => () => app.evaluate((k) => !!window.__clip[k], key)
+
+    await app.evaluate(() => window.__clip.start())
+    await stage.until(flag('done'))
+    await stage.wait(700)
+    stage.caption('tests')
+    await stage.wait(500)
+    await stage.zoom(card, { z: tall ? 1.35 : 1.6, at: { x: 0.5, y: 0.3 } })
+    await stage.wait(2600)
+
+    stage.caption('states')
+    await stage.zoom(scenarios, { z: tall ? 1.5 : 1.8, at: { x: 0.5, y: 0.5 } })
+    await stage.moveTo(drive, { ms: 1400 })
+    await stage.wait(2200)
+
+    stage.caption('click')
+    await stage.click(drive)
+    await stage.zoom(null)
+    await stage.until(shows('Running 0 credits left'))
+    await stage.wait(900)
+    // In the narrow window the notes rail covers the app: fold it while the scenario sets up.
+    if (tall) {
+      await stage.click(app.getByRole('complementary', { name: 'Notes' }).getByRole('button', { name: 'Close' }))
+      await stage.wait(300)
+    }
+    await stage.until(flag('landed'))
+    await stage.wait(1000)
+    stage.hideCursor()
+    stage.caption('nosetup')
+    await stage.wait(400)
+    await stage.zoom(app.locator('iframe').first(), { z: tall ? 1.3 : 1.5, at: { x: 0.5, y: 0.25 } })
+    await stage.wait(3400)
+  },
+}

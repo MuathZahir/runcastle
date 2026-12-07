@@ -55,7 +55,10 @@ What was filmed changes only when the clip's `run` or the filming page changes; 
   an optional `prepare({ app, format })` that runs before filming (wait there until the page is
   ready), and `run`, which acts the story through `stage`: `wait`, `until`, `caption('<key>')`, `zoom`,
   `moveTo`, `click`, `press`, `type`, `hideCursor`. Times are milliseconds of film. `format` is
-  `wide` or `tall`; the tall one is the app's phone layout with taps in place of keys.
+  `wide` or `tall`; the tall one is the app's phone layout with taps in place of keys. A screen the
+  phone never shows may film its tall cut in a window of its own: `viewport(format)` returns
+  `{ w, h, dsf, touch }` over the format's defaults (the test drive clip films the desktop layout
+  at 860x1180 with the mouse).
 - **The look**, `scripts/social-studio/remotion/`: backdrop, window, camera, cursor, key caps,
   captions, cards, end card. One look for every clip; change it only when asked.
 

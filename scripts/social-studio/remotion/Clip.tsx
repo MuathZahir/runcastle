@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { OldWay, Ticks, oldWayCaptions, oldWayFrames, type OldWayScene } from './OldWay'
+import { OldWayTestDrive, oldWayTestDriveCaptions, oldWayTestDriveFrames, type OldWayTestDriveScene } from './OldWayTestDrive'
 import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 
 /** What the filming step wrote down (record.mjs `film`). Positions are the app's own pixels. */
@@ -35,7 +36,7 @@ export type ClipProps = {
   base: string
   track: Track
   /** What plays before the app: text cards, and scenes drawn here. */
-  intro: Array<Card | OldWayScene>
+  intro: Array<Card | Scene>
   headline: string
   outro: { line: string }
   /** The frame the app's film starts on. Worked out here (index.tsx), read back by record.mjs to place the cover. */
@@ -44,7 +45,11 @@ export type ClipProps = {
 
 const ENTER = 20
 const OUTRO = 130
-const partFrames = (part: Card | OldWayScene, fps: number) => ('scene' in part ? oldWayFrames(part) : Math.round(part.seconds * fps))
+/** A scene drawn here, acting out the old way before the app. */
+type Scene = OldWayScene | OldWayTestDriveScene
+const sceneFrames = (s: Scene) => (s.scene === 'old-way' ? oldWayFrames(s) : oldWayTestDriveFrames(s))
+const sceneCaptions = (s: Scene) => (s.scene === 'old-way' ? oldWayCaptions(s) : oldWayTestDriveCaptions(s))
+const partFrames = (part: Card | Scene, fps: number) => ('scene' in part ? sceneFrames(part) : Math.round(part.seconds * fps))
 const introFrames = (p: ClipProps) => p.intro.reduce((n, part) => n + partFrames(part, p.track.fps), 0)
 export const clipFrames = (p: ClipProps) => introFrames(p) + ENTER + p.track.frames + OUTRO
 /** The frame of the finished clip that shows the film's first frame. */
@@ -404,15 +409,17 @@ function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
 }
 
 /** The old way's scene, in the place the app's window will take, with its own line of words above. */
-function OldWayPart({ scene, props }: { scene: OldWayScene; props: ClipProps }) {
+function OldWayPart({ scene, props }: { scene: Scene; props: ClipProps }) {
   const frame = useCurrentFrame()
   const L = LAYOUT[props.format]
-  const total = oldWayFrames(scene)
+  const total = sceneFrames(scene)
+  const box = { x: L.x, y: L.y, w: L.w, h: (props.track.h * L.w) / props.track.w, radius: L.radius }
+  const tall = props.format === 'tall'
   return (
     <>
-      <OldWay scene={scene} box={{ x: L.x, y: L.y, w: L.w, h: (props.track.h * L.w) / props.track.w, radius: L.radius }} tall={props.format === 'tall'} />
+      {scene.scene === 'old-way' ? <OldWay scene={scene} box={box} tall={tall} /> : <OldWayTestDrive scene={scene} box={box} tall={tall} />}
       <div style={{ opacity: interpolate(frame, [0, 14, total - 16, total - 4], [0, 1, 1, 0], clamp) }}>
-        <Caption captions={oldWayCaptions(scene)} format={props.format} f={frame} />
+        <Caption captions={sceneCaptions(scene)} format={props.format} f={frame} />
       </div>
     </>
   )

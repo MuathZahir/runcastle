@@ -69,7 +69,9 @@ function cachedChrome() {
 
 /** Step 1: film the app into `work/frames`, and write what happened to `work/track.json`. */
 export async function film({ clip, format, work }) {
-  const f = FORMATS[format]
+  // A clip may film a format in a window of its own (`viewport`): the tall cut of
+  // a screen the phone never shows is the desktop layout in a narrow window.
+  const f = { ...FORMATS[format], ...(clip.viewport?.(format) ?? {}) }
   const base = process.env.BASE ?? 'http://localhost:4613'
   const own = chromium.executablePath()
   const executablePath = process.env.CHROME ?? (existsSync(own) ? undefined : cachedChrome())
@@ -89,7 +91,7 @@ export async function film({ clip, format, work }) {
   mkdirSync(join(work, 'frames'), { recursive: true })
   const cdp = await context.newCDPSession(page)
 
-  const touch = format === 'tall'
+  const touch = f.touch ?? format === 'tall'
   const cur = { x: f.w * 0.62, y: f.h * 0.5, scale: 1, shown: false, press: 0 }
   const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [] }
   let tweens = []
