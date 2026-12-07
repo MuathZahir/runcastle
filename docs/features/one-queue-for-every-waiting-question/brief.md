@@ -68,3 +68,17 @@ What the epic found in the code on 2026-12-06. Check it on your branch; it settl
 Starts now. "A catch-up after time away" waits on this one, because its "Answer all N questions" button opens this queue. Before the epic closes, `bun run typecheck`, `bun run test` and `bun run --filter @runcastle/server build:pkg` must pass.
 
 Involve me in: Everything
+
+## Review summary
+
+- Shipped: 2026-12-07
+- 23 commits · 43 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The Portfolio Home queue's header reads "1 projects"** (defect, low) — fixed: 64d5d972: the header says "1 project" / "N projects".
+- **Opening /questions fresh lands in the last project's chat, not the all-projects queue** (defect, low) — fixed: 64d5d972: the launch rule treats /questions as the home, so a fresh load opens the all-projects queue (unit test in projects.test.ts; checked live on a scratch server seeded by the new scenario).
+- **One Ctrl+Backspace tap too many while clearing text still skips the question, and the skip is sent at once** (defect, low) — fixed: 64d5d972: a Ctrl/⌘+Backspace within 0.6 s of emptying the box by deleting no longer skips; a deliberate press after a pause still does. Test in question-sheet-keys.test.tsx.
+- **No scenario reaches epic-chat questions, questions in two projects, or a question with pictures/files** (observation, medium) — open
