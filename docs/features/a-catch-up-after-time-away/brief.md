@@ -92,3 +92,14 @@ The list is read from the `feature.shipped` events the merge already writes, aft
 Tests sit at the service (which merges show, the cursor, both kinds of merge) and the component (lines, opening one, the copy, nothing when empty).
 
 Left out: an epic's own pull request merged on GitHub (`epic.merged_to_main`); the brief and the question were about features.
+
+## Review summary
+
+- Shipped: 2026-12-08
+- 9 commits · 24 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Not driven: a merge landing after "Mark caught up" brings the catch-up back** (observation, low) — open
