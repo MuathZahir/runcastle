@@ -1,5 +1,5 @@
 import type { FeatureListItem, Project } from './api'
-import { projectNeedsYou } from './projects'
+import { projectAllDone, projectNeedsYou } from './projects'
 
 /**
  * The project rail's pure half (docs/features/a-better-way-to-move-between-projects):
@@ -16,6 +16,8 @@ export interface RailTile {
   initials: string
   /** A feature here waits on the human (never true for the project in front). */
   needsYou: boolean
+  /** Everything here that waits on the human is ready to test: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
+  done?: boolean
   /** The Alt+digit that reaches it (1–9), or null past the ninth tile. */
   shortcut: number | null
 }
@@ -49,13 +51,17 @@ export function railTiles(
   /** `projects[i]`'s epic chats waiting on the human unseen (the overview's `chatsNeedYou`). */
   chatsNeedYou: readonly (number | undefined)[] = [],
 ): RailTile[] {
-  return projects.map((p, i) => ({
-    id: p.id,
-    name: p.name,
-    initials: initialsOf(p.name),
-    needsYou: p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0),
-    shortcut: i < RAIL_SHORTCUTS ? i + 1 : null,
-  }))
+  return projects.map((p, i) => {
+    const needsYou = p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0)
+    return {
+      id: p.id,
+      name: p.name,
+      initials: initialsOf(p.name),
+      needsYou,
+      ...(needsYou && projectAllDone(featureLists[i] ?? [], chatsNeedYou[i] ?? 0) ? { done: true } : {}),
+      shortcut: i < RAIL_SHORTCUTS ? i + 1 : null,
+    }
+  })
 }
 
 /**

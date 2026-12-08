@@ -9,7 +9,7 @@ import { moveInList, railShortcutIndex, railTiles, type RailTile } from '../lib/
 import { pushToast } from '../lib/toast'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { trpc } from '../trpc'
-import { cx, Tooltip } from '../ui'
+import { cx, DoneDot, Tooltip } from '../ui'
 
 /**
  * The project rail (docs/features/a-better-way-to-move-between-projects,
@@ -191,9 +191,12 @@ function RailTileFace({ tile, size, current, lit }: { tile: RailTile; size: keyo
       )}
     >
       {tile.initials}
-      {!current && tile.needsYou && (
-        <span role="img" aria-label="Needs you" className="absolute -top-0.5 -right-0.5 size-2.5 animate-fade-in rounded-full bg-warning ring-2 ring-canvas" />
-      )}
+      {!current && tile.needsYou &&
+        (tile.done ? (
+          <DoneDot label="Ready to test" className="absolute -top-0.5 -right-0.5 animate-fade-in ring-2 ring-canvas" />
+        ) : (
+          <span role="img" aria-label="Needs you" className="absolute -top-0.5 -right-0.5 size-2.5 animate-fade-in rounded-full bg-warning ring-2 ring-canvas" />
+        ))}
     </span>
   )
 }
