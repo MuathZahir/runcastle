@@ -69,7 +69,9 @@ function cachedChrome() {
 
 /** Step 1: film the app into `work/frames`, and write what happened to `work/track.json`. */
 export async function film({ clip, format, work }) {
-  const f = FORMATS[format]
+  // A clip may film a format in a window of its own (`viewport`): the tall cut of
+  // a screen the phone never shows is the desktop layout in a narrow window.
+  const f = { ...FORMATS[format], ...(clip.viewport?.(format) ?? {}) }
   const base = process.env.BASE ?? 'http://localhost:4613'
   const own = chromium.executablePath()
   const executablePath = process.env.CHROME ?? (existsSync(own) ? undefined : cachedChrome())
@@ -89,9 +91,10 @@ export async function film({ clip, format, work }) {
   mkdirSync(join(work, 'frames'), { recursive: true })
   const cdp = await context.newCDPSession(page)
 
-  const touch = format === 'tall'
+  // Taps or the mouse: a clip that cuts from one screen to another may switch (`stage.shot`).
+  let touch = f.touch ?? format === 'tall'
   const cur = { x: f.w * 0.62, y: f.h * 0.5, scale: 1, shown: false, press: 0 }
-  const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [] }
+  const track = { fps: FPS, w: f.w, h: f.h, touch, cursor: [], clicks: [], keys: [], zooms: [], captions: [], shots: [] }
   let tweens = []
   let frames = 0
 
@@ -122,7 +125,9 @@ export async function film({ clip, format, work }) {
     if (cur.shown && !touch) await page.mouse.move(cur.x, cur.y)
     await page.clock.runFor(DT)
     for (const fr of page.frames()) await fr.evaluate(stepAnimations, DT)
-    const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true })
+    // The clip's scale is what makes the frame full size: without it this Chrome returns one pixel per CSS pixel,
+    // whatever the device scale factor, and every zoomed-in shot comes out soft.
+    const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, width: f.w, height: f.h, scale: f.dsf } })
     writeFileSync(join(work, 'frames', String(frames).padStart(5, '0') + '.png'), Buffer.from(shot.data, 'base64'))
     const r = (n) => Math.round(n * 10) / 10
     track.cursor.push([r(cur.x), r(cur.y), cur.shown ? r(cur.scale * 100) / 100 : 0, r(cur.press * 100) / 100])
@@ -235,6 +240,19 @@ export async function film({ clip, format, work }) {
     },
     /** The line of words above the app from now on, until the next one (`null` clears it). */
     caption: (text) => void track.captions.push({ f: frames, text }),
+    /**
+     * Cut to another shot from this frame on (the phone clip cuts from the
+     * desktop to the phone): `touch` films taps from here, or the mouse, and
+     * `phone`, an element, is the only part of the picture the composition
+     * shows, in a phone-shaped frame (remotion/Clip.tsx). The camera starts
+     * the shot where the last zoom asked, with no move across the cut.
+     */
+    async shot({ touch: taps = touch, phone } = {}) {
+      touch = taps
+      cur.shown = false
+      cur.press = 0
+      track.shots.push({ f: frames, touch, phone: phone ? await box(phone) : null })
+    },
     hideCursor: () => (cur.shown = false),
   }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { OldWay, Ticks, oldWayCaptions, oldWayFrames, type OldWayScene } from './OldWay'
+import { OldWayTestDrive, oldWayTestDriveCaptions, oldWayTestDriveFrames, type OldWayTestDriveScene } from './OldWayTestDrive'
 import { AbsoluteFill, Img, Sequence, continueRender, delayRender, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 
 /** What the filming step wrote down (record.mjs `film`). Positions are the app's own pixels. */
@@ -15,6 +16,18 @@ export interface Track {
   keys: Array<{ f: number; parts: string[]; hold: number }>
   zooms: Array<{ f: number; z: number; cx: number; cy: number }>
   captions: Array<{ f: number; text: string | null }>
+  /** Where the film cuts to another shot (record.mjs `stage.shot`); none, it is one shot. */
+  shots?: Shot[]
+}
+
+/** A box of the app's pixels, or of the picture's. */
+type Box = { x: number; y: number; w: number; h: number }
+
+/** One shot of the film, from frame `f` on: taps or the mouse, and the part of the picture shown in a phone's frame. */
+interface Shot {
+  f: number
+  touch: boolean
+  phone: { x: number; y: number; width: number; height: number } | null
 }
 
 export interface Card {
@@ -35,7 +48,7 @@ export type ClipProps = {
   base: string
   track: Track
   /** What plays before the app: text cards, and scenes drawn here. */
-  intro: Array<Card | OldWayScene>
+  intro: Array<Card | Scene>
   headline: string
   outro: { line: string }
   /** The frame the app's film starts on. Worked out here (index.tsx), read back by record.mjs to place the cover. */
@@ -44,7 +57,11 @@ export type ClipProps = {
 
 const ENTER = 20
 const OUTRO = 130
-const partFrames = (part: Card | OldWayScene, fps: number) => ('scene' in part ? oldWayFrames(part) : Math.round(part.seconds * fps))
+/** A scene drawn here, acting out the old way before the app. */
+type Scene = OldWayScene | OldWayTestDriveScene
+const sceneFrames = (s: Scene) => (s.scene === 'old-way' ? oldWayFrames(s) : oldWayTestDriveFrames(s))
+const sceneCaptions = (s: Scene) => (s.scene === 'old-way' ? oldWayCaptions(s) : oldWayTestDriveCaptions(s))
+const partFrames = (part: Card | Scene, fps: number) => ('scene' in part ? sceneFrames(part) : Math.round(part.seconds * fps))
 const introFrames = (p: ClipProps) => p.intro.reduce((n, part) => n + partFrames(part, p.track.fps), 0)
 export const clipFrames = (p: ClipProps) => introFrames(p) + ENTER + p.track.frames + OUTRO
 /** The frame of the finished clip that shows the film's first frame. */
@@ -62,7 +79,7 @@ const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
 /** Where the app's window sits in each format, in picture pixels. */
 const LAYOUT = {
-  wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1100 }, card: 104 },
+  wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1536 }, card: 104 },
   tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
 }
 
@@ -199,12 +216,16 @@ function TextCard({ card, size, frames }: { card: Card; size: number; frames: nu
   )
 }
 
-/** The camera at a frame of the footage: each zoom the script asked for is eased into from the one before. */
-function camera(track: Track, f: number, fps: number) {
+/**
+ * The camera at a frame of the footage: each zoom the script asked for is eased
+ * into from the one before. A shot starting at `cut` starts where the zooms
+ * before it asked, with no move across the cut.
+ */
+function camera(track: Track, f: number, fps: number, cut = 0) {
   let cam = { z: 1, cx: track.w / 2, cy: track.h / 2 }
   for (const zoom of track.zooms) {
     if (zoom.f > f) break
-    const p = spring({ frame: f - zoom.f, fps, config: { damping: 200, stiffness: 46, mass: 1.15 } })
+    const p = zoom.f < cut ? 1 : spring({ frame: f - zoom.f, fps, config: { damping: 200, stiffness: 46, mass: 1.15 } })
     cam = { z: cam.z + (zoom.z - cam.z) * p, cx: cam.cx + (zoom.cx - cam.cx) * p, cy: cam.cy + (zoom.cy - cam.cy) * p }
   }
   return cam
@@ -218,59 +239,121 @@ function Arrow({ scale }: { scale: number }) {
   )
 }
 
-/** The filmed app in its window, with the camera, the cursor and the clicks. */
-function AppWindow({ props, f }: { props: ClipProps; f: number }) {
-  const { track, format, base } = props
-  const { fps } = useVideoConfig()
+/** The shot the film is in at frame `f`: the whole film's own when it never cuts. */
+function shotAt(track: Track, f: number): Shot {
+  return [...(track.shots ?? [])].reverse().find((s) => s.f <= f) ?? { f: 0, touch: track.touch, phone: null }
+}
+
+/** The phone's frame: a plain rounded slab around the phone's screen, its border as wide as this. */
+const PHONE_BEZEL = 12
+const PHONE_RADIUS = 52
+
+/**
+ * Where a shot is drawn: `view`, the part of the footage it shows, and `box`,
+ * the place in the picture it fills. The app's window, or for a phone shot the
+ * phone's screen, as tall as the window and centred in the picture.
+ */
+function shotPlace(props: ClipProps, shot: Shot): { view: Box; box: Box & { radius: number } } {
+  const { track, format, width } = props
   const L = LAYOUT[format]
-  const s = L.w / track.w
-  const H = track.h * s
+  const H = (track.h * L.w) / track.w
+  const p = shot.phone
+  if (!p) return { view: { x: 0, y: 0, w: track.w, h: track.h }, box: { x: L.x, y: L.y, w: L.w, h: H, radius: L.radius } }
+  const h = H - 2 * PHONE_BEZEL
+  const w = (h * p.width) / p.height
+  return { view: { x: p.x, y: p.y, w: p.width, h: p.height }, box: { x: (width - w) / 2, y: L.y + PHONE_BEZEL, w, h, radius: PHONE_RADIUS - PHONE_BEZEL } }
+}
+
+/** The outside of what a shot is drawn in: the window, or the phone's frame. */
+const outerBox = (props: ClipProps, shot: Shot): Box => {
+  const { box } = shotPlace(props, shot)
+  const b = shot.phone ? PHONE_BEZEL : 0
+  return { x: box.x - b, y: box.y - b, w: box.w + 2 * b, h: box.h + 2 * b }
+}
+
+/** The filmed app in its window (or a phone shot in the phone's frame), with the camera, the cursor and the clicks. */
+function AppWindow({ props, f }: { props: ClipProps; f: number }) {
+  const { track, base } = props
+  const { fps } = useVideoConfig()
   const at = Math.max(0, Math.min(track.frames - 1, f))
-  const cam = camera(track, at, fps)
+  const shot = shotAt(track, at)
+  const { view, box } = shotPlace(props, shot)
+  const s = box.w / view.w
+  const cam = camera(track, at, fps, shot.f)
   const k = s * cam.z
   // Keep the app covering its window however far the camera is asked to look to a side.
-  const left = Math.min(0, Math.max(L.w - track.w * k, L.w / 2 - cam.cx * k))
-  const top = Math.min(0, Math.max(H - track.h * k, H / 2 - cam.cy * k))
-  const place = (x: number, y: number) => ({ x: left + x * k, y: top + y * k })
+  const left = Math.min(0, Math.max(box.w - view.w * k, box.w / 2 - (cam.cx - view.x) * k))
+  const top = Math.min(0, Math.max(box.h - view.h * k, box.h / 2 - (cam.cy - view.y) * k))
+  const place = (x: number, y: number) => ({ x: left + (x - view.x) * k, y: top + (y - view.y) * k })
   const [cx, cy, size, press] = track.cursor[at] ?? [0, 0, 0, 0]
   const c = place(cx, cy)
   const seen = track.cursor.findIndex((p) => p[2] > 0)
   const cursorIn = seen < 0 ? 0 : interpolate(at - seen, [0, 14], [0, 1], clamp)
-  return (
+  const ring = '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)'
+  const screen = (
     <div
       style={{
         position: 'absolute',
-        left: L.x,
-        top: L.y,
-        width: L.w,
-        height: H,
-        borderRadius: L.radius,
+        left: box.x,
+        top: box.y,
+        width: box.w,
+        height: box.h,
+        borderRadius: box.radius,
         overflow: 'hidden',
         background: '#04060b',
-        boxShadow: '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)',
+        ...(shot.phone ? {} : { boxShadow: ring }),
       }}
     >
       <Img
         src={`${base}/frames/${String(at).padStart(5, '0')}.png`}
-        style={{ position: 'absolute', left: 0, top: 0, width: track.w, height: track.h, maxWidth: 'none', transformOrigin: '0 0', transform: `translate(${left}px, ${top}px) scale(${k})` }}
+        style={{ position: 'absolute', left: 0, top: 0, width: track.w, height: track.h, maxWidth: 'none', transformOrigin: '0 0', transform: `translate(${left - view.x * k}px, ${top - view.y * k}px) scale(${k})` }}
       />
       {track.clicks.map((click, i) => {
         const age = at - click.f
         if (age < 0 || age > 34) return null
         const p = interpolate(age, [0, 34], [0, 1], { ...clamp, easing: (t) => 1 - Math.pow(1 - t, 3) })
         const o = place(click.x, click.y)
-        const r = (track.touch ? 54 : 30) * (0.35 + p * 0.9) * Math.sqrt(cam.z)
+        const r = (shotAt(track, click.f).touch ? 54 : 30) * (0.35 + p * 0.9) * Math.sqrt(cam.z)
         return <div key={i} style={{ position: 'absolute', left: o.x - r, top: o.y - r, width: 2 * r, height: 2 * r, borderRadius: '50%', background: `rgba(255,255,255,${0.2 * (1 - p)})`, boxShadow: `0 0 0 2px rgba(255,255,255,${0.7 * (1 - p)})` }} />
       })}
-      {track.touch ? (
+      {shot.touch ? (
         <div style={{ position: 'absolute', left: c.x - 36, top: c.y - 36, width: 72, height: 72, borderRadius: '50%', background: 'rgba(255,255,255,0.3)', boxShadow: '0 0 0 2.5px rgba(255,255,255,0.75), 0 6px 20px rgba(0,0,0,0.4)', opacity: size > 0 ? press : 0, transform: `scale(${1.25 - 0.25 * press})` }} />
       ) : (
         <div style={{ position: 'absolute', left: c.x, top: c.y, opacity: size > 0 ? cursorIn : 0, transformOrigin: '0 0', transform: `translate(${-6 * 1.06}px, ${-3.5 * 1.06}px) scale(${(size || 1) * (0.85 + 0.2 * cam.z)})` }}>
           <Arrow scale={1} />
         </div>
       )}
-      <div style={{ position: 'absolute', inset: 0, borderRadius: L.radius, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', inset: 0, borderRadius: box.radius, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)', pointerEvents: 'none' }} />
     </div>
+  )
+  if (!shot.phone) return screen
+  // A phone shot: the screen in a plain slab of the window's own ground and ring. No device is drawn.
+  const o = outerBox(props, shot)
+  return (
+    <>
+      <div style={{ position: 'absolute', left: o.x, top: o.y, width: o.w, height: o.h, borderRadius: PHONE_RADIUS, background: '#0b0f17', boxShadow: ring }} />
+      {screen}
+    </>
+  )
+}
+
+/** How long a cut to another shot dissolves, in frames. */
+const CUT = 14
+
+/** The film at frame `f`; just after a cut, the last frame of the shot before dissolves away over it. */
+function Film({ props, f }: { props: ClipProps; f: number }) {
+  const shot = shotAt(props.track, f)
+  const age = f - shot.f
+  const fading = (props.track.shots ?? []).length > 0 && shot.f > 0 && age >= 0 && age < CUT
+  return (
+    <>
+      <AppWindow props={props} f={f} />
+      {fading ? (
+        <div style={{ position: 'absolute', inset: 0, opacity: 1 - interpolate(age, [0, CUT], [0, 1], { ...clamp, easing: (t) => t * t * (3 - 2 * t) }) }}>
+          <AppWindow props={props} f={shot.f - 1} />
+        </div>
+      ) : null}
+    </>
   )
 }
 
@@ -366,11 +449,12 @@ function AppScene({ props }: { props: ClipProps }) {
   const leave = interpolate(f, [track.frames - 2, track.frames + 22], [0, 1], { ...clamp, easing: (t) => t * t })
   const L = LAYOUT[format]
   const H = (track.h * L.w) / track.w
+  const shot = shotAt(track, Math.max(0, Math.min(track.frames - 1, f)))
   return (
     <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
       <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((L.y + H / 2) / height) * 100}%` }}>
-        <Ticks box={{ x: L.x, y: L.y, w: L.w, h: H }} />
-        <AppWindow props={props} f={f} />
+        <Ticks box={shot.phone ? outerBox(props, shot) : { x: L.x, y: L.y, w: L.w, h: H }} />
+        <Film props={props} f={f} />
       </div>
       <div style={{ opacity: enter }}>
         <Caption captions={track.captions.length ? track.captions : props.headline ? [{ f: -ENTER, text: props.headline }] : []} format={format} f={f} />
@@ -404,15 +488,17 @@ function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
 }
 
 /** The old way's scene, in the place the app's window will take, with its own line of words above. */
-function OldWayPart({ scene, props }: { scene: OldWayScene; props: ClipProps }) {
+function OldWayPart({ scene, props }: { scene: Scene; props: ClipProps }) {
   const frame = useCurrentFrame()
   const L = LAYOUT[props.format]
-  const total = oldWayFrames(scene)
+  const total = sceneFrames(scene)
+  const box = { x: L.x, y: L.y, w: L.w, h: (props.track.h * L.w) / props.track.w, radius: L.radius }
+  const tall = props.format === 'tall'
   return (
     <>
-      <OldWay scene={scene} box={{ x: L.x, y: L.y, w: L.w, h: (props.track.h * L.w) / props.track.w, radius: L.radius }} tall={props.format === 'tall'} />
+      {scene.scene === 'old-way' ? <OldWay scene={scene} box={box} tall={tall} /> : <OldWayTestDrive scene={scene} box={box} tall={tall} />}
       <div style={{ opacity: interpolate(frame, [0, 14, total - 16, total - 4], [0, 1, 1, 0], clamp) }}>
-        <Caption captions={oldWayCaptions(scene)} format={props.format} f={frame} />
+        <Caption captions={sceneCaptions(scene)} format={props.format} f={frame} />
       </div>
     </>
   )
