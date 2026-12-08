@@ -39,3 +39,10 @@ Involve me in: Result only
 ## Build notes
 
 Only `QuestionPill` (a wrapper span) in `QuestionsDock.tsx` and the jump button in `ChatThread.tsx`; no key handling or state touched.
+
+## Review summary
+
+- Shipped: 2026-12-08
+- 2 commits · 3 files
+
+- No review ran
