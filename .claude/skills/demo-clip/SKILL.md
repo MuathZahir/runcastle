@@ -54,11 +54,20 @@ What was filmed changes only when the clip's `run` or the filming page changes; 
   and drawn scenes before the app), `captions` (a table of lines by key), `outro`, `cover`,
   an optional `prepare({ app, format })` that runs before filming (wait there until the page is
   ready), and `run`, which acts the story through `stage`: `wait`, `until`, `caption('<key>')`, `zoom`,
-  `moveTo`, `click`, `press`, `type`, `hideCursor`. Times are milliseconds of film. `format` is
+  `moveTo`, `click`, `press`, `type`, `hideCursor`, `shot`. Times are milliseconds of film. `format` is
   `wide` or `tall`; the tall one is the app's phone layout with taps in place of keys. A screen the
   phone never shows may film its tall cut in a window of its own: `viewport(format)` returns
   `{ w, h, dsf, touch }` over the format's defaults (the test drive clip films the desktop layout
   at 860x1180 with the mouse).
+- **A cut to another screen** inside one clip is `stage.shot({ touch, phone })`: from that frame on it
+  films with taps or the mouse, starts without a zoom move, and dissolves across the cut. In the wide
+  cut, `phone` (a locator) shows only that box, in the composition's plain phone-shaped frame. The
+  phone clip (`clips/phone.mjs`) cuts from the desktop's settings to the phone layout this way.
+- **Elements inside a frame** (an `<iframe>`) are measured from the frame's own corner, so the
+  pointer and zoom miss them. Hand `stage` an object whose `evaluate()` adds the frame's place on the
+  page, as `inFrame` in `clips/designs.mjs` and `onPhone` in `clips/phone.mjs` do.
+- **A design page** for a clip is served on the design pass-through's port by
+  `scripts/social-studio/design-frame.mjs`; call its `serveDesign()` in `prepare`.
 - **The look**, `scripts/social-studio/remotion/`: backdrop, window, camera, cursor, key caps,
   captions, cards, end card. One look for every clip; change it only when asked.
 

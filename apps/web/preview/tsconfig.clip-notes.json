@@ -15,5 +15,5 @@
       "@runcastle/core": ["../node_modules/@runcastle/core"]
     }
   },
-  "include": ["./clip-notes.tsx", "./clip-notes-data.ts", "./clip-test-drive-data.ts", "./clip-questions-stream.ts"]
+  "include": ["./clip-notes.tsx", "./clip-notes-data.ts", "./clip-pixelpond-data.ts", "./clip-questions-stream.ts"]
 }

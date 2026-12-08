@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { serveDesign } from '../design-frame.mjs'
 
 /**
  * "Phone". The point: your agents need you while you are away from your desk,
@@ -22,26 +20,6 @@ import { join } from 'node:path'
  * filling the frame, then the phone shown alone, in the composition's plain
  * phone-shaped frame (`stage.shot`, remotion/Clip.tsx).
  */
-
-/** The design pass-through's port, as clip-designs-data.ts names it. */
-const PASS_PORT = 4627
-const DESIGN = join(import.meta.dirname, '../../../apps/web/preview/clip-seats-design.html')
-
-/** Stands in for the design pass-through: every address is the Seats page. */
-function serveDesign() {
-  return new Promise((done) => {
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      res.end(readFileSync(DESIGN))
-    })
-    // One already up (a run before this one, still serving) does the same job.
-    server.once('error', () => done())
-    server.listen(PASS_PORT, () => {
-      server.unref()
-      done()
-    })
-  })
-}
 
 /**
  * An element of the phone, as the stage measures it: its box on the page. The

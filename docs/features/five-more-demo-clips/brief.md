@@ -116,8 +116,10 @@ Each filming page mounts the whole app on made-up data like the first clip's, an
 
 Frames are captured at the device scale (the recorder passes a clip with `scale` to Chrome's screenshot call); without it this Chrome returns one pixel per CSS pixel and zoomed shots look blocky. Every clip was refilmed after the fix.
 
+The wide cut's caption block is as wide as the app window (1536 instead of 1100 pixels), so a long caption stays on one line instead of wrapping up to the top edge. It counts as a layout fix, not a look change: the human was told when asked about the designs clip and kept it. Captions that already fit on one line render as before.
+
 The phone clip added two things to the recorder, both unused by the other clips. First, a step that marks a cut to another shot (`stage.shot()`). Second, a per-shot setting in the composition that puts the phone layout in a plain rounded frame in the wide cut. Clips that never mark a cut render as before: the designs clip, re-rendered, matched frame for frame.
 
-The recorder measures an element inside an iframe from the iframe's own corner, so its pointer and zoom miss such elements. The designs and phone clips add the iframe's offset themselves. The recorder itself is unchanged.
+The recorder measures an element inside an iframe from the iframe's own corner, so its pointer and zoom miss such elements. The designs and phone clips add the iframe's offset themselves, and the demo-clip skill says how. The recorder itself is unchanged.
 
 Where to test: each filming page's typecheck, the recorder's own type check, and the frame sheets the recorder writes beside each video. Left out: posting, sound, changes to the app or to the recorder's look.

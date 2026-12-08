@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
-import { join } from 'node:path'
+import { serveDesign } from '../design-frame.mjs'
 
 /**
  * "Designs". The point: you see a new screen before it is built, not after.
@@ -23,26 +21,6 @@ import { join } from 'node:path'
  * there the panel floats over the chat, so the human closes it to write the
  * change and opens the design again from its card, where the change lands.
  */
-
-/** The design pass-through's port, as clip-designs-data.ts names it. */
-const PASS_PORT = 4627
-const DESIGN = join(import.meta.dirname, '../../../apps/web/preview/clip-seats-design.html')
-
-/** Stands in for the design pass-through: every address is the Seats page. */
-function serveDesign() {
-  return new Promise((done) => {
-    const server = createServer((_req, res) => {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' })
-      res.end(readFileSync(DESIGN))
-    })
-    // One already up (a run before this one, still serving) does the same job.
-    server.once('error', () => done())
-    server.listen(PASS_PORT, () => {
-      server.unref()
-      done()
-    })
-  })
-}
 
 /**
  * An element inside the design's frame, as the stage measures it: its box on

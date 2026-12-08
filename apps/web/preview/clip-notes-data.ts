@@ -2,7 +2,7 @@ import type { ProjectNote, RoutePiece, RouteResult, ThreadEventBody } from '@run
 import type { FeatureListItem } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import { listItem } from '../test/fixtures'
-import { CREDITS, PROJECT_NAME, ZERO, features as testDriveFeatures } from './clip-test-drive-data'
+import { CREDITS, PROJECT_NAME, ZERO, features as testDriveFeatures } from './clip-pixelpond-data'
 
 /**
  * The notes clip's sample (clip-notes.tsx). It continues the test drive clip:
@@ -30,7 +30,7 @@ const STUDIO_EPIC = 'chat_studio'
 /** The New chat triage opens. */
 export const TRIAGE = 'chat_triage'
 
-/** The scenario the drive is landed on: 0 credits, with the $20 price wrapping (clip-test-drive-app.html). */
+/** The scenario the drive is landed on: 0 credits, with the $20 price wrapping (clip-pixelpond-app.html). */
 export const LANDED_SCENARIO = 'price-wraps'
 
 // ---------------------------------------------------------------------------

@@ -4,14 +4,13 @@ import type { ThreadEntry } from '../src/lib/chat-thread'
 import { listItem } from '../test/fixtures'
 
 /**
- * The test drive clip's sample (clip-test-drive.tsx): pixelpond, a made-up app
- * that makes pictures and charges a credit for each. Its feature "Buy credits
- * when you run out" was built and its review is running as the clip opens. The
- * review finishes, the lead shows its package (the review's own recording and
- * pictures, and three scenarios to drive), and the human drives "0 credits
- * left". Every name, file and line here is made up.
+ * pixelpond, a made-up app that makes pictures and charges a credit for each,
+ * and its feature "Buy credits when you run out": the notes clip
+ * (clip-notes.tsx) opens on a drive of its "0 credits left" scenario. The test
+ * drive clip first used this sample, then moved to pagekiln
+ * (clip-renewal-data.ts). Every name, file and line here is made up.
  *
- * To retime the clip, edit {@link TIMELINE} and {@link DRIVE_STEPS} only.
+ * To retime the drive, edit {@link TIMELINE} and {@link DRIVE_STEPS} only.
  */
 
 const now = Date.now()
@@ -29,7 +28,7 @@ export const BRANCH = `feature/${CREDITS.slug}`
 export const LEAD = 'credits_main'
 
 /** The made-up app the drive opens: a page of this preview server, so it loads. */
-export const APP_URL = `${location.origin}/preview/clip-test-drive-app.html`
+export const APP_URL = `${location.origin}/preview/clip-pixelpond-app.html`
 
 // ---------------------------------------------------------------------------
 // The scenarios: ready-made states of pixelpond the drive can land on.
