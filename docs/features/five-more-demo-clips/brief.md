@@ -123,3 +123,18 @@ The phone clip added two things to the recorder, both unused by the other clips.
 The recorder measures an element inside an iframe from the iframe's own corner, so its pointer and zoom miss such elements. The designs and phone clips add the iframe's offset themselves, and the demo-clip skill says how. The recorder itself is unchanged.
 
 Where to test: each filming page's typecheck, the recorder's own type check, and the frame sheets the recorder writes beside each video. Left out: posting, sound, changes to the app or to the recorder's look.
+
+## Review summary
+
+- Shipped: 2026-12-08
+- 25 commits · 35 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Wide captions widened from 1100 to 1536 px for every clip, a recorder look change with no recorded yes** (defect, medium) — accepted, not fixed: A layout fix, not a look change: long wide captions wrapped up to the top edge. The human was told in the designs verdict question and kept it. Now recorded in the brief's build notes (9b457398). One-line captions render as before.
+- **The demo-clip skill doesn't describe the new cut-to-another-shot step or the iframe offset workaround** (defect, low) — fixed: 9b457398: the demo-clip skill now covers stage.shot, the iframe offset helpers and the shared design-frame server.
+- **The design-frame server and its port are copied into two clips and a third file** (defect, low) — fixed: 9b457398: one server in scripts/social-studio/design-frame.mjs, used by the designs and phone clips. The browser side keeps its own PASS_PORT in clip-designs-data.ts.
+- **clip-test-drive-data.ts is now only the notes clip's data but is still named and described as the test drive clip's** (defect, low) — fixed: 9b457398: renamed to clip-pixelpond-data.ts and clip-pixelpond-app.html, with comments naming the notes clip; type checks pass and both pages serve.
+- **The notes clip still continues pixelpond, an app no other kept clip shows** (observation, low) — open
