@@ -50,6 +50,9 @@ vi.mock('../src/trpc', () => ({
       build({ feature: { overview: () => undefined } }).map(() => ({ data: { total: 0, shipped: 0, active: [] } })),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
+      // The catch-up panel: nothing merged while away here.
+      catchUp: { useQuery: () => ({ data: [] }) },
+      markCaughtUp: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
       list: { useQuery: () => ({ data: projects, isLoading: false }) },
       rename: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
       close: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },

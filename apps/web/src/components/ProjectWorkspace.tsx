@@ -47,6 +47,7 @@ import { relTime } from '../lib/format'
 import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
 import { DotField } from './project/DotField'
 import { HomeQuickAccess } from './project/HomeQuickAccess'
+import { CatchUp } from './project/CatchUp'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
 /**
@@ -165,6 +166,9 @@ export function ProjectWorkspace({
   const workers = useProjectWorkers(projectId)
   // Same key the sidebar polls: a chat holding features counts as active.
   const featuresQ = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  // What merged without the human since they last marked it caught up (a-catch-up-after-time-away).
+  const catchUpQ = trpc.project.catchUp.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })
   const fallback = talk.session?.id ?? null
   // A reload or a pasted link opens the chat the address names — when it is this project's.
   const {
@@ -389,6 +393,12 @@ export function ProjectWorkspace({
   const home = {
     backdrop: <DotField touch={phone} />,
     below: (
+      <div className="flex flex-col gap-3">
+        <CatchUp
+          merged={catchUpQ.data ?? []}
+          onMarkCaughtUp={() => markCaughtUp.mutate({ projectId })}
+          onOpenFeature={(m) => onOpenFeature?.(m.featureId)}
+        />
       <HomeQuickAccess
         groups={groups}
         phone={phone}
@@ -399,6 +409,7 @@ export function ProjectWorkspace({
         onTriage={() => talk.triage(open)}
         onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
       />
+      </div>
     ),
     centred: !phone,
   }

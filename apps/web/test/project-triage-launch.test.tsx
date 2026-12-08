@@ -55,6 +55,9 @@ vi.mock('../src/trpc', () => {
         check: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       project: {
+        // The catch-up panel: nothing merged while away here.
+        catchUp: { useQuery: () => ({ data: [] }) },
+        markCaughtUp: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
         list: { useQuery: query([{ id: 'proj_1', name: 'acme' }]) },
         branches: { useQuery: query({ current: 'main', detected: 'main', branches: ['main'] }) },
         testDrive: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
