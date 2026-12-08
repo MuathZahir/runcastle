@@ -83,3 +83,15 @@ Tests: tier-1 static markup tests for the row, epic head, count and rail in each
 Who builds: the lead alone; it is a small, connected change across a handful of files, so a worker would cost more than it saves.
 
 Left out: the tab title and favicon (a count, not a dot), and any change to what makes a chat need you.
+
+## Review summary
+
+- Shipped: 2026-12-08
+- 7 commits · 20 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The brief said to ask the human whether green dims once seen; the build decided it without them** (observation, low) — open
+- **No scenario reaches an epic offering to complete alone in a project, or an epic whose own chat asks while its features are ready** (observation, low) — open
