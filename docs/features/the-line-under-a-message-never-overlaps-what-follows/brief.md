@@ -42,3 +42,10 @@ Involve me in: Result only
 ## Build notes
 
 - One change, `AgentMessage` in `apps/web/src/components/chat/thread/ChatThread.tsx`. Lead built it alone; no workers. Typecheck and tests could not run here (dependencies not installed in this worktree).
+
+## Review summary
+
+- Shipped: 2026-12-08
+- 3 commits · 2 files
+
+- No review ran
