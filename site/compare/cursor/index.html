@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>runcastle vs Cursor (now Grok Build) — cloud agents, or a process on your machine</title>
+    <meta name="description" content="Cursor, now Grok Build, runs its Cloud Agents in its own cloud. runcastle runs the whole process on your machine: it plans with you, designs in your real app, reviews and hands you a test drive, on the Claude or ChatGPT plan you already pay for." />
+    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
+    <link rel="canonical" href="https://runcastle.dev/compare/cursor/" />
+    <meta name="theme-color" content="#0a0c11" />
+
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://runcastle.dev/compare/cursor/" />
+    <meta property="og:title" content="Cursor&#x27;s agents build in its cloud. runcastle runs the project on your machine." />
+    <meta property="og:description" content="Cursor, now Grok Build, runs its Cloud Agents in its own cloud. runcastle runs the whole process on your machine: it plans with you, designs in your real app, reviews and hands you a test drive, on the Claude or ChatGPT plan you already pay for." />
+    <meta property="og:image" content="https://runcastle.dev/assets/og.png" />
+    <meta property="og:image:width" content="2324" />
+    <meta property="og:image:height" content="1160" />
+    <meta property="og:image:alt" content="runcastle, the software development engine." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Cursor&#x27;s agents build in its cloud. runcastle runs the project on your machine." />
+    <meta name="twitter:description" content="Cursor, now Grok Build, runs its Cloud Agents in its own cloud. runcastle runs the whole process on your machine: it plans with you, designs in your real app, reviews and hands you a test drive, on the Claude or ChatGPT plan you already pay for." />
+
+    <link rel="preload" as="font" type="font/woff2" crossorigin
+      href="/assets/fonts/geist-latin-wght-normal.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin
+      href="/assets/fonts/geist-mono-latin-wght-normal.woff2" />
+    <!-- The ?v= stamps make browsers refetch after a change; an old cached
+         content.css would draw the posts unstyled. Bump both together. -->
+    <link rel="stylesheet" href="/styles.css?v=20261106" />
+    <link rel="stylesheet" href="/content.css?v=20261106" />
+
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BlogPosting",
+  "headline": "Cursor's agents build in its cloud. runcastle runs the project on your machine.",
+  "description": "Cursor, now Grok Build, runs its Cloud Agents in its own cloud. runcastle runs the whole process on your machine: it plans with you, designs in your real app, reviews and hands you a test drive, on the Claude or ChatGPT plan you already pay for.",
+  "url": "https://runcastle.dev/compare/cursor/",
+  "mainEntityOfPage": "https://runcastle.dev/compare/cursor/",
+  "datePublished": "2026-12-06",
+  "dateModified": "2026-12-06",
+  "author": {
+    "@type": "Person",
+    "name": "Muath Zahir",
+    "url": "https://x.com/ZaherMuath"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "runcastle",
+    "url": "https://runcastle.dev/"
+  }
+}
+    </script>
+  </head>
+  <body>
+    <a class="sr-only" href="#main">Skip to content</a>
+
+    <header class="nav" id="nav">
+      <div class="nav-inner">
+        <a class="brand" href="/" aria-label="runcastle home">
+          <svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" fill="currentColor"
+              d="M4 29 V6 H10 V11 H13 V6 H19 V11 H22 V6 H28 V29 H4 Z M12.5 15 L21.5 20 L12.5 25 Z" />
+          </svg>
+          <span>runcastle</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Sections">
+          <a href="/#pipeline">How it works</a>
+          <a href="/docs/">Docs</a>
+          <a href="/compare/">Compare</a>
+        </nav>
+
+        <div class="nav-right">
+          <a class="nav-gh" href="https://github.com/MuathZahir/runcastle" rel="noopener" target="_blank">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.37.5 0 5.87 0 12.5c0 5.3 3.44 9.8 8.21 11.39.6.11.82-.26.82-.58v-2.03c-3.34.73-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.08-.73.08-.73 1.2.08 1.84 1.24 1.84 1.24 1.07 1.83 2.81 1.3 3.5.99.11-.78.42-1.3.76-1.6-2.67-.3-5.47-1.34-5.47-5.96 0-1.32.47-2.4 1.24-3.24-.13-.3-.54-1.52.12-3.18 0 0 1.01-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.66.25 2.88.12 3.18.77.84 1.24 1.92 1.24 3.24 0 4.63-2.81 5.65-5.49 5.95.43.37.81 1.1.81 2.22v3.29c0 .32.21.7.83.58A11.99 11.99 0 0 0 24 12.5C24 5.87 18.63.5 12 .5Z" />
+            </svg>
+            GitHub
+          </a>
+          <a class="lp-btn lp-btn-primary" href="/#install">Get started</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="main">
+      <article class="article post">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">runcastle</a><span class="crumbs-sep" aria-hidden="true">/</span>
+          <a href="/compare/">Compare</a><span class="crumbs-sep" aria-hidden="true">/</span>
+          <span aria-current="page">vs Cursor</span>
+        </nav>
+        <h1>Cursor's agents build in its cloud. runcastle runs the project on your machine.</h1>
+        <p class="byline"><span><a href="https://x.com/ZaherMuath" rel="author noopener" target="_blank">Muath Zahir</a></span><span class="dot"></span><span>Dec 6, 2026</span><span class="dot"></span><span>2 min read</span></p>
+        <p class="article-lede">
+          <a href="https://grok.com/news/cursor-is-now-grok-build">Cursor is now Grok Build</a>, and
+          its background agents are now <a href="https://docs.grok.com/build/agents-window/cloud-agent">Cloud
+          Agents</a>. They're very good at the build: as many as you want, in parallel, in its cloud.
+          The project around them is still yours to run.
+        </p>
+        <p class="pull">Agents don't need more prompts. They need a process.</p>
+
+        <h2>Strong agents, in someone else's cloud</h2>
+        <p>
+          Cloud Agents run in isolated VMs with your repo cloned there. They
+          <a href="https://docs.grok.com/build/agents-window/cloud-agent/capabilities">test their own
+          work</a> in a browser, hand back a pull request with screenshots and videos, and take
+          a message while they run. Even the
+          <a href="https://docs.grok.com/build/agents-window/cloud-agent/self-hosted">self-hosted
+          option</a> keeps the agent loop, inference and planning in Grok Build's cloud. Deciding
+          what to build is still yours.
+        </p>
+        <div class="strip" role="img" aria-label="The software process step by step. Cursor covers plan mode, the build in its cloud, review with Bugbot, the agent's remote desktop and the pull request; the idea and design in your app are left to you. runcastle runs every step and asks you only as much as you choose, then you merge.">
+          <div class="strip-row"><span class="strip-who">Cursor</span><span class="strip-step is-you">Idea<small>you</small></span><span class="strip-step is-on">Plan<small>plan mode</small></span><span class="strip-step is-you">Design<small>you</small></span><span class="strip-step is-on">Build<small>cloud agents</small></span><span class="strip-step is-on">Review<small>Bugbot</small></span><span class="strip-step is-on">Test drive<small>its desktop</small></span><span class="strip-step is-on">Merge<small>PR</small></span></div>
+          <div class="strip-row"><span class="strip-who">runcastle</span><span class="strip-step is-rc">Idea<small>orchestrator</small></span><span class="strip-step is-rc">Plan<small>you decide</small></span><span class="strip-step is-rc">Design<small>in your app</small></span><span class="strip-step is-rc">Build<small>workers</small></span><span class="strip-step is-rc">Review<small>walkthrough</small></span><span class="strip-step is-rc">Test drive<small>one click</small></span><span class="strip-step is-rc">Merge<small>you click</small></span></div>
+          <p class="strip-key">Dashed: not in Cursor's documented flow, so it's on you. Lit: runcastle does it.</p>
+        </div>
+
+        <h2>runcastle runs the project, on your machine</h2>
+        <p>
+          You bring an idea. A feature's agent talks it through with you, asking only as much as
+          you set with "Involve me in", and its questions wait for you while it keeps working. It
+          designs new screens in your real running app before anything is built, then builds with
+          <a href="/docs/features/">workers</a> in the feature's folder, on your machine.
+        </p>
+        <figure class="post-figure">
+          <img src="/assets/posts/build.webp" width="1840" height="1150" loading="lazy" alt="A feature building: its agent has started two workers, Tag chips on GPT and Tag filter on Claude, both working, and the sidebar shows them under the feature." />
+          <figcaption>Workers build on the feature's branch, each on the model picked for it, Claude or GPT.</figcaption>
+        </figure>
+
+        <h2>Then one click to test drive</h2>
+        <p>
+          When a change you can see is built, a review agent boots the branch, clicks through the
+          feature and records a walkthrough, and the feature's agent fixes what it found. Then one
+          click opens a test drive of your branch, already in the state worth checking.
+        </p>
+        <figure class="post-figure">
+          <img src="/assets/posts/drive.webp" width="1840" height="1150" loading="lazy" alt="A test drive: the app running inside runcastle, with the notes taken on it beside it." />
+          <figcaption>The test drive: your branch, running, one click from the feature.</figcaption>
+        </figure>
+
+        <h2>And no new plan</h2>
+        <p>
+          Cloud Agents need Grok Build's <a href="https://grok.com/pricing">Premium plan</a>, $30 a
+          month, or higher. runcastle is free and drives Claude Code or Codex on the subscription
+          you already pay for. <a href="https://github.com/MuathZahir/runcastle/tree/main/docs/features">300+ of runcastle's own features</a> were built that way.
+        </p>
+
+        <div class="facts">
+          <div class="table-scroll"><table><thead><tr><th></th><th>Cursor</th><th>runcastle</th></tr></thead><tbody>
+            <tr><td>Where agents run</td><td>VMs in its cloud, or your machine with the agent loop in its cloud</td><td>Your machine</td></tr>
+            <tr><td>Parallel work</td><td>As many agents as you want</td><td>A feature's agent and its workers</td></tr>
+            <tr><td>Plans</td><td>Plan mode asks clarifying questions</td><td>A brief with your decisions; "Involve me in" sets how many</td></tr>
+            <tr><td>Designs in your app first</td><td>Not in its docs</td><td>Before anything is built</td></tr>
+            <tr><td>Checks its work</td><td>Screenshots and videos on the PR; Bugbot</td><td>A review that drives the app and records a walkthrough</td></tr>
+            <tr><td>Test drive</td><td>The agent's remote desktop</td><td>One click, in the state worth checking</td></tr>
+            <tr><td>Price</td><td>Premium ($30 a month) or higher</td><td>Free, on your Claude or ChatGPT plan</td></tr>
+          </tbody></table></div>
+          <p class="facts-src">Checked Dec 6, 2026 against <a href="https://grok.com/news/cursor-is-now-grok-build">the Grok Build announcement</a>, <a href="https://docs.grok.com/build/agents-window/cloud-agent">the Cloud Agents docs</a>, <a href="https://docs.grok.com/build/agents-window/cloud-agent/self-hosted">self-hosted machines</a>, <a href="https://docs.grok.com/build/agents-window/agent/plan-mode">Plan Mode</a>, <a href="https://docs.grok.com/build/agents-window/bugbot">Bugbot</a> and <a href="https://grok.com/pricing">its pricing</a>.</p>
+        </div>
+
+        <div class="post-cta">
+          <p>Bring your next feature. Choose how much it asks you.</p>
+          <pre><code><span class="pre-prompt">$ </span>curl -fsSL https://runcastle.dev/install.sh | bash   <span class="pre-comment"># macOS, Linux</span>
+<span class="pre-prompt">&gt; </span>irm https://runcastle.dev/install.ps1 | iex          <span class="pre-comment"># Windows</span></code></pre>
+          <a class="lp-btn lp-btn-primary" href="/docs/">Read the docs</a>
+        </div>
+        <div class="next"><a href="/compare/claude-code-or-codex/"><span class="next-k">Next</span><span class="next-t">Claude Code or Codex on their own</span></a><a href="/compare/conductor/"><span class="next-k">Or</span><span class="next-t">vs Conductor</span></a></div>
+      </article>
+    </main>
+
+    <footer class="footer">
+      <div class="wrap footer-inner">
+        <a class="brand" href="/" aria-label="runcastle home">
+          <svg width="18" height="18" viewBox="0 0 32 32" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" fill="currentColor"
+              d="M4 29 V6 H10 V11 H13 V6 H19 V11 H22 V6 H28 V29 H4 Z M12.5 15 L21.5 20 L12.5 25 Z" />
+          </svg>
+          <span>runcastle</span>
+        </a>
+        <nav class="footer-links" aria-label="Project links">
+          <a href="/docs/">Docs</a>
+          <a href="/compare/">Compare</a>
+          <a href="https://github.com/MuathZahir/runcastle" rel="noopener" target="_blank">GitHub</a>
+          <a href="https://www.npmjs.com/package/runcastle" rel="noopener" target="_blank">npm</a>
+          <a href="https://github.com/MuathZahir/runcastle/issues" rel="noopener" target="_blank">Issues</a>
+          <a href="https://github.com/MuathZahir/runcastle/blob/main/LICENSE" rel="noopener"
+            target="_blank">FSL-1.1</a>
+          <a href="https://x.com/ZaherMuath" rel="noopener" target="_blank">@ZaherMuath</a>
+        </nav>
+        <span class="footer-meta">Built with runcastle</span>
+      </div>
+    </footer>
+
+  </body>
+</html>

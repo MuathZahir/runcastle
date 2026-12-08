@@ -1,0 +1,15 @@
+{
+  // The composing step's React code (remotion/). The recorder itself (record.mjs, clips/) is plain JavaScript.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "include": ["remotion"]
+}

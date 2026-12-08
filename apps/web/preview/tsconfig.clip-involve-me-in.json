@@ -1,0 +1,19 @@
+{
+  // Typechecks the Involve me in clip's filming page (clip-involve-me-in.tsx): apps/web's own tsconfig
+  // covers src and test only. Run: bunx tsc --noEmit -p preview/tsconfig.clip-involve-me-in.json
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@runcastle/server": ["../../../packages/server/src/trpc/router.ts"],
+      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"],
+      // The shared preview helpers live outside apps/web: point their imports here.
+      "react": ["../node_modules/@types/react"],
+      "react/jsx-runtime": ["../node_modules/@types/react/jsx-runtime"],
+      "@runcastle/core": ["../node_modules/@runcastle/core"]
+    }
+  },
+  "include": ["./clip-involve-me-in.tsx", "./clip-involve-me-in-data.ts", "./clip-renewal-data.ts", "./clip-questions-stream.ts"]
+}

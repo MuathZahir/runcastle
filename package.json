@@ -19,6 +19,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "deploy:worker": "bun run --filter '@runcastle/ping' deploy",
+    "ping:stats": "bun run scripts/ping-stats.ts",
     "release": "bun run scripts/release.ts",
     "install:local": "bun run scripts/install-local.ts"
   },
