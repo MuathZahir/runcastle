@@ -5,7 +5,7 @@
  * and the corner "Design · states" panel are made up here.
  * Run by the feature's design server: `bun .runcastle/ping-design-server.ts`.
  */
-import { buildReport, shiftDay, type PingRow } from '../scripts/ping-stats.ts'
+import { buildReport, shiftDay, type PingRow } from '../services/ping/src/stats.ts'
 import { renderDashboard, renderSignIn, type DashboardData, type SignInState } from '../services/ping/src/admin-page.ts'
 
 const port = Number(process.env.RUNCASTLE_DESIGN_PORT ?? 4601)
@@ -70,37 +70,11 @@ function earlyRows(): PingRow[] {
   return [p('a', 3), p('a', 2), p('a', 0), p('b', 3, 'win32'), p('c', 2, 'linux', '0.31.1'), p('c', 1, 'linux'), p('d', 1), p('e', 0, 'win32')]
 }
 
-/** Installs that pinged on each of the last `n` days. */
-function activePerDay(rows: PingRow[], n: number) {
-  const by = new Map<string, Set<string>>()
-  for (const r of rows) (by.get(r.day) ?? by.set(r.day, new Set()).get(r.day)!).add(r.install_id)
-  return Array.from({ length: n }, (_, i) => {
-    const day = shiftDay(TODAY, i - n + 1)
-    return { day, count: by.get(day)?.size ?? 0 }
-  })
-}
-
-function newPerDay(rows: PingRow[], n: number) {
-  const first = new Map<string, string>()
-  for (const r of rows) {
-    const f = first.get(r.install_id)
-    if (!f || r.day < f) first.set(r.install_id, r.day)
-  }
-  const by = new Map<string, number>()
-  for (const d of first.values()) by.set(d, (by.get(d) ?? 0) + 1)
-  return Array.from({ length: n }, (_, i) => {
-    const day = shiftDay(TODAY, i - n + 1)
-    return { day, count: by.get(day) ?? 0 }
-  })
-}
-
 const SAMPLES: Record<string, PingRow[]> = { full: fullRows(), early: earlyRows(), empty: [] }
 
 /** Approved: 30 days of charts, with the actives chart. */
 function dashboard(state: string): DashboardData {
-  const rows = SAMPLES[state] ?? SAMPLES.full!
-  const report = buildReport(rows, TODAY)
-  return { ...report, newPerDay: newPerDay(rows, 30), activePerDay: activePerDay(rows, 30) }
+  return buildReport(SAMPLES[state] ?? SAMPLES.full!, TODAY, 30)
 }
 
 const SIGN_IN: Record<string, SignInState> = {

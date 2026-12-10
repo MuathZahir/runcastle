@@ -1,102 +1,16 @@
 // Install and retention report from the usage pings. Read-only: runs one
 // SELECT against the remote D1 table through wrangler and prints a terminal
-// report. Run it with `bun run ping:stats`. The maths is in `buildReport` /
-// `formatReport` so it is tested against fake rows (services/ping/test).
+// report. Run it with `bun run ping:stats`. The maths is in `buildReport`
+// (services/ping/src/stats.ts, shared with the admin dashboard) and
+// `formatReport`, so it is tested against fake rows (services/ping/test).
 import { existsSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export interface PingRow {
-  install_id: string
-  day: string // YYYY-MM-DD, UTC
-  version: string
-  platform: string
-}
+import { buildReport, type PingRow, type Report } from '../services/ping/src/stats.ts'
 
-export interface Report {
-  today: string
-  installs: number
-  active: { today: number; d7: number; d30: number }
-  newPerDay: { day: string; count: number }[]
-  retention: {
-    d1: { eligible: number; returned: number }
-    d7: { eligible: number; returned: number }
-  }
-  platforms: { name: string; count: number }[]
-  versions: { name: string; count: number }[]
-}
-
-const DAY_MS = 86_400_000
-
-/** `day` shifted by `delta` days (days are plain UTC dates, so no zones). */
-export function shiftDay(day: string, delta: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + delta * DAY_MS).toISOString().slice(0, 10)
-}
-
-function tally(values: string[]): { name: string; count: number }[] {
-  const counts = new Map<string, number>()
-  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1)
-  return [...counts]
-    .map(([name, count]) => ({ name, count }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
-}
-
-export function buildReport(rows: PingRow[], today: string): Report {
-  const perInstall = new Map<string, PingRow[]>()
-  for (const r of rows) {
-    const list = perInstall.get(r.install_id)
-    if (list) list.push(r)
-    else perInstall.set(r.install_id, [r])
-  }
-
-  const cut7 = shiftDay(today, -6) // "over 7 days" = today and the 6 before
-  const cut30 = shiftDay(today, -29)
-  const active = { today: 0, d7: 0, d30: 0 }
-  const newByDay = new Map<string, number>()
-  const retention = { d1: { eligible: 0, returned: 0 }, d7: { eligible: 0, returned: 0 } }
-  const recentPlatforms: string[] = []
-  const recentVersions: string[] = []
-
-  for (const days of perInstall.values()) {
-    days.sort((a, b) => a.day.localeCompare(b.day))
-    const first = days[0]!.day
-    const last = days[days.length - 1]!
-    newByDay.set(first, (newByDay.get(first) ?? 0) + 1)
-    if (last.day === today) active.today++
-    if (last.day >= cut7) active.d7++
-    if (last.day >= cut30) {
-      active.d30++
-      // Split by each active install's newest ping.
-      recentPlatforms.push(last.platform)
-      recentVersions.push(last.version)
-    }
-    const returned = days.length > 1
-    if (first <= shiftDay(today, -1)) {
-      retention.d1.eligible++
-      if (returned) retention.d1.returned++
-    }
-    if (first <= shiftDay(today, -7)) {
-      retention.d7.eligible++
-      if (returned) retention.d7.returned++
-    }
-  }
-
-  const newPerDay: Report['newPerDay'] = []
-  for (let i = 13; i >= 0; i--) {
-    const day = shiftDay(today, -i)
-    newPerDay.push({ day, count: newByDay.get(day) ?? 0 })
-  }
-
-  return {
-    today,
-    installs: perInstall.size,
-    active,
-    newPerDay,
-    retention,
-    platforms: tally(recentPlatforms),
-    versions: tally(recentVersions).slice(0, 5),
-  }
-}
+// The maths lives with the Worker so the admin dashboard shares it.
+export { buildReport, shiftDay, type PingRow, type Report } from '../services/ping/src/stats.ts'
 
 const pct = (n: number, d: number) => (d === 0 ? 'n/a' : `${Math.round((n / d) * 100)}%`)
 

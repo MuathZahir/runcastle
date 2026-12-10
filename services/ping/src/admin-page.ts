@@ -7,30 +7,14 @@
  * fonts, no images. The charts are inline SVG drawn here.
  */
 
-export interface Count {
-  name: string
-  count: number
-}
+import type { DayCount, Report } from './stats'
 
-export interface DayCount {
-  day: string // YYYY-MM-DD, UTC
-  count: number
-}
+type Count = Report['platforms'][number]
 
-/** The numbers the dashboard shows. Its fields match the terminal report's. */
-export interface DashboardData {
-  today: string
-  installs: number
-  active: { today: number; d7: number; d30: number }
-  newPerDay: DayCount[]
+/** The numbers the dashboard shows: the terminal report's, with the actives chart optional. */
+export type DashboardData = Omit<Report, 'activePerDay'> & {
   /** Installs that pinged on each day; null hides the chart. */
   activePerDay: DayCount[] | null
-  retention: {
-    d1: { eligible: number; returned: number }
-    d7: { eligible: number; returned: number }
-  }
-  platforms: Count[]
-  versions: Count[]
 }
 
 export type SignInState =

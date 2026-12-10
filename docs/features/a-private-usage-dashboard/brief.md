@@ -101,7 +101,7 @@ Confirmed: the human approved the design with chart range = 30 days, actives cha
 
 **Shared maths.** The pure part of `scripts/ping-stats.ts` (`buildReport`, `shiftDay`, the row and report types) moves into a Worker-safe module under `services/ping/src/`, and the terminal script imports it from there, so both read the same definitions. `buildReport` gains an optional chart length (the terminal keeps 14 days, the page asks for 30) and the actives-per-day series. The terminal's output stays byte-for-byte the same; the existing stats tests prove it.
 
-**The lock.** The password is the Worker secret `ADMIN_PASSWORD`. No secret means every request gets the "Not set up yet" page. The password check hashes both sides and compares them in constant time. A correct password sets a cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, path `/admin`, one year, renewed on each visit) holding an expiry signed with a key derived from the password, so changing the password signs every device out. Wrong guesses go to the new `admin_attempts` table (`services/ping/admin-schema.sql`), keyed by a SHA-256 of the caller's address; old rows are deleted as new ones are written. The password is never logged or echoed.
+**The lock.** The password is the Worker secret `ADMIN_PASSWORD`. No secret means every request gets the "Not set up yet" page. The password check hashes both sides and compares them in constant time. A correct password sets a cookie (`HttpOnly`, `Secure`, `SameSite=Lax`, so a link opened from a chat app still finds it, path `/admin`, one year, renewed on each visit) holding an expiry signed with a key derived from the password, so changing the password signs every device out. Wrong guesses go to the new `admin_attempts` table (`services/ping/admin-schema.sql`), keyed by a SHA-256 of the caller's address; old rows are deleted as new ones are written. The password is never logged or echoed.
 
 **Reading D1.** The page reads every row of `pings` on each load, as the terminal report does. At today's scale that is a few thousand rows a load, well inside D1's free reads; a note in the code says where to aggregate in SQL if it ever grows.
 
@@ -109,6 +109,6 @@ Confirmed: the human approved the design with chart range = 30 days, actives cha
 
 **Docs.** A dashboard section in `services/ping/README.md` (the address, setting the secret, creating the attempts table, deploying, the Windows wrangler note), replacing its "There is no dashboard" line. The closing message gives the human the exact commands.
 
-**Who builds it.** The lead alone: one Worker, a few hundred lines, then one `drive` review run against `wrangler dev` with fake rows.
+**Who builds it.** The lead alone: one Worker, a few hundred lines. The review reads the diff (`gates`): `wrangler dev` started on this machine but never answered a request, even on `/ping`, so a drive of the Worker could not run here. The page itself is the approved template, and the tests render it through the Worker's real handler.
 
 **Left out.** Deploying, setting the real password, and anything on the Cloudflare account (the human's). The `services/ping` package is not in the root typecheck today; parked as its own backlog feature rather than fixed here.

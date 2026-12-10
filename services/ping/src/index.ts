@@ -1,6 +1,7 @@
 /**
  * runcastle's usage-signal endpoint — a Cloudflare Worker behind
- * `ping.runcastle.dev` serving exactly one route: `POST /ping`.
+ * `ping.runcastle.dev` serving `POST /ping`, plus the owner's private usage
+ * dashboard under `/admin` (admin.ts).
  *
  * Every runcastle server posts `{ installId, version, platform }` once at boot.
  * The Worker upserts one row per install per day into D1, so repeat boots
@@ -15,12 +16,15 @@
  * the client treats any non-2xx as "walk the fallback ladder" (npm direct, then
  * a silent "no update").
  *
- * No auth: it is a public counter with nothing to steal.
+ * No auth on `/ping`: it is a public counter with nothing to steal.
  */
+import { handleAdmin } from './admin'
 
 export interface Env {
   /** D1 binding declared in wrangler.jsonc. */
   DB: D1Database
+  /** Worker secret locking `/admin`; unset, the dashboard refuses everyone. */
+  ADMIN_PASSWORD?: string
 }
 
 /** npm's dist-tag manifest for the published package. */
@@ -90,6 +94,7 @@ async function fetchLatestVersion(): Promise<string | null> {
 const worker = {
   async fetch(request: Request, env: Env): Promise<Response> {
     const { pathname } = new URL(request.url)
+    if (pathname === '/admin' || pathname.startsWith('/admin/')) return handleAdmin(request, env)
     if (pathname !== '/ping') return new Response('not found', { status: 404 })
     if (request.method !== 'POST') return new Response('method not allowed', { status: 405 })
 
