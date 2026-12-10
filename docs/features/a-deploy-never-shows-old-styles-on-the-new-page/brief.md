@@ -42,3 +42,14 @@ Check first: none.
 
 - `scripts/stamp-site.mjs` writes the versions; `scripts/stamp-site.test.ts` fails when one is stale. Both sit outside `site/` so they are not published.
 - The next canvas port keeps the stamps: `scripts/port-landing.mjs` runs the stamp script itself. The only edit to the generated `index.html` is the two `?v=` values.
+
+## Review summary
+
+- Shipped: 2026-12-10
+- 3 commits · 17 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **Compare pages still tell editors to bump the ?v= stamps by hand** (defect, low) — fixed: b9fdb495: the comment on all six compare pages now says scripts/stamp-site.mjs writes the versions.
