@@ -31,3 +31,14 @@ This feature makes that mismatch impossible: after a deploy, a returning visitor
 Nothing waits on it and it waits on nothing.
 
 Involve me in: Nothing
+
+## Decisions
+
+- **Decided without you.** Each CSS and JS link carries a version taken from the file's contents (`landing.css?v=<hash>`). The other way, a no-cache rule in `site/_headers`, does not work: Pages already sends `max-age=0`, and the runcastle.dev zone raises it to 4 hours.
+
+Check first: none.
+
+## Build notes
+
+- `scripts/stamp-site.mjs` writes the versions; `scripts/stamp-site.test.ts` fails when one is stale. Both sit outside `site/` so they are not published.
+- The next canvas port keeps the stamps: `scripts/port-landing.mjs` runs the stamp script itself. The only edit to the generated `index.html` is the two `?v=` values.
