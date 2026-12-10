@@ -112,3 +112,17 @@ Confirmed: the human approved the design with chart range = 30 days, actives cha
 **Who builds it.** The lead alone: one Worker, a few hundred lines. The review reads the diff (`gates`): `wrangler dev` started on this machine but never answered a request, even on `/ping`, so a drive of the Worker could not run here. The page itself is the approved template, and the tests render it through the Worker's real handler.
 
 **Left out.** Deploying, setting the real password, and anything on the Cloudflare account (the human's). The `services/ping` package is not in the root typecheck today; parked as its own backlog feature rather than fixed here.
+
+## Review summary
+
+- Shipped: 2026-12-10
+- 7 commits · 10 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **No test proves the dashboard escapes version and platform names, which anyone can write through /ping** (defect, low) — fixed: 12ef70b8 adds a test rendering script and img tags as platform and version names and checks they come out escaped.
+- **Parallel sign-in attempts can get past the five-guess limit; the README states the limit as absolute** (observation, low) — open
+- **Day-7 retention counts any return at all, so it barely differs from day-1 (as briefed, but weak for "whether they stay")** (observation, low) — open
+- **Without the attempts table, the whole sign-in page returns 503, not just the sign-in; the README says only sign-in fails** (observation, low) — open
