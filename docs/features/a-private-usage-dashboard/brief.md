@@ -42,7 +42,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 6, 8, 5
+Check first: 8
 
 ### 1. What it shows
 **Decision:** "Only what is collected today." Total installs; actives today, over 7 days and over 30 days; new installs per day as a chart over time; day-1 and day-7 retention; the split by platform and by version. Nothing new is measured.
@@ -63,12 +63,12 @@ Check first: 6, 8, 5
 ### 5. The new-installs chart covers 30 days
 **Decision:** One bar per day for the last 30 days, oldest on the left, today on the right. The terminal report keeps its 14 days.
 **Why:** 30 days shows a launch or a post and what came after it, and still fits a phone. Chosen over 14 days (the terminal's) and 90 days (bars too thin on a phone). The design's Tweaks menu switches 14 / 30 / 90 so you can see each.
-**Decided without you.**
+Confirmed: the human approved the design with chart range = 30 days, actives chart = on.
 
 ### 6. A second chart: actives per day
 **Decision:** Under the new-installs chart, a chart of how many installs pinged on each day, over the same days. It is worked out from the same rows; nothing new is collected.
 **Why:** "Whether they stay" is easier to see as a line over time than as three numbers. Chosen over showing actives only as the today / 7-day / 30-day figures. It is a new figure the terminal report does not print, which is why it is first to check. The design's Tweaks menu turns it off.
-**Decided without you.**
+Confirmed: the human approved the design with chart range = 30 days, actives chart = on.
 
 ### 7. How you see the design
 **Decision:** The design is the real page template the Worker will serve, shown beside the chat with sample numbers by a small local server. No Cloudflare login needed.
