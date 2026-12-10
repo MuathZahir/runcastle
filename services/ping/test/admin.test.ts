@@ -235,6 +235,16 @@ describe('the numbers', () => {
   })
 })
 
+describe('names anyone can write through /ping', () => {
+  it('are escaped on the dashboard', () => {
+    const evil = '<script>alert(1)</script>'
+    const page = renderDashboard(buildReport([row('x', '2026-12-10', evil, `"><img src=x>${evil}`)], '2026-12-10', 30))
+    expect(page).not.toContain('<script>')
+    expect(page).not.toContain('<img')
+    expect(page).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+  })
+})
+
 describe('buildReport’s chart series', () => {
   it('keeps 14 days by default and counts actives per day', () => {
     const r14 = buildReport(ROWS, '2026-12-10')

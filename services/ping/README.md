@@ -86,7 +86,9 @@ not exactly day 1 or day 7.
 installs. It is locked with one password, kept as the Worker secret
 `ADMIN_PASSWORD`, never in the repo. A browser that signs in stays signed in for
 a year, renewed on each visit; changing the password signs every device out.
-Five wrong guesses in 15 minutes from one network make that network wait.
+About five wrong guesses in 15 minutes from one network make that network wait
+(guesses sent at the same instant can slip a few past the count; the lock guards
+against casual snooping, not a determined attacker).
 
 Until the secret is set, the page refuses everyone with "Not set up yet".
 
@@ -109,8 +111,8 @@ One-time setup, from `services/ping/` (on Windows use
 3. Deploy from the repo root: `bun run deploy:worker`.
 
 To change the password, run step 2 again; it takes effect at once, without a
-deploy. Without the table from step 1, sign-in answers "temporarily
-unavailable" rather than opening.
+deploy. Without the table from step 1, `/admin` answers "temporarily unavailable" to
+anyone not signed in (the sign-in form included) rather than opening.
 
 ## Tests
 
