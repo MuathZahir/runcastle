@@ -29,7 +29,7 @@ export function formatReport(r: Report): string {
   const { d1, d7 } = r.retention
   out.push(`  day 1: ${pct(d1.returned, d1.eligible)} (${d1.returned} of ${d1.eligible})`)
   out.push(`  day 7: ${pct(d7.returned, d7.eligible)} (${d7.returned} of ${d7.eligible})`)
-  out.push('  Share of installs old enough (first day at least 1 / 7 days ago) that pinged again on any later day.')
+  out.push('  Share of installs old enough (first day at least 1 / 7 days ago) seen again on day 1 / day 7 or later.')
   out.push('')
   const list = (xs: Report['platforms']) =>
     xs.length ? xs.map((x) => `${x.name} ${x.count}`).join(', ') : 'none'
