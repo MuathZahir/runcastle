@@ -20,3 +20,14 @@ Asked whether to make the retention numbers stricter before the epic closes, the
 - `buildReport` in `services/ping/src/stats.ts` now counts day-N as "newest ping on or after first day + N". Day-1 gives the same numbers as before (one row per install per day); only day-7 gets stricter.
 - Definition reworded on the dashboard, the terminal report and the ping README. New test: back on day 2 only, exactly day 7, and last seen day 6.
 - `services/ping` typecheck shows 9 errors from the terminal script and tests, the same 9 as on the base; not this feature's.
+
+## Review summary
+
+- Shipped: 2026-12-10
+- 2 commits · 6 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Dashboard and terminal report change what users see, but the review was set to reading only** (defect, low) — fixed: Looked at both on b5d6494a with sample data (back on day 2 only, back on day 7): the terminal report prints day 1 100% (3 of 3), day 7 50% (1 of 2) with the new definition line, and the dashboard was rendered from the real page code and screenshotted with headless Chrome. It shows the same figures, with the reworded definition under the retention panels.
