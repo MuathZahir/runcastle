@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stampSite } from './stamp-site.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SITE = path.join(HERE, '..', 'site');
@@ -134,4 +135,5 @@ ${tpl.trim()}
 </html>
 `;
 fs.writeFileSync(path.join(SITE, 'index.html'), html);
+stampSite();
 console.log('wrote', ['index.html', 'landing.css', 'landing.js'].map((f) => f + ' ' + fs.statSync(path.join(SITE, f)).size).join(', '));

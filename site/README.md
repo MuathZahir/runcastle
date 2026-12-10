@@ -78,6 +78,21 @@ cd site && npx --yes serve -l 4599   # then open http://localhost:4599
 The docs and comparison pages link their assets from the root (`/styles.css`), so
 serve the `site` directory itself rather than opening the files from disk.
 
+## CSS and JS links carry a version
+
+Every page links its CSS and JS as `file.css?v=<hash of its contents>`.
+`runcastle.dev` tells browsers to keep those files for 4 hours, so without a new
+address a returning visitor gets the new page with the old styles. A `_headers`
+rule does not help: the domain's cache setting overrides a shorter one.
+
+After editing any CSS or JS file here, or re-rendering the docs pictures, run:
+
+```sh
+node scripts/stamp-site.mjs
+```
+
+The landing page port runs it itself, and the tests fail if a link is out of date.
+
 ## Deploy
 
 Published as a **Cloudflare Pages** project (`runcastle-site`, direct upload) on
