@@ -14,3 +14,9 @@ Asked whether to make the retention numbers stricter before the epic closes, the
 **Must not swallow:** any change to what is collected or the `pings` table; a weekly cohort table or any new chart (offer it as backlog if it seems worth it); deploying anything.
 
 **Understood:** the dashboard is merged into the epic's branch but not deployed, so nobody has started reading the old numbers yet. No migration or "old versus new" note is needed.
+
+## Build notes
+
+- `buildReport` in `services/ping/src/stats.ts` now counts day-N as "newest ping on or after first day + N". Day-1 gives the same numbers as before (one row per install per day); only day-7 gets stricter.
+- Definition reworded on the dashboard, the terminal report and the ping README. New test: back on day 2 only, exactly day 7, and last seen day 6.
+- `services/ping` typecheck shows 9 errors from the terminal script and tests, the same 9 as on the base; not this feature's.

@@ -80,14 +80,15 @@ export function buildReport(rows: PingRow[], today: string, days = 14): Report {
       recentPlatforms.push(last.platform)
       recentVersions.push(last.version)
     }
-    const returned = installDays.length > 1
+    // Day-N retention: seen again on day N or later after the first day, so
+    // a single return on day 2 counts for day 1 but not for day 7.
     if (first <= shiftDay(today, -1)) {
       retention.d1.eligible++
-      if (returned) retention.d1.returned++
+      if (last.day >= shiftDay(first, 1)) retention.d1.returned++
     }
     if (first <= shiftDay(today, -7)) {
       retention.d7.eligible++
-      if (returned) retention.d7.returned++
+      if (last.day >= shiftDay(first, 7)) retention.d7.returned++
     }
   }
 

@@ -76,8 +76,9 @@ bun run ping:stats
 
 It only reads: one `SELECT` against the remote database through wrangler, so it
 needs a Cloudflare login (`bun node_modules/wrangler/bin/wrangler.js login`).
-Without one it says wrangler is not logged in. Retention counts any later day,
-not exactly day 1 or day 7.
+Without one it says wrangler is not logged in. Day-N retention counts installs
+seen again on day N or later after their first day, so a single return on day 2
+counts for day 1 but not day 7.
 
 ## Usage dashboard
 
