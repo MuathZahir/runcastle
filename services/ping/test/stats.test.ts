@@ -31,6 +31,16 @@ describe('buildReport', () => {
     expect(r.retention.d1).toEqual({ eligible: 5, returned: 2 }) // a, b, c, e, f; a and b came back
     expect(r.retention.d7).toEqual({ eligible: 3, returned: 1 }) // a, e, f; only a came back
   })
+  it('counts day-7 retention only for returns on day 7 or later', () => {
+    const first = '2026-11-20'
+    const r2 = buildReport([
+      row('early', first), row('early', '2026-11-22'), // back on day 2 only
+      row('day7', first), row('day7', '2026-11-27'), // back on exactly day 7
+      row('day6', first), row('day6', '2026-11-26'), // last seen day 6
+    ], today)
+    expect(r2.retention.d1).toEqual({ eligible: 3, returned: 3 })
+    expect(r2.retention.d7).toEqual({ eligible: 3, returned: 1 })
+  })
   it('splits active installs by newest platform and version', () => {
     expect(r.platforms).toEqual([{ name: 'linux', count: 2 }, { name: 'win32', count: 2 }, { name: 'darwin', count: 1 }])
     expect(r.versions[0]).toEqual({ name: '1.0.0', count: 4 })
@@ -43,7 +53,7 @@ describe('buildReport', () => {
 
 describe('report text', () => {
   it('prints the retention definition', () => {
-    expect(formatReport(buildReport(rows, today))).toMatch(/any later day/)
+    expect(formatReport(buildReport(rows, today))).toMatch(/day 1 \/ day 7 or later/)
   })
 })
 

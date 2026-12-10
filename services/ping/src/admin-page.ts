@@ -322,7 +322,7 @@ ${notice}
   ${retention('Day-1 retention', 1, d.retention.d1)}
   ${retention('Day-7 retention', 7, d.retention.d7)}
 </div>
-<p class="def">Retention counts installs that pinged again on any later day, not exactly day 1 or day 7. Only installs at least 1 or 7 days old count.</p>
+<p class="def">Day-N retention counts installs seen again on day N or later after their first day, so one visit on day 2 counts for day 1 but not day 7. Only installs at least 1 or 7 days old count.</p>
 <div class="grid section">
   <div class="panel"><div class="head"><h2>New installs per day</h2><span class="num">${fmt(newTotal)} in ${days} days</span></div>${barChart(
     d.newPerDay,
