@@ -38,3 +38,14 @@ Every way of opening (the pill, the shortcut, the queue opening itself for a new
 Tested at the hook, in `apps/web/test/question-sheet.test.tsx`. The existing scenario `chat/questions-waiting` reaches the state.
 
 Known on main, not from this feature: two tests in `apps/web/test/thread-every-word.test.tsx` fail, stale since 96ca37a8.
+
+## Review summary
+
+- Shipped: 2026-12-14
+- 2 commits · 3 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- No findings
