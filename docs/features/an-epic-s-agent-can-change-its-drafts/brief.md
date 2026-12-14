@@ -50,3 +50,43 @@ From a read of the code (not settled with the human, check it):
 Nothing must merge before it. Nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 2, 5
+
+### 1. What, who and where
+**Decision:** An epic's agent can edit its own drafts (level, model, effort, title, one-liner, whole brief), set the level for the whole epic, archive and unarchive its own drafts, and add and dismiss project notes. Only the epic's agent, only its own features, through agent tools and the rules it reads. No new screen.
+**Why:** the human agreed to all of it in the epic's chat on 2026-12-14, with "Drafts only, started when I ask" for levels.
+
+### 2. The agent must state that you asked before it touches a started feature's level
+**Decision:** On a started feature the level tool refuses unless the agent passes a mark saying the human asked. The same mark decides "set all": without it, drafts only; with it, started features too.
+**Why:** "set all" needs a way to say which of the two is meant anyway, and a refusal is harder to forget than a sentence in the rules. It is still the agent's word: runcastle cannot check the chat. Chosen over a rule in the skill alone.
+**Decided without you.**
+
+### 3. A renamed draft keeps its address
+**Decision:** A rename changes the title everywhere it shows; the link and the branch name stay as they were at creation.
+**Why:** links already given and features waiting on it keep working. Chosen over deriving a new address from the new title.
+**Decided without you.**
+
+### 4. Adding to a brief stays beside rewriting it
+**Decision:** The agent can still add a dated section to a draft's brief, and can now also replace the whole brief.
+**Why:** an addition keeps what was there and when it was said; a rewrite is for a brief that is wrong. Chosen over one tool that only rewrites.
+**Decided without you.**
+
+### 5. A draft can be archived, and comes back to the backlog
+**Decision:** Runcastle refused to archive any draft until now; that refusal goes. An unarchived draft returns to the backlog, never as a started feature, and no longer marked up next. The app's own menu for a draft still offers only Delete.
+**Why:** archiving drafts was agreed, and it could not work with the old refusal. Dropping "up next" means nothing starts by itself on being brought back. Chosen over remembering the mark. An Archive item in the app's menu is a new control for the human, which the brief keeps out.
+**Decided without you.**
+
+## Build notes
+
+Four new orchestrator tools, beside the existing ones: `edit_draft` (title, one-liner, brief, model, effort), `set_involvement` (one feature, or the whole epic when no slug is given), `archive_draft` (and back), `add_project_note`. Dismissing goes through `triage_project_note` with the outcome `dismissed`, which then does what the human's Dismiss does. All ownership goes through the one rule in `epic-acts.ts`.
+
+A draft is told from a started feature, once archived, by having no base branch: one is set only when the branch is cut. An "Involve me in: …" line runcastle wrote into a draft's brief follows a level change, so the brief never contradicts the level. A started feature's lead hears a level change the same way as today, worded as the human's through the epic's chat. The chat's features card gains words for the new actions.
+
+Tested at the tool functions against a real database, as the other acting tools are.
+
+Left out: everything under "Must not swallow".
+
+**For the epic to put in charter decision 18** (only it writes `CONTEXT.md`): after "edits a brief before it starts", say "changes its own drafts (title, one-liner, brief, level, model, effort), archives and unarchives them, changes a started feature's level only when the human asks, adds and dismisses project notes".
