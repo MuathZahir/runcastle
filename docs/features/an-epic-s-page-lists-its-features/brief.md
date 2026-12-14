@@ -43,7 +43,9 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 5, 7, 8, 10.
+Check first: 5, 7, 8, 10, 12.
+
+The first design was turned down by the human (2026-12-14): "This looks SO bad.. It's so plain, so much text, where's the \"show more\", why are we showing everything, it's such a simple minded design". 8, 9 and 12 are the answer to that.
 
 ### 1. A features panel on the epic's page
 **Decision:** The epic's page gets a short list of its features, grouped as in progress, parked, then shipped. Each row is a link to that feature.
@@ -74,14 +76,14 @@ Check first: 5, 7, 8, 10.
 **Why:** It keeps your three groups while losing nothing. The main alternative is a fourth, archived group.
 **Decided without you.**
 
-### 8. A long shipped list shows the newest eight
-**Decision:** Shipped features are listed newest first. Eight show, and "Show 18 more" opens the rest in place.
-**Why:** Finding an old feature is the point, so the whole list stays one click away without leaving the epic. The main alternative is a link to All features.
+### 8. Parked and Shipped start folded
+**Decision:** What is in progress is always in full. Parked and Shipped are one line each, with their count, until you open them; with nothing in progress, the first one that has features starts open. Shipped opens on its newest five. "Show 10 more" brings ten at a time, and "Show less" goes back.
+**Why:** You asked why everything is shown. The panel now opens on what is moving, and the rest is one click away.
 **Decided without you.**
 
-### 9. One quiet line per feature
-**Decision:** A row is the title, with its state in a few words at the right and the sidebar's own dot: needs you, ready to test, working, idle, or what it waits for. Shipped rows say how long ago. A plain parked row says nothing more, and rows have no "…" menu.
-**Why:** The list is for finding a feature. Acting on it happens on its own page.
+### 9. Marks instead of words
+**Decision:** The panel opens with how far the epic is: "22 of 30 shipped", and one small mark per feature, on the epic's own colour. A row is a mark and a title. Only a feature that needs you, or one that cannot start, has a second line saying why; every other state is its mark, with the words on hover. Shipped rows hang on a line under "This week", "Last week" or the month, so no row repeats a date. Rows have no "…" menu.
+**Why:** You found the first version plain and full of text.
 **Decided without you.**
 
 ### 10. Follow-ups that only came from this epic wait for the backlog feature
@@ -94,6 +96,11 @@ Check first: 5, 7, 8, 10.
 **Why:** It is how the phone already opens every other side view.
 **Decided without you.**
 
+### 12. A find field
+**Decision:** From eight features up, the panel has a "Find a feature" field that looks through the titles of this epic's three groups, folded ones included.
+**Why:** With Shipped folded, finding an old feature must not mean opening and reading the list. It is not the app's search, which belongs to "Search finds epics". The main alternative is leaving it out.
+**Decided without you.**
+
 ## Build notes
 
 - The design is built as the real screen, uncommitted until the human approves it. Its sample page is `apps/web/preview/epic-features.html`.
@@ -102,5 +109,5 @@ Check first: 5, 7, 8, 10.
 - The epic page's panel sits beside the chat from 960px of content, where a feature's panel needs 1100px, since it starts narrower. Only a close made while there is room beside the chat is remembered.
 - The Notes tab loses its doubled side padding, which was cramped at a third of the page.
 - Left to build after approval: tests and a scenario, the DESIGN.md line saying nothing else opens the panel, and the review.
-- Tests to write: the grouping and row words (usage limit, up next, blocked, archived), the panel's open and remembered-closed rules including the drive and a New chat, the narrow window, and the phone's list. The scenario needs one epic with all three groups and a long shipped list, plus a completed one.
+- Tests to write: the grouping, the row marks and notes (usage limit, up next, blocked, archived), the date headings, the folds, Show more and less, the find field, the panel's open and remembered-closed rules including the drive and a New chat, the narrow window, and the phone's list. The scenario needs one epic with all three groups and a long shipped list, plus a completed one.
 - Already failing on the base: two tests in `thread-every-word.test.tsx`, about the chat's Copy button. Not this feature's.
