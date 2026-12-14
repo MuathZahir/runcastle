@@ -32,7 +32,7 @@ import { FeatureCrash, Workspace } from './Workspace'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ProjectWorkspace } from './ProjectWorkspace'
 import { AllFeaturesView } from './project/AllFeaturesView'
-import { CommandPalette } from './lazy'
+import { CommandPalette, preloadCommandPalette } from './lazy'
 import { NoteCapture } from './NoteCapture'
 import { OpenSettingsProvider } from './settings/MessageWithSettingsLink'
 import { SettingsDialog } from './settings/SettingsDialog'
@@ -116,6 +116,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // The frame's sidebar state is app-wide (Frame.tsx); the palette toggles it.
   const frame = useFrame()
   const list = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  // The project's chats, for search's epics: read while it is open, off the list the sidebar polls.
+  const chats = trpc.thread.list.useQuery({ projectId }, { enabled: ws.cmdkOpen, refetchInterval: useLivePoll() }).data
   // The project conversation, polled once here and read by the pinned rail row,
   // the project workspace and both "talk it through" doors.
   const talk = useProjectTalk(projectId)
@@ -378,9 +380,19 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     return () => window.removeEventListener('keydown', onKey)
   }, [setCmdk])
 
+  // A phone raises its keyboard only for a field focused as the tap is handled,
+  // so search's code must already be here when its icon is tapped.
+  useEffect(() => {
+    if (phone) preloadCommandPalette()
+  }, [phone])
+
   // A feature's page asked for the thread holding it.
   const [threadRequest, setThreadRequest] = useState<string | null>(null)
   const consumeThreadRequest = useCallback(() => setThreadRequest(null), [])
+  const openChat = (threadId: string) => {
+    setThreadRequest(threadId)
+    ws.selectProject()
+  }
 
   const view = workspaceView(ws)
   // The phone's chat bar Back: nothing open, which on a phone is the list.
@@ -448,10 +460,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           guidance={ws.guidance}
           driving={driving}
           onDriveChange={setDriving}
-          onOpenThread={(threadId) => {
-            setThreadRequest(threadId)
-            ws.selectProject()
-          }}
+          onOpenThread={openChat}
           // Same exit as the sidebar's delete: drop the stale selection, land
           // on the project home.
           onDeleted={() => {
@@ -486,10 +495,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onSelect={openChosen}
             onSelectProject={ws.selectProject}
             onNewChat={newChat}
-            onOpenChat={(threadId) => {
-              setThreadRequest(threadId)
-              ws.selectProject()
-            }}
+            onOpenChat={openChat}
             onOpenConversations={ws.openConversations}
             onOpenAllFeatures={openAllFeatures}
             onOpenNote={jot}
@@ -516,14 +522,15 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         </div>
       </Frame>
 
-      {/* A phone has neither the palette nor Settings: no keyboard to call them,
-          and Settings is the computer's. Mounted only while open, so its code
-          loads the first time it opens (it draws nothing while closed). */}
-      {!phone && ws.cmdkOpen && (
+      {/* Search, over the whole screen on a phone. Mounted only while open, so on
+          a computer its code loads the first time it opens. */}
+      {ws.cmdkOpen && (
         <CommandPalette
           open
           onClose={() => ws.setCmdk(false)}
           features={features ?? []}
+          threads={chats ?? []}
+          onOpenEpic={openChat}
           selectedFeatureId={ws.selectedFeatureId}
           onSelect={openChosen}
           onOpenSettings={() => ws.openSettings()}
@@ -550,6 +557,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         onOpenInbox={openInbox}
       />
 
+      {/* Settings is the computer's: a phone has none. */}
       {ws.settings && !phone && (
         <SettingsDialog
           projectId={projectId}

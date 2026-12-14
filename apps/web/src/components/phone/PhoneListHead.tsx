@@ -24,7 +24,7 @@ export function PhoneListHead({
   nav: ProjectNavApi
   onOpenNote?: () => void
   /** Open search over the whole screen. */
-  onOpenSearch?: () => void
+  onOpenSearch: () => void
 }) {
   const [creating, setCreating] = useState(false)
   const openGlossary = useOpenGlossary()
@@ -36,7 +36,7 @@ export function PhoneListHead({
     <>
       <PhoneRail />
       <SidebarHead name={nav.currentProject?.name} phone>
-        {onOpenSearch && <IconButton label="Search" size="touch" icon={<IconSearch />} onClick={onOpenSearch} />}
+        <IconButton label="Search" size="touch" icon={<IconSearch />} onClick={onOpenSearch} />
         <IconButton label="New" size="touch" icon={<IconPlus />} onClick={() => setCreating(true)} />
         <Sheet open={creating} onClose={() => setCreating(false)} label="New">
           {onOpenNote && (

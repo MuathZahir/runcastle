@@ -55,9 +55,9 @@ export interface CommandPaletteProps {
   onClose: () => void
   features: FeatureListItem[]
   /** The project's chats: its epics, and each feature's own. */
-  threads?: readonly ThreadEntry[]
+  threads: readonly ThreadEntry[]
   /** Open an epic's chat, whether it is open, completed or archived. */
-  onOpenEpic?: (threadId: string) => void
+  onOpenEpic: (threadId: string) => void
   selectedFeatureId: string | null
   onSelect: (featureId: string) => void
   onOpenSettings: () => void
@@ -110,7 +110,6 @@ const PHONE_SETUP_TERMS = 'use runcastle on your phone mobile tailscale qr code 
 
 /** The actions a phone leaves out: what they open is the computer's. */
 const COMPUTER_ONLY: readonly ActionKind[] = ['settings', 'sidebar', 'details', 'phoneSetup']
-const NO_THREADS: readonly ThreadEntry[] = []
 
 /** Does a typed query find this row's words? An empty query finds everything. */
 const finds = (q: string, terms: string) => q === '' || terms.includes(q)
@@ -120,7 +119,7 @@ export function CommandPalette(props: CommandPaletteProps) {
     open,
     onClose,
     features,
-    threads = NO_THREADS,
+    threads,
     onOpenEpic,
     selectedFeatureId,
     onSelect,
@@ -343,7 +342,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         row.command.run()
         break
       case 'epic':
-        onOpenEpic?.(row.epic.id)
+        onOpenEpic(row.epic.id)
         break
       case 'feature':
         onSelect(row.feature.id)
