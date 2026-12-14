@@ -113,8 +113,12 @@ export function triageNotes(ctx: AppCtx, noteIds: string[], outcome: string, fea
   return triage(ctx, noteIds, outcome, featureId)
 }
 
+export function dismissNotes(ctx: AppCtx, noteIds: string[]): ProjectNote[] {
+  return triage(ctx, noteIds, 'dismissed', undefined, 'dismissed')
+}
+
 export function dismissNote(ctx: AppCtx, noteId: string): ProjectNote {
-  return triage(ctx, [noteId], 'dismissed', undefined, 'dismissed')[0]
+  return dismissNotes(ctx, [noteId])[0]
 }
 
 export function reopenNote(ctx: AppCtx, noteId: string): ProjectNote {

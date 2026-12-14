@@ -199,6 +199,10 @@ describe('the orchestrator’s gate', () => {
       'read_feature_chat',
       'merge_feature',
       'add_to_brief',
+      'edit_draft',
+      'set_involvement',
+      'archive_draft',
+      'add_project_note',
     ]
     expect(toolsForAudience('project')).toEqual(expect.arrayContaining(tools))
     for (const kind of ['chat', 'fix-drive-worker', 'review'] as const) {

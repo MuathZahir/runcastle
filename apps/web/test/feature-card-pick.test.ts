@@ -45,3 +45,14 @@ describe("the epic's pick on a created feature's row", () => {
     expect(pickWords({ model: null, effort: null })).toBeNull()
   })
 })
+
+describe("what the epic's agent did to its drafts", () => {
+  const acted = (action: FeatureActionRow['actions'][number]) => card([{ ...row({}), actions: [action] }])
+
+  it('says each change in plain words', () => {
+    expect(acted('edited')).toContain('Edited')
+    expect(acted('level')).toContain('Level changed')
+    expect(acted('archived')).toContain('Archived')
+    expect(acted('unarchived')).toContain('Back in the backlog')
+  })
+})

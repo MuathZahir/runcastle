@@ -140,6 +140,8 @@ import * as git from '../services/git'
 import type { AdrDoc } from '../services/knowledge'
 import { ADR_DIR_REL, listDocs, listLiveAdrs, readCharter, readDoc } from '../services/knowledge'
 import {
+  addNote as addProjectNote,
+  dismissNotes as dismissProjectNotes,
   editNote as editProjectNote,
   listNotes as listProjectNotes,
   triageNotes as triageProjectNotes,
@@ -242,7 +244,7 @@ function requireFeatureId(session: SessionRow): string {
     const instead =
       session.kind === 'project'
         ? 'Your tools are create_feature, set_feature_dependencies, get_project_context, ' +
-          'get_work_record, list_project_notes, triage_project_note, update_project_note and ' +
+          'get_work_record, list_project_notes, add_project_note, triage_project_note, update_project_note and ' +
           'record_event — ' +
           'to work an existing feature, tell the human to open its terminal.'
         : 'Use record_finding to store what you establish about the project.'
@@ -1270,7 +1272,9 @@ export function toolTriageProjectNote(
     const note = listProjectNotes(ctx, project.id).find((candidate) => candidate.id === id)
     if (!note) throw new NotFoundError(`project note ${id} not found in this project`)
   })
-  // Resolve every id to this project before the service mutates the batch.
+  // Every id is resolved to this project before the service mutates the batch.
+  // `dismissed` is the human's Dismiss, with no feature to point at.
+  if (input.outcome.trim().toLowerCase() === 'dismissed') return { notes: dismissProjectNotes(ctx, input.noteIds) }
   return { notes: triageProjectNotes(ctx, input.noteIds, input.outcome, input.featureId) }
 }
 
@@ -1283,6 +1287,16 @@ export function toolUpdateProjectNote(
   const note = listProjectNotes(ctx, project.id).find((candidate) => candidate.id === input.noteId)
   if (!note) throw new NotFoundError(`project note ${input.noteId} not found in this project`)
   return { note: editProjectNote(ctx, input.noteId, input.text) }
+}
+
+/** Jot a project note, as the human's own box does (an-epic-s-agent-can-change-its-drafts decision 1). */
+export function toolAddProjectNote(
+  ctx: AppCtx,
+  session: SessionRow,
+  input: { text: string },
+): { note: ReturnType<typeof addProjectNote> } {
+  const project = requireNotesProject(ctx, session)
+  return { note: addProjectNote(ctx, project.id, input.text) }
 }
 
 export interface RecordFindingResult {
@@ -2814,6 +2828,7 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   list_project_notes: ['project'],
   triage_project_note: ['project'],
   update_project_note: ['project'],
+  add_project_note: ['project'],
   set_feature_dependencies: ['project'],
   // `createFeatureProject`: the project kinds get the whole door, the drafting
   // talk kinds get parking only, `qa` and the drive workers get nothing.
@@ -2842,6 +2857,9 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   merge_feature: ['project'],
   take_feature: ['project'],
   add_to_brief: ['project'],
+  edit_draft: ['project'],
+  set_involvement: ['project'],
+  archive_draft: ['project'],
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
   // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
@@ -3297,7 +3315,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
           outcome: z
             .string()
             .min(1)
-            .describe('`→ new feature <title>`, `→ batch feature <title>`, `→ sent to <slug>` or `dropped: <why>`.'),
+            .describe('`→ new feature <title>`, `→ batch feature <title>`, `→ sent to <slug>`, `dropped: <why>` or `dismissed`.'),
           featureId: z.string().min(1).optional().describe('The destination feature’s id (not its slug), when it went to a feature.'),
         },
       },
@@ -3305,6 +3323,24 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(toolTriageProjectNote(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('add_project_note')) {
+    server.registerTool(
+      'add_project_note',
+      {
+        title: 'Add a project note',
+        description:
+          'Jot a note on this project, for something worth remembering that is not a feature yet. It waits with the ' +
+          'human’s own notes until someone triages it.',
+        inputSchema: { text: z.string().min(1).describe('The note, in a sentence or two.') },
+      },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolAddProjectNote(rs.ctx, rs.session, args))
       },
     )
   }

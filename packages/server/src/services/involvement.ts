@@ -68,6 +68,17 @@ export function involvementLine(level: Involvement): string {
 }
 
 /**
+ * `brief` with the "Involve me in: <level>" line runcastle writes at creation
+ * saying `level`, so a draft's brief never contradicts its level. Only a whole
+ * line naming a real level is runcastle's; other words are left alone.
+ */
+export function briefAtLevel(brief: string, level: Involvement): string {
+  return brief.replace(BRIEF_LEVEL_LINE, involvementLine(level))
+}
+
+const BRIEF_LEVEL_LINE = new RegExp(`^${INVOLVEMENT_NAME}: (?:${Object.values(INVOLVEMENT_LABEL).join('|')})[ \\t]*$`, 'gm')
+
+/**
  * Set the feature's level. Refused for a shipped or archived feature (the
  * same features "Set all to…" skips); a level it already has changes nothing
  * and emits nothing. Returns the feature as it now is.
@@ -92,30 +103,54 @@ export async function setInvolvement(
  * kept (decision 7).
  */
 export async function setEpicInvolvement(ctx: AppCtx, chatId: string, level: Involvement): Promise<{ changed: number }> {
+  return { changed: (await setOpenInvolvement(ctx, chatId, level, ['draft', 'active'], 'human')).length }
+}
+
+/**
+ * Give `level` to every feature of the epic `chatId` in one of `statuses` that
+ * is not at it yet; the ones that changed. The epic's own agent covers drafts
+ * alone unless the human asked (an-epic-s-agent-can-change-its-drafts decision 2).
+ */
+export async function setOpenInvolvement(
+  ctx: AppCtx,
+  chatId: string,
+  level: Involvement,
+  statuses: ('draft' | 'active')[],
+  by: ChangedBy,
+): Promise<Feature[]> {
   const open = ctx.db
     .select()
     .from(features)
-    .where(and(eq(features.chatId, chatId), inArray(features.status, ['draft', 'active'])))
+    .where(and(eq(features.chatId, chatId), inArray(features.status, statuses)))
     .orderBy(features.createdAt)
     .all()
     .map(rowToFeature)
-  let changed = 0
+  const changed: Feature[] = []
   for (const feature of open) {
-    if (feature.involvement === level) continue
-    await change(ctx, feature, level, 'human')
-    changed += 1
+    if (feature.involvement !== level) changed.push(await change(ctx, feature, level, by))
   }
-  return { changed }
+  return changed
 }
 
-/** Who changed a level: the human, or runcastle's one-off upgrade off autopilot (autopilot-retires decision 13). */
-export type ChangedBy = 'human' | 'upgrade'
+/**
+ * Who changed a level: the human, the human through their epic's agent, or
+ * runcastle's one-off upgrade off autopilot (autopilot-retires decision 13).
+ */
+export type ChangedBy = 'human' | 'epic' | 'upgrade'
+
+const CHANGED_BY: Record<ChangedBy, string> = {
+  human: 'The human',
+  epic: 'The human, through your epic’s chat,',
+  upgrade: 'Runcastle, retiring autopilot,',
+}
 
 async function change(ctx: AppCtx, feature: Feature, to: Involvement, by: ChangedBy): Promise<Feature> {
   const from = feature.involvement
   if (from === to) return feature
-  ctx.db.update(features).set({ involvement: to }).where(eq(features.id, feature.id)).run()
-  const updated: Feature = { ...feature, involvement: to }
+  // Only a draft's brief is on the row; a started one's is its lead's file.
+  const brief = feature.status === 'draft' && feature.brief ? briefAtLevel(feature.brief, to) : undefined
+  ctx.db.update(features).set({ involvement: to, ...(brief === undefined ? {} : { brief }) }).where(eq(features.id, feature.id)).run()
+  const updated: Feature = { ...feature, involvement: to, ...(brief === undefined ? {} : { brief }) }
   emit(ctx, feature.id, {
     type: INVOLVEMENT_CHANGED,
     message: involvementLine(to),
@@ -146,7 +181,7 @@ function leadWait(ctx: AppCtx, leadId: string): 'answer' | 'ready' | null {
  * test drive's copied database from waking a conversation it did not start.
  */
 async function tellLead(ctx: AppCtx, feature: Feature, to: Involvement, by: ChangedBy): Promise<void> {
-  const who = by === 'upgrade' ? 'Runcastle, retiring autopilot,' : 'The human'
+  const who = CHANGED_BY[by]
   const lead = leadToTell(ctx, feature)
   if (!lead) return
   // The human sees the change in the chat as a notice row, ahead of the line the lead is sent.

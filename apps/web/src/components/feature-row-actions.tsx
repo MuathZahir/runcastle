@@ -42,7 +42,7 @@ export function useFeatureRowActions({
   const unarchive = trpc.feature.unarchive.useMutation({
     onMutate: ({ featureId }) => (queryClient ? applyOptimistic(queryClient, unarchiveEdits(featureId)) : undefined),
     onSuccess: (feature) => {
-      // The server says where it went back to: in flight or shipped.
+      // The server says where it went back to: in flight, shipped or the backlog.
       if (queryClient) applyOptimistic(queryClient, unarchiveEdits(feature.id, feature.status))
     },
     onError: (e, _vars, change) => {
@@ -76,8 +76,9 @@ export function useFeatureRowActions({
     // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
     const move = moveToEpic.itemFor(f)
     if (move) actions.push(move)
-    // A draft is never offered Archive (decision 8): the server refuses it, and
-    // a draft IS the backlog — Delete below covers the ideas that die there.
+    // A draft is never offered Archive: it IS the backlog, and Delete below
+    // covers the ideas that die there. Its epic's agent can archive one
+    // (an-epic-s-agent-can-change-its-drafts decision 5).
     if (f.status === 'archived') {
       actions.push({
         key: 'unarchive',
@@ -123,7 +124,7 @@ export function useFeatureRowActions({
 
 /**
  * An unarchived row, back where it was: the server restores a feature that
- * merged to shipped and any other to in flight, which only it can tell, so the
+ * merged to shipped, a draft to the backlog and any other to in flight, so the
  * row reads in flight until its answer says (`status`).
  */
 export function unarchiveEdits(featureId: string, status: FeatureListItem['status'] = 'active'): OptimisticEdit<unknown>[] {

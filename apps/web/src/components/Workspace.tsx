@@ -864,9 +864,11 @@ export function Workspace({
   const shown = panel.state.view
   const labelOf = (v: PanelView) => PANEL_VIEW_LABEL[v]
 
+  // A draft, or one archived as a draft: no branch was ever cut, so it has no base.
+  const neverStarted = isDraft || (feature.status === 'archived' && !feature.baseBranch)
   const mergedAt = shipped ? shippedAt([...events]) : null
   const factList: Array<MetaItem | false> = [
-    isDraft
+    neverStarted
       ? { phase: 'draft', text: `Added to backlog ${relTimeAgo(feature.createdAt)}` }
       : mergedAt
         ? { tone: 'success', text: `Merged ${relTimeAgo(mergedAt)}` }
@@ -891,12 +893,12 @@ export function Workspace({
           toast,
         ),
     },
-    ...(!isDraft && feature.branch
+    ...(!neverStarted && feature.branch
       ? [{ key: 'copy-branch', label: 'Copy branch name', onSelect: () => copyText(feature.branch, toast) }]
       : []),
     // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
     ...(moveItem ? [moveItem] : []),
-    // A draft is never offered Archive (decision 8) — it is refused server-side.
+    // A draft is never offered Archive here; its epic's agent can archive one (an-epic-s-agent-can-change-its-drafts decision 5).
     ...(feature.status === 'archived'
       ? [{ key: 'unarchive', label: 'Unarchive', onSelect: () => unarchive.mutate({ featureId }) }]
       : feature.status !== 'draft'
