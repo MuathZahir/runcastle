@@ -43,7 +43,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 5, 7, 8, 10, 12.
+Check first: 5, 7, 8, 10, 12, 14.
 
 The first design was turned down by the human (2026-12-14): "This looks SO bad.. It's so plain, so much text, where's the \"show more\", why are we showing everything, it's such a simple minded design". 8, 9 and 12 are the answer to that.
 
@@ -58,7 +58,7 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 
 ### 4. It sits in the side panel the page already has
 **Decision:** Features is a tab in the epic page's right side panel, beside Notes, not a second column and not a list above the chat.
-**Why:** The page keeps one side column, with the same tabs, resize, fold and close as on a feature's page.
+**Why:** The page keeps one side column, with the same tabs and resize as on a feature's page.
 **Decided without you.**
 
 ### 5. It starts open
@@ -101,6 +101,15 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 **Why:** With Shipped folded, finding an old feature must not mean opening and reading the list. It is not the app's search, which belongs to "Search finds epics". The main alternative is leaving it out.
 **Decided without you.**
 
+### 13. The panel has no shrink button
+**Decision:** The arrow that shrank the side panel to a strip is gone. The sidebar button at the top right is the one way to open and close it.
+**Why:** The human (2026-12-14): "there's no reason to have a collapse (arrow to the right) and a close (the sidebar button)... Remove the collapse (shrink)".
+
+### 14. The panel's top bar
+**Decision:** The bar shows only its tabs, small and by name, with no icons and no line under them. The number of open notes is on the Notes tab, and on the sidebar button only while the panel is closed. The ✕ is gone too, since it did the same as the sidebar button. A page with one view shows its name instead of a tab. A feature's page uses the same panel, so its bar changes the same way.
+**Why:** The human (2026-12-14): "The top bar of this right sidebar is pretty bad. Fix it too".
+**Decided without you:** how the bar looks, and dropping the ✕.
+
 ## Build notes
 
 - The design is built as the real screen, uncommitted until the human approves it. Its sample page is `apps/web/preview/epic-features.html`.
@@ -108,6 +117,6 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 - What the panel lists comes from one function, so the link "A backlog you can see" stores can be added in one place.
 - The epic page's panel sits beside the chat from 960px of content, where a feature's panel needs 1100px, since it starts narrower. Only a close made while there is room beside the chat is remembered.
 - The Notes tab loses its doubled side padding, which was cramped at a third of the page.
-- Left to build after approval: tests and a scenario, the DESIGN.md line saying nothing else opens the panel, and the review.
+- Left to build after approval: tests and a scenario, the DESIGN.md line saying nothing else opens the panel and its lines on the panel's header (fold, close, icons), the same in STYLE.md, and the review.
 - Tests to write: the grouping, the row marks and notes (usage limit, up next, blocked, archived), the date headings, the folds, Show more and less, the find field, the panel's open and remembered-closed rules including the drive and a New chat, the narrow window, and the phone's list. The scenario needs one epic with all three groups and a long shipped list, plus a completed one.
 - Already failing on the base: two tests in `thread-every-word.test.tsx`, about the chat's Copy button. Not this feature's.
