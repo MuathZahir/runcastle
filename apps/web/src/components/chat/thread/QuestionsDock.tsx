@@ -348,7 +348,8 @@ export function QuestionSheet({
  *
  * It opens by itself when the chat opens with a question waiting, and when a
  * new question arrives while the message box is empty and not being typed in;
- * otherwise the question waits in the pill. `messageBox` finds the composer's
+ * otherwise the question waits in the pill. However it opens, it lands on the
+ * first unanswered question when there is one. `messageBox` finds the composer's
  * field, which takes the focus back when the sheet closes.
  */
 export function useQuestionSheet({
@@ -373,7 +374,10 @@ export function useQuestionSheet({
   const seen = useRef<{ threadId: string | null; newest: string | undefined } | null>(null)
 
   const entries: Entry[] = questions.map((q) => ({ q, answer: sent[q.id] ?? q.answer }))
-  const at = Math.max(0, entries.findIndex((e) => e.q.id === atId))
+  const firstOpen = entries.find(isOpen)?.q.id
+  // The question in view can be gone (the agent removed it): the first unanswered one takes its place.
+  const inView = entries.some((e) => e.q.id === atId) ? atId : firstOpen
+  const at = Math.max(0, entries.findIndex((e) => e.q.id === inView))
 
   // A sent answer is let go once the log says the same, or its question is gone.
   useEffect(() => {
@@ -398,38 +402,30 @@ export function useQuestionSheet({
     }
   }, [threadId])
 
+  const open = () => {
+    if (entries.length === 0) return
+    // All answered: it opens where it was left.
+    if (firstOpen !== undefined) setAtId(firstOpen)
+    setOpened(true)
+  }
+
   const newest = questions.at(-1)?.id
   useEffect(() => {
     if (!ready) return
     const first = seen.current === null
     if (!first && seen.current!.newest === newest) return
     seen.current = { threadId, newest }
-    const open = questions.filter((q) => !q.answer)
-    if (open.length === 0) return
+    if (firstOpen === undefined) return
     const box = messageBox()
     const writing = !!box && (box.value.trim() !== '' || document.activeElement === box)
-    if (first) {
-      setAtId(open[0]!.id)
-      setOpened(true)
-    } else if (!writing) {
-      setOpened((was) => {
-        // Already answering: stay on the question in view. Otherwise the new one is in front.
-        if (!was) setAtId(newest ?? null)
-        return true
-      })
-    }
+    // Already answering: stay on the question in view.
+    if (first || (!writing && !opened)) open()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest, threadId, ready])
 
   const close = () => {
     setOpened(false)
     if (!phone) requestAnimationFrame(() => messageBox()?.focus({ preventScroll: true }))
-  }
-
-  const open = () => {
-    if (entries.length === 0) return
-    if (!entries.some((e) => e.q.id === atId)) setAtId((entries.find(isOpen) ?? entries[0]!).q.id)
-    setOpened(true)
   }
 
   const answer = (i: number, a: QuestionAnswer) => {
