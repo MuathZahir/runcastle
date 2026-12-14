@@ -179,6 +179,24 @@ export function epicNameOf(f: Pick<FeatureListItem, 'chatId'>, chats: readonly T
 }
 
 /**
+ * Which epic each parked feature is filed under (a-backlog-you-can-see decision
+ * 1): the epic it belongs to, else the one it came from. The second is only a
+ * note: the feature starts off main and is on no epic's card. Null when neither
+ * is an epic the chat list holds.
+ */
+export function backlogEpics(
+  chats: readonly ThreadEntry[],
+  features: readonly Pick<FeatureListItem, 'chatId'>[],
+): (f: Pick<FeatureListItem, 'chatId' | 'startedInThreadId'>) => ThreadEntry | null {
+  const projectChats = new Map(chats.filter((t) => t.role === 'project').map((t) => [t.id, t]))
+  return (f) => {
+    if (f.chatId) return projectChats.get(f.chatId) ?? null
+    const from = f.startedInThreadId ? projectChats.get(f.startedInThreadId) : undefined
+    return from && !isNewChat(from, features) ? from : null
+  }
+}
+
+/**
  * The epic branch a feature merges into (an-epic-has-its-own-branch decision 2):
  * its base, when that is its origin epic's own branch; null for a lone feature
  * or one started before its epic had a branch (it merges into main).
