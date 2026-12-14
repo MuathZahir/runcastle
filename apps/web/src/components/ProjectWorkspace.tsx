@@ -523,6 +523,7 @@ export function ProjectWorkspace({
       color={epicPage.color}
       projectId={projectId}
       features={featuresQ.data}
+      chats={threads}
       touch={phone}
       onOpen={(id) => onOpenFeature?.(id)}
       onOpenArchived={() => onOpenArchived?.(epicPage.id)}
@@ -535,7 +536,7 @@ export function ProjectWorkspace({
         {
           view: 'features',
           label: projectViewLabel('features'),
-          ...(featuresQ.data ? { hint: epicFeaturesHint(epicFeatureGroups(epicPage.id, featuresQ.data)) } : {}),
+          ...(featuresQ.data ? { hint: epicFeaturesHint(epicFeatureGroups(epicPage.id, featuresQ.data, threads)) } : {}),
         },
       ]
     : []

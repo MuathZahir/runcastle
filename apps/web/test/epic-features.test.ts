@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DependencyRef } from '@runcastle/core'
 import type { FeatureListItem } from '../src/lib/api'
+import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
   epicFeatureGroups,
   epicFeaturesHint,
@@ -32,7 +33,7 @@ describe('epicFeatureGroups', () => {
       own('gone', { status: 'archived' }),
       own('other', { chatId: 'epic_2' }),
       listItem({ id: 'loose' }),
-    ])
+    ], [])
     expect(ids(groups.inProgress)).toEqual(['active'])
     expect(ids(groups.parked)).toEqual(['draft'])
     expect(ids(groups.shipped)).toEqual(['done'])
@@ -45,7 +46,7 @@ describe('epicFeatureGroups', () => {
       own('held', { limitUntil: NOW + DAY }),
       own('working', { working: true }),
       own('asks', { need: need('Which database?') }),
-    ])
+    ], [])
     expect(ids(groups.inProgress)).toEqual(['asks', 'working', 'held', 'queued'])
     expect(groups.parked).toEqual([])
   })
@@ -55,15 +56,40 @@ describe('epicFeatureGroups', () => {
       own('blocked', { status: 'draft', dependsOn: [dep({})], lastActivityAt: 1 }),
       own('ready', { status: 'draft', dependsOn: [dep({ satisfied: true, status: 'shipped' })], lastActivityAt: 3 }),
       own('idea', { status: 'draft', lastActivityAt: 2 }),
-    ])
+    ], [])
     expect(ids(groups.parked)).toEqual(['ready', 'idea', 'blocked'])
   })
 
+  it('lists a follow-up that only came from the epic under Parked, and only while it is parked', () => {
+    const from = (id: string, over: Partial<FeatureListItem> = {}) =>
+      ({ ...own(id, over), chatId: null, startedInThreadId: 'epic_1' }) as FeatureListItem
+    const chats = [{ id: 'epic_1', role: 'project', title: 'Notes Sync' }] as unknown as ThreadEntry[]
+    const groups = epicFeatureGroups(
+      'epic_1',
+      [
+        own('active'),
+        own('idea', { status: 'draft', lastActivityAt: 1 }),
+        from('follow-up', { status: 'draft', lastActivityAt: 2 }),
+        from('started'),
+        from('shipped', { status: 'shipped' }),
+        from('gone', { status: 'archived' }),
+        { ...from('taken', { status: 'draft' }), chatId: 'epic_2' },
+      ],
+      chats,
+    )
+    expect(ids(groups.parked)).toEqual(['follow-up', 'idea'])
+    expect(groups.followUps).toBe(1)
+    expect(ids(groups.inProgress)).toEqual(['active'])
+    expect(groups.shipped).toEqual([])
+    expect(groups.archived).toBe(0)
+    expect(epicFeaturesHint(groups)).toBe('1 in progress · 2 parked')
+  })
+
   it('says what it holds in the phone’s hint, leaving out empty groups', () => {
-    expect(epicFeaturesHint(epicFeatureGroups('epic_1', [own('a'), own('b', { status: 'draft' }), own('c', { status: 'draft' })]))).toBe(
+    expect(epicFeaturesHint(epicFeatureGroups('epic_1', [own('a'), own('b', { status: 'draft' }), own('c', { status: 'draft' })], []))).toBe(
       '1 in progress · 2 parked',
     )
-    expect(epicFeaturesHint(epicFeatureGroups('epic_1', []))).toBe('None yet')
+    expect(epicFeaturesHint(epicFeatureGroups('epic_1', [], []))).toBe('None yet')
   })
 })
 
