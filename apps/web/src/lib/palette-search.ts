@@ -1,6 +1,6 @@
 import type { FeatureListItem } from './api'
 import type { ThreadEntry } from './chat-thread'
-import { isRouting } from './feature-ui/epics'
+import { backlogEpics, isParked, isRouting } from './feature-ui/epics'
 import { shelfOf, shelvedAt, type EpicShelf } from './feature-ui/epic-shelf'
 
 /**
@@ -22,6 +22,20 @@ export function findEpics(threads: readonly ThreadEntry[], features: readonly Fe
     .filter((t) => (q === '' ? shelfOf(t) === 'open' : t.title.toLowerCase().includes(q)))
     .filter((t) => shelfOf(t) !== 'open' || !isRouting(t, features))
     .sort((a, b) => SHELF_ORDER[shelfOf(a)] - SHELF_ORDER[shelfOf(b)] || (shelvedAt(b) ?? b.updatedAt) - (shelvedAt(a) ?? a.updatedAt))
+}
+
+/**
+ * The epic a feature's row shows, and whose name finds it: the one it belongs
+ * to, or for a parked feature the one the backlog files it under, which may be
+ * only where it came from (a-backlog-you-can-see decision 1).
+ */
+export function searchEpics(
+  threads: readonly ThreadEntry[],
+  features: readonly FeatureListItem[],
+): (f: FeatureListItem) => ThreadEntry | null {
+  const epics = new Map(threads.filter((t) => t.role === 'project').map((t) => [t.id, t]))
+  const filedUnder = backlogEpics(threads, features)
+  return (f) => (isParked(f) ? filedUnder(f) : f.chatId ? (epics.get(f.chatId) ?? null) : null)
 }
 
 /**

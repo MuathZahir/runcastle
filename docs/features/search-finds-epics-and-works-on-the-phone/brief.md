@@ -91,3 +91,4 @@ No server change: the project's chat list already returns completed and archived
 - **Phone Back:** search takes one Back step. Opening a row gives that step up, so one Back returns to the list. The phone shell's tests walk it.
 - **Scenario:** `epics/epics-in-all-states` now holds an archived epic too.
 - **Left alone:** the "Epics" action opens the latest epic's chat, not the All epics page, as it did before.
+- **Parked features:** search takes their epic from the backlog's own rule, so one that only came from an epic shows it and is found by its name. Started features go by membership. The epic page's Parked group follows the same rule (decision 10 of "An epic's page lists its features").

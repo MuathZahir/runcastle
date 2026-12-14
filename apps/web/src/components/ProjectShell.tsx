@@ -389,10 +389,6 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // A feature's page asked for the thread holding it.
   const [threadRequest, setThreadRequest] = useState<string | null>(null)
   const consumeThreadRequest = useCallback(() => setThreadRequest(null), [])
-  const openChat = (threadId: string) => {
-    setThreadRequest(threadId)
-    ws.selectProject()
-  }
 
   const view = workspaceView(ws)
   // The phone's chat bar Back: nothing open, which on a phone is the list.

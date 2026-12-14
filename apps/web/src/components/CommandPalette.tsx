@@ -3,7 +3,7 @@ import type { FeatureListItem } from '../lib/api'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { epicShelfWords } from '../lib/feature-ui/epic-shelf'
-import { findEpics, findFeatures } from '../lib/palette-search'
+import { findEpics, findFeatures, searchEpics } from '../lib/palette-search'
 import { useBackStep } from '../lib/use-history-sync'
 import { useIsPhone } from '../lib/use-phone'
 import { matchesProjectChat } from '../lib/project-workspace'
@@ -180,13 +180,9 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   const q = query.trim().toLowerCase()
 
-  const epicById = useMemo(() => new Map(threads.filter((t) => t.role === 'project').map((t) => [t.id, t])), [threads])
-  const epicOf = (f: FeatureListItem) => (f.chatId ? (epicById.get(f.chatId) ?? null) : null)
+  const epicOf = useMemo(() => searchEpics(threads, features), [threads, features])
   const epics = useMemo(() => findEpics(threads, features, q), [threads, features, q])
-  const filteredFeatures = useMemo(
-    () => findFeatures(features, q, (f) => (f.chatId ? (epicById.get(f.chatId) ?? null) : null)),
-    [features, q, epicById],
-  )
+  const filteredFeatures = useMemo(() => findFeatures(features, q, epicOf), [features, q, epicOf])
 
   const otherProjects = useMemo(
     () => (nav.projects ?? []).filter((p) => p.id !== nav.currentProjectId),

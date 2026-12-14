@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ThreadEntry } from '../src/lib/chat-thread'
-import { findEpics, findFeatures } from '../src/lib/palette-search'
+import { findEpics, findFeatures, searchEpics } from '../src/lib/palette-search'
 import type { FeatureListItem } from '../src/lib/api'
 import { listItem } from './fixtures'
 
@@ -48,8 +48,7 @@ describe('findFeatures', () => {
     feature({ id: 'both', slug: 'x', title: 'Billing totals', chatId: 'open' }),
     feature({ id: 'neither', slug: 'y', title: 'Dark mode', chatId: 'other' }),
   ]
-  const epicOf = (f: { chatId?: string | null | undefined }) => EPICS.find((t) => t.id === f.chatId) ?? null
-  const found = (q: string) => findFeatures(features, q, epicOf).map((f) => f.id)
+  const found = (q: string) => findFeatures(features, q, searchEpics(EPICS, features)).map((f) => f.id)
 
   it('finds by its own name first, then by its epic’s, each once', () => {
     expect(found('billing')).toEqual(['named', 'both', 'inEpic'])
@@ -57,5 +56,20 @@ describe('findFeatures', () => {
 
   it('lists every feature before anything is typed', () => {
     expect(found('')).toHaveLength(4)
+  })
+})
+
+describe('searchEpics', () => {
+  const parked = feature({ id: 'parked', slug: 'p', status: 'draft', chatId: null, startedInThreadId: 'open' })
+  const started = feature({ id: 'started', slug: 's', status: 'active', chatId: null, startedInThreadId: 'open' })
+  const epicOf = searchEpics(EPICS, [parked, started])
+
+  it('files a parked feature under the epic it came from, as the backlog does, and its name finds it', () => {
+    expect(epicOf(parked)?.id).toBe('open')
+    expect(findFeatures([parked, started], 'billing', epicOf).map((f) => f.id)).toEqual(['parked'])
+  })
+
+  it('goes by membership alone once a feature has started', () => {
+    expect(epicOf(started)).toBeNull()
   })
 })
