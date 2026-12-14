@@ -92,3 +92,15 @@ Tested at the tool functions against a real database, as the other acting tools 
 Left out: everything under "Must not swallow".
 
 **For the epic to put in charter decision 18** (only it writes `CONTEXT.md`): after "edits a brief before it starts", say "changes its own drafts (title, one-liner, brief, level, model, effort), archives and unarchives them, changes a started feature's level only when the human asks, adds and dismisses project notes".
+
+## Review summary
+
+- Shipped: 2026-12-14
+- 5 commits · 26 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **An archived draft's page offers Merge and a chat box, though it never started and both are refused** (defect, low) — fixed: Fixed in f3569774: an archived draft keeps the draft's page, with no Merge and no chat box, and Unarchive as its one step.
+- **The actions menu on an archived feature's page lists Unarchive twice** (observation, low) — open
