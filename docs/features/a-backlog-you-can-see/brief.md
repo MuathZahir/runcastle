@@ -85,3 +85,13 @@ Check first: 1, 3, 2
 ### 6. The backlog is the Backlog tab of All features, for every user on desktop and phone
 **Decision:** No new page. The sidebar has one Backlog row with a count, always visible, on the phone too. The backlog groups parked features under the epic they came from, completed ones included; the group shows the epic's name and opens its chat; "No epic" is at the bottom. The epic's sidebar card does not change.
 **Why:** Decided with the human in the epic's chat, 2026-12-11 to 2026-12-14.
+
+## Build notes
+
+- **Why origins were lost (checked 2026-12-14):** a draft parked as quick by a feature's lead, a worker or a side chat records nothing. The two from 2026-12-10 went that way, and the gap is still open here. The older ones predate the code that links a lead's draft to its epic.
+- **Link:** reuse `startedInThreadId`, which already means "the chat this started in"; no new column. `toolCreateFeature` passes the source feature's epic, or the epic the source itself remembers. Never set when the source has no epic. `chatId` is not touched, so branches, reopening, completing and permissions stay as they are. The refusal an epic's agent gets for such a feature says "a quick feature you made"; reword it for ones a lead made.
+- **Reconnecting:** one background step after boot, in the manner of `services/command-text-upgrade.ts`, with its marker written only once the work is done. It finds the `feature_acted` lines (parked or created) in each session's `thread.jsonl`, then goes session, feature, epic. Search the raw bytes before parsing (this machine has 930 logs, 1.2 GB) and yield between files. Update only features where both links are empty, and emit an event so open screens refresh. Skip copied databases. A read-only trial found 28 of this project's 29.
+- **Web:** the grouping rule is `backlogEpics`. Left to wire: the row in `Sidebar` (desktop and phone), the heading to Shipped, which one lights, and an epic's name to its chat.
+- **Test seams:** the create tool per kind of source chat; the reconnect step over a temp data folder (run twice, existing link kept, missing log, source without an epic); the page's grouping in static markup; the sidebar's two doors.
+- **Who builds:** the lead alone, then one review that drives the app. A scenario ships: a backlog with open epics, a completed one, and features of no epic.
+- **Left out:** the phone's page title repeating under its bar, and "Blocked by …" hidden on the phone. Both are there today.
