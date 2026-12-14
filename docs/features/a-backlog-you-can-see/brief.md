@@ -50,3 +50,38 @@ The human was also told that the existing unlinked features would be reconnected
 Independent. It runs beside the two features named above. All three show a feature with its epic, so reuse the existing row and epic glyph rather than restyling them. The search feature also touches the phone's list head.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Planned on 2026-12-14 with nobody present. The ones marked `**Decided without you.**` are the lead's own picks, open to change.
+
+Check first: 1, 3, 2
+
+### 1. A remembered epic is a note of where a feature came from, not membership
+**Decision:** A feature parked as quick, or reconnected from the old chats, is grouped under its epic in the backlog. Everything else about it stays as it is today: it starts off main as a quick feature, starting it does not reopen a completed epic, and it does not join the epic's sidebar card. A feature that already belongs to an epic keeps belonging to it.
+**Why:** The human was told starting a parked feature would work as it does today. Full membership would change the branch it starts from, reopen completed epics, and stop an epic from being completed while one of these is in motion.
+**Decided without you.**
+
+### 2. The Backlog row is pinned at the bottom of the sidebar
+**Decision:** It sits below the scrolling list of epics and quick features, above the running drives and the settings line; on the phone, above the Notifications row. It never scrolls away. With nothing parked the row stays and shows no number.
+**Why:** The human asked for a row that is always visible. At the end of the list it would scroll off, and at the top it would push down the work in motion, which is what the sidebar is for.
+**Decided without you.**
+
+### 3. The "Quick features" heading opens the shipped features, since the backlog now has its own row
+**Decision:** The heading still opens the All features page, now on its Shipped tab. The Backlog row lights only on the Backlog tab, the heading on the other two. "N more in All features" on an epic's card stays, and opens the backlog narrowed to that epic as it does today.
+**Why:** Otherwise two things in the same sidebar would open exactly the same screen, and both would light up.
+**Decided without you.**
+
+### 4. Epics with the most recently touched parked work come first
+**Decision:** Groups are ordered by their newest parked feature, and features inside a group newest first. "No epic" is always last. A completed epic keeps its place in that order, with a greyed icon and the word "Completed". The filter matches a feature's title or an epic's name.
+**Why:** It is the order the page has today, so what someone just parked is at the top. Sorting completed epics to the bottom would hide the features the human said are annoying to find.
+**Decided without you.**
+
+### 5. Old parked features are reconnected once, by themselves, after the upgrade
+**Decision:** The first time runcastle starts after the upgrade it reads its old chats in the background and writes down the epic of every feature that has none recorded. It never changes one that is already recorded, and running it twice changes nothing. A feature whose chat is gone, or came from a feature with no epic, stays under "No epic".
+**Why:** Every runcastle user has this gap, and nobody should have to run anything by hand. Reading the chats takes seconds on a big install, so it must not hold up the start.
+**Decided without you.**
+
+### 6. The backlog is the Backlog tab of All features, for every user on desktop and phone
+**Decision:** No new page. The sidebar has one Backlog row with a count, always visible, on the phone too. The backlog groups parked features under the epic they came from, completed ones included; the group shows the epic's name and opens its chat; "No epic" is at the bottom. The epic's sidebar card does not change.
+**Why:** Decided with the human in the epic's chat, 2026-12-11 to 2026-12-14.
