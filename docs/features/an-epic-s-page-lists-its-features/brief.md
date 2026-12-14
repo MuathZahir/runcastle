@@ -43,7 +43,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 5, 7, 8, 10, 12, 14.
+Check first: 5, 7, 10, 12. You approved the design on 2026-12-14, which settles how the panel looks.
 
 The first design was turned down by the human (2026-12-14): "This looks SO bad.. It's so plain, so much text, where's the \"show more\", why are we showing everything, it's such a simple minded design". 8, 9 and 12 are the answer to that.
 
@@ -112,11 +112,10 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 
 ## Build notes
 
-- The design is built as the real screen, uncommitted until the human approves it. Its sample page is `apps/web/preview/epic-features.html`.
+- The approved design is the real screen. Its sample page is `apps/web/preview/epic-features.html`.
 - No server change: the project's feature list already has every feature with its epic and status. Shipped rows are dated by last activity, as elsewhere in the app.
 - What the panel lists comes from one function, so the link "A backlog you can see" stores can be added in one place.
 - The epic page's panel sits beside the chat from 960px of content, where a feature's panel needs 1100px, since it starts narrower. Only a close made while there is room beside the chat is remembered.
 - The Notes tab loses its doubled side padding, which was cramped at a third of the page.
-- Left to build after approval: tests and a scenario, the DESIGN.md line saying nothing else opens the panel and its lines on the panel's header (fold, close, icons), the same in STYLE.md, and the review.
-- Tests to write: the grouping, the row marks and notes (usage limit, up next, blocked, archived), the date headings, the folds, Show more and less, the find field, the panel's open and remembered-closed rules including the drive and a New chat, the narrow window, and the phone's list. The scenario needs one epic with all three groups and a long shipped list, plus a completed one.
+- To see every state at once, run the scenario "Epic with a long list" (`.runcastle/scenarios/epics/epic-with-a-long-list.ts`).
 - Already failing on the base: two tests in `thread-every-word.test.tsx`, about the chat's Copy button. Not this feature's.
