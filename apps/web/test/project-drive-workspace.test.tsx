@@ -2,9 +2,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectNote, ScenarioEntry, ThreadEntry } from '@runcastle/core'
-import type { ProjectSession, WorkerListRow } from '../src/lib/api'
+import type { FeatureListItem, ProjectSession, WorkerListRow } from '../src/lib/api'
 import type { ProjectTalkApi } from '../src/lib/use-project-talk'
+import { listItem } from './fixtures'
 import { openList, openMenu } from './floating'
+import { atWidth } from './phone-width'
 
 /**
  * The project drive on the Orchestrator (project-level-test-drive decisions 4,
@@ -48,6 +50,8 @@ let threads: ThreadEntry[] = []
 let threadsAnswered = true
 /** The project's own workers: a project drive's Scenarios worker. */
 let projectWorkers: WorkerListRow[] = []
+/** What `feature.list` answers for the project. */
+let featureRows: FeatureListItem[] = []
 let scenarios: { runnerConfigured: boolean; scenarios: ScenarioEntry[] } = {
   runnerConfigured: false,
   scenarios: [],
@@ -178,7 +182,7 @@ vi.mock('../src/trpc', () => {
         reopen: { useMutation: mutation },
       },
       feature: {
-        list: { useQuery: () => ({ data: [] }) },
+        list: { useQuery: () => ({ data: featureRows }) },
         driveInfo: { useQuery: () => ({ data: slot }) },
         driveScenarios: { useQuery: () => ({ data: scenarios }) },
         runScenario: {
@@ -197,6 +201,9 @@ vi.mock('../src/trpc', () => {
         // The API view's Try it, mounted when a map door lands on the API side.
         sendCall: { useMutation: mutation },
         testDrive: { useMutation: mutation },
+        // The epic header's "…", shown once the epic has a feature.
+        setInvolvement: { useMutation: mutation },
+        setEpicInvolvement: { useMutation: mutation },
         archive: { useMutation: mutation },
         moveToEpic: { useMutation: mutation },
         unarchive: { useMutation: mutation },
@@ -286,6 +293,7 @@ beforeEach(() => {
   notes = [note('already reported', 1_000)]
   threads = []
   projectWorkers = []
+  featureRows = []
 })
 afterEach(() => {
   cleanup()
@@ -1052,6 +1060,111 @@ describe('a live project chat', () => {
     const button = screen.getByRole('button', { name: 'Test drive' }) as HTMLButtonElement
     expect(button.disabled).toBe(true)
     expect(button.title).toBe('A test drive of feature/streaks is running')
+  })
+})
+
+/**
+ * An epic's page rests on its features
+ * (an-epic-s-page-lists-its-features decisions 2, 4, 5, 11, 14). The window's
+ * width is the browser's boundary: happy-dom lays nothing out, so a test says
+ * how wide the page is.
+ */
+describe('the Features panel on an epic’s page', () => {
+  let width = 1_400
+  const tabs = () => within(panel()!).queryAllByRole('tab').map((t) => t.textContent)
+  const front = () => panel()?.querySelector('[role="tab"][aria-selected="true"], h2')?.textContent
+  const toggle = () => screen.getByRole('button', { name: /^(Show|Hide) the panel/ })
+
+  beforeEach(() => {
+    width = 1_400
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
+    localStorage.clear()
+    threads = [entry('sess_1', 'Notes Sync', 2_000), entry('sess_2', 'Dark Mode', 1_000)]
+    featureRows = [
+      { ...listItem({ id: 'f1', slug: 'sync-engine' }), title: 'Sync engine', chatId: 'sess_1' },
+      { ...listItem({ id: 'f2', slug: 'dark-theme', status: 'shipped' }), title: 'Dark theme', chatId: 'sess_2' },
+    ]
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    localStorage.clear()
+  })
+
+  it('is open on arriving, listing that epic’s features beside Notes', () => {
+    mount()
+    expect(tabs()).toEqual(['Features', 'Notes1'])
+    expect(panel()!.textContent).toContain('Sync engine')
+    expect(panel()!.textContent).not.toContain('Dark theme')
+  })
+
+  it('follows you to another epic, a completed one included', () => {
+    threads = [threads[0]!, { ...threads[1]!, closedAt: 3_000 }]
+    window.history.replaceState(null, '', '/?thread=sess_2')
+    mount()
+    expect(chatInFront()?.dataset.thread).toBe('sess_2')
+    expect(panel()!.textContent).toContain('Dark theme')
+  })
+
+  it('stays closed on every epic once closed, until it is opened again', () => {
+    mount()
+    fireEvent.click(toggle())
+    expect(panel()).toBeNull()
+    cleanup()
+    mount()
+    expect(panel()).toBeNull()
+    expect(toggle().textContent).toContain('1')
+    fireEvent.click(toggle())
+    expect(front()).toBe('Features')
+    expect(toggle().textContent).not.toContain('1')
+    cleanup()
+    mount()
+    expect(front()).toBe('Features')
+  })
+
+  it('starts closed in a window too narrow for it, and a close there is not remembered', () => {
+    width = 800
+    mount()
+    expect(panel()).toBeNull()
+    fireEvent.click(toggle())
+    expect(front()).toBe('Features')
+    fireEvent.click(toggle())
+    expect(panel()).toBeNull()
+    cleanup()
+    width = 1_400
+    mount()
+    expect(front()).toBe('Features')
+  })
+
+  it('comes back after a test drive, whose own close is not a close of the panel', () => {
+    const { rerender } = mount()
+    fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
+    rerender()
+    expect(onDrive()).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the chat' }))
+    expect(front()).toBe('Features')
+  })
+
+  it('is not on a New chat, which is no epic yet', () => {
+    threads = [{ ...entry('sess_1', 'New chat', 2_000), epicNamed: false }]
+    featureRows = []
+    mount()
+    expect(panel()).toBeNull()
+  })
+
+  it('is a line of the phone’s "…", opening the list full screen', () => {
+    atWidth(true)
+    mount()
+    expect(screen.queryByText('Sync engine')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    const line = screen.getByRole('button', { name: /^Features/ })
+    expect(line.textContent).toContain('1 in progress')
+    fireEvent.click(line)
+    expect(screen.getByRole('link', { name: /Sync engine/ })).toBeTruthy()
+    expect(shown(chatInFront()!)).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the chat' }))
+    expect(screen.queryByText('Sync engine')).toBeNull()
+    expect(shown(chatInFront()!)).toBe(true)
   })
 })
 
