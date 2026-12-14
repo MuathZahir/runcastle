@@ -83,12 +83,11 @@ Check first: 4, 6, 7
 
 ## Build notes
 
-No server change: `thread.list` already returns completed and archived epics.
+No server change: the project's chat list already returns completed and archived epics.
 
-- **Waiting for approval, uncommitted:** the palette and phone head, the matching rules (`lib/palette-search.ts`), the epic state words moved out of the All epics page (`lib/feature-ui/epic-shelf.ts`), and the design pages (`preview/search.html`, `preview/search-phone.html`). Nothing real opens the new search yet.
-- **Wiring:** `ProjectShell.tsx` mounts the palette on computers only; mount it on the phone too, and give it the epics and a way to open a chat (`setThreadRequest(id)`, then `ws.selectProject()`). `Sidebar.tsx` passes the phone head its `onOpenSearch`. Then make the three new props required.
-- **Loading:** the palette loads on first use. On a phone its fallback must fill the screen, and it should be preloaded, because iOS opens the keyboard only for a focus close to the tap.
-- **Phone Back:** choosing a row must not leave a dead Back step behind. Test it.
-- **Tests:** unit tests for the matching rules, palette tests for the Epics group and the phone layout, and `phone-shell.test.tsx`, which today asserts the phone has no search button.
-- **Scenario:** `epics/epics-in-all-states` covers open and completed epics; it has no archived one.
-- **Who:** the lead builds it all, then one review in `drive` mode.
+- **Designs:** the human approved both on 2026-12-14, the desktop panel and the phone's full screen. Their pages stay in `apps/web/preview/`.
+- **Matching** is its own small module with unit tests; the palette only draws what it returns.
+- **Loading:** a phone fetches search's code ahead of time and draws it at once, because iOS opens the keyboard only for a field focused during the tap. This still needs a try on a real iPhone.
+- **Phone Back:** search takes one Back step. Opening a row gives that step up, so one Back returns to the list. The phone shell's tests walk it.
+- **Scenario:** `epics/epics-in-all-states` now holds an archived epic too.
+- **Left alone:** the "Epics" action opens the latest epic's chat, not the All epics page, as it did before.
