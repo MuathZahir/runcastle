@@ -40,3 +40,67 @@ The human was told the panel could start folded if it makes the page too busy. T
 Independent. It runs beside the two features named above. Reuse the existing feature row and state words rather than restyling them.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 5, 7, 8, 10.
+
+### 1. A features panel on the epic's page
+**Decision:** The epic's page gets a short list of its features, grouped as in progress, parked, then shipped. Each row is a link to that feature.
+
+### 2. On every epic's page
+**Decision:** The panel is always there, on every epic's own page, completed epics included, for every runcastle user.
+
+### 3. Everything else stays
+**Decision:** The epic's sidebar card stays as it is, and no new page merges All features and All epics.
+
+### 4. It sits in the side panel the page already has
+**Decision:** Features is a tab in the epic page's right side panel, beside Notes, not a second column and not a list above the chat.
+**Why:** The page keeps one side column, with the same tabs, resize, fold and close as on a feature's page.
+**Decided without you.**
+
+### 5. It starts open
+**Decision:** On a window wide enough to hold it beside the chat (about 1280 pixels and up, with the sidebar at its usual width), the panel is open when you arrive at any epic. In a narrower window it starts closed, because there it would cover the chat. Closing it is remembered in that browser for every epic, and the header's panel button brings it back.
+**Why:** You asked for it to be always there, and a closed panel is easy to miss. The main alternative is starting closed.
+**Decided without you.**
+
+### 6. It starts at about a third of the page
+**Decision:** The epic page's side panel keeps its own width, starting at about a third, instead of sharing the half-page width of a feature's panel. Notes opens at the same width there.
+**Why:** A list of titles needs less room than a document, and the chat stays the main thing.
+**Decided without you.**
+
+### 7. Where the other states go
+**Decision:** Features queued to start next, and ones paused by the usage limit, count as in progress. Drafts that are blocked or ready to start count as parked. Archived ones are not listed: a quiet "2 archived" link at the end opens them on the All features page, narrowed to this epic.
+**Why:** It keeps your three groups while losing nothing. The main alternative is a fourth, archived group.
+**Decided without you.**
+
+### 8. A long shipped list shows the newest eight
+**Decision:** Shipped features are listed newest first. Eight show, and "Show 18 more" opens the rest in place.
+**Why:** Finding an old feature is the point, so the whole list stays one click away without leaving the epic. The main alternative is a link to All features.
+**Decided without you.**
+
+### 9. One quiet line per feature
+**Decision:** A row is the title, with its state in a few words at the right and the sidebar's own dot: needs you, ready to test, working, idle, or what it waits for. Shipped rows say how long ago. A plain parked row says nothing more, and rows have no "…" menu.
+**Why:** The list is for finding a feature. Acting on it happens on its own page.
+**Decided without you.**
+
+### 10. Follow-ups that only came from this epic wait for the backlog feature
+**Decision:** For now the panel lists only features that belong to the epic. Once "A backlog you can see" stores where a parked follow-up came from, those show under Parked too.
+**Why:** That link does not exist yet, and guessing it here would clash with that feature. The main alternative is leaving them out for good.
+**Decided without you.**
+
+### 11. On the phone
+**Decision:** The "…" menu at the top of an epic's chat gets a Features line, with a hint such as "4 in progress · 3 parked". It opens the same list full screen, with Back to the chat.
+**Why:** It is how the phone already opens every other side view.
+**Decided without you.**
+
+## Build notes
+
+- The design is built as the real screen, uncommitted until the human approves it. Its sample page is `apps/web/preview/epic-features.html`.
+- No server change: the project's feature list already has every feature with its epic and status. Shipped rows are dated by last activity, as elsewhere in the app.
+- What the panel lists comes from one function, so the link "A backlog you can see" stores can be added in one place.
+- The epic page's panel sits beside the chat from 960px of content, where a feature's panel needs 1100px, since it starts narrower. Only a close made while there is room beside the chat is remembered.
+- The Notes tab loses its doubled side padding, which was cramped at a third of the page.
+- Left to build after approval: tests and a scenario, the DESIGN.md line saying nothing else opens the panel, and the review.
+- Tests to write: the grouping and row words (usage limit, up next, blocked, archived), the panel's open and remembered-closed rules including the drive and a New chat, the narrow window, and the phone's list. The scenario needs one epic with all three groups and a long shipped list, plus a completed one.
+- Already failing on the base: two tests in `thread-every-word.test.tsx`, about the chat's Copy button. Not this feature's.
