@@ -102,3 +102,16 @@ Check first: 1, 3, 2
 - **Test seams:** the create tool per kind of source chat; the reconnect step over a temp data folder (run twice, existing link kept, missing log, source without an epic); the page's grouping in static markup; the sidebar's two doors.
 - **Who builds:** the lead alone, then one review that drives the app. A scenario ships: a backlog with open epics, a completed one, and features of no epic.
 - **Left out:** the phone's page title repeating under its bar, and "Blocked by …" hidden on the phone. Both are there today.
+
+## Review summary
+
+- Shipped: 2026-12-14
+- 7 commits · 31 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Remembering an epic when an agent parks work, and reconnecting old features, were not seen running** (observation, medium) — open
+- **Two review pictures have the wrong caption, and the walkthrough video is cut short** (observation, low) — open
+- **No scenario reaches an epic card showing "N more in All features"** (observation, low) — open
