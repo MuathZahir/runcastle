@@ -26,6 +26,27 @@ const FIND_FROM = 8
 /** Past this many the bar's marks are too thin to tell apart: three solid lengths instead. */
 const MARKS_MAX = 60
 
+/** How each epic's shelves were left: an untouched one is undefined, and opens or not by what is in progress. */
+interface Shelves {
+  parked?: boolean
+  shipped?: boolean
+  /** How many shipped rows show. */
+  shown: number
+}
+
+/** Kept while the app is open, so a find or a visit to a feature does not fold them again. */
+const leftShelves = new Map<string, Shelves>()
+
+function useShelves(epicId: string): [Shelves, (change: Partial<Shelves>) => void] {
+  const [shelves, setShelves] = useState<Shelves>(() => leftShelves.get(epicId) ?? { shown: SHIPPED_SHOWN })
+  const change = (part: Partial<Shelves>) => {
+    const next = { ...shelves, ...part }
+    leftShelves.set(epicId, next)
+    setShelves(next)
+  }
+  return [shelves, change]
+}
+
 interface RowProps {
   projectId: string
   touch: boolean
@@ -60,6 +81,7 @@ export function EpicFeatures({
   const { inProgress, parked, shipped, archived } = groups
   const total = inProgress.length + parked.length + shipped.length
   const [typed, setTyped] = useState('')
+  const [shelves, changeShelves] = useShelves(epicId)
   const finding = typed.trim() !== ''
   const row: RowProps = { projectId, touch, onOpen }
   const archivedLink = archived > 0 && (
@@ -115,15 +137,15 @@ export function EpicFeatures({
           )}
           <div className="flex flex-col gap-1">
             {parked.length > 0 && (
-              <Shelf title="Parked" icon={<PhaseIcon phase="draft" label="" />} count={parked.length} startsOpen={inProgress.length === 0} touch={touch}>
+              <Shelf title="Parked" icon={<PhaseIcon phase="draft" label="" />} count={parked.length} open={shelves.parked ?? inProgress.length === 0} onToggle={(parked) => changeShelves({ parked })} touch={touch}>
                 {parked.map((f) => (
                   <FeatureRow key={f.id} f={f} {...row} />
                 ))}
               </Shelf>
             )}
             {shipped.length > 0 && (
-              <Shelf title="Shipped" icon={<ShippedMark />} count={shipped.length} startsOpen={inProgress.length + parked.length === 0} touch={touch}>
-                <ShippedRows rows={shipped} {...row} />
+              <Shelf title="Shipped" icon={<ShippedMark />} count={shipped.length} open={shelves.shipped ?? inProgress.length + parked.length === 0} onToggle={(shipped) => changeShelves({ shipped })} touch={touch}>
+                <ShippedRows rows={shipped} shown={shelves.shown} onShow={(shown) => changeShelves({ shown })} {...row} />
               </Shelf>
             )}
             {archivedLink}
@@ -184,24 +206,25 @@ function Shelf({
   title,
   icon,
   count,
-  startsOpen,
+  open,
+  onToggle,
   touch,
   children,
 }: {
   title: string
   icon: ReactNode
   count: number
-  startsOpen: boolean
+  open: boolean
+  onToggle: (open: boolean) => void
   touch: boolean
   children: ReactNode
 }) {
-  const [open, setOpen] = useState(startsOpen)
   return (
     <section aria-label={title} className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={() => onToggle(!open)}
         className={cx(
           'group/shelf flex cursor-pointer items-center gap-2.5 rounded-lg px-3.5 text-left text-md font-medium text-text transition-colors duration-(--dur-1) ease-app hover:bg-fill',
           touch ? 'h-11' : 'h-(--row-h)',
@@ -229,8 +252,12 @@ function ShippedMark() {
 }
 
 /** Shipped, newest first on a rail: a few, then ten more at a time, and back. */
-function ShippedRows({ rows, ...row }: { rows: readonly FeatureListItem[] } & RowProps) {
-  const [shown, setShown] = useState(SHIPPED_SHOWN)
+function ShippedRows({
+  rows,
+  shown,
+  onShow,
+  ...row
+}: { rows: readonly FeatureListItem[]; shown: number; onShow: (shown: number) => void } & RowProps) {
   const left = rows.length - shown
   const button = cx(QUIET, row.touch ? 'h-11' : 'h-7')
   return (
@@ -248,12 +275,12 @@ function ShippedRows({ rows, ...row }: { rows: readonly FeatureListItem[] } & Ro
       {rows.length > SHIPPED_SHOWN && (
         <div className="flex gap-4 pl-9">
           {left > 0 && (
-            <button type="button" className={cx(button, 'font-medium text-text-secondary')} onClick={() => setShown(shown + SHIPPED_STEP)}>
+            <button type="button" className={cx(button, 'font-medium text-text-secondary')} onClick={() => onShow(shown + SHIPPED_STEP)}>
               Show {Math.min(left, SHIPPED_STEP)} more
             </button>
           )}
           {shown > SHIPPED_SHOWN && (
-            <button type="button" className={button} onClick={() => setShown(SHIPPED_SHOWN)}>
+            <button type="button" className={button} onClick={() => onShow(SHIPPED_SHOWN)}>
               Show less
             </button>
           )}

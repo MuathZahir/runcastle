@@ -5,7 +5,7 @@ import { useSessionBranch } from '../lib/use-session-branch'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
 import { PageTopbar } from '../ui'
-import { backInApp, threadInUrl } from '../lib/use-history-sync'
+import { backInApp, threadInUrl, useListStep } from '../lib/use-history-sync'
 import { NEW_CHAT_NAME, UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import { SCENARIOS_LABEL, workerEntry } from '../lib/workers'
 import { useProjectWorkers, useWorkerHeader, workerColumnProps } from './workers/WorkerChat'
@@ -352,11 +352,20 @@ export function ProjectWorkspace({
   const roomy = useRoomForPanel(page) && !phone
   const [keptOpen, setKeptOpen] = useEpicPanelOpen()
   const resting: PanelView | null = epicPage && roomy && keptOpen ? 'features' : null
+  // In a narrow window the panel covers the chat, so one opened by hand does not
+  // follow to another epic. A wide window's Features is how the page rests, never
+  // a pick, so narrowing it closes the panel as arriving there would.
+  const epicPageId = epicPage?.id
+  const [pickedOn, setPickedOn] = useState(epicPageId)
+  if (epicPageId && epicPageId !== pickedOn) {
+    setPickedOn(epicPageId)
+    if (pickedOn && !roomy && picked !== 'drive') setPicked(null)
+  }
   const onView = picked && views.includes(picked) ? picked : resting
   const panel = usePanel(
     onView,
     (v) => {
-      setPicked(v === 'chat' ? null : v)
+      setPicked(v === 'chat' || (v === 'features' && roomy) ? null : v)
       // Leaving the drive is not closing the panel: the page goes back to how it rests.
       if (epicPage && roomy && onView !== 'drive' && v !== 'drive') setKeptOpen(v !== 'chat')
     },
@@ -519,7 +528,8 @@ export function ProjectWorkspace({
       onOpenArchived={() => onOpenArchived?.(epicPage.id)}
     />
   )
-  // The phone's way to the same list: a line of the chat's "…" (decision 11).
+  // The phone's way to the same list: a line of the chat's "…" (decision 11),
+  // one Back step from the chat.
   const phoneViews: PhoneViewChoice[] = epicPage
     ? [
         {
@@ -529,7 +539,9 @@ export function ProjectWorkspace({
         },
       ]
     : []
-  const phoneFeatures = phone && shown === 'features'
+  const list = useListStep()
+  const openPhoneList = () => epicPage && list.open(epicPage.id)
+  const phoneFeatures = phone && !!epicPage && list.listed === epicPage.id
 
   const panelView = (view: PanelView) => {
     switch (view) {
@@ -557,7 +569,7 @@ export function ProjectWorkspace({
   return (
     <section ref={page} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {phoneFeatures && (
-        <PhoneViewScreen title={projectViewLabel('features')} sub={inFrontTitle} onBack={() => panel.dispatch({ type: 'close' })}>
+        <PhoneViewScreen title={projectViewLabel('features')} sub={inFrontTitle} onBack={list.close}>
           {epicFeatures}
         </PhoneViewScreen>
       )}
@@ -592,7 +604,7 @@ export function ProjectWorkspace({
             title={inFrontTitle ?? 'Epics'}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
             views={phoneViews}
-            onView={openView}
+            onView={openPhoneList}
             onBack={() => backInApp(() => onBackToList?.())}
           />
         ) : (
@@ -600,7 +612,7 @@ export function ProjectWorkspace({
             title={allChats ? 'Epics' : (inFrontTitle ?? 'Epics')}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
             views={phoneViews}
-            onView={openView}
+            onView={openPhoneList}
             onBack={() => backInApp(() => onBackToList?.())}
           />
         )

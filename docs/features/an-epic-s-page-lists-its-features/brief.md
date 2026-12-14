@@ -62,7 +62,7 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 **Decided without you.**
 
 ### 5. It starts open
-**Decision:** On a window wide enough to hold it beside the chat (about 1280 pixels and up, with the sidebar at its usual width), the panel is open when you arrive at any epic. In a narrower window it starts closed, because there it would cover the chat. Closing it is remembered in that browser for every epic, and the header's panel button brings it back.
+**Decision:** On a window wide enough to hold it beside the chat (about 1280 pixels and up, with the sidebar at its usual width), the panel is open when you arrive at any epic. In a narrower window it starts closed, because there it would cover the chat. Closing it is remembered in that browser for every epic, and the header's panel button brings it back. In a narrow window, one you opened closes again when you go to another epic.
 **Why:** You asked for it to be always there, and a closed panel is easy to miss. The main alternative is starting closed.
 **Decided without you.**
 
@@ -77,7 +77,7 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 **Decided without you.**
 
 ### 8. Parked and Shipped start folded
-**Decision:** What is in progress is always in full. Parked and Shipped are one line each, with their count, until you open them; with nothing in progress, the first one that has features starts open. Shipped opens on its newest five. "Show 10 more" brings ten at a time, and "Show less" goes back.
+**Decision:** What is in progress is always in full. Parked and Shipped are one line each, with their count, until you open them; with nothing in progress, the first one that has features starts open. Shipped opens on its newest five. "Show 10 more" brings ten at a time, and "Show less" goes back. Each epic's groups stay as you left them until the app is reloaded.
 **Why:** You asked why everything is shown. The panel now opens on what is moving, and the rest is one click away.
 **Decided without you.**
 
@@ -92,7 +92,7 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 **Decided without you.**
 
 ### 11. On the phone
-**Decision:** The "…" menu at the top of an epic's chat gets a Features line, with a hint such as "4 in progress · 3 parked". It opens the same list full screen, with Back to the chat.
+**Decision:** The "…" menu at the top of an epic's chat gets a Features line, with a hint such as "4 in progress · 3 parked". It opens the same list full screen, with Back to the chat. Back from a feature opened there returns to the list.
 **Why:** It is how the phone already opens every other side view.
 **Decided without you.**
 

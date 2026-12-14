@@ -372,7 +372,8 @@ The views themselves are panel columns (24px sides, no repeated feature title), 
 On an epic's page the panel holds `components/project/EpicFeatures.tsx` (the
 epic's features, hook-light: the page hands it the project's list) beside the
 Notes inbox. `lib/epic-panel-open.ts` remembers, per browser, that the human
-closed it. Reference: `preview/epic-features.html`.
+closed it. On the phone the list is a history entry of its own (`useListStep` in
+`lib/use-history-sync.ts`). Reference: `preview/epic-features.html`.
 
 A test drive is one page for a feature and for the Orchestrator:
 `components/review/DrivePage.tsx` frames `DriveStage` (the drive's states) beside

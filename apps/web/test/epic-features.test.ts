@@ -71,7 +71,7 @@ describe('a row’s words', () => {
   it('has a line only when it needs you or cannot start', () => {
     expect(epicRowNote(own('a', { need: need('Which database?') }))).toBe('Which database?')
     expect(epicRowNote(own('a', { need: need('Ready to test · Long list') }))).toBe('Ready to test')
-    expect(epicRowNote(own('a', { status: 'draft', upNext: true, dependsOn: [dep({ status: 'archived' })] }))).toContain('was archived')
+    expect(epicRowNote(own('a', { status: 'draft', upNext: true, dependsOn: [dep({ status: 'archived', slug: 'sync-engine', title: 'Sync engine' })] }))).toBe('Sync engine was archived')
     expect(epicRowNote(own('a', { working: true }))).toBeNull()
     expect(epicRowNote(own('a', { limitUntil: NOW + DAY }))).toBeNull()
     expect(epicRowNote(own('a', { status: 'draft', dependsOn: [dep({})] }))).toBeNull()

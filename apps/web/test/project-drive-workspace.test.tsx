@@ -319,13 +319,17 @@ function mount(
   api: ProjectTalkApi = talk(),
   props: {
     driveRequest?: number
+    threadRequest?: string
     conversations?: boolean
     onOpenConversations?: () => void
     onCloseConversations?: () => void
   } = {},
 ) {
   const view = render(<ProjectWorkspace projectId="proj_1" talk={api} {...props} />)
-  return { rerender: () => view.rerender(<ProjectWorkspace projectId="proj_1" talk={api} {...props} />) }
+  return {
+    rerender: (next: typeof props = {}) =>
+      view.rerender(<ProjectWorkspace projectId="proj_1" talk={api} {...props} {...next} />),
+  }
 }
 
 /**
@@ -1136,6 +1140,16 @@ describe('the Features panel on an epic’s page', () => {
     expect(front()).toBe('Features')
   })
 
+  it('does not follow you over the next epic’s chat in a narrow window', () => {
+    width = 800
+    const { rerender } = mount()
+    fireEvent.click(toggle())
+    expect(front()).toBe('Features')
+    rerender({ threadRequest: 'sess_2' })
+    expect(chatInFront()?.dataset.thread).toBe('sess_2')
+    expect(panel()).toBeNull()
+  })
+
   it('comes back after a test drive, whose own close is not a close of the panel', () => {
     const { rerender } = mount()
     fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
@@ -1152,7 +1166,7 @@ describe('the Features panel on an epic’s page', () => {
     expect(panel()).toBeNull()
   })
 
-  it('is a line of the phone’s "…", opening the list full screen', () => {
+  it('is a line of the phone’s "…", opening the list full screen', async () => {
     atWidth(true)
     mount()
     expect(screen.queryByText('Sync engine')).toBeNull()
@@ -1163,7 +1177,30 @@ describe('the Features panel on an epic’s page', () => {
     expect(screen.getByRole('link', { name: /Sync engine/ })).toBeTruthy()
     expect(shown(chatInFront()!)).toBe(false)
     fireEvent.click(screen.getByRole('button', { name: 'Back to the chat' }))
-    expect(screen.queryByText('Sync engine')).toBeNull()
+    await waitFor(() => expect(screen.queryByText('Sync engine')).toBeNull())
+    expect(shown(chatInFront()!)).toBe(true)
+  })
+
+  it('is one Back step on the phone, and is there again on coming back from a feature', async () => {
+    atWidth(true)
+    const stepBack = () =>
+      act(async () => {
+        window.history.back()
+        await new Promise((done) => setTimeout(done, 20))
+      })
+    const listed = () => screen.queryByRole('link', { name: /Sync engine/ })
+    mount()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Features/ }))
+    await waitFor(() => expect(window.history.state?.list).toBe('sess_1'))
+    // A feature opened from the list takes the page; Back brings the list, then the chat.
+    cleanup()
+    window.history.pushState({ runcastle: true }, '', '/p/proj_1/f/sync-engine')
+    await stepBack()
+    mount()
+    expect(listed()).toBeTruthy()
+    await stepBack()
+    expect(listed()).toBeNull()
     expect(shown(chatInFront()!)).toBe(true)
   })
 })

@@ -13,6 +13,7 @@ import { listItem } from './fixtures'
 
 vi.mock('../src/lib/prefetch-feature', () => ({ usePrefetchProps: () => () => ({}) }))
 
+let epic = 0
 const { EpicFeatures } = await import('../src/components/project/EpicFeatures')
 
 afterEach(() => {
@@ -29,10 +30,12 @@ const shipped = (n: number) =>
   Array.from({ length: n }, (_, i) => own(`Shipped ${i + 1}`, { status: 'shipped', lastActivityAt: Date.now() - (i + 1) * 60_000 }))
 const blocker = { id: 'd', slug: 'sync', title: 'Sync', status: 'active', satisfied: false, upNext: false } as unknown as DependencyRef
 
-const mount = (features: FeatureListItem[]) =>
+const at = (features: FeatureListItem[], epicId: string) =>
   render(
-    <EpicFeatures epicId="epic_1" color="teal" projectId="proj_1" features={features} onOpen={onOpen} onOpenArchived={onOpenArchived} />,
+    <EpicFeatures epicId={epicId} color="teal" projectId="proj_1" features={features.map((f) => ({ ...f, chatId: epicId }))} onOpen={onOpen} onOpenArchived={onOpenArchived} />,
   )
+/** An epic nobody has opened yet: how its shelves are left is kept between mounts. */
+const mount = (features: FeatureListItem[]) => at(features, `epic_${++epic}`)
 const region = (name: string) => screen.getByRole('region', { name })
 const links = (name: string) => within(region(name)).queryAllByRole('link').map((a) => a.textContent)
 const fold = (name: string) => within(region(name)).getByRole('button', { name: new RegExp(`^${name}`) })
@@ -72,6 +75,23 @@ describe('the Features panel', () => {
     expect(screen.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show less' }))
     expect(links('Shipped')).toHaveLength(5)
+  })
+
+  it('keeps its shelves as they were left, after a find and after a visit to a feature', () => {
+    const rows = [own('Sync engine'), ...shipped(17)]
+    at(rows, 'epic_kept')
+    fireEvent.click(fold('Shipped'))
+    fireEvent.click(screen.getByRole('button', { name: 'Show 10 more' }))
+    const find = screen.getByRole('textbox', { name: 'Find a feature' })
+    fireEvent.change(find, { target: { value: 'sync' } })
+    fireEvent.keyDown(find, { key: 'Escape' })
+    expect(links('Shipped')).toHaveLength(15)
+    cleanup()
+    at(rows, 'epic_kept')
+    expect(links('Shipped')).toHaveLength(15)
+    cleanup()
+    at(rows, 'epic_other')
+    expect(links('Shipped')).toEqual([])
   })
 
   it('says how far the epic is', () => {

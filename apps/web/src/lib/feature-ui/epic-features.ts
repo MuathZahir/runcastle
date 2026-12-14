@@ -42,7 +42,11 @@ export function epicFeatureGroups(epicId: string, features: readonly FeatureList
 export function epicRowNote(f: FeatureListItem): string | null {
   const need = needsMe(f)
   if (need) return isReadyToTestWhy(need.why) ? 'Ready to test' : need.why
-  return upNextProblem(f)
+  const problem = upNextProblem(f)
+  // One narrow line: what went, by its title. What to do about it is on the
+  // feature's own page, and in the row's hover.
+  const gone = problem && !f.upNextProblem && f.dependsOn.find((d) => !d.satisfied && d.status === 'archived')
+  return gone ? `${gone.title} was archived` : problem
 }
 
 /** A row's hover: its title, and its state in words. */
