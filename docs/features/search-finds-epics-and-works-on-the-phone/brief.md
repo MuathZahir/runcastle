@@ -80,3 +80,15 @@ Check first: 4, 6, 7
 **Decision:** The field sits at the top with a way back beside it, and results scroll under it in taller rows of two lines: the name, then the epic and state. The phone's own Back closes it. Keyboard hints and the actions that only work on a computer (Settings, the sidebar, phone setup) are left out.
 **Why:** With the keyboard open, half a screen is left, and a floating panel would waste it. Chosen over the desktop's floating panel made narrower.
 **Decided without you.**
+
+## Build notes
+
+No server change: `thread.list` already returns completed and archived epics.
+
+- **Waiting for approval, uncommitted:** the palette and phone head, the matching rules (`lib/palette-search.ts`), the epic state words moved out of the All epics page (`lib/feature-ui/epic-shelf.ts`), and the design pages (`preview/search.html`, `preview/search-phone.html`). Nothing real opens the new search yet.
+- **Wiring:** `ProjectShell.tsx` mounts the palette on computers only; mount it on the phone too, and give it the epics and a way to open a chat (`setThreadRequest(id)`, then `ws.selectProject()`). `Sidebar.tsx` passes the phone head its `onOpenSearch`. Then make the three new props required.
+- **Loading:** the palette loads on first use. On a phone its fallback must fill the screen, and it should be preloaded, because iOS opens the keyboard only for a focus close to the tap.
+- **Phone Back:** choosing a row must not leave a dead Back step behind. Test it.
+- **Tests:** unit tests for the matching rules, palette tests for the Epics group and the phone layout, and `phone-shell.test.tsx`, which today asserts the phone has no search button.
+- **Scenario:** `epics/epics-in-all-states` covers open and completed epics; it has no archived one.
+- **Who:** the lead builds it all, then one review in `drive` mode.
