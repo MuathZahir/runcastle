@@ -48,6 +48,13 @@ describe('which threads the Orchestrator lists', () => {
     expect(active(thread('a'), [], 'a')).toBe(true)
   })
 
+  it('lists a completed epic only while you are in it (a-backlog-you-can-see decision 7)', () => {
+    const done = thread('a', { closedAt: now - DAY, lastHumanAt: now - 1 })
+    expect(active(done)).toBe(false)
+    expect(active(done, [], 'a')).toBe(true)
+    expect(active(thread('a', { closedAt: now - DAY, archivedAt: now }), [], 'a')).toBe(false)
+  })
+
   it('lists a thread the human wrote in, for 24 hours', () => {
     expect(active(thread('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS + 1 }))).toBe(true)
     expect(active(thread('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS }))).toBe(false)

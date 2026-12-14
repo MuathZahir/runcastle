@@ -105,6 +105,8 @@ function rail(
     onOpenWorkerChat?: (featureId: string, threadId: string) => void
     onOpenAllFeatures?: (page?: { shelf?: 'backlog' | 'shipped' | 'archived'; epicId?: string }) => void
     allFeaturesShelf?: 'backlog' | 'shipped' | 'archived'
+    allFeaturesEpicId?: string
+    selectedFeatureId?: string
   } = {},
 ) {
   return render(
@@ -113,13 +115,14 @@ function rail(
         projectId="proj_a"
         nav={nav}
         view={over.view ?? 'feature'}
-        selectedFeatureId={null}
+        selectedFeatureId={over.selectedFeatureId ?? null}
         onSelect={vi.fn()}
         onSelectProject={vi.fn()}
         onNewChat={() => {}}
         onOpenCmdk={over.onOpenCmdk}
         driving={over.driving ?? null}
         allFeaturesShelf={over.allFeaturesShelf ?? null}
+        allFeaturesEpicId={over.allFeaturesEpicId ?? null}
         {...(over.onOpenNote ? { onOpenNote: over.onOpenNote } : {})}
         {...(over.onOpenChat ? { onOpenChat: over.onOpenChat } : {})}
         {...(over.onOpenConversations ? { onOpenConversations: over.onOpenConversations } : {})}
@@ -179,6 +182,48 @@ describe('the head', () => {
     expect(screen.queryByRole('button', { name: 'Create' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Jot a note' }))
     expect(onOpenNote).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the epic you are in stays in the sidebar (a-backlog-you-can-see decision 7)', () => {
+  const seed = () => {
+    data.threads = [
+      epic('tour', 'Onboarding Tour', { closedAt: 1 }),
+      epic('rest', 'Search'),
+      epic('other', 'Old Audit', { closedAt: 1 }),
+    ]
+    data.features = [
+      titled('Welcome tour', { chatId: 'tour', status: 'shipped' }),
+      titled('Replay the tour', { chatId: 'tour', status: 'draft' }),
+      { ...titled('Tour in French', { status: 'draft' }), chatId: null, startedInThreadId: 'tour' },
+      titled('Regex search', { chatId: 'rest', status: 'shipped' }),
+      titled('Audit the logs', { chatId: 'other', status: 'shipped' }),
+    ] as FeatureListItem[]
+  }
+  const listed = () => [...document.querySelectorAll('[data-epic]')].map((el) => el.getAttribute('data-epic'))
+
+  it('keeps a completed or resting epic listed on any of its features, and only that one', () => {
+    for (const [feature, its] of [
+      ['Welcome tour', 'tour'],
+      ['Replay the tour', 'tour'],
+      // Parked as quick: on no card, but the backlog files it under this epic.
+      ['Tour in French', 'tour'],
+      ['Regex search', 'rest'],
+    ] as const) {
+      seed()
+      rail({ view: 'feature', selectedFeatureId: feature })
+      expect(listed()).toEqual([its])
+      cleanup()
+    }
+  })
+
+  it('keeps it on All features narrowed to it, and lets it go anywhere else', () => {
+    seed()
+    rail({ view: 'features', allFeaturesShelf: 'shipped', allFeaturesEpicId: 'tour' })
+    expect(listed()).toEqual(['tour'])
+    cleanup()
+    rail({ view: 'features', allFeaturesShelf: 'shipped' })
+    expect(listed()).toEqual([])
   })
 })
 

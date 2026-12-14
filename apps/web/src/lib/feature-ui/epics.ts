@@ -197,6 +197,22 @@ export function backlogEpics(
 }
 
 /**
+ * The epic you are in (a-backlog-you-can-see decision 7), which the sidebar
+ * keeps listed even when it is at rest or completed: the chat in front, else the
+ * open feature's epic (a parked one's as the backlog files it), else the one All
+ * features is narrowed to.
+ */
+export function epicInView(
+  { chat, feature, narrowedTo }: { chat: string | null; feature: FeatureListItem | undefined; narrowedTo: string | null },
+  chats: readonly ThreadEntry[],
+  features: readonly FeatureListItem[],
+): string | null {
+  if (chat) return chat
+  if (!feature) return narrowedTo
+  return isParked(feature) ? (backlogEpics(chats, features)(feature)?.id ?? null) : (feature.chatId ?? null)
+}
+
+/**
  * The epic branch a feature merges into (an-epic-has-its-own-branch decision 2):
  * its base, when that is its origin epic's own branch; null for a lone feature
  * or one started before its epic had a branch (it merges into main).

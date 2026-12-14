@@ -20,7 +20,7 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom, isNewChat, isParked, isRouting } from '../lib/feature-ui/epics'
+import { epicInView, epicsFrom, isNewChat, isParked, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
@@ -80,6 +80,8 @@ export interface SidebarProps {
   onOpenAllFeatures?: (page?: { shelf?: FeatureShelf; epicId?: string }) => void
   /** The shelf All features is open on: the Backlog row lights on Backlog, the "Quick features" heading on the others. */
   allFeaturesShelf?: FeatureShelf | null
+  /** The epic All features is narrowed to: it stays listed while that page is open. */
+  allFeaturesEpicId?: string | null
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
   onOpenNote?: () => void
   onOpenCmdk?: () => void
@@ -141,6 +143,7 @@ export function Sidebar(props: SidebarProps) {
     onOpenConversations,
     onOpenAllFeatures,
     allFeaturesShelf = null,
+    allFeaturesEpicId = null,
     onOpenNote,
     onOpenCmdk,
     onOpenWorkerChat,
@@ -202,11 +205,24 @@ export function Sidebar(props: SidebarProps) {
   // caught up with), grouped with the features each cut.
   const chats = withStandIns(threadList ?? [], projectThreads?.threads.filter((t) => t.role === 'project') ?? [])
   const currentChat = projectThreads?.current ?? null
+  // The phone's list (phone decision 1): only shown with nothing open, so no
+  // row is current, and a row is the whole door — no hover menu, no threads,
+  // no nested workers (workers-nest-under-their-feature decision 8).
+  const currentFeature = !phone && view === 'feature' ? selectedFeatureId : null
+  const inView = epicInView(
+    {
+      chat: currentChat,
+      feature: features.find((f) => f.id === currentFeature),
+      narrowedTo: view === 'features' ? allFeaturesEpicId : null,
+    },
+    chats,
+    features,
+  )
   const now = Date.now()
   // A chat nobody has sent anything in is no epic yet (epics-that-look-alive
   // decision 5): the dotted slot shows it open, and its card comes with its first message.
   const shown = (t: ThreadEntry) =>
-    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
+    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: inView, features, now, drafted: hasDraft })
   const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isNewChat(t, features))
   // A New chat still routing is no epic yet: the newest takes the Ask box's face (new-work-finds-its-own-home decisions 14, 15).
   // In front, it is still the New screen, so the Ask box steps out as it does there.
@@ -241,10 +257,6 @@ export function Sidebar(props: SidebarProps) {
     }))
   }
 
-  // The phone's list (phone decision 1): only shown with nothing open, so no
-  // row is current, and a row is the whole door — no hover menu, no threads,
-  // no nested workers (workers-nest-under-their-feature decision 8).
-  const currentFeature = !phone && view === 'feature' ? selectedFeatureId : null
   const isOpen = (f: FeatureListItem) => f.id === currentFeature
   // A feature row opens its lead (decisions 1, 7); the open one's brings its
   // lead back to the front. A row that needs you opens the exact chat its

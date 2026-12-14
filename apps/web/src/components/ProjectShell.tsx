@@ -497,6 +497,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onOpenConversations={ws.openConversations}
             onOpenAllFeatures={openAllFeatures}
             allFeaturesShelf={ws.allFeatures?.shelf ?? null}
+            allFeaturesEpicId={ws.allFeatures?.epicId ?? null}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}
             onOpenSettings={() => ws.openSettings()}

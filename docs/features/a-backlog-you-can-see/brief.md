@@ -86,6 +86,10 @@ Check first: 1, 3, 2
 **Decision:** No new page. The sidebar has one Backlog row with a count, always visible, on the phone too. The backlog groups parked features under the epic they came from, completed ones included; the group shows the epic's name and opens its chat; "No epic" is at the bottom. The epic's sidebar card does not change.
 **Why:** Decided with the human in the epic's chat, 2026-12-11 to 2026-12-14.
 
+### 7. The epic you are in stays in the sidebar, completed or not
+**Decision:** An epic with nothing in motion, a completed one included, stays in the sidebar while you are in its chat, on any of its features, or on All features narrowed to it. It leaves once you go elsewhere. A parked feature counts for the epic the backlog files it under. An archived epic stays hidden, as today.
+**Why:** The human, 2026-12-14: "I would click on the epic in the completed menu, and it shows on the sidebar, as soon as I click on any of its features, the epic disappears from the sidebar and I have to go looking for it again." This replaces the rule from "Close and delete epics" that a completed epic is never in the sidebar, even in front.
+
 ## Build notes
 
 - **Why origins were lost (checked 2026-12-14):** a draft parked as quick by a feature's lead, a worker or a side chat records nothing. The two from 2026-12-10 went that way, and the gap is still open here. The older ones predate the code that links a lead's draft to its epic.

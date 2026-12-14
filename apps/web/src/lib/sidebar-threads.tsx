@@ -76,8 +76,9 @@ export function originFeatures(threadId: string, features: readonly FeatureListI
 /**
  * Whether the sidebar lists a chat (the-sidebar-shows-only-active-threads, with
  * orchestrator-chats-become-epics decision 16): it is working, needs you, or a
- * feature it cut is in flight or up next, it is in front, or the human wrote in
- * it lately, or left words unsent in it. Everything else lives on the Epics page.
+ * feature it cut is in flight or up next, it is in view (its chat, or a feature
+ * or a list of its own), or the human wrote in it lately, or left words unsent
+ * in it. Everything else lives on the Epics page.
  */
 export function threadIsActive(
   thread: ThreadEntry,
@@ -87,6 +88,7 @@ export function threadIsActive(
     now,
     drafted = () => false,
   }: {
+    /** The epic in view: its chat is in front, or one of its features is (`epicInView`). */
     current: string | null
     features: readonly FeatureListItem[]
     now: number
@@ -94,10 +96,11 @@ export function threadIsActive(
     drafted?: (threadId: string) => boolean
   },
 ): boolean {
-  // A completed or archived epic has left the sidebar, even in front
-  // (close-and-delete-epics decision 1; an-epic-has-its-own-branch decision 9):
-  // All epics → Completed or Archived is where it lives until it comes back.
-  if (thread.closedAt !== undefined || thread.archivedAt !== undefined) return false
+  // An archived epic has left the sidebar, even in front (an-epic-has-its-own-branch
+  // decision 9). A completed one comes back only while you are in it
+  // (a-backlog-you-can-see decision 7). All epics lists both.
+  if (thread.archivedAt !== undefined) return false
+  if (thread.closedAt !== undefined) return thread.id === current
   return (
     thread.state !== 'idle' ||
     !!thread.need ||
