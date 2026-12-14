@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { trpc } from '../trpc'
-import { rememberedView, useWorkspace, type DriveState } from '../lib/workspace'
+import { neverStarted, rememberedView, useWorkspace, type DriveState } from '../lib/workspace'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { useProjectTalk } from '../lib/use-project-talk'
 import { useLivePoll } from '../lib/live'
@@ -322,7 +322,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   const selectedFeature = features?.find((f) => f.id === selectedFeatureId)
   const selectedSlug = selectedFeature?.slug ?? null
   // A draft has no chat and no panel (decision 11): its body is the page, at the bare address.
-  const featureView = selectedFeature?.status === 'draft' ? 'work' : ws.featureView
+  const featureView = neverStarted(selectedFeature) ? 'work' : ws.featureView
   const location: AppLocation | null =
     landed
       ? locationFor({

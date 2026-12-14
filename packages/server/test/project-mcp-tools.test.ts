@@ -22,6 +22,7 @@ import mcpApp, {
   toolGetFeatureContext,
   toolGetProjectContext,
   toolGetWorkRecord,
+  toolAddProjectNote,
   toolListProjectNotes,
   toolReadAdr,
   toolReadFeatureBrief,
@@ -192,6 +193,15 @@ describe('project-session MCP tools', () => {
     expect(toolUpdateProjectNote(ctx, session, { noteId: open.id, text: 'sharpened' }).note.text).toBe(
       'sharpened',
     )
+  })
+
+  it('adds a note, and dismisses one as the human’s Dismiss does', () => {
+    const { note } = toolAddProjectNote(ctx, session, { text: 'the header flickers' })
+    expect(toolListProjectNotes(ctx, session)).toMatchObject([{ id: note.id, text: 'the header flickers' }])
+
+    toolTriageProjectNote(ctx, session, { noteIds: [note.id], outcome: 'Dismissed' })
+    expect(getProjectNote(ctx, note.id)).toMatchObject({ status: 'triaged', outcome: 'dismissed' })
+    expect(listByProject(ctx, projectId).map((e) => e.type)).toContain('project_note.dismissed')
   })
 
   it('refuses project-note tools at call time outside an orchestrator', () => {

@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { emit, listAfter } from '../src/services/events'
 import { archiveFeature, unarchiveFeature } from '../src/services/features'
 import { getSessionRow } from '../src/launcher/sessions'
+import { getFeatureRow } from '../src/services/repo'
 import { useDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, seedProject, tmpRepo } from './helpers/fixtures'
@@ -98,6 +99,13 @@ describe('feature archive / unarchive', () => {
 
     expect(restored.status).toBe('active')
     expect(listAfter(ctx, f.id, 0).some((e) => e.type === 'feature.unarchived')).toBe(true)
+  })
+
+  it('archives a draft off up next, and brings it back to the backlog', async () => {
+    const f = seedFeature(ctx, projectId, { slug: 'parked', status: 'draft', baseBranch: null, upNext: true })
+    expect(await archiveFeature(ctx, f.id)).toMatchObject({ status: 'archived', upNext: false })
+    expect(unarchiveFeature(ctx, f.id).status).toBe('draft')
+    expect(getFeatureRow(ctx, f.id)).toMatchObject({ status: 'draft', upNext: false })
   })
 
   it('unarchives a feature whose merge landed back to shipped', () => {

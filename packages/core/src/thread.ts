@@ -277,6 +277,11 @@ const FeatureActionName = z.enum([
   'planningStopped',
   'messaged',
   'brief',
+  /** The epic changed its own draft, or a level (an-epic-s-agent-can-change-its-drafts). */
+  'edited',
+  'level',
+  'archived',
+  'unarchived',
   /**
    * The epic took a feature that had no epic (`take_feature`, an-epic-can-take-a-feature-that-has-no-epic).
    * Older logs carry it from the retired per-feature tool (epics-on-autopilot decision 1).
