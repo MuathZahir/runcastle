@@ -30,12 +30,13 @@ export function mayAct(
 ): { ok: true } | { ok: false; reason: string } {
   if (feature.chatId !== chatId) {
     if (!feature.chatId && feature.startedInThreadId === chatId) {
-      // A quick feature this epic made is not its own (an-epic-s-agent-can-create-a-quick-feature decision 3).
+      // A quick feature that came from this epic is not its own (an-epic-s-agent-can-create-a-quick-feature decision 3).
       return {
         ok: false,
         reason:
-          `\`${feature.slug}\` is a quick feature you made: it belongs to no epic, so nothing was done. ` +
-          `The human runs it from its own page (Start, for a draft): ${featureLink(feature)}.`,
+          `\`${feature.slug}\` is a quick feature that came from this epic: it belongs to no epic, so nothing was done. ` +
+          'If the human asked you to run it, take it first with take_feature; otherwise they run it from its own page ' +
+          `(Start, for a draft): ${featureLink(feature)}.`,
       }
     }
     if (!feature.chatId) {

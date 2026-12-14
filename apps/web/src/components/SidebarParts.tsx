@@ -32,6 +32,7 @@ import {
   IconArrowRight,
   IconClock,
   IconGitMerge,
+  IconList,
   IconLock,
   IconX,
   IconBell,
@@ -501,6 +502,36 @@ export function ShelfCount({ n }: { n: number }) {
     <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-fill px-1.5 text-xs text-text-secondary tabular-nums">
       {n}
     </span>
+  )
+}
+
+/**
+ * The door to the backlog (docs/features/a-backlog-you-can-see decision 2): one
+ * row with how many features are parked, pinned under the scrolling list so it
+ * never leaves. Its hairline is the edge the list scrolls under. With nothing
+ * parked it stays, without a number.
+ */
+export function SidebarBacklogRow({ count, current, onOpen }: { count: number; current: boolean; onOpen: () => void }) {
+  return (
+    <div className="shrink-0 border-t border-border py-1.5">
+      <button
+        type="button"
+        aria-current={current ? 'page' : undefined}
+        onClick={onOpen}
+        className={cx(
+          'group/head flex h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left transition-colors duration-(--dur-1) ease-app',
+          current ? SIDEBAR_CARD : HOVER,
+        )}
+      >
+        <span className={cx('inline-flex shrink-0 [&>svg]:size-4', current ? 'text-text' : 'text-icon')}>
+          <IconList />
+        </span>
+        <span className={cx('min-w-0 flex-1 truncate text-md', current ? 'font-medium text-text' : 'text-text-secondary group-hover/head:text-text')}>
+          Backlog
+        </span>
+        {count > 0 && <ShelfCount n={count} />}
+      </button>
+    </div>
   )
 }
 

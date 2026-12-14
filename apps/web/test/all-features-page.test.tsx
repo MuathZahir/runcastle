@@ -120,14 +120,77 @@ describe('AllFeaturesPage', () => {
   })
 })
 
+/** The Backlog's groups, top to bottom, each as its name and its features'. */
+const groups = () => screen.getAllByRole('region').map((r) => [r.getAttribute('aria-label'), within(r).queryAllByRole('button').map((b) => b.getAttribute('aria-label')).filter(Boolean)])
+
+describe('the Backlog, under the epics its features came from (a-backlog-you-can-see)', () => {
+  const closed = { ...chat('tour', 'Onboarding Tour'), closedAt: NOW }
+  /** A routed New chat is no epic: what came from one has none. */
+  const asked = chat('asked', 'New chat')
+  const parked = [
+    feature('Old idea', { status: 'draft', chatId: 'pay', lastActivityAt: NOW - 9000 }),
+    feature('Quick one', { status: 'draft', startedInThreadId: 'pay', lastActivityAt: NOW - 3000 }),
+    feature('Tour again', { status: 'draft', chatId: 'tour', lastActivityAt: NOW - 1000 }),
+    feature('Loose', { status: 'draft', lastActivityAt: NOW }),
+    feature('Asked for', { status: 'draft', startedInThreadId: 'asked', lastActivityAt: NOW - 50 }),
+  ]
+  const page = (over: Partial<Parameters<typeof AllFeaturesPage>[0]> = {}) =>
+    render(
+      <AllFeaturesPage
+        features={parked}
+        chats={[...chats, closed, asked]}
+        shelf="backlog"
+        onShelf={() => {}}
+        epicId={null}
+        onEpic={() => {}}
+        onOpen={() => {}}
+        now={NOW}
+        {...over}
+      />,
+    )
+
+  it('puts the epic last touched first and "No epic" last, whatever is newest, and marks a completed one', () => {
+    page()
+    expect(groups()).toEqual([
+      ['Onboarding Tour', ['Tour again']],
+      ['Payment System', ['Quick one', 'Old idea']],
+      ['No epic', ['Loose', 'Asked for']],
+    ])
+    expect(within(screen.getByRole('region', { name: 'Onboarding Tour' })).getByText('Completed')).toBeTruthy()
+    expect(screen.getAllByText('Completed')).toHaveLength(1)
+  })
+
+  it('opens an epic’s chat from its name', () => {
+    const onOpenEpic = vi.fn()
+    page({ onOpenEpic })
+    fireEvent.click(screen.getByTitle('Open Payment System'))
+    expect(onOpenEpic).toHaveBeenCalledWith('pay')
+  })
+
+  it('finds features by their epic’s name as well as their own', () => {
+    page()
+    const filter = screen.getByRole('textbox')
+    fireEvent.change(filter, { target: { value: 'payment' } })
+    expect(groups()).toEqual([['Payment System', ['Quick one', 'Old idea']]])
+    fireEvent.change(filter, { target: { value: 'loose' } })
+    expect(groups()).toEqual([['No epic', ['Loose']]])
+  })
+
+  it('narrowed to an epic, holds the ones that only came from it too', () => {
+    page({ epicId: 'pay' })
+    expect(groups().flatMap(([, rows]) => rows)).toEqual(['Quick one', 'Old idea'])
+  })
+})
+
 describe('AllFeaturesView', () => {
   it('feeds the page from the feature and chat lists, moves the address, and gives each row its menu', () => {
     data.features = features
     data.threads = chats
     const onChange = vi.fn()
+    const onOpenEpic = vi.fn()
     render(
       <ToastProvider>
-        <AllFeaturesView projectId="proj_a" shelf="archived" epicId={null} onChange={onChange} onOpen={() => {}} />
+        <AllFeaturesView projectId="proj_a" shelf="archived" epicId={null} onChange={onChange} onOpen={() => {}} onOpenEpic={onOpenEpic} />
       </ToastProvider>,
     )
     expect(rowTitles()).toEqual(['Old'])

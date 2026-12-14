@@ -122,6 +122,15 @@ export function commandTextMaskMarkerPath(): string {
   return join(dataDir(), 'command-text-masked')
 }
 
+/**
+ * The marker that the features parked before their epic was remembered were
+ * reconnected to it on this install (a-backlog-you-can-see decision 5):
+ * `<dataDir>/epic-origins-found`, holding how many were.
+ */
+export function epicOriginsMarkerPath(): string {
+  return join(dataDir(), 'epic-origins-found')
+}
+
 export function logsDir(): string {
   return join(dataDir(), 'logs')
 }

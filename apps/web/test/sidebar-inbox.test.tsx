@@ -104,6 +104,9 @@ function rail(
     onOpenConversations?: () => void
     onOpenWorkerChat?: (featureId: string, threadId: string) => void
     onOpenAllFeatures?: (page?: { shelf?: 'backlog' | 'shipped' | 'archived'; epicId?: string }) => void
+    allFeaturesShelf?: 'backlog' | 'shipped' | 'archived'
+    allFeaturesEpicId?: string
+    selectedFeatureId?: string
   } = {},
 ) {
   return render(
@@ -112,12 +115,14 @@ function rail(
         projectId="proj_a"
         nav={nav}
         view={over.view ?? 'feature'}
-        selectedFeatureId={null}
+        selectedFeatureId={over.selectedFeatureId ?? null}
         onSelect={vi.fn()}
         onSelectProject={vi.fn()}
         onNewChat={() => {}}
         onOpenCmdk={over.onOpenCmdk}
         driving={over.driving ?? null}
+        allFeaturesShelf={over.allFeaturesShelf ?? null}
+        allFeaturesEpicId={over.allFeaturesEpicId ?? null}
         {...(over.onOpenNote ? { onOpenNote: over.onOpenNote } : {})}
         {...(over.onOpenChat ? { onOpenChat: over.onOpenChat } : {})}
         {...(over.onOpenConversations ? { onOpenConversations: over.onOpenConversations } : {})}
@@ -177,6 +182,48 @@ describe('the head', () => {
     expect(screen.queryByRole('button', { name: 'Create' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Jot a note' }))
     expect(onOpenNote).toHaveBeenCalledOnce()
+  })
+})
+
+describe('the epic you are in stays in the sidebar (a-backlog-you-can-see decision 7)', () => {
+  const seed = () => {
+    data.threads = [
+      epic('tour', 'Onboarding Tour', { closedAt: 1 }),
+      epic('rest', 'Search'),
+      epic('other', 'Old Audit', { closedAt: 1 }),
+    ]
+    data.features = [
+      titled('Welcome tour', { chatId: 'tour', status: 'shipped' }),
+      titled('Replay the tour', { chatId: 'tour', status: 'draft' }),
+      { ...titled('Tour in French', { status: 'draft' }), chatId: null, startedInThreadId: 'tour' },
+      titled('Regex search', { chatId: 'rest', status: 'shipped' }),
+      titled('Audit the logs', { chatId: 'other', status: 'shipped' }),
+    ] as FeatureListItem[]
+  }
+  const listed = () => [...document.querySelectorAll('[data-epic]')].map((el) => el.getAttribute('data-epic'))
+
+  it('keeps a completed or resting epic listed on any of its features, and only that one', () => {
+    for (const [feature, its] of [
+      ['Welcome tour', 'tour'],
+      ['Replay the tour', 'tour'],
+      // Parked as quick: on no card, but the backlog files it under this epic.
+      ['Tour in French', 'tour'],
+      ['Regex search', 'rest'],
+    ] as const) {
+      seed()
+      rail({ view: 'feature', selectedFeatureId: feature })
+      expect(listed()).toEqual([its])
+      cleanup()
+    }
+  })
+
+  it('keeps it on All features narrowed to it, and lets it go anywhere else', () => {
+    seed()
+    rail({ view: 'features', allFeaturesShelf: 'shipped', allFeaturesEpicId: 'tour' })
+    expect(listed()).toEqual(['tour'])
+    cleanup()
+    rail({ view: 'features', allFeaturesShelf: 'shipped' })
+    expect(listed()).toEqual([])
   })
 })
 
@@ -359,10 +406,40 @@ describe('each epic’s tray and the All features row (epics-hold-their-own-work
     expect(row.title).toBe('All features')
     expect(row.getAttribute('aria-current')).toBeNull()
     fireEvent.click(row)
-    expect(onOpenAllFeatures).toHaveBeenCalledWith()
+    // On Shipped: the backlog has a row of its own (a-backlog-you-can-see decision 3).
+    expect(onOpenAllFeatures).toHaveBeenCalledWith({ shelf: 'shipped' })
+  })
+
+  it('opens the backlog from its own row, always there, with how many are parked (a-backlog-you-can-see)', () => {
+    const onOpenAllFeatures = vi.fn()
+    data.threads = [epic('pay', 'Payment System')]
+    data.features = [
+      titled('Idea', { chatId: 'pay', status: 'draft', upNext: false }),
+      titled('Loose idea', { status: 'draft', upNext: false }),
+      titled('Queued', { status: 'draft', upNext: true }),
+      titled('Moving', { working: true }),
+    ]
+    rail({ onOpenAllFeatures })
+    const row = screen.getByRole('button', { name: /^Backlog/ })
+    expect(row.textContent).toBe('Backlog2')
+    fireEvent.click(row)
+    expect(onOpenAllFeatures).toHaveBeenCalledWith({ shelf: 'backlog' })
     cleanup()
-    rail({ onOpenAllFeatures, view: 'features' })
-    expect(screen.getByRole('button', { name: 'Quick features' }).getAttribute('aria-current')).toBe('page')
+    data.features = []
+    rail({ onOpenAllFeatures })
+    expect(screen.getByRole('button', { name: /^Backlog/ }).textContent).toBe('Backlog')
+  })
+
+  it('lights one of the two doors: the Backlog row on the backlog, the heading on the other shelves', () => {
+    const lit = (shelf: 'backlog' | 'shipped' | 'archived') => {
+      rail({ onOpenAllFeatures: vi.fn(), view: 'features', allFeaturesShelf: shelf })
+      const on = [/^Backlog/, 'Quick features'].map((name) => screen.getByRole('button', { name }).getAttribute('aria-current'))
+      cleanup()
+      return on
+    }
+    expect(lit('backlog')).toEqual(['page', null])
+    expect(lit('shipped')).toEqual([null, 'page'])
+    expect(lit('archived')).toEqual([null, 'page'])
   })
 })
 

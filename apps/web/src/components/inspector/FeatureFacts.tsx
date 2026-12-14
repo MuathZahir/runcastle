@@ -70,7 +70,7 @@ export function FeatureFacts({
   return <PropertyList items={items} />
 }
 
-/** The "Where this started" row: the hidden New chat a quick feature was routed from. */
+/** The "Where this started" row: the hidden New chat a feature with no epic was routed from, or the epic it came from. */
 function startedIn(threadId: string, onOpenThread: ((threadId: string) => void) | undefined): PropertyItem {
   const words = 'The chat it came from'
   return {
