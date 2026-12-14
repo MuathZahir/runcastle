@@ -24,3 +24,17 @@ The look of the queue, how questions are pushed or answered, and the server side
 ## Ordering
 
 Nothing waits on it and it waits on nothing.
+
+## Decisions
+
+### 1. Opening lands on the first unanswered question
+**Decision:** Opening the queue always lands on the first unanswered question when one exists.
+**Why:** In the human's words, landing on the last answered one "gets confusing".
+
+## Build notes
+
+Every way of opening (the pill, the shortcut, the queue opening itself for a new question) goes through the one `open()` in `useQuestionSheet`, so they cannot drift apart. Answers sent but not yet logged by the server count as answered. If the question in view is removed by the agent, the first unanswered one takes its place. With every question answered it opens where it was left. A new question never moves the human while the queue is open.
+
+Tested at the hook, in `apps/web/test/question-sheet.test.tsx`. The existing scenario `chat/questions-waiting` reaches the state.
+
+Known on main, not from this feature: two tests in `apps/web/test/thread-every-word.test.tsx` fail, stale since 96ca37a8.
