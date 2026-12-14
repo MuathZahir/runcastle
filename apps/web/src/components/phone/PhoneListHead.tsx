@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { IconList, IconPencil, IconPlus } from '../../icons'
+import { IconList, IconPencil, IconPlus, IconSearch } from '../../icons'
 import { relTimeAgo } from '../../lib/format'
 import { useLiveStatus } from '../../lib/live'
 import type { ProjectNavApi } from '../../lib/use-project-nav'
@@ -10,18 +10,21 @@ import { useOpenGlossary } from '../GlossaryDialog'
 
 /**
  * The phone list's head (docs/features/runcastle-on-your-phone decision 7):
- * the project rail's row of tiles (one tap switches), the project's name, and
- * a "+" whose sheet holds a note and the Glossary, which the phone has no help
- * menu for. Adding to the backlog is asked of the Orchestrator in chat. A new
- * epic starts from the list's dotted slot (epics-that-look-alive decision 5),
- * not from here.
+ * the project rail's row of tiles (one tap switches), the project's name, a
+ * search icon, and a "+" whose sheet holds a note and the Glossary, which the
+ * phone has no help menu for. Adding to the backlog is asked of the
+ * Orchestrator in chat. A new epic starts from the list's dotted slot
+ * (epics-that-look-alive decision 5), not from here.
  */
 export function PhoneListHead({
   nav,
   onOpenNote,
+  onOpenSearch,
 }: {
   nav: ProjectNavApi
   onOpenNote?: () => void
+  /** Open search over the whole screen. */
+  onOpenSearch?: () => void
 }) {
   const [creating, setCreating] = useState(false)
   const openGlossary = useOpenGlossary()
@@ -33,7 +36,8 @@ export function PhoneListHead({
     <>
       <PhoneRail />
       <SidebarHead name={nav.currentProject?.name} phone>
-        <IconButton label="New" size="lg" icon={<IconPlus />} onClick={() => setCreating(true)} />
+        {onOpenSearch && <IconButton label="Search" size="touch" icon={<IconSearch />} onClick={onOpenSearch} />}
+        <IconButton label="New" size="touch" icon={<IconPlus />} onClick={() => setCreating(true)} />
         <Sheet open={creating} onClose={() => setCreating(false)} label="New">
           {onOpenNote && (
             <SheetRow icon={<IconPencil />} label="Jot a note" hint="What you just noticed — triage it later" onClick={pick(onOpenNote)} />
