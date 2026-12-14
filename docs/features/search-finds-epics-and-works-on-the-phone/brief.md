@@ -42,3 +42,41 @@ Search is the quickest way to reach one thing you remember, without browsing.
 Independent. It runs beside the two features named above. "A backlog you can see" adds a row to the same sidebar, on the phone too, so expect a small overlap there at merge. Reuse the existing epic glyph and state words.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 4, 6, 7
+
+### 1. What the human settled in the epic's chat
+**Decision:** Search lists epics, each marked open or completed; a feature's row shows its epic; the phone's list gets a search icon that opens the same search. Fixed in place, no new page.
+**Why:** The human's own words, from `## Decided with the human`.
+
+### 2. Choosing an epic opens its chat
+**Decision:** Always its chat, whether the epic is open, completed or archived.
+**Why:** The chat is the epic's page everywhere else. Chosen over opening the All epics page at that epic.
+**Decided without you.**
+
+### 3. Archived epics are found too
+**Decision:** They come last among the epics and read "Archived".
+**Why:** Search already finds archived features and marks them the same way. Chosen over leaving them out.
+**Decided without you.**
+
+### 4. Before you type, only open epics are listed
+**Decision:** Completed and archived epics appear once something is typed.
+**Why:** A project can have dozens of completed epics, which would push every feature far down. Chosen over listing them all from the start.
+**Decided without you.**
+
+### 5. An epic's name also finds its features
+**Decision:** Typing an epic's name lists the epic and its features. Features whose own name matches come first.
+**Why:** The All features filter already works this way. Chosen over matching a feature by its own name only.
+**Decided without you.**
+
+### 6. Epics come above features
+**Decision:** The order is the open feature's actions, Epics, Features, Projects, Actions. Open epics come before completed ones, and those before archived ones.
+**Why:** There are far fewer epics than features, so below them they would be out of sight. The cost is that when a word matches both, Enter opens the epic. Chosen over Features first.
+**Decided without you.**
+
+### 7. On the phone, search fills the screen
+**Decision:** The field sits at the top with a way back beside it, and results scroll under it in taller rows of two lines: the name, then the epic and state. The phone's own Back closes it. Keyboard hints and the actions that only work on a computer (Settings, the sidebar, phone setup) are left out.
+**Why:** With the keyboard open, half a screen is left, and a floating panel would waste it. Chosen over the desktop's floating panel made narrower.
+**Decided without you.**
