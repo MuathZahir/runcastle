@@ -16,6 +16,7 @@ import { Markdown } from '../Markdown'
 export function DraftBody({ full }: { full: FeatureFull }) {
   const { feature } = full
   const phone = useIsPhone()
+  const archived = feature.status === 'archived'
 
   return (
     <>
@@ -27,11 +28,11 @@ export function DraftBody({ full }: { full: FeatureFull }) {
           <Markdown source={feature.brief} size="base" />
         ) : (
           <p className="m-0 text-sm text-text-tertiary">
-            {phone ? 'No notes.' : 'No notes. Start writes the brief from whatever is parked here.'}
+            {phone || archived ? 'No notes.' : 'No notes. Start writes the brief from whatever is parked here.'}
           </p>
         )}
       </PageSection>
-      {phone && <p className="mt-10 mb-0 text-sm text-text-tertiary">Ask an epic to start this.</p>}
+      {phone && <p className="mt-10 mb-0 text-sm text-text-tertiary">{archived ? 'Ask its epic to bring this back.' : 'Ask an epic to start this.'}</p>}
     </>
   )
 }

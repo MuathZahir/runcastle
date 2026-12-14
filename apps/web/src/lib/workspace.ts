@@ -62,14 +62,23 @@ export function initialTab({
 }
 
 /**
+ * A draft, or one archived as a draft: it never started, so no branch was cut
+ * (it has no base) and there is no chat. Its page is the draft's
+ * (an-epic-s-agent-can-change-its-drafts decision 5).
+ */
+export function neverStarted(feature: { status: string; baseBranch?: string | null } | undefined): boolean {
+  return feature?.status === 'draft' || (feature?.status === 'archived' && !feature.baseBranch)
+}
+
+/**
  * {@link initialTab} for a feature row, read against what this browser
  * remembers for it. A feature the list does not know (yet) opens on whatever
  * was remembered, else the chat alone.
  */
-export function rememberedView(featureId: string, feature?: { status: string } | undefined): FeatureView {
+export function rememberedView(featureId: string, feature?: { status: string; baseBranch?: string | null } | undefined): FeatureView {
   return initialTab({
     stored: readLS(featureViewKeyFor(featureId)),
-    isDraft: feature?.status === 'draft',
+    isDraft: neverStarted(feature),
   })
 }
 

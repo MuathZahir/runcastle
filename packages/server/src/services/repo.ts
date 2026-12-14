@@ -51,6 +51,15 @@ export function rowToFeature(row: FeatureSelect): Feature {
   })
 }
 
+/**
+ * A draft, or one that was archived as a draft: no branch was ever cut, so it
+ * has no base (`features.base_branch` is set at the cut, and older rows were
+ * back-filled).
+ */
+export function neverStarted(feature: Pick<Feature, 'status' | 'baseBranch'>): boolean {
+  return feature.status === 'draft' || (feature.status === 'archived' && feature.baseBranch === undefined)
+}
+
 export function rowToProject(row: ProjectSelect): Project {
   return Project.parse({
     id: row.id,

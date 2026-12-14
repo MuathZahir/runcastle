@@ -6,7 +6,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
+import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { featureDependencies, features } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
@@ -18,6 +20,9 @@ import {
 } from '../src/launcher/sessions'
 import {
   toolAddToBrief,
+  toolArchiveDraft,
+  toolEditDraft,
+  toolSetInvolvement,
   withBriefSection,
   toolMergeFeature,
   toolStartFeature,
@@ -39,6 +44,7 @@ import { openProject } from '../src/services/projects'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../src/services/repo'
 import { claimEpicBranch } from '../src/services/epic-branch'
 import { ensureEpicWorktree } from '../src/services/git'
+import { readThreadEvents } from '../src/threads/log'
 import { withTempDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedFeature, tmpRepo } from './helpers/fixtures'
@@ -47,7 +53,7 @@ import { rmTemp, seedFeature, tmpRepo } from './helpers/fixtures'
  * The orchestrator's acting tools (`whole-cuts-plan-themselves` decisions 4, 8,
  * 16; `autopilot-retires` decisions 4 and 12): each reaches the service under
  * the human's button, passes that service's own refusals through, and acts
- * only on its own epic's features, a brief edit only on a draft.
+ * only on its own epic's features, an edit or an archive only on a draft.
  */
 
 
@@ -119,6 +125,10 @@ describe('the orchestrator’s acting tools', () => {
       start_feature: (c, s, slug) => toolStartFeature(c, s, { slug }, { spawn: false }),
       merge_feature: (c, s, slug) => toolMergeFeature(c, s, { slug }),
       add_to_brief: (c, s, slug) => toolAddToBrief(c, s, { slug, text: 'x' }),
+      edit_draft: (c, s, slug) => toolEditDraft(c, s, { slug, title: 'x' }),
+      set_involvement: (c, s, slug) => toolSetInvolvement(c, s, { slug, level: 'nothing' }),
+      'set_involvement on the whole epic': (c, s) => toolSetInvolvement(c, s, { level: 'nothing' }),
+      archive_draft: (c, s, slug) => toolArchiveDraft(c, s, { slug }),
     }
 
     for (const [name, call] of Object.entries(calls)) {
@@ -219,6 +229,9 @@ describe('the orchestrator’s acting tools', () => {
           () => toolStartFeature(ctx, session, { slug, baseBranch: 'main' }, { spawn: false }),
           () => toolAddToBrief(ctx, session, { slug, text: 'x' }),
           () => toolMergeFeature(ctx, session, { slug }),
+          () => toolEditDraft(ctx, session, { slug, title: 'x' }),
+          () => toolSetInvolvement(ctx, session, { slug, level: 'nothing', humanAsked: true }),
+          () => toolArchiveDraft(ctx, session, { slug }),
         ]) {
           expect(await refusal(call)).toMatch(
             slug === 'humans'
@@ -227,6 +240,127 @@ describe('the orchestrator’s acting tools', () => {
           )
         }
       }
+    })
+  })
+
+  /** `an-epic-s-agent-can-change-its-drafts`: the epic's agent changes its own drafts. */
+  describe('changing its drafts', () => {
+    const BRIEF = '## Purpose\n\nWhy.\n\nInvolve me in: Everything\n'
+
+    function draft(slug: string, overrides: Partial<Feature> = {}): Feature {
+      return seedFeature(ctx, projectId, { slug, status: 'draft', baseBranch: null, chatId: owner, ...overrides })
+    }
+
+    /** What the epic's chat recorded it did to features, in order. */
+    function acts(session: SessionRow): unknown[] {
+      return readThreadEvents(session.id).flatMap((e) => (e.type === 'feature_acted' ? [e.action] : []))
+    }
+
+    it('edit_draft changes only what it is given, keeping the slug and branch', async () => {
+      const session = orchestrator()
+      const f = draft('parked', { title: 'Old', brief: BRIEF })
+
+      const out = toolEditDraft(ctx, session, { slug: 'parked', title: ' New name ', effort: 'high' })
+
+      expect(out).toMatchObject({ slug: 'parked', title: 'New name', changed: ['title', 'effort'] })
+      expect(getFeatureRow(ctx, f.id)).toMatchObject({
+        slug: 'parked', branch: f.branch, title: 'New name', oneLiner: f.oneLiner, effort: 'high', brief: BRIEF,
+      })
+      const edited = listAfter(ctx, f.id).find((e) => e.type === 'feature.edited')
+      expect(edited?.data).toMatchObject({ changed: ['title', 'effort'], actor: 'orchestrator' })
+      expect(acts(session)).toEqual(['edited'])
+
+      expect(toolEditDraft(ctx, session, { slug: 'parked', effort: null }).changed).toEqual(['effort'])
+      expect(getFeatureRow(ctx, f.id).effort).toBeNull()
+      expect(toolEditDraft(ctx, session, { slug: 'parked', title: 'New name' }).changed).toEqual([])
+      expect(acts(session)).toHaveLength(2)
+    })
+
+    it('edit_draft replaces the whole brief, its level line saying the draft’s real level', async () => {
+      const session = orchestrator()
+      const f = draft('parked', { brief: BRIEF, involvement: 'resultOnly' })
+      toolEditDraft(ctx, session, { slug: 'parked', brief: '## Purpose\n\nBetter.\n\nInvolve me in: Everything\n' })
+      expect(getFeatureRow(ctx, f.id).brief).toBe('## Purpose\n\nBetter.\n\nInvolve me in: Result only\n')
+      expect(acts(session)).toEqual(['brief'])
+    })
+
+    it('edit_draft refuses nothing to change, an empty title, a model with no note, and a started or archived feature', async () => {
+      const session = orchestrator()
+      const f = draft('parked')
+      const call = (input: object) => () => toolEditDraft(ctx, session, { slug: 'parked', ...input })
+      expect(call({})).toThrow(/nothing to change/)
+      expect(call({ title: '  ' })).toThrow(/title cannot be empty/)
+      expect(call({ model: 'made-up-model' })).toThrow(/made-up-model/)
+      expect(listAfter(ctx, f.id).some((e) => e.type === 'feature.edited')).toBe(false)
+
+      await started('going')
+      expect(await refusal(() => toolEditDraft(ctx, session, { slug: 'going', title: 'x' }))).toMatch(/`going` has started/)
+      await toolArchiveDraft(ctx, session, { slug: 'parked' })
+      expect(await refusal(call({ title: 'x' }))).toMatch(/is archived.*archive_draft/)
+    })
+
+    it('set_involvement changes a draft freely, its brief’s level line with it', async () => {
+      const session = orchestrator()
+      const f = draft('parked', { brief: BRIEF })
+      expect(await toolSetInvolvement(ctx, session, { slug: 'parked', level: 'nothing' })).toEqual({
+        level: 'nothing', changed: ['parked'],
+      })
+      expect(getFeatureRow(ctx, f.id)).toMatchObject({
+        involvement: 'nothing', brief: BRIEF.replace('Everything', 'Nothing'),
+      })
+      expect(acts(session)).toEqual(['level'])
+      expect((await toolSetInvolvement(ctx, session, { slug: 'parked', level: 'nothing' })).changed).toEqual([])
+      expect(acts(session)).toHaveLength(1)
+    })
+
+    it('set_involvement touches a started feature only when the human asked', async () => {
+      const session = orchestrator()
+      const f = await started('going')
+      expect(await refusal(() => toolSetInvolvement(ctx, session, { slug: 'going', level: 'nothing' }))).toMatch(
+        /only when the human asks.*humanAsked: true/,
+      )
+      expect(getFeatureRow(ctx, f.id).involvement).toBe('everything')
+      await toolSetInvolvement(ctx, session, { slug: 'going', level: 'nothing', humanAsked: true })
+      expect(getFeatureRow(ctx, f.id).involvement).toBe('nothing')
+    })
+
+    it('set_involvement on the whole epic covers drafts, and started features only when the human asked', async () => {
+      const other = orchestrator()
+      const theirs = draft('theirs', { chatId: other.id })
+      const session = orchestrator()
+      draft('parked')
+      await started('going')
+
+      expect(await toolSetInvolvement(ctx, session, { level: 'resultOnly' })).toEqual({
+        level: 'resultOnly', changed: ['parked'], startedLeftAlone: ['going'],
+      })
+      expect(await toolSetInvolvement(ctx, session, { level: 'resultOnly', humanAsked: true })).toEqual({
+        level: 'resultOnly', changed: ['going'],
+      })
+      expect(getFeatureRow(ctx, theirs.id).involvement).toBe('everything')
+    })
+
+    it('archive_draft shelves a draft, names what still waits on it, and brings it back', async () => {
+      const session = orchestrator()
+      const f = draft('parked')
+      const waiter = draft('waiter')
+      ctx.db.insert(featureDependencies).values({ dependentId: waiter.id, dependencyId: f.id, createdAt: 1 }).run()
+
+      expect(await toolArchiveDraft(ctx, session, { slug: 'parked' })).toEqual({
+        slug: 'parked', status: 'archived', stillWaitingOnIt: ['waiter'],
+      })
+      expect(await toolArchiveDraft(ctx, session, { slug: 'parked', unarchive: true })).toEqual({
+        slug: 'parked', status: 'draft',
+      })
+      expect(acts(session)).toEqual(['archived', 'unarchived'])
+    })
+
+    it('archive_draft refuses a feature that started, archived or not', async () => {
+      const session = orchestrator()
+      const f = await started('going')
+      expect(await refusal(() => toolArchiveDraft(ctx, session, { slug: 'going' }))).toMatch(/has started.*the human's/)
+      ctx.db.update(features).set({ status: 'archived' }).where(eq(features.id, f.id)).run()
+      expect(await refusal(() => toolArchiveDraft(ctx, session, { slug: 'going', unarchive: true }))).toMatch(/has started/)
     })
   })
 

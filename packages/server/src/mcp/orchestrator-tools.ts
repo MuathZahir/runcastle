@@ -1,15 +1,18 @@
 import {
+  EffortLevel,
   EPIC_ICON_IDS,
   type EpicIconId,
   type Feature,
   type FeatureAction,
+  type Involvement,
+  InvolvementSchema,
   isEpicIconId,
   type SessionRow,
   startPurposeFor,
 } from '@runcastle/core'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import * as z from 'zod'
 import { features } from '../db/schema'
 import type { AppCtx } from '../db/types'
@@ -21,7 +24,9 @@ import { offerCloseEpic } from '../services/epic-close'
 import { type EpicParked, type EpicSibling, epicSiblingsInProgress } from '../services/epic-siblings'
 import { joinEpic } from '../services/epic-take'
 import { emit, runAsActor } from '../services/events'
-import { startDraft } from '../services/features'
+import { blocksOf } from '../services/dependencies'
+import { archiveFeature, type DraftEdit, editDraft, startDraft, unarchiveFeature } from '../services/features'
+import { setInvolvement, setOpenInvolvement } from '../services/involvement'
 import { launchLeadByLevel } from '../services/lead-start'
 import { type MergeFlowResult, mergeFeatureFlow } from '../services/merge'
 import { getFeatureRow, projectForFeature, rowToFeature } from '../services/repo'
@@ -37,8 +42,8 @@ import type { HeaderCarrier } from './server'
  * is the orchestrator. What it may act on is drawn by its instructions (decision
  * 2), and by one server rule (`autopilot-retires` decision 12): every acting
  * tool goes through {@link requireActableFeature}, so an epic starts, messages,
- * sets dependencies of and merges only its own features, and edits a brief only
- * while it is a draft. Beyond that each tool refuses what its service already
+ * sets dependencies and levels of and merges only its own features, and edits or
+ * archives one only while it is a draft. Beyond that each tool refuses what its service already
  * refuses, with a sentence saying why, as the human's buttons do.
  */
 
@@ -87,7 +92,7 @@ export function requireProjectFeature(ctx: AppCtx, session: SessionRow, slug: st
 /**
  * {@link requireProjectFeature}, for a tool that does `action` to it: the
  * calling epic must be allowed to (`mayAct`): only its own features, and a
- * brief only while the feature is a draft.
+ * edit or an archive only on a draft.
  */
 export function requireActableFeature(ctx: AppCtx, session: SessionRow, slug: string, action: EpicAction): Feature {
   return requireMayAct(ctx, session.id, requireProjectFeature(ctx, session, slug), action)
@@ -348,6 +353,108 @@ export const toolAddToBrief = orchestratorTool(
   },
 )
 
+/**
+ * Change a draft's title, one-liner, whole brief, model or effort
+ * (an-epic-s-agent-can-change-its-drafts decision 1). `add_to_brief` stays for
+ * adding to the brief (decision 4), and `set_involvement` for the level.
+ */
+export const toolEditDraft = orchestratorTool(
+  (
+    ctx: AppCtx,
+    session: SessionRow,
+    input: { slug: string } & DraftEdit,
+  ): Pick<Feature, 'slug' | 'title' | 'oneLiner'> & { changed: (keyof DraftEdit)[] } => {
+    const { slug, ...edit } = input
+    const draft = requireActableFeature(ctx, session, slug, 'edit')
+    if (Object.values(edit).every((v) => v === undefined)) {
+      throw new InvalidInputError('there is nothing to change: pass at least one of title, oneLiner, brief, model or effort.')
+    }
+    const { feature, changed } = editDraft(ctx, draft.id, edit)
+    if (changed.length > 0) {
+      recordFeatureAction(ctx, session, feature.id, changed.every((key) => key === 'brief') ? 'brief' : 'edited')
+    }
+    return { slug: feature.slug, title: feature.title, oneLiner: feature.oneLiner, changed }
+  },
+)
+
+/** What `set_involvement` did: the features now at the level, and the started ones it left alone. */
+export interface SetInvolvementResult {
+  level: Involvement
+  /** Slugs whose level changed; one already there is not listed. */
+  changed: string[]
+  /** Started features at another level, left alone because the human did not ask for them. */
+  startedLeftAlone?: string[]
+}
+
+/**
+ * Set "Involve me in" on one feature of the epic, or on all of them with no
+ * slug. A started feature's level changes only when the agent states the human
+ * asked (an-epic-s-agent-can-change-its-drafts decision 2): named alone it is
+ * refused, and the whole epic covers drafts only.
+ */
+export const toolSetInvolvement = orchestratorTool(
+  async (
+    ctx: AppCtx,
+    session: SessionRow,
+    input: { level: Involvement; slug?: string; humanAsked?: boolean },
+  ): Promise<SetInvolvementResult> => {
+    const { level, slug, humanAsked = false } = input
+    if (slug !== undefined) {
+      const feature = requireActableFeature(ctx, session, slug, 'level')
+      if (feature.status === 'active' && !humanAsked) {
+        throw new GateError(
+          `\`${slug}\` has started, so its level changes only when the human asks, and nothing was done. ` +
+            'If they asked for it in this chat, call again with humanAsked: true.',
+        )
+      }
+      const updated = await setInvolvement(ctx, feature.id, level, { by: 'epic' })
+      const changed = updated.involvement !== feature.involvement
+      if (changed) recordFeatureAction(ctx, session, feature.id, 'level')
+      return { level, changed: changed ? [slug] : [] }
+    }
+    requireOrchestratorSession(ctx, session)
+    const changed = await setOpenInvolvement(ctx, session.id, level, humanAsked ? ['draft', 'active'] : ['draft'], 'epic')
+    for (const feature of changed) recordFeatureAction(ctx, session, feature.id, 'level')
+    const left = humanAsked
+      ? []
+      : ctx.db
+          .select({ slug: features.slug })
+          .from(features)
+          .where(and(eq(features.chatId, session.id), eq(features.status, 'active'), ne(features.involvement, level)))
+          .all()
+          .map((f) => f.slug)
+    return { level, changed: changed.map((f) => f.slug), ...(left.length > 0 ? { startedLeftAlone: left } : {}) }
+  },
+)
+
+/** What `archive_draft` did: the draft as it is now, and the drafts an archived one still holds up. */
+export interface ArchiveDraftResult {
+  slug: string
+  status: Feature['status']
+  /** Drafts that wait on the archived one and cannot start until the edge goes (set_feature_dependencies). */
+  stillWaitingOnIt?: string[]
+}
+
+/**
+ * Archive one of the epic's drafts, or bring an archived one back to the
+ * backlog (an-epic-s-agent-can-change-its-drafts decision 5). A feature that
+ * ever started is the human's to archive.
+ */
+export const toolArchiveDraft = orchestratorTool(
+  async (ctx: AppCtx, session: SessionRow, input: { slug: string; unarchive?: boolean }): Promise<ArchiveDraftResult> => {
+    const draft = requireActableFeature(ctx, session, input.slug, 'archive')
+    if (input.unarchive) {
+      const { slug, status } = unarchiveFeature(ctx, draft.id)
+      recordFeatureAction(ctx, session, draft.id, 'unarchived')
+      return { slug, status }
+    }
+    const { slug, status } = await archiveFeature(ctx, draft.id)
+    recordFeatureAction(ctx, session, draft.id, 'archived')
+    const waiting = blocksOf(ctx, draft.id).map((d) => d.slug)
+    return { slug, status, ...(waiting.length > 0 ? { stillWaitingOnIt: waiting } : {}) }
+  },
+)
+
 export function ok(result: unknown): CallToolResult {
   return { content: [{ type: 'text', text: JSON.stringify(result) }] }
 }
@@ -474,6 +581,65 @@ export function registerOrchestratorTools(
       },
     },
     toolAddToBrief,
+  )
+
+  acting(
+    'edit_draft',
+    {
+      title: 'Edit a draft',
+      description:
+        'Change one of your drafts: pass only what changes. `brief` replaces the whole brief, so read it first ' +
+        '(read_feature_brief) and keep the human’s words; to add to it, use add_to_brief. A rename keeps the slug ' +
+        'and branch. Refused once it has started. The level is set_involvement’s.',
+      inputSchema: {
+        slug: SlugInput,
+        title: z.string().min(1).optional().describe('Its new name.'),
+        oneLiner: z.string().min(1).optional().describe('One line saying what it is.'),
+        brief: z.string().min(1).optional().describe('The whole new brief, as markdown.'),
+        model: z
+          .string()
+          .nullable()
+          .optional()
+          .describe('An id from get_project_context’s annotatedModels; null for the Running a feature model.'),
+        effort: EffortLevel.nullable().optional().describe('The effort to run it at; null for the default.'),
+      },
+    },
+    toolEditDraft,
+  )
+
+  acting(
+    'set_involvement',
+    {
+      title: 'Set “Involve me in”',
+      description:
+        'Set the level of one of your features, or of all of them when `slug` is left out, as the human’s “Set all ' +
+        'to…” does. Drafts change freely. A started feature’s changes only when the human asked for it in this chat ' +
+        '(`humanAsked: true`); its lead is told.',
+      inputSchema: {
+        level: InvolvementSchema.describe('The level.'),
+        slug: z.string().min(1).optional().describe('The slug of the feature; omit for the whole epic.'),
+        humanAsked: z
+          .boolean()
+          .optional()
+          .describe('True only when the human asked, in this chat, to change started features too.'),
+      },
+    },
+    toolSetInvolvement,
+  )
+
+  acting(
+    'archive_draft',
+    {
+      title: 'Archive a draft',
+      description:
+        'Archive one of your drafts: it leaves the backlog and nothing is lost. `unarchive: true` brings it back to ' +
+        'the backlog, no longer up next. Refused for a feature that ever started: archiving that is the human’s.',
+      inputSchema: {
+        slug: SlugInput,
+        unarchive: z.boolean().optional().describe('Bring an archived draft back instead.'),
+      },
+    },
+    toolArchiveDraft,
   )
 }
 

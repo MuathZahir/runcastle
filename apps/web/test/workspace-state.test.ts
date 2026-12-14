@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialTab, rememberedView, useWorkspace } from '../src/lib/workspace'
+import { initialTab, neverStarted, rememberedView, useWorkspace } from '../src/lib/workspace'
 
 /**
  * Settings is a place, not a flag (flow-redesign-settings, decision 9): the
@@ -41,6 +41,17 @@ describe('useWorkspace — settings', () => {
     act(() => result.current.openSettings({ page: 'project' }))
     act(() => result.current.closeSettings())
     expect(result.current.settings).toBeNull()
+  })
+})
+
+describe('neverStarted — whose page is the draft’s', () => {
+  it('is a draft, and one archived before a branch was cut; never a started feature', () => {
+    expect(neverStarted({ status: 'draft' })).toBe(true)
+    expect(neverStarted({ status: 'archived' })).toBe(true)
+    expect(neverStarted({ status: 'archived', baseBranch: 'main' })).toBe(false)
+    expect(neverStarted({ status: 'active', baseBranch: 'main' })).toBe(false)
+    expect(neverStarted(undefined)).toBe(false)
+    expect(rememberedView('shelved', { status: 'archived' })).toBe('work')
   })
 })
 

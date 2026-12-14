@@ -33,7 +33,7 @@ import {
   type FeatureCommand,
   type FeatureCommands,
 } from '../lib/feature-commands'
-import type { DriveState } from '../lib/workspace'
+import { neverStarted, type DriveState } from '../lib/workspace'
 import {
   activeSession,
   defaultBaseBranch,
@@ -254,7 +254,8 @@ export function Workspace({
   // branch list is read HERE — Start fires from the next-step bar, and the base
   // has to be readable at that click, not buried in the body that shows the
   // picker beside it. Only fetched for a draft; every other feature already has a branch.
-  const isDraft = q.data?.feature.status === 'draft'
+  // One archived as a draft keeps the draft's page, its next step Unarchive.
+  const isDraft = neverStarted(q.data?.feature)
   const shipped = q.data?.feature.status === 'shipped'
   const branchesQ = trpc.project.branches.useQuery(
     { projectId: projectId ?? '' },
@@ -896,7 +897,7 @@ export function Workspace({
       : []),
     // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
     ...(moveItem ? [moveItem] : []),
-    // A draft is never offered Archive (decision 8) — it is refused server-side.
+    // A draft is never offered Archive here; its epic's agent can archive one (an-epic-s-agent-can-change-its-drafts decision 5).
     ...(feature.status === 'archived'
       ? [{ key: 'unarchive', label: 'Unarchive', onSelect: () => unarchive.mutate({ featureId }) }]
       : feature.status !== 'draft'
@@ -974,13 +975,18 @@ export function Workspace({
       busy={actionsBusy}
       onAction={runAction}
       split={testDriveSplit}
-      draftBranch={{
-        branches: branchesQ.data?.branches,
-        value: effectiveDraftBase || null,
-        detected: branchesQ.data?.detected,
-        missing: draftBaseMissing === 'unpicked',
-        onPick: (base) => setDraftPick({ featureId, base }),
-      }}
+      // Start's base; an archived draft has no Start until it is back.
+      {...(feature.status === 'draft'
+        ? {
+            draftBranch: {
+              branches: branchesQ.data?.branches,
+              value: effectiveDraftBase || null,
+              detected: branchesQ.data?.detected,
+              missing: draftBaseMissing === 'unpicked',
+              onPick: (base: string) => setDraftPick({ featureId, base }),
+            },
+          }
+        : {})}
     />
   )
   const resumeAlert = resumeFailed.message && (
@@ -1018,7 +1024,7 @@ export function Workspace({
     <FeatureHeader feature={feature} isDraft={isDraft} facts={facts}>
       {isDraft && resumeAlert}
       <DependenciesRow
-        isDraft={isDraft}
+        isDraft={feature.status === 'draft'}
         dependsOn={full.dependsOn}
         candidates={dependencyCandidates(projectList.data ?? [], feature, full.dependsOn)}
         onChange={(dependsOn) => setDependencies.mutateAsync({ featureId, dependsOn })}
