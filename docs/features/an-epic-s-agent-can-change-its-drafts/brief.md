@@ -85,6 +85,8 @@ Four new orchestrator tools, beside the existing ones: `edit_draft` (title, one-
 
 A draft is told from a started feature, once archived, by having no base branch: one is set only when the branch is cut. An "Involve me in: …" line runcastle wrote into a draft's brief follows a level change, so the brief never contradicts the level. A started feature's lead hears a level change the same way as today, worded as the human's through the epic's chat. The chat's features card gains words for the new actions.
 
+An archived draft's page is the draft's own, with Unarchive as its one step: no Merge, no chat box.
+
 Tested at the tool functions against a real database, as the other acting tools are.
 
 Left out: everything under "Must not swallow".

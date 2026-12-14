@@ -975,13 +975,18 @@ export function Workspace({
       busy={actionsBusy}
       onAction={runAction}
       split={testDriveSplit}
-      draftBranch={{
-        branches: branchesQ.data?.branches,
-        value: effectiveDraftBase || null,
-        detected: branchesQ.data?.detected,
-        missing: draftBaseMissing === 'unpicked',
-        onPick: (base) => setDraftPick({ featureId, base }),
-      }}
+      // Start's base; an archived draft has no Start until it is back.
+      {...(feature.status === 'draft'
+        ? {
+            draftBranch: {
+              branches: branchesQ.data?.branches,
+              value: effectiveDraftBase || null,
+              detected: branchesQ.data?.detected,
+              missing: draftBaseMissing === 'unpicked',
+              onPick: (base: string) => setDraftPick({ featureId, base }),
+            },
+          }
+        : {})}
     />
   )
   const resumeAlert = resumeFailed.message && (
