@@ -390,6 +390,12 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   const detailsToggle =
     view === 'feature' ? () => ws.selectView(featureView === 'details' ? 'chat' : 'details') : undefined
 
+  // An epic's chat, from whatever page is open.
+  const openChat = (threadId: string) => {
+    setThreadRequest(threadId)
+    ws.selectProject()
+  }
+
   const body =
     view === 'features' && ws.allFeatures ? (
       <AllFeaturesView
@@ -398,6 +404,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         epicId={ws.allFeatures.epicId}
         onChange={openAllFeatures}
         onOpen={(featureId) => openChosen(featureId)}
+        onOpenEpic={openChat}
         // The open feature deleted from here: drop the stale selection, stay on the page.
         onDeleted={(featureId) => {
           if (featureId !== selectedFeatureId) return
@@ -486,12 +493,10 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
             onSelect={openChosen}
             onSelectProject={ws.selectProject}
             onNewChat={newChat}
-            onOpenChat={(threadId) => {
-              setThreadRequest(threadId)
-              ws.selectProject()
-            }}
+            onOpenChat={openChat}
             onOpenConversations={ws.openConversations}
             onOpenAllFeatures={openAllFeatures}
+            allFeaturesShelf={ws.allFeatures?.shelf ?? null}
             onOpenNote={jot}
             onOpenCmdk={() => setCmdk(true)}
             onOpenSettings={() => ws.openSettings()}

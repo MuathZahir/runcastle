@@ -20,7 +20,7 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom, isNewChat, isRouting } from '../lib/feature-ui/epics'
+import { epicsFrom, isNewChat, isParked, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
@@ -45,6 +45,7 @@ import {
   DriveCard,
   FeatureDriveSlot,
   SidebarBackdrop,
+  SidebarBacklogRow,
   SidebarHead,
   SidebarStatusLine,
   SidebarThreadRow,
@@ -71,11 +72,14 @@ export interface SidebarProps {
   /** "All N epics": the page every epic lives on. */
   onOpenConversations?: () => void
   /**
-   * The All features page (epics-hold-their-own-work decisions 2, 5): its row
-   * opens it on Backlog; an epic's "3 shipped" on Shipped and its "N more in All
-   * features" on Backlog, each narrowed to that epic.
+   * The All features page (epics-hold-their-own-work decisions 2, 5): the
+   * Backlog row opens it on Backlog, the "Quick features" heading on Shipped
+   * (a-backlog-you-can-see decision 3); an epic's "3 shipped" on Shipped and its
+   * "N more in All features" on Backlog, each narrowed to that epic.
    */
   onOpenAllFeatures?: (page?: { shelf?: FeatureShelf; epicId?: string }) => void
+  /** The shelf All features is open on: the Backlog row lights on Backlog, the "Quick features" heading on the others. */
+  allFeaturesShelf?: FeatureShelf | null
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
   onOpenNote?: () => void
   onOpenCmdk?: () => void
@@ -115,8 +119,8 @@ function groupByFeature<W extends { featureId: string | null }>(workers: readonl
  *   nested under it, each holding its parked drafts and its shipped count
  *   (epics-hold-their-own-work), then "All N epics", then "Quick features" — on
  *   every page and on the phone;
- * - the "All features" row, where the Backlog, Shipped and Archived shelves
- *   were: it opens the page that lists them;
+ * - the Backlog row with how many features are parked, pinned under the
+ *   scrolling list (a-backlog-you-can-see decision 2);
  * - foot — live drives as cards, then the icon-only status line.
  *
  * Every feature row is two lines; its menu is a hover "…" or a right-click.
@@ -136,6 +140,7 @@ export function Sidebar(props: SidebarProps) {
     onOpenChat,
     onOpenConversations,
     onOpenAllFeatures,
+    allFeaturesShelf = null,
     onOpenNote,
     onOpenCmdk,
     onOpenWorkerChat,
@@ -394,8 +399,8 @@ export function Sidebar(props: SidebarProps) {
               onOpenEpic={openEpic}
               onSelectFeature={selectFeature}
               onAllEpics={allConversations ?? onSelectProject}
-              {...(onOpenAllFeatures ? { onAllFeatures: () => onOpenAllFeatures() } : {})}
-              allFeaturesCurrent={view === 'features'}
+              {...(onOpenAllFeatures ? { onAllFeatures: () => onOpenAllFeatures({ shelf: 'shipped' }) } : {})}
+              allFeaturesCurrent={view === 'features' && allFeaturesShelf !== 'backlog'}
               featureActions={featureActions}
               workersFor={workersFor}
               newWorkerFor={newWorkerFor}
@@ -419,6 +424,14 @@ export function Sidebar(props: SidebarProps) {
             </div>
           )}
         </div>
+
+      {onOpenAllFeatures && (
+        <SidebarBacklogRow
+          count={features.filter(isParked).length}
+          current={view === 'features' && allFeaturesShelf === 'backlog'}
+          onOpen={() => onOpenAllFeatures({ shelf: 'backlog' })}
+        />
+      )}
 
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 

@@ -596,7 +596,7 @@ export const Feature = z.object({
   model: z.string().nullable().default(null),
   /** The effort the epic picked with it; null when it picked none. */
   effort: EffortLevel.nullable().default(null),
-  /** The hidden New chat a quick feature was routed from ("Where this started"); null for any other feature. */
+  /** Where a feature with no epic came from ("Where this started"): a hidden New chat, or the epic it remembers — see the db schema. */
   startedInThreadId: z.string().nullable().default(null),
 })
 export type Feature = z.infer<typeof Feature>

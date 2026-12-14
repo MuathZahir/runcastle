@@ -44,6 +44,7 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
     involvement: over.involvement ?? 'everything',
     model: over.model ?? null,
     effort: over.effort ?? null,
+    startedInThreadId: over.startedInThreadId ?? null,
   } as FeatureListItem
 }
 
