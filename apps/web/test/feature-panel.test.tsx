@@ -2,15 +2,18 @@
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { PanelView } from '../src/lib/feature-ui/panel'
 import type { FeatureView } from '../src/lib/routes'
-import { FeaturePanel, PanelSplit, PanelStrip, usePanel } from '../src/components/workspace/FeaturePanel'
+import { FeaturePanel, PanelSplit, PanelToggle, usePanel } from '../src/components/workspace/FeaturePanel'
 
 /**
  * The panel's behaviour a static string cannot show (design-mode decision 5):
- * the divider's drag and double-click, the fold, and the size surviving a
+ * the divider's drag and double-click, its tabs, and the size surviving a
  * reload and a storage that throws.
  */
-function Page({ start = 'work' as FeatureView }) {
+const VIEWS = ['work', 'details'] as const
+
+function Page({ start = 'work' as FeatureView, views = VIEWS as readonly PanelView[] }) {
   const [view, setView] = useState<FeatureView>(start)
   const panel = usePanel(view === 'chat' ? null : view, setView)
   const shown = panel.state.view
@@ -19,6 +22,7 @@ function Page({ start = 'work' as FeatureView }) {
       chat={
         <div>
           the chat
+          <PanelToggle open={!!shown} views={VIEWS} onToggle={() => panel.dispatch({ type: 'toggle', views: VIEWS })} />
           {/* The address bar, history: the shell changing the view without the panel. */}
           <button type="button" onClick={() => setView('details')}>Go to details</button>
           <button type="button" onClick={() => setView('work')}>Go to work</button>
@@ -28,11 +32,9 @@ function Page({ start = 'work' as FeatureView }) {
         shown && (
           <FeaturePanel
             view={shown}
-            views={['work', 'details']}
+            views={views}
             label={(v) => v}
             onSwitch={(v) => panel.dispatch({ type: 'switch', view: v })}
-            onCollapse={() => panel.dispatch({ type: 'collapse' })}
-            onClose={() => panel.dispatch({ type: 'close' })}
           >
             the body
             {panel.state.doc ? (
@@ -46,16 +48,6 @@ function Page({ start = 'work' as FeatureView }) {
         )
       }
       share={panel.state.share}
-      collapsed={panel.state.collapsed}
-      strip={
-        shown && (
-          <PanelStrip
-            label="Body"
-            onExpand={() => panel.dispatch({ type: 'expand' })}
-            onClose={() => panel.dispatch({ type: 'close' })}
-          />
-        )
-      }
       onResize={(share) => panel.dispatch({ type: 'setWidth', share })}
       onToggleFull={() => panel.dispatch({ type: 'toggleFull' })}
     />
@@ -107,31 +99,32 @@ describe('the feature panel', () => {
     expect(panelWidth()).toBe('50%')
   })
 
-  it('folds to a strip and unfolds at the size it had', () => {
+  it('is closed and reopened by the page header alone, at the size it had', () => {
     render(<Page />)
     drag(700)
-    fireEvent.click(screen.getByRole('button', { name: 'Fold the panel' }))
+    const panel = within(screen.getByRole('region', { name: 'work' }))
+    expect(panel.queryByRole('button', { name: /fold|close/i })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the panel' }))
     expect(screen.queryByRole('separator')).toBeNull()
     expect(screen.queryByText('the body')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Unfold body' }))
+    expect(screen.getByText('the chat')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the panel' }))
     expect(panelWidth()).toBe('30%')
   })
 
-  it('switches views by tabs naming every offered view, each with its icon (decision 3)', () => {
+  it('switches views by tabs, each named by its word', () => {
     render(<Page />)
     const tabs = within(screen.getByRole('tablist', { name: 'Panel views' })).getAllByRole('tab')
     expect(tabs.map((tab) => tab.textContent)).toEqual(['work', 'details'])
-    expect(tabs.every((tab) => tab.querySelector('svg'))).toBe(true)
     expect(tabs[0]?.getAttribute('aria-selected')).toBe('true')
     fireEvent.click(screen.getByRole('tab', { name: 'details' }))
     expect(screen.getByRole('tab', { name: 'details' }).getAttribute('aria-selected')).toBe('true')
   })
 
-  it('names a tab whose word a narrow panel hides in a tooltip, the word still its accessible name', async () => {
-    render(<Page />)
-    const details = screen.getByRole('tab', { name: 'details' })
-    fireEvent.focus(details)
-    expect((await screen.findByRole('tooltip')).textContent).toBe('details')
+  it('has its name in place of a lone tab', () => {
+    render(<Page views={['work']} />)
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByRole('heading', { name: 'work' })).toBeTruthy()
   })
 
   it('reads a doc in the view it was opened in, and leaves it behind when the shell shows another', () => {
@@ -141,13 +134,6 @@ describe('the feature panel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go to details' }))
     fireEvent.click(screen.getByRole('button', { name: 'Go to work' }))
     expect(screen.queryByText('reading spec.md')).toBeNull()
-  })
-
-  it('closes to the chat alone', () => {
-    render(<Page />)
-    fireEvent.click(screen.getByRole('button', { name: 'Close the panel' }))
-    expect(screen.queryByText('the body')).toBeNull()
-    expect(screen.getByText('the chat')).toBeTruthy()
   })
 
   it('remembers the size across a reload', () => {

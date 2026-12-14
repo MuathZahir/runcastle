@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { useSessionBranch } from '../lib/use-session-branch'
@@ -16,17 +16,18 @@ import { projectViewLabel, panelTabs, projectViews, type PanelView } from '../li
 import { ScenarioChatContext, scenarioErrandHint, useScenarioChat } from './chat/ScenarioChat'
 import { ThreadColumn, ThreadOpening } from './chat/ThreadColumn'
 import { ConversationsPage } from './project/ConversationsPage'
+import { EpicFeatures } from './project/EpicFeatures'
 import { NotesCard } from './project/NotesCard'
 import { ProjectChat } from './project/ProjectChat'
 import { ProjectDriveButton } from './project/ProjectDriveButton'
 import { ProjectDriveView } from './project/ProjectDriveView'
 import { StartTheProject } from './project/StartTheProject'
-import { FeaturePanel, PanelSplit, PanelStrip, PanelToggle, usePanel } from './workspace/FeaturePanel'
+import { EPIC_PANEL_SHARE, FeaturePanel, PanelSplit, PanelToggle, SLIM_PANEL_ROOM, usePanel } from './workspace/FeaturePanel'
 import { projectDriveCard } from '../lib/project-drive'
 import { scenarioMenu } from '../lib/feature-ui/scenarios'
 import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
-import { PhoneChatBar } from './phone/PhoneChatBar'
+import { PhoneChatBar, PhoneViewScreen, type PhoneViewChoice } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
 import { EpicMainStatus } from './EpicMainBar'
 import { EpicMerge, EpicPhoneBar } from './project/EpicMerge'
@@ -36,6 +37,8 @@ import type { RouteEpic } from './chat/thread/RoutingCard'
 import type { RouteResult } from '@runcastle/core'
 import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
 import { epicIsOpen } from '@runcastle/core'
+import { epicFeatureGroups, epicFeaturesHint } from '../lib/feature-ui/epic-features'
+import { useEpicPanelOpen } from '../lib/epic-panel-open'
 import type { ThreadEntry } from '../lib/chat-thread'
 import type { FeatureListItem } from '../lib/api'
 import { featuresOf, useEpicActions } from './epic-actions'
@@ -90,6 +93,7 @@ export function ProjectWorkspace({
   onOpenFeature,
   onOpenWorkerChat,
   onOpenAll,
+  onOpenArchived,
 }: {
   projectId: string
   talk: ProjectTalkApi
@@ -124,6 +128,8 @@ export function ProjectWorkspace({
   onOpenWorkerChat?: (featureId: string, threadId: string) => void
   /** The home's "N more": the full list the group came from. */
   onOpenAll?: (group: HomeGroupKey) => void
+  /** The Features panel's "N archived": those of one epic, on the All features page. */
+  onOpenArchived?: (epicId: string) => void
 }) {
   const phone = useIsPhone()
   const utils = trpc.useUtils()
@@ -334,9 +340,28 @@ export function ProjectWorkspace({
   const hasNotes = (notesQ.data ?? []).length > 0
 
   // The panel: the views this page offers, and the one open. It opens when asked.
-  const views = projectViews({ driveActive: !!drive || projectDrive.starting, hasNotes })
+  // On a real epic's page it rests on that epic's features instead of closed
+  // (an-epic-s-page-lists-its-features decision 5), while it fits beside the
+  // chat and the human has not closed it on this browser.
+  const entryInFront = !allChats && !drafting && inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
+  const epicPage =
+    entryInFront?.role === 'project' && !isNewChat(entryInFront, featuresQ.data ?? []) ? entryInFront : undefined
+  const views = projectViews({ driveActive: !!drive || projectDrive.starting, hasNotes, epic: !!epicPage })
   const [picked, setPicked] = useState<PanelView | null>(null)
-  const panel = usePanel(picked && views.includes(picked) ? picked : null, (v) => setPicked(v === 'chat' ? null : v))
+  const page = useRef<HTMLElement>(null)
+  const roomy = useRoomForPanel(page) && !phone
+  const [keptOpen, setKeptOpen] = useEpicPanelOpen()
+  const resting: PanelView | null = epicPage && roomy && keptOpen ? 'features' : null
+  const onView = picked && views.includes(picked) ? picked : resting
+  const panel = usePanel(
+    onView,
+    (v) => {
+      setPicked(v === 'chat' ? null : v)
+      // Leaving the drive is not closing the panel: the page goes back to how it rests.
+      if (epicPage && roomy && onView !== 'drive' && v !== 'drive') setKeptOpen(v !== 'chat')
+    },
+    EPIC_PANEL_SHARE,
+  )
   const tabs = panelTabs(views)
   const shown = panel.state.view
   const openView = (view: PanelView) => panel.dispatch({ type: 'open', view, origin: 'human' })
@@ -414,7 +439,7 @@ export function ProjectWorkspace({
   }
 
   // A phone shows the chat alone: the drive and the Notes inbox are the computer's.
-  const chatHidden = !phone && !!shown && !panel.state.collapsed && panel.state.share >= 1
+  const chatHidden = !phone && !!shown && panel.state.share >= 1
   // The drive stays mounted while it runs, so the app is as it was left on the
   // way back (test-drive-looks-the-part decision 13).
   const onDrive = shown === 'drive' && !phone
@@ -482,11 +507,38 @@ export function ProjectWorkspace({
   const epicOpen = !!epicEntry && epicEntry.closedAt === undefined && epicEntry.archivedAt === undefined
   const epicBranch = epicEntry?.epicBranch
 
+  const epicFeatures = epicPage && featuresQ.data && (
+    <EpicFeatures
+      key={epicPage.id}
+      epicId={epicPage.id}
+      color={epicPage.color}
+      projectId={projectId}
+      features={featuresQ.data}
+      touch={phone}
+      onOpen={(id) => onOpenFeature?.(id)}
+      onOpenArchived={() => onOpenArchived?.(epicPage.id)}
+    />
+  )
+  // The phone's way to the same list: a line of the chat's "…" (decision 11).
+  const phoneViews: PhoneViewChoice[] = epicPage
+    ? [
+        {
+          view: 'features',
+          label: projectViewLabel('features'),
+          ...(featuresQ.data ? { hint: epicFeaturesHint(epicFeatureGroups(epicPage.id, featuresQ.data)) } : {}),
+        },
+      ]
+    : []
+  const phoneFeatures = phone && shown === 'features'
+
   const panelView = (view: PanelView) => {
     switch (view) {
+      case 'features':
+        return epicFeatures
       case 'details':
         return (
-          <div className="px-6 py-5">
+          // The card's own inset and these 8px make the panel's 24px side.
+          <div className="px-2 py-2">
             <NotesCard
               projectId={projectId}
               triaging={talk.triaging}
@@ -503,7 +555,12 @@ export function ProjectWorkspace({
   }
 
   return (
-    <section className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+    <section ref={page} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
+      {phoneFeatures && (
+        <PhoneViewScreen title={projectViewLabel('features')} sub={inFrontTitle} onBack={() => panel.dispatch({ type: 'close' })}>
+          {epicFeatures}
+        </PhoneViewScreen>
+      )}
       {shownDrive && (
         <ScenarioChatContext.Provider value={scenarioChat}>
           <ProjectDriveView
@@ -523,7 +580,7 @@ export function ProjectWorkspace({
           />
         </ScenarioChatContext.Provider>
       )}
-      <div className={onDrive ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+      <div className={onDrive || phoneFeatures ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
       {/* The one header row (design-mode decision 12): the epic in front, its
           glyph and name (orchestrator-chats-become-epics decision 14), or
           "Epics" on the page that lists them all; at most one action; the
@@ -534,12 +591,16 @@ export function ProjectWorkspace({
             epic={epicEntry}
             title={inFrontTitle ?? 'Epics'}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
+            views={phoneViews}
+            onView={openView}
             onBack={() => backInApp(() => onBackToList?.())}
           />
         ) : (
           <PhoneChatBar
             title={allChats ? 'Epics' : (inFrontTitle ?? 'Epics')}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
+            views={phoneViews}
+            onView={openView}
             onBack={() => backInApp(() => onBackToList?.())}
           />
         )
@@ -669,25 +730,16 @@ export function ProjectWorkspace({
                 view={shown}
                 views={tabs}
                 label={projectViewLabel}
+                counts={{ details: openNotes }}
+                slim
                 onSwitch={(view) => panel.dispatch({ type: 'switch', view })}
-                onCollapse={() => panel.dispatch({ type: 'collapse' })}
-                onClose={() => panel.dispatch({ type: 'close' })}
               >
                 {panelView(shown)}
               </FeaturePanel>
             )
           }
           share={panel.state.share}
-          collapsed={panel.state.collapsed}
-          strip={
-            shown && (
-              <PanelStrip
-                label={projectViewLabel(shown)}
-                onExpand={() => panel.dispatch({ type: 'expand' })}
-                onClose={() => panel.dispatch({ type: 'close' })}
-              />
-            )
-          }
+          slim
           onResize={(share) => panel.dispatch({ type: 'setWidth', share })}
           onToggleFull={() => panel.dispatch({ type: 'toggleFull' })}
         />
@@ -709,6 +761,22 @@ export function ProjectWorkspace({
       )}
     </section>
   )
+}
+
+/** Whether the page has room for the panel beside the chat, kept as the window resizes. */
+function useRoomForPanel(page: RefObject<HTMLElement | null>): boolean {
+  const [room, setRoom] = useState(false)
+  useLayoutEffect(() => {
+    const el = page.current
+    if (!el) return
+    const read = () => setRoom(el.clientWidth > SLIM_PANEL_ROOM)
+    read()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(read)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [page])
+  return room
 }
 
 /**

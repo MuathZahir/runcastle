@@ -232,7 +232,7 @@ describe('the chat-first feature page', () => {
 describe('the panel’s views', () => {
   it('switches the views by tabs in the panel’s header, Review and Plan never among them', () => {
     const panel = panelOf(page({ view: 'details', preview: true, tickets: [ticket(1)], queries: READY, docs: [doc('decisions.md'), doc('spec.md')] }))
-    const views = panel.slice(at(panel, 'aria-label="Panel views"'), at(panel, 'aria-label="Fold the panel"'))
+    const views = panel.slice(at(panel, 'aria-label="Panel views"'))
     expect([...views.matchAll(/role="tab"/g)]).toHaveLength(3)
     // building-starts-without-a-plan-approval decision 3: a plan page and a spec offer no Plan tab.
     expect(views).not.toContain('Plan')

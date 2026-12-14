@@ -9,11 +9,12 @@
 /**
  * What the panel can show, one at a time: History (`work`: old tickets, read only), Details,
  * Design (the list of the feature's designs), and Drive while it runs
- * (the-feature-s-right-panel decisions 14, 17).
+ * (the-feature-s-right-panel decisions 14, 17). `features` is an epic page's
+ * own (an-epic-s-page-lists-its-features decision 4): the list of its features.
  */
-export type PanelView = 'work' | 'details' | 'design' | 'drive'
+export type PanelView = 'work' | 'details' | 'design' | 'drive' | 'features'
 
-/** Every view, in the order the switcher and the topbar list them. */
+/** A feature page's views, in the order the switcher and the topbar list them; the ones an address can name. */
 export const PANEL_VIEWS: readonly PanelView[] = ['work', 'details', 'design', 'drive']
 
 export function isPanelView(value: string): value is PanelView {
@@ -75,6 +76,7 @@ export function availableViews(facts: PanelFacts): PanelView[] {
     details: true,
     design: !facts.shipped,
     drive: facts.driveActive,
+    features: false,
   }
   return PANEL_VIEWS.filter((view) => offered[view])
 }
@@ -91,11 +93,25 @@ export function panelTabs(views: readonly PanelView[]): PanelView[] {
 
 /**
  * The views the Orchestrator's panel offers (design-mode decision 11): the
- * project drive while one is up, and the Notes inbox as its details once the
- * project has jotted a note.
+ * project drive while one is up, the features of the epic in front
+ * (an-epic-s-page-lists-its-features), and the Notes inbox as its details once
+ * the project has jotted a note.
  */
-export function projectViews({ driveActive, hasNotes }: { driveActive: boolean; hasNotes: boolean }): PanelView[] {
-  return [...(driveActive ? (['drive'] as const) : []), ...(hasNotes ? (['details'] as const) : [])]
+export function projectViews({
+  driveActive,
+  hasNotes,
+  epic = false,
+}: {
+  driveActive: boolean
+  hasNotes: boolean
+  /** A real epic is in front: not a New chat, a worker or the Epics page. */
+  epic?: boolean
+}): PanelView[] {
+  return [
+    ...(driveActive ? (['drive'] as const) : []),
+    ...(epic ? (['features'] as const) : []),
+    ...(hasNotes ? (['details'] as const) : []),
+  ]
 }
 
 /** What the Orchestrator calls its views: its details are the Notes inbox. */
@@ -138,6 +154,7 @@ export const PANEL_VIEW_LABEL: Record<PanelView, string> = {
   design: 'Design',
   drive: 'Drive',
   details: 'Details',
+  features: 'Features',
 }
 
 export interface PanelState {
@@ -150,8 +167,6 @@ export interface PanelState {
   origin?: PanelOrigin
   /** The panel's share of the row, 0 (the chat alone) to 1 (the panel full). */
   share: number
-  /** Folded to a strip at the row's edge. */
-  collapsed: boolean
   /** The view last on show — where the header's panel toggle reopens it (decision 12). */
   last?: PanelView
   /**
@@ -164,7 +179,7 @@ export interface PanelState {
 /** Where a fresh browser starts: an even split. */
 export const HALF = 0.5
 
-export const INITIAL_PANEL: PanelState = { view: null, share: HALF, collapsed: false }
+export const INITIAL_PANEL: PanelState = { view: null, share: HALF }
 
 export type PanelAction =
   | { type: 'open'; view: PanelView; path?: string; width?: number; origin: Exclude<PanelOrigin, 'runcastle'> }
@@ -176,14 +191,12 @@ export type PanelAction =
   | { type: 'setWidth'; share: number }
   /** The divider's double-click: panel full, or back to an even split. */
   | { type: 'toggleFull' }
-  | { type: 'collapse' }
-  | { type: 'expand' }
   /**
    * The header's panel toggle (decision 12): close the open panel, or open it
    * at its last view — the first of `views` when that one is not offered now.
    */
   | { type: 'toggle'; views: readonly PanelView[] }
-  /** Read a doc in the open view (decision 7): it unfolds a folded panel, since the click asked to see it. */
+  /** Read a doc in the open view (decision 7). */
   | { type: 'openDoc'; doc: string }
   /** The reader's way back: the open view's own body again. */
   | { type: 'closeDoc' }
@@ -201,9 +214,7 @@ export function clampShare(share: number): number {
 }
 
 /**
- * The panel's transitions. Opening or switching to a view always unfolds the
- * panel, since the click asked to see it; the size is the human's, kept
- * across views. A path is only the design view's.
+ * The panel's transitions. The size is the human's, kept across views. A path is only the design view's.
  */
 export function panelReducer(state: PanelState, action: PanelAction): PanelState {
   switch (action.type) {
@@ -224,23 +235,19 @@ export function panelReducer(state: PanelState, action: PanelAction): PanelState
       const { path: _path, width: _width, origin: _origin, doc: _doc, ...rest } = state
       // The view the shell opened (the address bar, the palette) counts as last too.
       const last = state.view ?? state.last
-      return { ...rest, view: null, collapsed: false, ...(last ? { last } : {}) }
+      return { ...rest, view: null, ...(last ? { last } : {}) }
     }
     case 'setWidth':
       return { ...state, share: clampShare(action.share) }
     case 'toggleFull':
-      return { ...state, share: state.share >= 1 ? HALF : 1, collapsed: false }
-    case 'collapse':
-      return state.view ? { ...state, collapsed: true } : state
-    case 'expand':
-      return { ...state, collapsed: false }
+      return { ...state, share: state.share >= 1 ? HALF : 1 }
     case 'toggle': {
       if (state.view) return panelReducer(state, { type: 'close' })
       const view = state.last && action.views.includes(state.last) ? state.last : action.views[0]
       return view ? withView(state, view, 'human') : state
     }
     case 'openDoc':
-      return state.view ? { ...state, doc: action.doc, collapsed: false } : state
+      return state.view ? { ...state, doc: action.doc } : state
     case 'closeDoc':
       return withoutDoc(state)
     case 'designList': {
@@ -266,7 +273,6 @@ function withView(state: PanelState, view: PanelView, origin: PanelOrigin, path?
     view,
     last: view,
     origin,
-    collapsed: false,
     ...(view === 'design' && path !== undefined ? { path } : {}),
   }
 }
