@@ -192,9 +192,11 @@ export const features = sqliteTable('features', {
   /** The effort the epic picked with it; null: the model or the row decides. */
   effort: text('effort').$type<EffortLevel>(),
   /**
-   * The New chat a quick feature was routed from (new-work-finds-its-own-home
-   * decision 6): kept hidden, and linked from the feature's Details as "Where
-   * this started". Null for every other feature.
+   * The chat a feature with no epic came from, linked from its Details as
+   * "Where this started": the hidden New chat it was routed from
+   * (new-work-finds-its-own-home decision 6), or the epic it came from, which
+   * the backlog groups it under (a-backlog-you-can-see decision 1). Never
+   * membership: that is `chatId`. Null when neither is known.
    */
   startedInThreadId: text('started_in_thread_id'),
 })

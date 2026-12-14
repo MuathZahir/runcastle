@@ -20,6 +20,7 @@ export function AllFeaturesView({
   epicId,
   onChange,
   onOpen,
+  onOpenEpic,
   onDeleted,
   onBackToList,
 }: {
@@ -29,6 +30,8 @@ export function AllFeaturesView({
   /** A new shelf or epic: the shell moves the address. */
   onChange: (page: { shelf: FeatureShelf; epicId: string | null }) => void
   onOpen: (featureId: string) => void
+  /** The name over a Backlog group: that epic's chat. */
+  onOpenEpic: (chatId: string) => void
   /** A row's Delete… went through. */
   onDeleted?: (featureId: string) => void
   /** The phone bar's Back when there is no entry of ours behind it: the list. */
@@ -51,6 +54,7 @@ export function AllFeaturesView({
         epicId={epicId}
         onEpic={(next) => onChange({ shelf, epicId: next })}
         onOpen={onOpen}
+        onOpenEpic={onOpenEpic}
         // A phone row is the whole door: no hover menu (phone decision 1).
         {...(phone ? {} : { actionsFor })}
       />

@@ -86,7 +86,7 @@ import { workersAtWork } from '../lib/workers'
 import { useStandingNotices } from './workspace/use-standing-notices'
 import { ScenarioChatContext } from './chat/ScenarioChat'
 import { useFeatureChatColumn } from './chat/use-feature-chat-column'
-import { FeaturePanel, PanelSplit, PanelStrip, PanelToggle, usePanel } from './workspace/FeaturePanel'
+import { FeaturePanel, PanelSplit, PanelToggle, usePanel } from './workspace/FeaturePanel'
 import { HeaderAction } from './workspace/HeaderAction'
 import { usePanelShow } from './workspace/use-panel-show'
 import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
@@ -585,7 +585,7 @@ export function Workspace({
   const bringForward = (threadId: string) => {
     column.pick(threadId)
     const v = panel.state.view
-    if (v === 'drive' || (v && !panel.state.collapsed && panel.state.share >= 1)) panel.dispatch({ type: 'close' })
+    if (v === 'drive' || (v && panel.state.share >= 1)) panel.dispatch({ type: 'close' })
   }
 
   /**
@@ -1092,6 +1092,8 @@ export function Workspace({
         )
       // The drive is the page, not a panel (test-drive-looks-the-part decision 13).
       case 'drive':
+      // An epic page's own view.
+      case 'features':
         return null
       case 'details':
         return (
@@ -1106,7 +1108,7 @@ export function Workspace({
   // A phone shows the chat alone, or one of its views full screen in its place;
   // Details and a drive are the computer's, so an address naming them shows the chat.
   const phoneView = phone ? phoneViewOf(shown) : null
-  const chatHidden = !phone && !!shown && !panel.state.collapsed && panel.state.share >= 1
+  const chatHidden = !phone && !!shown && panel.state.share >= 1
   // The drive stays mounted while it runs, so the app is as it was left on the
   // way back.
   const onDrive = shown === 'drive' && !phone
@@ -1375,24 +1377,12 @@ export function Workspace({
                     fresh={fresh}
                     // The Design tab opens on its list (decision 6), whatever design was open last.
                     onSwitch={(v) => panel.dispatch(v === 'design' ? { type: 'designList' } : { type: 'switch', view: v })}
-                    onCollapse={() => panel.dispatch({ type: 'collapse' })}
-                    onClose={() => panel.dispatch({ type: 'close' })}
                   >
                     {panelView(shown)}
                   </FeaturePanel>
                 )
               }
               share={panel.state.share}
-              collapsed={panel.state.collapsed}
-              strip={
-                shown && (
-                  <PanelStrip
-                    label={labelOf(shown)}
-                    onExpand={() => panel.dispatch({ type: 'expand' })}
-                    onClose={() => panel.dispatch({ type: 'close' })}
-                  />
-                )
-              }
               onResize={(share) => panel.dispatch({ type: 'setWidth', share })}
               onToggleFull={() => panel.dispatch({ type: 'toggleFull' })}
             />

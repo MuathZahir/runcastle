@@ -126,6 +126,7 @@ import { emit, emitForSession, emitProject, latestEventTs, runAsActor } from '..
 import { featureDocsDir } from '../services/feature-docs'
 import { requireMayAct } from '../services/epic-acts'
 import { isEpic } from '../services/epic-branch'
+import { epicOf } from '../services/epic-origins'
 import { handBackToOrchestrator } from '../services/lead-handback'
 import { involvementLine, involvementView } from '../services/involvement'
 import { isOverwritable, recordFinding } from '../services/findings'
@@ -1893,7 +1894,9 @@ function createFeatureProject(
  * With `quick` (an-epic-s-agent-can-create-a-quick-feature) none of that
  * holding applies: the feature belongs to no epic, a started one is cut from
  * the project's base branch, and only an epic or a feature's agent may make
- * one; a New chat's quick features go through its routing card.
+ * one; a New chat's quick features go through its routing card. It still
+ * remembers the epic it came from (`startedInThreadId`), which is where the
+ * backlog shows it (a-backlog-you-can-see decision 1).
  */
 export async function toolCreateFeature(
   ctx: AppCtx,
@@ -1914,9 +1917,11 @@ export async function toolCreateFeature(
   if (session.kind !== 'project') {
     // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4),
     // unless it is quick: then it has no epic, and no epic is told (an-epic-s-agent-can-create-a-quick-feature decisions 3, 4).
-    const epicId =
-      session.featureId && !input.quick ? (tryGetFeature(ctx, session.featureId)?.chatId ?? undefined) : undefined
-    const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : {})
+    // A draft that joins none still remembers the epic it came from (a-backlog-you-can-see decision 1).
+    const source = session.featureId ? tryGetFeature(ctx, session.featureId) : null
+    const epicId = input.quick ? undefined : (source?.chatId ?? undefined)
+    const from = !epicId && source ? epicOf(ctx, source) : undefined
+    const created = await createFeatureFor(ctx, session, input, epicId ? { epicId } : from ? { startedInThreadId: from } : {})
     recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
     if (input.draft && epicId && session.featureId) await announceParked(ctx, created.id, session.featureId)
     return created

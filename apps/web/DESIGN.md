@@ -37,6 +37,7 @@ before adding.
 7. **Icons with words.** Every nav item, tab, menu item and primary/secondary button
    has a leading icon. Chrome actions (search, settings, toggles, "…") are
    `IconButton`s with a tooltip label. No emoji, no unicode glyphs (✓ ⎇ ⚙ · soup).
+   The side panel's tabs are the exception: words only.
 
 ## Frame
 
@@ -217,10 +218,12 @@ document, under **one header row**:
     one line cannot hold (a file list, a raw message) in its tooltip.
 - **One panel** on the right, one view at a time (the-feature-s-right-panel
   decisions 2–9, 14, 17–19): **Plan**, **Tickets** and **Details**, plus
-  **Design** while it runs. The drive is not a view: it is the page. Its 44px header switches them
-  with `Tabs` (icon and word), fold (to a 40px strip) and close; in a
-  panel narrower than ~520px the tabs other than the open one keep only
-  their icon, named by a tooltip. No menu-shaped switcher.
+  **Design** while it runs. The drive is not a view: it is the page. Its 44px header holds
+  only the views, as small `Tabs` by name: no icons, no line under it, no
+  fold and no close (an-epic-s-page-lists-its-features decisions 13, 14). A
+  tab may carry a count. With one view it says that view's name as a heading.
+  The topbar's panel toggle is the one way to open and close it. No
+  menu-shaped switcher.
   - **A view is a panel column, not a page**: 24px sides, no centred page
     column, and no repeated title — the header row already names the
     feature, so a view starts with its own content. Sections inside keep the
@@ -253,7 +256,7 @@ document, under **one header row**:
 - The panel opens from the header's toggle (at the view it last showed), from
   the agent (`panel.show`), and from runcastle only as the result of the
   human's own click (Go opens the run, Test drive the drive). Nothing else
-  opens it. A pinned earlier phase says so atop its body, with the way back.
+  opens a feature's; an epic's page rests with it open (below). A pinned earlier phase says so atop its body, with the way back.
 - A **draft** has no chat: its body is the page, the next step in its header.
 
 The **Orchestrator** takes the same pieces and the same one-header rule
@@ -262,8 +265,27 @@ opens the chat with the most recent activity, once, or a new one on a project
 with none, whose first message starts it; there is no page in between. The
 header reads "Orchestrator › chat title", then Test drive with the scenario
 picker on its caret, Prepare drive with no command set, or Back to the drive
-while one runs, then the panel toggle, which counts the open notes. The panel
-holds the Notes inbox and opens only when asked. The drive is the page here too.
+while one runs, then the panel toggle, which counts the open notes while the
+panel is closed. The drive is the page here too.
+
+**An epic's page lists its features** in that panel, beside Notes
+(an-epic-s-page-lists-its-features; preview `preview/epic-features.html`). It
+rests open at about a third of the page, at its own remembered width, from 960px
+of content up; narrower, it starts closed. Closing it beside the chat is
+remembered for every epic. Any other Orchestrator page has only Notes, opened
+when asked. The list says most of it without words:
+
+- First how far the epic is, on the epic's own wash: "18 of 27 shipped" and one
+  small mark per feature.
+- What is in progress is a card, always in full. **Parked** and **Shipped** are
+  one line each with a count until opened; with nothing in progress, the first
+  that has features starts open. Shipped shows five, then ten more at a time,
+  hung on a rail under "This week", "Last week" or the month.
+- A row is a mark and a title. Only one that needs you, or that cannot start,
+  gets a second line; every other state is on its hover. No "…" menu.
+- From eight features, a find field looks through all three groups.
+- On a phone it is the Features line of the chat's "…", full screen.
+
 While nothing has been said, the chat shows the hub in a large accent tile and
 "What are we building?", and the line under the composer is the landing
 branch's menu.

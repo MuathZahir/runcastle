@@ -171,8 +171,6 @@ function FeaturePage({ stage }: { stage: Stage }) {
               fresh={fresh}
               label={(v) => PANEL_VIEW_LABEL[v]}
               onSwitch={switchTo}
-              onCollapse={() => setView(null)}
-              onClose={() => setView(null)}
             >
               {view === 'design' ? (
                 designBody
@@ -185,7 +183,6 @@ function FeaturePage({ stage }: { stage: Stage }) {
           )
         }
         share={0.5}
-        collapsed={false}
         onResize={noop}
         onToggleFull={noop}
       />

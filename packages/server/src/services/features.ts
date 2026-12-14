@@ -219,7 +219,7 @@ export interface CreateFeatureInput {
    * (new-work-finds-its-own-home decision 4). Only when `chat` is absent.
    */
   epicId?: string
-  /** The hidden New chat a quick feature was routed from (decision 6). */
+  /** Where a feature with no epic came from: the hidden New chat it was routed from (decision 6), or the epic it remembers. */
   startedInThreadId?: string
   /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
   involvement?: Involvement
