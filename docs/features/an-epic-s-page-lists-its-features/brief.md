@@ -119,3 +119,17 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 - The Notes tab loses its doubled side padding, which was cramped at a third of the page.
 - To see every state at once, run the scenario "Epic with a long list" (`.runcastle/scenarios/epics/epic-with-a-long-list.ts`).
 - Already failing on the base: two tests in `thread-every-word.test.tsx`, about the chat's Copy button. Not this feature's.
+
+## Review summary
+
+- Shipped: 2026-12-14
+- 9 commits · 31 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **In a narrow window, a panel opened by hand stays open over the next epic's chat and hides Send** (defect, medium) — fixed: 1b76d912: in a narrow window the panel closes on going to another epic, and narrowing a wide window closes it. Confirmed on a drive at 1100px.
+- **Opened shelves fold shut again after a find or after visiting a feature** (defect, low) — fixed: 1b76d912: each epic's shelves and the number of shipped rows stay as left until a reload. Confirmed on a drive after a find and after a feature visit.
+- **The "cannot start" line names the blocker by its slug and is cut off before the remedy** (observation, low) — open
+- **On the phone, the Back gesture from an epic's Features list leaves the epic instead of returning to its chat** (defect, medium) — fixed: 1b76d912: the phone's list has its own history entry. Back goes feature, list, chat. Confirmed on a drive at 390px, also after a reload.
