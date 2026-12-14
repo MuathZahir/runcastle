@@ -33,7 +33,7 @@ import {
   type FeatureCommand,
   type FeatureCommands,
 } from '../lib/feature-commands'
-import type { DriveState } from '../lib/workspace'
+import { neverStarted, type DriveState } from '../lib/workspace'
 import {
   activeSession,
   defaultBaseBranch,
@@ -254,7 +254,8 @@ export function Workspace({
   // branch list is read HERE — Start fires from the next-step bar, and the base
   // has to be readable at that click, not buried in the body that shows the
   // picker beside it. Only fetched for a draft; every other feature already has a branch.
-  const isDraft = q.data?.feature.status === 'draft'
+  // One archived as a draft keeps the draft's page, its next step Unarchive.
+  const isDraft = neverStarted(q.data?.feature)
   const shipped = q.data?.feature.status === 'shipped'
   const branchesQ = trpc.project.branches.useQuery(
     { projectId: projectId ?? '' },
@@ -864,11 +865,9 @@ export function Workspace({
   const shown = panel.state.view
   const labelOf = (v: PanelView) => PANEL_VIEW_LABEL[v]
 
-  // A draft, or one archived as a draft: no branch was ever cut, so it has no base.
-  const neverStarted = isDraft || (feature.status === 'archived' && !feature.baseBranch)
   const mergedAt = shipped ? shippedAt([...events]) : null
   const factList: Array<MetaItem | false> = [
-    neverStarted
+    isDraft
       ? { phase: 'draft', text: `Added to backlog ${relTimeAgo(feature.createdAt)}` }
       : mergedAt
         ? { tone: 'success', text: `Merged ${relTimeAgo(mergedAt)}` }
@@ -893,7 +892,7 @@ export function Workspace({
           toast,
         ),
     },
-    ...(!neverStarted && feature.branch
+    ...(!isDraft && feature.branch
       ? [{ key: 'copy-branch', label: 'Copy branch name', onSelect: () => copyText(feature.branch, toast) }]
       : []),
     // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
@@ -1020,7 +1019,7 @@ export function Workspace({
     <FeatureHeader feature={feature} isDraft={isDraft} facts={facts}>
       {isDraft && resumeAlert}
       <DependenciesRow
-        isDraft={isDraft}
+        isDraft={feature.status === 'draft'}
         dependsOn={full.dependsOn}
         candidates={dependencyCandidates(projectList.data ?? [], feature, full.dependsOn)}
         onChange={(dependsOn) => setDependencies.mutateAsync({ featureId, dependsOn })}
