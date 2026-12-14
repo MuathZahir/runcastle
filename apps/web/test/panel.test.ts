@@ -79,7 +79,7 @@ describe('panelReducer', () => {
   const run = (...actions: PanelAction[]): PanelState => actions.reduce(panelReducer, INITIAL_PANEL)
 
   it('starts closed at an even split', () => {
-    expect(INITIAL_PANEL).toEqual({ view: null, share: 0.5, collapsed: false })
+    expect(INITIAL_PANEL).toEqual({ view: null, share: 0.5 })
   })
 
   it('opens a view and says who opened it', () => {
@@ -147,7 +147,7 @@ describe('panelReducer', () => {
       { type: 'setWidth', share: 0.7 },
       { type: 'close' },
     )
-    expect(state).toEqual({ view: null, last: 'work', share: 0.7, collapsed: false })
+    expect(state).toEqual({ view: null, last: 'work', share: 0.7 })
   })
 
   it('the header toggle reopens the last view, and closes an open one', () => {
@@ -186,16 +186,6 @@ describe('panelReducer', () => {
     expect(full.share).toBe(1)
     expect(panelReducer(full, { type: 'toggleFull' }).share).toBe(0.5)
   })
-
-  it('collapses an open panel to a strip, and unfolds it on expand or on any open', () => {
-    const folded = run({ type: 'open', view: 'work', origin: 'human' }, { type: 'collapse' })
-    expect(folded.collapsed).toBe(true)
-    expect(panelReducer(folded, { type: 'expand' }).collapsed).toBe(false)
-    expect(panelReducer(folded, { type: 'switch', view: 'details' }).collapsed).toBe(false)
-    expect(panelReducer(folded, { type: 'open', view: 'design', origin: 'agent' }).collapsed).toBe(false)
-    // Nothing open, nothing to fold.
-    expect(run({ type: 'collapse' }).collapsed).toBe(false)
-  })
 })
 
 describe('a doc read in the panel (the-feature-s-right-panel decision 7)', () => {
@@ -207,11 +197,6 @@ describe('a doc read in the panel (the-feature-s-right-panel decision 7)', () =>
     const back = panelReducer(reading, { type: 'closeDoc' })
     expect(back.view).toBe('details')
     expect(back.doc).toBeUndefined()
-  })
-
-  it('unfolds a folded panel to show the doc', () => {
-    const folded = run({ type: 'open', view: 'work', origin: 'human' }, { type: 'collapse' })
-    expect(panelReducer(folded, { type: 'openDoc', doc: 'spec.md' })).toMatchObject({ doc: 'spec.md', collapsed: false })
   })
 
   it('opens nothing with no view on show', () => {

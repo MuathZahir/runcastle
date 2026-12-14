@@ -227,7 +227,7 @@ Every prop list below is the contract; the JSDoc on each export says the same.
 | `List` | `divided`, `label`, `className`, children. | `divided` rules rows with `border`. |
 | `PropertyList` | `items: { label, value, sub?, leading? \| tone? \| phase?, mono? }[]`. | Two quiet columns. |
 | `MetaLine` | `items: ({ text?, strong?, tone? \| icon? \| phase?, mono?, title? } \| false \| null)[]`. | One line of 2–4 facts. |
-| `Tabs` | `items: { id, label, icon?, count?, disabled?, panelId?, tooltip? }[]`, `value`, `onChange`, `size` `sm` · `md`, `label`. | ARIA tablist, roving tabindex, ←/→/Home/End. `tooltip` names a tab whose word can hide (the panel's icon-only tabs); the label stays its accessible name. |
+| `Tabs` | `items: { id, label, icon?, count?, disabled?, panelId?, tooltip? }[]`, `value`, `onChange`, `size` `sm` · `md`, `label`. | ARIA tablist, roving tabindex, ←/→/Home/End. `tooltip` says what a mark on a tab means (the panel's new dot); the label stays its accessible name. |
 | `Disclosure` | `title`, `icon`, `aside`, `defaultOpen`, `bare`, `size` `md` · `sm`, `index` / `animate` (entrance stagger), `onToggle`, `className`, `bodyClassName`, children. | Closed by default; animated height; rotating chevron. `md`: a 40px section row with a rule above. `sm`: a compact 12px line (tool calls, "What the engine reported", a defect's detail), no rule, the title wraps. |
 | `SegmentedControl` | `items: { value, label, icon?, disabled? }[]`, `value`, `onChange`, `label` (the group's name), `size` `sm` · `md`, `id`, `className`. | One of a few values, all visible (Theme). A radio group: roving tabindex, arrows / Home / End move *and* choose; the raised thumb slides. |
 | `Checkbox` | `checked`, `onChange(checked)`, `label`, `disabled`, `size` `sm` · `md`, `id`, `aria-label`, `className`. | A native checkbox on the tokens (`border-strong` box; `primary` fill + check when on); the label toggles it. No raw `type="checkbox"` elsewhere. |
@@ -332,7 +332,8 @@ import a module directly, and removing the barrel is a later cleanup.
 | `tickets.ts` | Ticket counts and labels, pending tickets, ticket model chips. |
 | `summary.ts` | Docs and the merge confirmation: headline, spec path, deferred scope, `mergeSummary`. |
 | `session.ts` | Session lifecycle: the feature chat's session and context line, shipped QA sessions, shipped-at. |
-| `panel.ts` | The feature page's panel: the views a state offers, their labels, the reducer (open, follow a Go or Test drive click, switch, close, size, full, fold), the agent's `panel.show` request. Not in the barrel. |
+| `panel.ts` | The feature page's panel: the views a state offers, their labels, the reducer (open, follow a Go or Test drive click, switch, close, size, full), the agent's `panel.show` request; `projectViews` for the Orchestrator's. Not in the barrel. |
+| `epic-features.ts` | What an epic page's Features panel lists: the three groups (the one rule for what belongs), a row's second line and hover, the shipped list's date headings, the find, the phone's hint. Not in the barrel. |
 | `internal.ts` | Shared private helpers. **Not** re-exported by the barrel. |
 
 `src/lib/feature-ui/next-step/` — the next-step bar. `index.ts` keeps the exact
@@ -352,7 +353,7 @@ the phase-body dispatch and the action switch; these moved out:
 | `FeaturePanes.tsx` | The crash and unrecognised-phase panes — a feature view that cannot do its job. |
 | `use-resume-failed-alert.ts` | Raises a banner on a new `session.resume_failed` event. |
 | `copy-text.ts` | Copy to the clipboard, with the toast either way. |
-| `FeaturePanel.tsx` | The chat-first page's one panel: the split with its divider, the panel header's views as `Tabs` (an inactive tab's word hides under ~520px of panel, its `tooltip` naming it), the folded strip, the header's panel toggle, and `usePanel` (the size remembered per browser; the open doc, dropped once another view shows). The pure model is `lib/feature-ui/panel.ts`. |
+| `FeaturePanel.tsx` | The chat-first page's one panel: the split with its divider, the panel header's views as small word-only `Tabs` with their `counts` (a lone view is a heading), the topbar's panel toggle, the only way to open or close it, and `usePanel` (the size remembered per browser, an epic page's apart from a feature's; the open doc, dropped once another view shows). `slim` is the epic page's narrower panel. The pure model is `lib/feature-ui/panel.ts`. |
 | `PanelViewBar.tsx` | The 40px bar atop a view with parts of its own: small `Tabs` or a way back on the left, facts and actions on the right. Plan's Overview · Decisions · Spec, an unrecorded design's "← All designs" and the doc reader's "← view" use it; no view adds a second row of tabs. |
 
 The views themselves are panel columns (24px sides, no repeated feature title), not pages:
@@ -367,6 +368,12 @@ The views themselves are panel columns (24px sides, no repeated feature title), 
 | `use-panel-show.ts` | Opens the panel on each new `panel.show` the agent emits for this feature. |
 | `FeatureChat.tsx` | The page's chat column: the thread in front (the main chat, a side thread or a scenario chat) through `ThreadColumn`, the notice strip on its composer. A main chat nobody started is an empty thread whose first message starts it. |
 | `LiveSessionBar.tsx` | Overview's one live-session line: Open chat, End session. |
+
+On an epic's page the panel holds `components/project/EpicFeatures.tsx` (the
+epic's features, hook-light: the page hands it the project's list) beside the
+Notes inbox. `lib/epic-panel-open.ts` remembers, per browser, that the human
+closed it. On the phone the list is a history entry of its own (`useListStep` in
+`lib/use-history-sync.ts`). Reference: `preview/epic-features.html`.
 
 A test drive is one page for a feature and for the Orchestrator:
 `components/review/DrivePage.tsx` frames `DriveStage` (the drive's states) beside

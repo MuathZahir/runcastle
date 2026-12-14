@@ -12,7 +12,8 @@ import { parsePath, pathFor, samePage, type AppLocation } from './routes'
  * the palette, Settings and the read-only phase pin are not
  * representable as an {@link AppLocation}, so they cannot reach here. The one
  * exception is the phone, where an open overlay takes a Back step of its own
- * ({@link useBackStep}) at the address already showing.
+ * ({@link useBackStep}) at the address already showing, and so does an epic's
+ * Features list ({@link useListStep}).
  */
 
 /** The path the browser is showing — `/` where there is no browser at all. */
@@ -24,13 +25,15 @@ export function currentPath(): string {
  * What an entry the app pushed carries: the entry before it is the app's too,
  * and `from` is the path it was pushed from, so closing a view can step back
  * to it rather than push it again (phone-fixes decision 2). An overlay's entry
- * also carries `overlay`, the id of the dialog that owns it (decision 3). The
- * state survives a reload, which a count in memory would not.
+ * also carries `overlay`, the id of the dialog that owns it (decision 3), and
+ * the phone's Features list `list`, the epic it lists. The state survives a
+ * reload, which a count in memory would not.
  */
 interface InAppEntry {
   runcastle: true
   from?: string
   overlay?: string
+  list?: string
 }
 
 /**
@@ -48,7 +51,7 @@ function entryState(): Partial<InAppEntry> | null {
   return state && typeof state === 'object' ? (state as Partial<InAppEntry>) : null
 }
 
-function pushEntry(path: string, extra: { overlay?: string } = {}): void {
+function pushEntry(path: string, extra: Pick<InAppEntry, 'overlay' | 'list'> = {}): void {
   const entry: InAppEntry = { runcastle: true, from: currentPath(), ...extra }
   window.history.pushState(entry, '', path)
   noteAddress()
@@ -242,6 +245,27 @@ export function useBackStep(active: boolean, onBack: () => boolean): void {
       if (pushed && entryState()?.overlay === id) stepOff()
     }
   }, [active])
+}
+
+/**
+ * The epic whose Features list fills the phone, kept in the history entry
+ * itself: opening it adds an entry at the chat's address, so Back returns to
+ * the chat, and Back from a feature opened from the list returns to the list.
+ * Unlike an overlay's, the entry stays when the page under it changes.
+ */
+export function useListStep(): { listed: string | null; open: (epicId: string) => void; close: () => void } {
+  const read = () => (typeof window === 'undefined' ? null : (entryState()?.list ?? null))
+  const [listed, setListed] = useState(read)
+  useEffect(() => onAppPopState(() => setListed(read())), [])
+  // Written after the "…" sheet that opened it has let go of its own entry.
+  useEffect(() => {
+    if (listed === null) return
+    whenSettled(() => {
+      if (entryState()?.list !== listed) pushEntry(`${currentPath()}${window.location.search}`, { list: listed })
+    })
+  }, [listed])
+  const close = useCallback(() => backInApp(() => setListed(null)), [])
+  return { listed, open: setListed, close }
 }
 
 /** The query key the open chat thread rides under (`/p/x/f/slug?thread=sess_…`). */

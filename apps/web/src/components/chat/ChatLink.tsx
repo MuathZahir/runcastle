@@ -39,8 +39,8 @@ export const ChatLinksContext = createContext<ChatLinks | null>(null)
  * A plain left click opens in place, through the shell, so Back returns
  * (decision 8); a modified or middle click is the browser's (a new tab).
  */
-function inPlace(open: () => void) {
-  return (e: MouseEvent<HTMLAnchorElement>) => {
+export function inPlace(open: () => void) {
+  return (e: MouseEvent<HTMLElement>) => {
     if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
     e.preventDefault()
     open()

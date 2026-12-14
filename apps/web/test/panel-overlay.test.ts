@@ -18,7 +18,6 @@ describe('the narrow panel overlay', () => {
       chat: 'the chat',
       panel: 'the panel',
       share: 0.5,
-      collapsed: false,
       onResize: () => {},
       onToggleFull: () => {},
     }),

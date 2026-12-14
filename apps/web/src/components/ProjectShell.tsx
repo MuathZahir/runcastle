@@ -436,6 +436,7 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         onOpenFeature={(featureId) => openChosen(featureId)}
         onOpenWorkerChat={openWorkerChat}
         onOpenAll={() => openAllFeatures()}
+        onOpenArchived={(epicId) => openAllFeatures({ shelf: 'archived', epicId })}
       />
     ) : view === 'feature' && selectedFeatureId ? (
       // The feature view is the app's one unbounded render surface — it
