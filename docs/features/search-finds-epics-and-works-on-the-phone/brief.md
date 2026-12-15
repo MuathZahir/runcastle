@@ -92,3 +92,15 @@ No server change: the project's chat list already returns completed and archived
 - **Scenario:** `epics/epics-in-all-states` now holds an archived epic too.
 - **Left alone:** the "Epics" action opens the latest epic's chat, not the All epics page, as it did before.
 - **Parked features:** search takes their epic from the backlog's own rule, so one that only came from an epic shows it and is found by its name. Started features go by membership. The epic page's Parked group follows the same rule (decision 10 of "An epic's page lists its features").
+
+## Review summary
+
+- Shipped: 2026-12-15
+- 11 commits · 27 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **On an epic's chat, search still marks the last opened feature "Current", and the epic is not marked** (observation, low) — open
+- **Not verified: the on-screen keyboard opening with search on a real iPhone** (observation, low) — open
