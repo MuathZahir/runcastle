@@ -1,5 +1,5 @@
 import { Fragment, useState, type CSSProperties, type ReactNode } from 'react'
-import { IconArchive, IconGitMerge, IconList, IconSearch, IconX } from '../../icons'
+import { IconArchive, IconArrowRight, IconGitMerge, IconList, IconSearch, IconX } from '../../icons'
 import { Button, EmptyState, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
 import type { FeatureListItem } from '../../lib/api'
 import type { FeatureShelf } from '../../lib/routes'
@@ -8,7 +8,7 @@ import { relTime } from '../../lib/format'
 import { usePrefetchProps } from '../../lib/prefetch-feature'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { EpicGlyph } from '../SidebarEpics'
-import { isParked } from '../../lib/feature-ui/epics'
+import { backlogEpics, isParked } from '../../lib/feature-ui/epics'
 import { featureStateWords, openRowMenu, SidebarBackdrop } from '../SidebarParts'
 import { conversationGroup } from './ConversationsPage'
 
@@ -18,7 +18,9 @@ import { conversationGroup } from './ConversationsPage'
  * features" row opens, where the Backlog, Shipped and Archived shelves went.
  * The All epics page's ledger: a filter in the header, the three shelves as one
  * switch with their counts, and rows grouped by when they last moved, the dates
- * hanging in a rail on a wide panel. An epic's "3 shipped" lands here narrowed
+ * hanging in a rail on a wide panel. The Backlog groups by epic instead
+ * (docs/features/a-backlog-you-can-see): each parked feature under the epic it
+ * came from, completed ones too, whose name opens its chat. An epic's "3 shipped" lands here narrowed
  * to that epic, shown as a chip that clears. Markup over resolved values: the
  * caller fetches and says what each row's menu holds.
  */
@@ -62,14 +64,67 @@ const REVEAL = 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]
 const CONCEAL = 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0'
 
 /**
+ * An epic's name over its parked features, the whole line a door to its chat:
+ * the glyph and name its sidebar card wears, how many are parked, and
+ * "Completed", its colour gone, once it is. "No epic" is a name and no door.
+ */
+function EpicGroupHead({
+  epic,
+  n,
+  query,
+  onOpen,
+}: {
+  epic: ThreadEntry | null
+  n: number
+  query: string
+  onOpen: ((chatId: string) => void) | undefined
+}) {
+  const line = 'flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-md font-medium text-text'
+  const count = <span className="shrink-0 text-xs font-normal text-text-tertiary tabular-nums">{n}</span>
+  if (!epic)
+    return (
+      <h2 className={cx('m-0', line)}>
+        <EpicGlyph quiet small />
+        No epic
+        {count}
+      </h2>
+    )
+  const closed = epic.closedAt !== undefined
+  return (
+    <h2 className="m-0">
+      <button
+        type="button"
+        title={`Open ${epic.title}`}
+        onClick={() => onOpen?.(epic.id)}
+        className={cx(line, 'group/epic cursor-pointer rounded-md transition-colors duration-(--dur-1) ease-app hover:bg-fill')}
+      >
+        <span className={cx('inline-flex', closed && 'opacity-55 grayscale')}>
+          <EpicGlyph small color={epic.color} icon={epic.icon} />
+        </span>
+        <span className="min-w-0 truncate">{marked(epic.title, query)}</span>
+        {count}
+        {closed && <span className="shrink-0 text-xs font-normal text-text-tertiary">Completed</span>}
+        <span className="flex-1" />
+        <IconArrowRight
+          size={14}
+          className="shrink-0 text-icon opacity-0 transition-opacity duration-(--dur-1) group-hover/epic:opacity-100 group-focus-visible/epic:opacity-100 pointer-coarse:opacity-100"
+        />
+      </button>
+    </h2>
+  )
+}
+
+/**
  * One feature on one line: its epic's glyph, its title, its epic's name (left
  * out while the page is narrowed to that epic), what a draft says about
- * starting, and when it last moved, where "…" shows on hover.
+ * starting, and when it last moved, where "…" shows on hover. `under` its epic's
+ * own heading it says neither glyph nor name: its title lines up with the epic's.
  */
 function FeatureLedgerRow({
   f,
   epic,
   showEpic,
+  under = false,
   now,
   query,
   onOpen,
@@ -78,6 +133,7 @@ function FeatureLedgerRow({
   f: FeatureListItem
   epic: ThreadEntry | null
   showEpic: boolean
+  under?: boolean
   now: number
   query: string
   onOpen: (featureId: string) => void
@@ -89,7 +145,10 @@ function FeatureLedgerRow({
   const words = said && said !== 'In the backlog' ? said : null
   return (
     <div
-      className="group/row relative flex h-10 w-full items-center gap-2.5 rounded-md px-2.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill"
+      className={cx(
+        'group/row relative flex h-10 w-full items-center gap-2.5 rounded-md pr-2.5 transition-colors duration-(--dur-1) ease-app hover:bg-fill',
+        under ? 'pl-9' : 'pl-2.5',
+      )}
       onContextMenu={actions.length > 0 ? openRowMenu : undefined}
     >
       <button
@@ -100,9 +159,11 @@ function FeatureLedgerRow({
         {...prefetch(f.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
-      <span className="pointer-events-none inline-flex">
-        <EpicGlyph quiet={!epic} small color={epic?.color} icon={epic?.icon} />
-      </span>
+      {!under && (
+        <span className="pointer-events-none inline-flex">
+          <EpicGlyph quiet={!epic} small color={epic?.color} icon={epic?.icon} />
+        </span>
+      )}
       <span className="pointer-events-none min-w-0 truncate text-md text-text-secondary transition-colors duration-(--dur-1) group-hover/row:text-text">
         {marked(f.title, query)}
       </span>
@@ -164,6 +225,8 @@ export interface AllFeaturesPageProps {
   epicId: string | null
   onEpic: (epicId: string | null) => void
   onOpen: (featureId: string) => void
+  /** An epic's name in the Backlog: opens its chat. */
+  onOpenEpic?: (chatId: string) => void
   actionsFor?: (f: FeatureListItem) => FeatureAction[]
   now?: number
 }
@@ -177,6 +240,7 @@ export function AllFeaturesPage({
   epicId,
   onEpic,
   onOpen,
+  onOpenEpic,
   actionsFor,
   now: nowProp,
 }: AllFeaturesPageProps) {
@@ -185,10 +249,12 @@ export function AllFeaturesPage({
   const q = query.trim().toLowerCase()
   const epics = new Map(chats.filter((t) => t.role === 'project').map((t) => [t.id, t]))
   const epic = epicId ? (epics.get(epicId) ?? null) : null
-  const epicOf = (f: FeatureListItem) => (f.chatId ? (epics.get(f.chatId) ?? null) : null)
+  const filedUnder = backlogEpics(chats, features)
+  // A parked feature may only remember its epic; a shipped or archived one is listed by the epic it belongs to.
+  const epicOf = (f: FeatureListItem) => (f.status === 'draft' ? filedUnder(f) : f.chatId ? (epics.get(f.chatId) ?? null) : null)
 
   // The switch's counts follow the epic chip, not the filter text.
-  const inScope = features.filter((f) => shelfOf(f) !== null && (!epicId || f.chatId === epicId))
+  const inScope = features.filter((f) => shelfOf(f) !== null && (!epicId || epicOf(f)?.id === epicId))
   const count = (s: FeatureShelf) => inScope.filter((f) => shelfOf(f) === s).length
   const rows = inScope
     .filter((f) => shelfOf(f) === shelf)
@@ -202,6 +268,17 @@ export function AllFeaturesPage({
     by.set(g, [...(by.get(g) ?? []), f])
   }
   const groups = [...by.entries()].map(([group, items]) => ({ group, items }))
+  // The Backlog of every epic: rows come newest moved first, so the epics do too; those of no epic last.
+  const byEpic = new Map<string | null, FeatureListItem[]>()
+  if (shelf === 'backlog' && !epicId) {
+    for (const f of rows) {
+      const id = epicOf(f)?.id ?? null
+      byEpic.set(id, [...(byEpic.get(id) ?? []), f])
+    }
+  }
+  const epicGroups = [...byEpic.entries()]
+    .sort(([a], [b]) => Number(a === null) - Number(b === null))
+    .map(([id, items]) => ({ epic: id ? (epics.get(id) ?? null) : null, items }))
   const here = SHELVES.find((s) => s.value === shelf)!
 
   return (
@@ -267,6 +344,25 @@ export function AllFeaturesPage({
           />
         ) : groups.length === 0 ? (
           <EmptyState compact icon={<IconSearch />} title="No feature matches" hint={`Nothing titled “${query.trim()}”.`} className="mt-8" />
+        ) : epicGroups.length > 0 ? (
+          <div className="mt-8 flex flex-col gap-7">
+            {epicGroups.map(({ epic: of, items }, i) => (
+              <section
+                key={of?.id ?? 'none'}
+                aria-label={of?.title ?? 'No epic'}
+                style={{ '--i': Math.min(i, 6) } as CSSProperties}
+                className="flex min-w-0 animate-rise-in flex-col [animation-delay:calc(var(--i)*40ms)]"
+              >
+                <EpicGroupHead epic={of} n={items.length} query={q} onOpen={onOpenEpic} />
+                {items.map((f, r) => (
+                  <Fragment key={f.id}>
+                    {r > 0 && <span aria-hidden className="mr-2.5 ml-9 h-px bg-border" />}
+                    <FeatureLedgerRow f={f} epic={of} showEpic={false} under now={now} query={q} onOpen={onOpen} actions={actionsFor?.(f) ?? []} />
+                  </Fragment>
+                ))}
+              </section>
+            ))}
+          </div>
         ) : (
           <div className="mt-8 flex flex-col gap-7">
             {groups.map(({ group, items }, i) => (

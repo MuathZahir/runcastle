@@ -13,8 +13,8 @@ export interface TabItem<T extends string = string> {
   /** Id of the panel this tab shows, for `aria-controls`. */
   panelId?: string
   /**
-   * Shown on hover and focus, for a tab whose word may be hidden (an icon-only
-   * tab in a narrow panel). The label stays the accessible name.
+   * Shown on hover and focus, for a tab whose count is a mark (the panel's new
+   * dot). The label stays the accessible name.
    */
   tooltip?: string
 }
@@ -33,8 +33,8 @@ const TAB_SIZE = {
  * the selected tab is in the Tab order), and ←/→/Home/End move to and select a
  * neighbour (automatic activation). Controlled: `value` + `onChange`.
  *
- * An item's `tooltip` names a tab whose word can hide (icon-only in a narrow
- * panel) on hover and focus; its label stays the accessible name.
+ * An item's `tooltip` says what a mark on it means, on hover and focus; its
+ * label stays the accessible name.
  *
  * Props: `items`, `value`, `onChange`, `size` (`sm` 24 · `md` 28, default),
  * `label` (the tablist's accessible name), `className`.

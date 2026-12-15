@@ -169,14 +169,82 @@ afterEach(() => {
 })
 
 describe('runcastle on a phone', () => {
-  it('opens on the list — no search, no foot, no hover menus — and nothing opens by itself', async () => {
+  it('opens on the list — no foot, no hover menus — and nothing opens by itself', async () => {
     render(<Root path={LIST} />)
     await onList()
-    expect(screen.queryByRole('button', { name: 'Search or jump to' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Hide sidebar' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Feature actions|Project actions/ })).toBeNull()
     expect(screen.queryByRole('main')).toBeNull()
     expect(window.location.pathname).toBe(LIST)
+  })
+
+  describe('search (search-finds-epics-and-works-on-the-phone)', () => {
+    const epic = (id: string, title: string, over: Partial<ThreadEntry> = {}): ThreadEntry => ({
+      id,
+      title,
+      role: 'project',
+      state: 'idle',
+      createdAt: 1,
+      updatedAt: 1,
+      runtime: 'claude-code',
+      need: null,
+      epicNamed: true,
+      ...over,
+    })
+    const EPICS = [epic('th_open', 'Plan the export'), epic('th_done', 'Audit the journal', { closedAt: 2 })]
+
+    async function openSearch() {
+      render(<Root path={LIST} threads={EPICS} />)
+      await onList()
+      await settle()
+      fireEvent.click(screen.getByRole('button', { name: 'Search' }))
+      const search = await screen.findByRole('dialog', { name: 'Search' })
+      await settle()
+      return search
+    }
+
+    it('opens over the whole screen with the field focused, and the system’s Back closes it', async () => {
+      realHistory()
+      const search = await openSearch()
+      expect(document.activeElement).toBe(within(search).getByRole('textbox'))
+      await systemBack(LIST)
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull())
+      await onList()
+    })
+
+    it('opens a completed epic’s chat, and one Back returns to the list with search shut', async () => {
+      realHistory()
+      const search = await openSearch()
+      fireEvent.change(within(search).getByRole('textbox'), { target: { value: 'audit' } })
+      fireEvent.click(within(search).getByRole('option', { name: /Audit the journal/ }))
+      await waitFor(() => expect(window.location.search).toBe('?thread=th_done'))
+      expect(window.location.pathname).toBe(`/p/${PROJECT_ID}/chat`)
+      expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull()
+      await settle()
+      await systemBack(LIST)
+      await settle()
+      await onList()
+      expect(screen.queryByRole('dialog', { name: 'Search' })).toBeNull()
+    })
+
+    it('opens a feature’s chat, and one Back returns to the list', async () => {
+      realHistory()
+      const search = await openSearch()
+      fireEvent.click(within(search).getByRole('option', { name: /Export notes as PDF/ }))
+      await waitFor(() => expect(window.location.pathname).toBe(CHAT))
+      await settle()
+      await systemBack(LIST)
+      await settle()
+      await onList()
+    })
+
+    it('leaves out the keyboard hints and what only the computer has', async () => {
+      const search = await openSearch()
+      expect(within(search).queryByText('Esc')).toBeNull()
+      expect(within(search).queryByRole('option', { name: 'Settings' })).toBeNull()
+      expect(within(search).queryByRole('option', { name: 'Use runcastle on your phone' })).toBeNull()
+      expect(within(search).getByRole('option', { name: 'New note' })).toBeTruthy()
+    })
   })
 
   it('opens a tapped feature on its chat, full screen, and Back returns to the list', async () => {

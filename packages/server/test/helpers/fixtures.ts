@@ -60,6 +60,7 @@ export function seedFeature(
       title: overrides.title ?? 'Demo feature',
       oneLiner: overrides.oneLiner ?? 'a demo feature',
       chatId: overrides.chatId ?? null,
+      startedInThreadId: overrides.startedInThreadId ?? null,
       brief: overrides.brief ?? null,
       branch: overrides.branch ?? `feature/${slug}`,
       baseBranch: overrides.baseBranch === undefined ? 'main' : overrides.baseBranch,

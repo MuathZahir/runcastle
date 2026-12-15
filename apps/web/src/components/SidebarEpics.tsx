@@ -468,9 +468,9 @@ export interface SidebarEpicsProps {
   onSelectFeature: (featureId: string) => void;
   /** Where every epic lives (today's Conversations page). */
   onAllEpics: () => void;
-  /** The All features page: the "Quick features" heading is its door, and shows even with no quick feature. */
+  /** The All features page, on Shipped: the "Quick features" heading is its door, and shows even with no quick feature. */
   onAllFeatures?: () => void;
-  /** The All features page is in front. */
+  /** The All features page is in front, on a shelf with no row of its own (the Backlog has one). */
   allFeaturesCurrent?: boolean;
   epicActions?: (chat: ThreadEntry) => FeatureAction[];
   featureActions?: (f: FeatureListItem) => FeatureAction[];

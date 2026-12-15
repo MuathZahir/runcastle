@@ -107,13 +107,12 @@ function FeaturePage({ moment }: { moment: MomentSample }) {
         chat={<ChatColumn moment={moment} />}
         panel={
           shown && (
-            <FeaturePanel view={shown} views={moment.views} label={viewLabel} onSwitch={setView} onCollapse={() => setView(null)} onClose={() => setView(null)}>
+            <FeaturePanel view={shown} views={moment.views} label={viewLabel} onSwitch={setView}>
               <ViewBody view={shown} moment={moment} />
             </FeaturePanel>
           )
         }
         share={0.5}
-        collapsed={false}
         onResize={noop}
         onToggleFull={noop}
       />

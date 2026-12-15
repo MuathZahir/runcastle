@@ -6,6 +6,7 @@ import { needCount } from '../src/components/SidebarEpicFeatures'
 import type { FeatureListItem } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import {
+  backlogEpics,
   epicNameOf,
   epicsFrom,
   isNewChat,
@@ -166,6 +167,26 @@ describe('the shelves name their epic (decision 21)', () => {
     expect(shelfFeatureWords(shipped, 'Shipped', epicNameOf(shipped, chats))).toBe('Payment System')
     const loose = feature('l', null, { status: 'draft' })
     expect(shelfFeatureWords(loose, 'Ready to start', epicNameOf(loose, chats))).toBe('Ready to start')
+  })
+})
+
+describe('the epic a parked feature is filed under (a-backlog-you-can-see decision 1)', () => {
+  const named = chat('dark', 'Dark Mode', { title: 'Dark Mode' })
+  const chats = [chat('pay', 'Payment System'), named, chat('asked', 'New chat'), chat('lead', 'Lead', { role: 'main' })]
+  const of = backlogEpics(chats, [feature('a', 'pay'), feature('b', 'dark')])
+  const filed = (chatId: string | null, startedInThreadId: string | null = null) => of({ chatId, startedInThreadId })?.id ?? null
+
+  it('is the one it belongs to, else the one it came from', () => {
+    expect(filed('pay', 'dark')).toBe('pay')
+    expect(filed(null, 'dark')).toBe('dark')
+    expect(filed(null)).toBeNull()
+  })
+
+  it('is none for a chat that is no epic, or one the list does not hold', () => {
+    expect(filed(null, 'asked')).toBeNull()
+    expect(filed(null, 'lead')).toBeNull()
+    expect(filed(null, 'gone')).toBeNull()
+    expect(filed('gone', 'dark')).toBeNull()
   })
 })
 

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { IconArchive, IconCheck, IconMessage, IconSearch, IconUndo } from '../../icons'
 import { Button, Checkbox, EmptyState, Kbd, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
-import { relTimeAgo } from '../../lib/format'
+import { epicShelfWords, shelfOf, shelvedAt, type EpicShelf } from '../../lib/feature-ui/epic-shelf'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { ThreadStateMark, threadStateWords } from '../chat/thread/ThreadState'
@@ -52,25 +52,6 @@ const REVEAL = 'opacity-0 group-hover/row:opacity-100 group-has-[:focus-visible]
 const CONCEAL = 'group-hover/row:opacity-0 group-has-[:focus-visible]/row:opacity-0'
 
 /**
- * The page's three lists (an-epic-has-its-own-branch): open epics, completed
- * ones (closed, their work merged to main), and archived ones (hidden, kept).
- */
-export type EpicShelf = 'open' | 'completed' | 'archived'
-
-/** An epic as this page lists it: the wire's thread, `archivedAt` set once it is archived. */
-export type ArchivableEpic = ThreadEntry & { archivedAt?: number }
-
-/** Which list an epic is on: archived outranks completed, which an archived epic may also be. */
-export function shelfOf(t: ArchivableEpic): EpicShelf {
-  return t.archivedAt !== undefined ? 'archived' : t.closedAt !== undefined ? 'completed' : 'open'
-}
-
-/** When an epic left the open list, for its row's words and its group. */
-function shelvedAt(t: ArchivableEpic): number | undefined {
-  return t.archivedAt ?? t.closedAt
-}
-
-/**
  * One epic on one line, in the sidebar thread row's three columns. Open, its
  * state words and "…" on hover; completed or archived, dimmed, with when. While
  * the page selects, its glyph gives way to a box, and the whole row ticks it;
@@ -88,7 +69,7 @@ function ConversationRow({
   blocked,
   onToggle,
 }: {
-  thread: ArchivableEpic
+  thread: ThreadEntry
   now: number
   query: string
   onOpen: (threadId: string) => void
@@ -164,7 +145,7 @@ function ConversationRow({
         )}
       >
         {closed
-          ? `${shelf === 'archived' ? 'Archived' : 'Completed'} ${relTimeAgo(shelvedAt(thread)!, now)}`
+          ? epicShelfWords(thread, now)
           : threadStateWords(state, thread.updatedAt, now, thread.limitUntil)}
       </span>
       {menu && (
@@ -285,12 +266,12 @@ export function ConversationsPage({
   defaultSelection,
   now: nowProp,
 }: {
-  threads: readonly ArchivableEpic[]
+  threads: readonly ThreadEntry[]
   /** Still fetching for the first time — distinct from "there are none". */
   pending?: boolean
   onOpen: (threadId: string) => void
   /** What each row's "…" holds; none without it. */
-  actionsFor?: (t: ArchivableEpic) => FeatureAction[]
+  actionsFor?: (t: ThreadEntry) => FeatureAction[]
   /** Why an epic cannot be completed or archived right now (decision 7), or null. */
   blockedFor?: (t: ThreadEntry) => string | null
   bulk?: EpicBulkActions
@@ -313,7 +294,7 @@ export function ConversationsPage({
   const shelved = completedCount + archivedCount
   const onShelf = threads.filter((t) => shelfOf(t) === shelf)
 
-  const by = new Map<Group, ArchivableEpic[]>()
+  const by = new Map<Group, ThreadEntry[]>()
   const sorted = onShelf
     .filter((t) => !q || t.title.toLowerCase().includes(q.toLowerCase()))
     .sort((a, b) => (shelf !== 'open' ? shelvedAt(b)! - shelvedAt(a)! : waitingFirst(a) - waitingFirst(b) || b.updatedAt - a.updatedAt))

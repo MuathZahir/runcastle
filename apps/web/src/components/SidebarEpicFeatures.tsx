@@ -223,7 +223,7 @@ function hasFailedWorker(workers: FeatureWorkers | undefined): boolean {
  * small spinner while it works, a still pause while the usage limit holds it,
  * a hollow dot when parked, nothing at rest.
  */
-function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
+export function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
   const need = needsMe(f);
   if (need)
     return isReadyToTestWhy(need.why) ? (
@@ -260,7 +260,7 @@ function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
 }
 
 /** The row's hover line: the full title, what it waits on (the reason the row no longer says) and since when. */
-function featureTooltip(f: FeatureListItem, failed: boolean): string {
+export function featureTooltip(f: FeatureListItem, failed: boolean): string {
   const ago = relTimeAgo(f.lastActivityAt);
   const need = needsMe(f);
   if (need) return `${f.title} — ${need.why} · ${ago}`;
