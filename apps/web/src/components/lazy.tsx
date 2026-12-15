@@ -1,4 +1,5 @@
-import { lazy, Suspense, type ComponentProps } from 'react'
+import { lazy, Suspense, useState, type ComponentProps } from 'react'
+import { useIsPhone } from '../lib/use-phone'
 import { cx } from '../ui/floating'
 import type { CommandPalette as CommandPaletteImpl } from './CommandPalette'
 import type { DesignTab as DesignTabImpl } from './design/DesignTab'
@@ -29,7 +30,14 @@ export function LazyLoading({ className }: { className?: string }) {
 const TerminalViewLazy = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
 const DesignTabLazy = lazy(() => import('./design/DesignTab').then((m) => ({ default: m.DesignTab })))
 const PhoneDesignViewLazy = lazy(() => import('./phone/PhoneDesignView').then((m) => ({ default: m.PhoneDesignView })))
-const CommandPaletteLazy = lazy(() => import('./CommandPalette').then((m) => ({ default: m.CommandPalette })))
+/** The palette once its code is here, drawn without `lazy`'s moment of waiting. */
+let loadedPalette: typeof CommandPaletteImpl | null = null
+const loadPalette = () =>
+  import('./CommandPalette').then((m) => {
+    loadedPalette = m.CommandPalette
+    return { default: m.CommandPalette }
+  })
+const CommandPaletteLazy = lazy(loadPalette)
 const QrCodeLazy = lazy(() => import('./settings/QrCode').then((m) => ({ default: m.QrCode })))
 
 /** The embedded terminal. Fills its box, as the terminal itself does. */
@@ -59,20 +67,33 @@ export function PhoneDesignView(props: ComponentProps<typeof PhoneDesignViewImpl
   )
 }
 
+/** Fetch the palette's code ahead of its first opening; a failed fetch is left to that opening. */
+export function preloadCommandPalette(): void {
+  loadPalette().catch(() => undefined)
+}
+
 /**
  * The command palette. Mounted only while open (the caller's job), so its code
- * loads the first time someone opens it; until then a panel where it opens.
+ * loads the first time someone opens it; until then a panel where it opens, or
+ * on a phone the whole screen it fills.
  */
 export function CommandPalette(props: ComponentProps<typeof CommandPaletteImpl>) {
+  const phone = useIsPhone()
+  // Chosen once: swapping it while open would drop what was typed.
+  const [Palette] = useState(() => loadedPalette ?? CommandPaletteLazy)
   return (
     <Suspense
       fallback={
-        <div className="fixed inset-0 z-[300] flex items-start justify-center bg-scrim px-4 pt-[12vh] pb-4">
-          <LazyLoading className="h-13 w-full max-w-[560px] rounded-lg bg-surface-raised shadow-dialog" />
-        </div>
+        phone ? (
+          <LazyLoading className="fixed inset-0 z-[300] bg-surface" />
+        ) : (
+          <div className="fixed inset-0 z-[300] flex items-start justify-center bg-scrim px-4 pt-[12vh] pb-4">
+            <LazyLoading className="h-13 w-full max-w-[720px] rounded-lg bg-surface-raised shadow-dialog" />
+          </div>
+        )
       }
     >
-      <CommandPaletteLazy {...props} />
+      <Palette {...props} />
     </Suspense>
   )
 }

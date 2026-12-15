@@ -86,9 +86,9 @@ The first design was turned down by the human (2026-12-14): "This looks SO bad..
 **Why:** You found the first version plain and full of text.
 **Decided without you.**
 
-### 10. Follow-ups that only came from this epic wait for the backlog feature
-**Decision:** For now the panel lists only features that belong to the epic. Once "A backlog you can see" stores where a parked follow-up came from, those show under Parked too.
-**Why:** That link does not exist yet, and guessing it here would clash with that feature. The main alternative is leaving them out for good.
+### 10. Follow-ups that only came from this epic show under Parked
+**Decision:** Parked also lists the parked features that came from this epic without belonging to it, and its number counts them. They stay out of "22 of 30 shipped" and its marks. In progress, Shipped and archived hold only features that belong to the epic.
+**Why:** "A backlog you can see" now stores where a parked feature came from, and the backlog files it the same way. The main alternative is leaving them out for good.
 **Decided without you.**
 
 ### 11. On the phone

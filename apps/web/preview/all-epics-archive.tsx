@@ -6,7 +6,9 @@ import '../src/theme.css'
 import '../src/styles.css'
 import { TooltipProvider } from '../src/ui/tooltip'
 import { ToastProvider, useToast } from '../src/lib/toast'
-import { ConversationsPage, type ArchivableEpic, type EpicShelf } from '../src/components/project/ConversationsPage'
+import { ConversationsPage } from '../src/components/project/ConversationsPage'
+import type { ThreadEntry } from '../src/lib/chat-thread'
+import type { EpicShelf } from '../src/lib/feature-ui/epic-shelf'
 import { epicMenu } from '../src/components/epic-actions'
 import { applyStoredTheme } from '../src/lib/theme'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
@@ -37,7 +39,7 @@ type StateKey = 'open' | 'completed' | 'archived' | 'select' | 'narrow'
 
 const S = epics()
 /** The forty oldest closed epics were archived a while after they were completed. */
-const CHATS: ArchivableEpic[] = (() => {
+const CHATS: ThreadEntry[] = (() => {
   const closed = S.chats.filter((t) => t.closedAt !== undefined)
   const archived = new Set(closed.slice(-40).map((t) => t.id))
   return S.chats.map((t, i) => (archived.has(t.id) ? { ...t, archivedAt: Math.min(now - DAY, t.closedAt! + ((i % 9) + 1) * DAY) } : t))
@@ -81,13 +83,13 @@ function Page() {
   const toast = useToast()
   const [state, setState] = useState<StateKey>(() => stateFromAddress(STATES))
   const s = STATES.find((x) => x.key === state)!
-  const [chats, setChats] = useState<ArchivableEpic[]>(CHATS)
+  const [chats, setChats] = useState<ThreadEntry[]>(CHATS)
   const go = (next: StateKey) => {
     setState(next)
     setChats(CHATS)
     writeState(next)
   }
-  const change = (ids: string[], f: (t: ArchivableEpic) => ArchivableEpic) => setChats((cs) => cs.map((t) => (ids.includes(t.id) ? f(t) : t)))
+  const change = (ids: string[], f: (t: ThreadEntry) => ThreadEntry) => setChats((cs) => cs.map((t) => (ids.includes(t.id) ? f(t) : t)))
   const many = (ids: string[]) => (ids.length === 1 ? chats.find((t) => t.id === ids[0])!.title : `${ids.length} epics`)
   const complete = (ids: string[]) => {
     change(ids, (t) => ({ ...t, closedAt: Date.now() }))
@@ -99,7 +101,7 @@ function Page() {
     toast.push(`${many(ids)} archived — out of the sidebar, everything kept`)
   }
   const unarchive = (ids: string[]) => change(ids, ({ archivedAt: _, ...t }) => t)
-  const actionsFor = (t: ArchivableEpic) =>
+  const actionsFor = (t: ThreadEntry) =>
     epicMenu(t, blockedReason(t, S), {
       rename: noop,
       look: noop,

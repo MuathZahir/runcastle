@@ -1,5 +1,6 @@
 import type { FeatureListItem } from '../api'
-import { inEpic, isParked, orderInEpic } from './epics'
+import type { ThreadEntry } from '../chat-thread'
+import { backlogEpics, inEpic, isParked, orderInEpic } from './epics'
 import { needsMe, rowChip, upNextProblem } from './sidebar'
 import { relTimeAgo } from '../format'
 import { isReadyToTestWhy } from '@runcastle/core'
@@ -13,8 +14,10 @@ import { isReadyToTestWhy } from '@runcastle/core'
 export interface EpicFeatureGroups {
   /** In motion or up next: needs you first, then working, idle, up next. */
   inProgress: FeatureListItem[]
-  /** Drafts not started, newest moved first. */
+  /** Drafts not started, newest moved first: the epic's own, and the follow-ups that only came from it. */
   parked: FeatureListItem[]
+  /** How many of the parked only came from this epic: listed, but no part of how far it is (decision 10). */
+  followUps: number
   /** Newest first, dated by the last activity: the merge is a shipped feature's last. */
   shipped: FeatureListItem[]
   /** How many are archived: counted, never listed (decision 7). */
@@ -23,12 +26,22 @@ export interface EpicFeatureGroups {
 
 const newestMoved = (a: FeatureListItem, b: FeatureListItem) => b.lastActivityAt - a.lastActivityAt
 
-/** The one rule for what the panel lists: the features that belong to the epic (decision 10). */
-export function epicFeatureGroups(epicId: string, features: readonly FeatureListItem[]): EpicFeatureGroups {
+/**
+ * The one rule for what the panel lists: the features that belong to the epic,
+ * and the parked ones the backlog files under it (decision 10).
+ */
+export function epicFeatureGroups(
+  epicId: string,
+  features: readonly FeatureListItem[],
+  chats: readonly ThreadEntry[],
+): EpicFeatureGroups {
   const own = features.filter((f) => f.chatId === epicId)
+  const filedUnder = backlogEpics(chats, features)
+  const followUps = features.filter((f) => !f.chatId && isParked(f) && filedUnder(f)?.id === epicId)
   return {
     inProgress: orderInEpic(own.filter(inEpic), (f) => f),
-    parked: own.filter(isParked).sort(newestMoved),
+    parked: [...own.filter(isParked), ...followUps].sort(newestMoved),
+    followUps: followUps.length,
     shipped: own.filter((f) => f.status === 'shipped').sort(newestMoved),
     archived: own.filter((f) => f.status === 'archived').length,
   }

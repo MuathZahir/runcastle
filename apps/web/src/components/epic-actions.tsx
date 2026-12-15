@@ -8,7 +8,7 @@ import { useThreadActions } from '../lib/use-thread'
 import { epicRefusalShown, refusalOf, setEpicRefusal } from '../lib/epic-refusals'
 import { IconArchive, IconCheck, IconDoc, IconUndo } from '../icons'
 import type { FeatureAction } from './FeatureActionsMenu'
-import type { ArchivableEpic, EpicBulkActions } from './project/ConversationsPage'
+import type { EpicBulkActions } from './project/ConversationsPage'
 import { EpicLookPopover } from './EpicLookPopover'
 import { RenameThreadDialog } from './chat/thread/RenameThreadDialog'
 
@@ -43,7 +43,7 @@ export interface EpicMenuHandlers {
  * `blocked` while the epic is busy; completed, Reopen epic and Archive epic;
  * archived, Unarchive epic alone.
  */
-export function epicMenu(t: ArchivableEpic, blocked: string | null, on: EpicMenuHandlers): FeatureAction[] {
+export function epicMenu(t: ThreadEntry, blocked: string | null, on: EpicMenuHandlers): FeatureAction[] {
   const busy = blocked ? { disabled: blocked } : {}
   const own: FeatureAction[] = [
     { key: 'rename', label: 'Rename…', onSelect: on.rename },
@@ -82,7 +82,7 @@ export function useEpicActions({
   /** After the server archived these epics: leave a page that showed one. */
   onArchived?: (ids: string[]) => void
 }): {
-  menuFor: (t: ArchivableEpic) => FeatureAction[]
+  menuFor: (t: ThreadEntry) => FeatureAction[]
   blockedFor: (t: ThreadEntry) => string | null
   bulk: EpicBulkActions
   complete: (ids: string[]) => void
@@ -144,7 +144,7 @@ export function useEpicActions({
   const archive = (ids: string[]) => ids.length > 0 && archiveM.mutate({ threadIds: ids })
   const unarchive = (ids: string[]) => ids.length > 0 && unarchiveM.mutate({ threadIds: ids })
 
-  const menuFor = (t: ArchivableEpic): FeatureAction[] =>
+  const menuFor = (t: ThreadEntry): FeatureAction[] =>
     epicMenu(t, blockedFor(t), {
       rename: () => setRenaming({ threadId: t.id, title: t.title }),
       look: () => setLookOf(t),

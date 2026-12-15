@@ -150,7 +150,7 @@ export function Sidebar(props: SidebarProps) {
   } = props
   const utils = trpc.useUtils()
   const toast = useToast()
-  // On a phone this is the list (phone decision 1): no search, no foot, no hover controls.
+  // On a phone this is the list (phone decision 1), with a head of its own: no foot, no hover controls.
   const phone = useIsPhone()
 
   const poll = useLivePoll()
@@ -366,7 +366,7 @@ export function Sidebar(props: SidebarProps) {
       <SidebarBackdrop />
       {phone ? (
         <>
-          <PhoneListHead nav={nav} {...(onOpenNote ? { onOpenNote } : {})} />
+          <PhoneListHead nav={nav} onOpenSearch={() => onOpenCmdk?.()} {...(onOpenNote ? { onOpenNote } : {})} />
           <ComputerUnreachable failed={list.isError} readAt={list.dataUpdatedAt} />
         </>
       ) : (

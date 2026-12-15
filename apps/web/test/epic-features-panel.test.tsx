@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DependencyRef } from '@runcastle/core'
 import type { FeatureListItem } from '../src/lib/api'
+import type { ThreadEntry } from '../src/lib/chat-thread'
 import { listItem } from './fixtures'
 
 /**
@@ -32,7 +33,7 @@ const blocker = { id: 'd', slug: 'sync', title: 'Sync', status: 'active', satisf
 
 const at = (features: FeatureListItem[], epicId: string) =>
   render(
-    <EpicFeatures epicId={epicId} color="teal" projectId="proj_1" features={features.map((f) => ({ ...f, chatId: epicId }))} onOpen={onOpen} onOpenArchived={onOpenArchived} />,
+    <EpicFeatures epicId={epicId} color="teal" projectId="proj_1" features={features.map((f) => ({ ...f, chatId: epicId }))} chats={[]} onOpen={onOpen} onOpenArchived={onOpenArchived} />,
   )
 /** An epic nobody has opened yet: how its shelves are left is kept between mounts. */
 const mount = (features: FeatureListItem[]) => at(features, `epic_${++epic}`)
@@ -52,6 +53,22 @@ describe('the Features panel', () => {
     expect(links('Shipped')).toEqual(['Shipped 1', 'Shipped 2'])
     fireEvent.click(fold('Shipped'))
     expect(links('Shipped')).toEqual([])
+  })
+
+  it('lists a follow-up that only came from the epic, outside how far the epic is', () => {
+    const followUp = { ...own('Faster sync', { status: 'draft' }), chatId: null, startedInThreadId: 'epic_from' } as FeatureListItem
+    const chats = [{ id: 'epic_from', role: 'project', title: 'Notes Sync', humanNamed: true }] as unknown as ThreadEntry[]
+    const panel = (features: FeatureListItem[]) =>
+      render(<EpicFeatures epicId="epic_from" color="teal" projectId="proj_1" features={features} chats={chats} onOpen={onOpen} onOpenArchived={onOpenArchived} />)
+    panel([...[own('Share a note', { status: 'draft' }), ...shipped(2)].map((f) => ({ ...f, chatId: 'epic_from' })), followUp])
+    expect(fold('Parked').textContent).toBe('Parked2')
+    expect(links('Parked')).toContain('Faster sync')
+    expect(screen.getByText('of 3 shipped')).toBeTruthy()
+    cleanup()
+    // Nothing belongs to the epic yet: the follow-up alone, with no "0 shipped".
+    panel([followUp])
+    expect(links('Parked')).toEqual(['Faster sync'])
+    expect(screen.queryByText(/shipped/)).toBeNull()
   })
 
   it('opens the first group that has features when nothing is in progress', () => {

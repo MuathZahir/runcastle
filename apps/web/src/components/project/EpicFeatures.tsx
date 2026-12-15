@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { isReadyToTestWhy } from '@runcastle/core'
 import type { FeatureListItem } from '../../lib/api'
+import type { ThreadEntry } from '../../lib/chat-thread'
 import { epicStyle, type EpicColor } from '../../lib/epic-look'
 import { needsMe, upNextProblem } from '../../lib/feature-ui'
 import {
@@ -64,6 +65,7 @@ export function EpicFeatures({
   color,
   projectId,
   features,
+  chats,
   touch = false,
   onOpen,
   onOpenArchived,
@@ -73,13 +75,17 @@ export function EpicFeatures({
   projectId: string
   /** Every feature of the project. */
   features: readonly FeatureListItem[]
+  /** The project's chats, which say where a parked follow-up came from. */
+  chats: readonly ThreadEntry[]
   touch?: boolean
   onOpen: (featureId: string) => void
   onOpenArchived: () => void
 }) {
-  const groups = epicFeatureGroups(epicId, features)
+  const groups = epicFeatureGroups(epicId, features, chats)
   const { inProgress, parked, shipped, archived } = groups
   const total = inProgress.length + parked.length + shipped.length
+  // How far the epic is counts only what belongs to it (decision 10).
+  const belonging = total - groups.followUps
   const [typed, setTyped] = useState('')
   const [shelves, changeShelves] = useShelves(epicId)
   const finding = typed.trim() !== ''
@@ -107,7 +113,7 @@ export function EpicFeatures({
     )
   return (
     <div style={epicStyle(color)} className={cx('flex flex-col gap-3 px-3 pb-3', touch ? 'pt-3' : 'pt-0.5', NEED_VARS)}>
-      <Progress groups={groups} total={total} />
+      {belonging > 0 && <Progress groups={groups} total={belonging} />}
       {total >= FIND_FROM && (
         <TextField
           size={touch ? 'lg' : 'md'}
@@ -176,7 +182,7 @@ function Progress({ groups, total }: { groups: EpicFeatureGroups; total: number 
   const counts = [
     ['shipped', groups.shipped.length],
     ['inProgress', groups.inProgress.length],
-    ['parked', groups.parked.length],
+    ['parked', groups.parked.length - groups.followUps],
   ] as const
   const done = groups.shipped.length
   return (
