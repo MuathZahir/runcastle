@@ -99,3 +99,15 @@ The agents' words follow the stored base: the epic briefing line, the epic-branc
 Seams: server tests at the service level for the change, the count and the missing-branch case; the web's static-markup component tests for the wording; the existing epic wiring test for the menu and confirm. A new scenario next to "Epic ahead of main" seeds an epic cut from main in a repo that also has `dev`, so a drive lands on "3 not on main ▾" ready to change; a second seeds a deleted target.
 
 The design is `apps/web/preview/epic-target.html`; the components are the real ones in the epic bar file. Once approved, the Tweaks menu goes and the pick is written into the code. Built by the lead alone; one drive review at the end.
+
+## Review summary
+
+- Shipped: 2026-12-17
+- 8 commits · 28 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **"Epic cut from the wrong branch" scenario cuts the epic from dev, so the rescue state is never reached** (defect, medium) — fixed: Fixed in 046781c8: the fixture cuts the epic and its merged feature while the demo checkout is on main, and only then checks out dev, so the epic stores main and the bar reads "1 not on main".
+- **Sidebar shows no mark for an epic whose target branch is gone** (observation, low) — open
