@@ -243,7 +243,7 @@ function RouteBranchMenu({ branch, value, onPick }: { branch: RouteBranch; value
       <BranchMenu
         prefix="from"
         size="sm"
-        {...(value ? {} : { label: 'Pick a branch' })}
+        {...(value ? {} : { label: branch.gone ? `${branch.gone} is gone. Pick a branch` : 'Pick a branch' })}
         value={value}
         branches={branch.branches}
         {...(branch.detected ? { detected: branch.detected } : {})}
@@ -343,7 +343,7 @@ export function RoutingCard({
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-3 border-t border-border py-3 pr-3 pl-4">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-3 pr-3 pl-4">
         <input
           value={words}
           aria-label="Tell the agent what to change"
@@ -356,12 +356,14 @@ export function RoutingCard({
             }
           }}
           placeholder="Or tell the agent what to change"
-          className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
+          className="h-7 min-w-56 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
         />
-        {branchLine && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
-        <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
-          {routeLabel(pieces, homes)}
-        </Button>
+        <div className="ml-auto flex min-w-0 items-center gap-3">
+          {branchLine && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
+          <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
+            {routeLabel(pieces, homes)}
+          </Button>
+        </div>
       </div>
     </div>
   )

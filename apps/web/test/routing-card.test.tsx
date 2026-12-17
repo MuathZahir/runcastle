@@ -280,7 +280,7 @@ describe('the routing card', () => {
     branch = { ...MAIN, value: null, stored: 'old', gone: 'old' }
     mount(log([TYPOS]))
     const c = await card()
-    expect(await within(c).findByRole('button', { name: /Pick a branch/ })).toBeTruthy()
+    expect(await within(c).findByRole('button', { name: 'old is gone. Pick a branch' })).toBeTruthy()
     expect((within(c).getByRole('button', { name: /Create it/ }) as HTMLButtonElement).disabled).toBe(true)
   })
 
