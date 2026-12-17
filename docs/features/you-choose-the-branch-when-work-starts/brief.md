@@ -124,3 +124,5 @@ The "Lands on" menu under the empty New chat and its hook go. The settings field
 **Who builds.** The lead builds it alone, server first, then wires the card, then one review that drives the card.
 
 **Left out.** The labels on a running epic and changing its target (the next feature). Branches that exist only on the remote. Turning the settings field into a branch picker.
+
+**What differed in the build.** No boot step: the migration fills an existing epic's base from its `epic.branch_cut` event, else from the project's stored branch, and a row still empty falls back when it is read. The file-reading copy of main-line detection (`mainBranchSync`) stays, only as that fallback for the "not on main" count. An epic that becomes one with no routing card (an old chat, the naming tool) starts from the project's branch, else the checkout's, else the main line. A feature started with no base asked for (a parked draft's Start with no pick, the tools) now uses the project's branch before the checkout's. The scenario is `.runcastle/scenarios/routing/first-card-asks-for-the-branch.ts`.
