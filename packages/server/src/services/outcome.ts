@@ -208,6 +208,9 @@ export interface PromotedOutcome {
 export async function promoteOutcomeDoc(
   ctx: AppCtx, project: Project, feature: Feature, target: string,
   delta: { commits?: number; files?: number },
+  /** `commit: false` composes the summary and writes nothing: the feature's pull request merged on GitHub, and the record travelled inside it. */
+  /** `ifChanged` skips the commit when the doc already reads as it would be written. */
+  opts: { commit?: boolean; ifChanged?: boolean } = {},
 ): Promise<PromotedOutcome> {
   let summary: string | null = null
   try {
@@ -227,6 +230,7 @@ export async function promoteOutcomeDoc(
     }
     const composed = composeReviewSummary(outcomeInput)
     summary = composed
+    if (opts.commit === false) return { rel: null, summary }
     // An epic's feature records its outcome in the epic's folder, which holds the epic's branch.
     const rel = await git.inCheckoutOf(project.repoPath, target, async (root) => {
       const docsRel = featureDocsRel(feature.slug)
@@ -237,12 +241,15 @@ export async function promoteOutcomeDoc(
       const file = join(docsDir, name)
       let keepUncommitted: string | null = null
       if (oldShape) {
-        writeFileSync(file, composeOutcomeDoc(outcomeInput), 'utf8')
+        const doc = composeOutcomeDoc(outcomeInput)
+        if (opts.ifChanged && (await git.readCommitted(root, `${docsRel}/${name}`)) === doc) return `${docsRel}/${name}`
+        writeFileSync(file, doc, 'utf8')
       } else {
         // The commit holds the brief as committed plus the summary, never the
         // human's uncommitted edits to it; those stay uncommitted, on top of
         // the summary, once the commit is made.
         const committed = (await git.readCommitted(root, `${docsRel}/${name}`)) ?? ''
+        if (opts.ifChanged && withReviewSummary(committed, composed) === committed) return `${docsRel}/${name}`
         const working = existsSync(file) ? readFileSync(file, 'utf8') : null
         writeFileSync(file, withReviewSummary(committed, composed), 'utf8')
         if (working !== null && working !== committed) keepUncommitted = withReviewSummary(working, composed)

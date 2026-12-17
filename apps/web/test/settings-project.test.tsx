@@ -285,7 +285,7 @@ describe('Settings — This project', () => {
   it('states who established each prepared value, in one chip', () => {
     open()
 
-    expect(chip('Prepared · 11d ago · main +213')).toBeTruthy()
+    expect(chip('Prepared · 11d ago · base +213')).toBeTruthy()
     expect(chip('Set in a chat · 11d ago · verified by a dry run 10d ago')).toBeTruthy()
     expect(chip('You · 17d ago')).toBeTruthy()
   })
@@ -303,12 +303,12 @@ describe('Settings — This project', () => {
     const onClose = vi.fn()
     open(onClose)
 
-    fireEvent.click(chip('Prepared · 11d ago · main +213'))
+    fireEvent.click(chip('Prepared · 11d ago · base +213'))
 
     expect(screen.getByText(/Evidence · measured by an older automatic run/)).toBeTruthy()
     expect(screen.getByText(SETUP_EVIDENCE)).toBeTruthy()
 
-    fireEvent.keyDown(chip('Prepared · 11d ago · main +213'), { key: 'Escape' })
+    fireEvent.keyDown(chip('Prepared · 11d ago · base +213'), { key: 'Escape' })
 
     expect(screen.queryByText(SETUP_EVIDENCE)).toBeNull()
     expect(onClose).not.toHaveBeenCalled()

@@ -90,6 +90,10 @@ export function launchView(
   if (setupComplete && projectId && projects.some((p) => p.id === projectId)) {
     return { view: 'project', projectId }
   }
+  // The home's questions page names the home: opened fresh, it shows there, not where you last were.
+  if (setupComplete && url?.kind === 'home' && url.questions && projects.length > 0) {
+    return { view: 'home', projectId: null }
+  }
   return restoredView(projects, stored, setupComplete)
 }
 

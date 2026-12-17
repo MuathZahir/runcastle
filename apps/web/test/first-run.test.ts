@@ -5,6 +5,7 @@ import {
   nextSetupStep,
   prevSetupStep,
   readyRuntimes,
+  reviewToolGaps,
   runtimeReadiness,
   setupComplete,
   wizardSteps,
@@ -245,5 +246,32 @@ describe('setupComplete', () => {
   // safe reading is "not set up", never "set up enough to skip onboarding".
   it('is incomplete when the report says nothing at all', () => {
     expect(setupComplete([])).toBe(false)
+  })
+})
+
+describe('reviewToolGaps (first-run-warns-about-the-tools-review-videos-need)', () => {
+  const agent: ProbeLike[] = [
+    { status: 'ok', detail: 'claude 2', runtime: 'claude-code', check: 'binary' },
+    { status: 'ok', detail: 'signed in', runtime: 'claude-code', check: 'auth' },
+    { id: 'git-identity', status: 'ok', detail: 'Ada' },
+  ]
+
+  it('lists only the tools that are missing or broken, with their install line', () => {
+    const gaps = reviewToolGaps([
+      { id: 'agent-browser', status: 'unhealthy', detail: 'timed out', fix: 'reinstall' },
+      { id: 'ffmpeg', status: 'ok', detail: '/usr/bin/ffmpeg' },
+    ])
+    expect(gaps).toEqual([
+      { id: 'agent-browser', label: 'agent-browser', status: 'Failed its check', detail: 'timed out', fix: 'reinstall' },
+    ])
+  })
+
+  it('never holds setup back', () => {
+    const missing: ProbeLike[] = [
+      { id: 'agent-browser', status: 'missing', detail: 'not found' },
+      { id: 'ffmpeg', status: 'missing', detail: 'not found' },
+    ]
+    expect(setupComplete([...agent, ...missing])).toBe(true)
+    expect(reviewToolGaps([...agent, ...missing]).map((g) => g.id)).toEqual(['agent-browser', 'ffmpeg'])
   })
 })

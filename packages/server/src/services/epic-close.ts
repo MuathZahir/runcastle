@@ -11,6 +11,7 @@ import { mergeEpicToMain, removeEpicBranch, requireEpicRow } from './epic-branch
 import { type EpicParked, epicParked } from './epic-siblings'
 import { emitForSession } from './events'
 import { uncommittedPaths, truncatedFileList, type EpicMainMerge } from './git'
+import { refuseWhileRequestOpen } from './pull-request-rows'
 import { clearWait } from './waits'
 import { cleanUpInBackground } from './busy'
 
@@ -95,6 +96,8 @@ export type CompleteResult =
  */
 export async function completeEpics(ctx: AppCtx, ids: readonly string[]): Promise<CompleteResult> {
   const rows = requireUnblocked(ctx, [...new Set(ids)], 'complete')
+  // An open pull request has taken an epic's work over: refused before any of them is touched.
+  for (const row of rows) if (row.closedAt === undefined) refuseWhileRequestOpen(ctx, row.id)
   const completed: string[] = []
   for (const row of rows) {
     if (row.closedAt !== undefined) continue
@@ -112,19 +115,28 @@ export async function completeEpics(ctx: AppCtx, ids: readonly string[]): Promis
     }
     const merged = await mergeEpicToMain(ctx, row.id)
     if (!merged.ok) return { ...merged, threadId: row.id, completed }
-    markCompleted(ctx, row)
-    // After the answer (merge-answers-right-away decision 7): its agent stops, then its folder and branch go.
-    void cleanUpInBackground(ctx, { threadId: row.id }, [
-      { step: 'Stopping its agent…', run: () => agentHost(ctx).stop(row.id, 'idle') },
-      { step: 'Removing its folder and branch…', run: () => removeEpicBranch(ctx, row.id) },
-    ])
+    closeMergedEpic(ctx, row)
     completed.push(row.id)
   }
   return { ok: true, completed }
 }
 
+/**
+ * Close an epic whose work is on its base: completed (`thread.completed`), and
+ * after the answer (merge-answers-right-away decision 7) its agent stopped,
+ * then its folder and branch removed. Complete ends here, and so does a pull
+ * request opened from Complete once it merges on GitHub.
+ */
+export function closeMergedEpic(ctx: AppCtx, row: SessionRow): void {
+  markCompleted(ctx, row)
+  void cleanUpInBackground(ctx, { threadId: row.id }, [
+    { step: 'Stopping its agent…', run: () => agentHost(ctx).stop(row.id, 'idle') },
+    { step: 'Removing its folder and branch…', run: () => removeEpicBranch(ctx, row.id) },
+  ])
+}
+
 /** The uncommitted files in the epic's own folder; none when it has no folder (it sits elsewhere). */
-async function folderDirt(row: SessionRow): Promise<string[]> {
+export async function folderDirt(row: SessionRow): Promise<string[]> {
   if (!row.worktreePath.includes('__epic-')) return []
   try {
     return await uncommittedPaths(row.worktreePath)

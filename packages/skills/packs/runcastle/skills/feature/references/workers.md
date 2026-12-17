@@ -30,8 +30,10 @@ shared port or database.
 
 ## Landing and dropping
 
-- **A worker in its own folder:** before you land it, run the project's checks
-  in its folder and skim `git diff <feature branch>...<its branch>`. Then
+- **A worker in its own folder:** before you land it, run the typecheck and
+  the tests for what it changed in its folder, and skim
+  `git diff <feature branch>...<its branch>`. The project's full checks run
+  once, before the review, and cover what the landed branches break together. Then
   `land_worker` merges its branch into the feature branch and removes its
   folder and branch. A conflict sends an "on its own" worker back to merge the
   feature branch in.

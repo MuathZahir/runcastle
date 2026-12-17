@@ -1043,6 +1043,45 @@ describe('hooks route, project-scoped sessions', () => {
       expect(note).toContain('open as usual.')
     })
 
+    /** setup-reads-a-repo-s-conductor-json decisions 2, 5: a conductor.json's scripts ride in the note. */
+    it('carries a conductor.json\'s scripts and the settings they pre-fill', async () => {
+      giveTheRepoCode()
+      const project = getProjectById(ctx, projectId)!
+      writeFileSync(
+        join(project.repoPath, 'conductor.json'),
+        JSON.stringify({ scripts: { setup: 'pnpm i', run: 'pnpm dev --port $CONDUCTOR_PORT', archive: './bye.sh' } }),
+      )
+      const note = await startNote()
+      expect(note).toContain('conductor.json (Conductor’s workspace scripts) found at the repo root')
+      expect(note).toContain('- setup (pre-fills setupCommand): "pnpm i"')
+      expect(note).toContain('- run (pre-fills devCommand): "pnpm dev --port $CONDUCTOR_PORT"')
+      expect(note).toContain('- archive (no runcastle setting; mention it, use it for nothing): "./bye.sh"')
+    })
+
+    it('says a conductor.json script\'s setting is already set rather than pre-filling it', async () => {
+      giveTheRepoCode()
+      const project = getProjectById(ctx, projectId)!
+      recordFinding(ctx, projectId, { key: 'devCommand', value: 'bun dev', source: 'human', evidence: 'they said so' })
+      writeFileSync(join(project.repoPath, 'conductor.json'), '{"scripts":{"run":"npm start"}}')
+      const note = await startNote()
+      expect(note).toContain('- run (devCommand is already set: keep it): "npm start"')
+      expect(note).not.toContain('- setup')
+    })
+
+    it('reports a broken conductor.json in one line and still prepares', async () => {
+      giveTheRepoCode()
+      const project = getProjectById(ctx, projectId)!
+      writeFileSync(join(project.repoPath, 'conductor.json'), '{"scripts": {')
+      const note = await startNote()
+      expect(note).toContain('conductor.json: found at the repo root, but it is not valid JSON; prepare as usual')
+      expect(note).toContain('prepare first')
+    })
+
+    it('says nothing of conductor.json when there is none', async () => {
+      giveTheRepoCode()
+      expect(await startNote()).not.toContain('conductor.json')
+    })
+
     it('ends with the one line that loads every orchestrator tool', async () => {
       const note = await startNote()
       const tools = toolsForAudience('project').map((n) => `mcp__runcastle__${n}`)

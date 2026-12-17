@@ -33,7 +33,9 @@ import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } 
 import { agentHost } from './types'
 import { seenAtOf, waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
-import { offMainFields } from '../services/epic-branch'
+import { baseBranchSync, offMainFields } from '../services/epic-branch'
+import { requestViewFor } from '../services/pull-request-rows'
+import { getProjectById } from '../services/repo'
 import { busyOf } from '../services/busy'
 
 /**
@@ -467,8 +469,13 @@ export function epicLookOf(
 
 /** The entry with what of the epic's branch main lacks (an-epic-has-its-own-branch decision 4), for an open epic with a branch. */
 function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry): ThreadEntry {
-  const off = offMainFields(ctx, row)
-  return off.featuresOffMain === undefined ? entry : { ...entry, ...off }
+  if (row.kind !== 'project' || !row.projectId) return entry
+  const project = getProjectById(ctx, row.projectId)
+  if (!project) return entry
+  const off = offMainFields(ctx, row, project)
+  // The branch the work reaches (an epic's own target, else the project's base), and the epic's pull request when it has one (open-a-pull-request-instead-of-merging decisions 1, 6).
+  const pullRequest = requestViewFor(ctx, project.repoPath, row.id)
+  return { ...entry, baseBranch: baseBranchSync(project), ...off, ...(pullRequest ? { pullRequest } : {}) }
 }
 
 /** Whether the epic's close offer stands: offered, not dismissed since, and the epic still open (decision 8). */

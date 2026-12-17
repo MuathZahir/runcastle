@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import { questionAnswerText, sameQuestionAnswer, type PushedQuestion, type QuestionAnswer } from '@runcastle/core'
 import { IconCheck, IconChevronDown, IconChevronUp, IconSend } from '../../../icons'
@@ -7,6 +7,7 @@ import { Tooltip } from '../../../ui/tooltip'
 import { Markdown } from '../../Markdown'
 import { isMacLike } from '../../../lib/platform'
 import { DOCK_FRAME } from './AskDock'
+import { ShownFiles } from './ShownFiles'
 
 /**
  * Questions the agent pushed while it keeps working
@@ -52,6 +53,9 @@ function recommended(q: PushedQuestion): QuestionAnswer {
   return q.options ? { kind: 'option', label: q.pick.answer } : { kind: 'pick' }
 }
 
+/** A question's key across chats: its id is only unique within its own chat. */
+export const questionKey = (threadId: string | null, questionId: string) => `${threadId ?? ''}:${questionId}`
+
 /** The next open question after `i`, wrapping round; none left, undefined. */
 export function nextOpen(entries: readonly Entry[], i: number): number | undefined {
   for (let n = 1; n < entries.length; n++) {
@@ -94,13 +98,48 @@ export function QuestionPill({ entries, onOpen, phone }: { entries: Entry[]; onO
 }
 
 /**
+ * The questions folded away on a computer (one-queue-for-every-waiting-question):
+ * one line resting on the message box, at its width, so it reads as part of
+ * the place you answer from and never floats over the chat. It names what is
+ * asked, and opens the questions.
+ */
+export function QuestionsBar({ entries, onOpen }: { entries: Entry[]; onOpen: () => void }) {
+  const open = entries.filter(isOpen)
+  const first = open[0]
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className={cx(BARE_BUTTON, TRANSITION, 'card flex h-10 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg pr-2.5 pl-3.5 text-left text-md hover:bg-fill-strong')}
+    >
+      {first ? (
+        <>
+          <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />
+          <span className="shrink-0 text-text">{plural(open.length, 'question', 'questions')} for you</span>
+          <span className="min-w-0 flex-1 truncate text-text-tertiary">
+            {first.q.title}
+            {open.length > 1 && `, and ${open.length - 1} more`}
+          </span>
+        </>
+      ) : (
+        <span className="min-w-0 flex-1 truncate text-text-secondary">{settled(entries)}</span>
+      )}
+      <span className="flex shrink-0 items-center gap-2 text-sm text-text-secondary">
+        {first ? 'Answer' : 'Look again'}
+        <Kbd>{`${MOD} ↑`}</Kbd>
+      </span>
+    </button>
+  )
+}
+
+/**
  * The pill and the message box, or the sheet in the box's place. The box stays
  * mounted while hidden, so a half-written message survives.
  */
-export function QuestionsFooter({ open, pill, sheet, box }: { open: boolean; pill: ReactNode; sheet: ReactNode; box: ReactNode }) {
+export function QuestionsFooter({ open, pill, sheet, box, wide = false }: { open: boolean; pill: ReactNode; sheet: ReactNode; box: ReactNode; wide?: boolean }) {
   return (
     <div className="flex flex-col">
-      {!open && pill && <div className="mb-3 flex justify-center">{pill}</div>}
+      {!open && pill && <div className={cx('flex justify-center', wide ? 'mb-2' : 'mb-3')}>{pill}</div>}
       <div className={open ? 'hidden' : undefined}>{box}</div>
       {open && sheet}
     </div>
@@ -109,6 +148,18 @@ export function QuestionsFooter({ open, pill, sheet, box }: { open: boolean; pil
 
 /* ─────────────────────────── the sheet ─────────────────────────── */
 
+/**
+ * What you typed per question, kept outside the sheet so closing it (Esc, the
+ * queue's close, another chat) and opening it again finds the words still
+ * there. Keyed by the sheet's `keyOf`, so a question has one draft wherever it
+ * is answered from, its chat's box or the one queue. Sending clears it; it
+ * lasts until the page reloads.
+ */
+const typed = new Map<string, string>()
+
+/** How long the box must sit empty after you delete your text before the skip key skips. */
+export const SKIP_PAUSE_MS = 600
+
 export function QuestionSheet({
   entries,
   at,
@@ -116,6 +167,12 @@ export function QuestionSheet({
   onAnswer,
   onClose,
   phone,
+  head,
+  frame,
+  bodyClass,
+  closeAs,
+  groupOf,
+  keyOf = (e) => e.q.id,
 }: {
   entries: Entry[]
   at: number
@@ -123,13 +180,28 @@ export function QuestionSheet({
   onAnswer: (i: number, a: QuestionAnswer) => void
   onClose: () => void
   phone: boolean
+  /** A line over the question, such as where it was asked (the one queue's). */
+  head?: ((e: Entry) => ReactNode) | undefined
+  /** The sheet's own frame and height, in place of the message box's. */
+  frame?: string | undefined
+  /** Where the question sits in a frame taller than it: classes for the block inside the scrolling middle. */
+  bodyClass?: string | undefined
+  /** What closing does, said on its button and with its icon: back to the message box by default. */
+  /** `null`: no close button of its own (a panel has one); Esc still closes. */
+  closeAs?: { label: string; icon: ReactNode } | null | undefined
+  /** Which chat a question waits in: the bar sets the chats a little apart. */
+  groupOf?: ((e: Entry) => string) | undefined
+  /** A question's key across every sheet: its id is only unique within its own chat. */
+  keyOf?: ((e: Entry) => string) | undefined
 }) {
   const entry = entries[at]
   const field = useRef<HTMLTextAreaElement>(null)
-  // What you typed per question: moving away and back keeps it.
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const id = entry?.q.id
-  const text = (id && drafts[id]) ?? ''
+  // What you typed per question: moving away and back, or closing and opening, keeps it.
+  const [, redraw] = useReducer((n: number) => n + 1, 0)
+  const id = entry ? keyOf(entry) : undefined
+  const text = (id && typed.get(id)) ?? ''
+  // When you last emptied the box by deleting, so a skip key pressed right after is not a skip.
+  const clearedAt = useRef(-Infinity)
 
   useEffect(() => {
     if (!phone) field.current?.focus({ preventScroll: true })
@@ -148,7 +220,11 @@ export function QuestionSheet({
   const answered = given && given.kind !== 'skip' ? given : undefined
   // What Enter on an empty field sends: your answer when you come back to one, else the recommendation.
   const standing = answered ?? recommended(q)
-  const setText = (t: string) => setDrafts((d) => ({ ...d, [q.id]: t }))
+  const setText = (t: string) => {
+    if (t) typed.set(id!, t)
+    else typed.delete(id!)
+    redraw()
+  }
   const send = (a: QuestionAnswer) => {
     setText('')
     onAnswer(at, a)
@@ -178,7 +254,10 @@ export function QuestionSheet({
     if (typing) return
     if (e.key === 'Backspace' && (MAC ? e.metaKey : e.ctrlKey)) {
       e.preventDefault()
-      skip()
+      // Only a fresh press skips, and not one right after you emptied the box:
+      // a held key's repeats, or one tap too many while deleting words, would
+      // otherwise skip the question you were answering.
+      if (!e.repeat && performance.now() - clearedAt.current > SKIP_PAUSE_MS) skip()
       return
     }
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -197,19 +276,27 @@ export function QuestionSheet({
   const rec = recommended(q)
 
   return (
-    <section aria-label="The agent's questions" className={cx(DOCK_FRAME, phone ? 'max-h-[80dvh] px-5 pt-3 pb-4' : 'max-h-[min(640px,72dvh)] px-6 pt-4 pb-5')}>
+    <section
+      aria-label="The agent's questions"
+      className={cx(frame ?? cx(DOCK_FRAME, phone ? 'max-h-[80dvh]' : 'max-h-[min(400px,48dvh)]'), phone ? 'px-5 pt-3 pb-4' : 'px-6 pt-4 pb-5')}
+    >
       <nav aria-label="Questions" className="flex h-7 shrink-0 items-center gap-4">
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           {multi &&
             entries.map((e, i) => (
-              <Tooltip key={e.q.id} label={e.q.title}>
+              <Tooltip key={keyOf(e)} label={e.q.title}>
                 <button
                   type="button"
                   aria-label={`Question ${i + 1}: ${e.q.title}${e.answer ? (e.answer.kind === 'skip' ? ', skipped' : ', answered') : ''}`}
                   aria-current={i === at ? 'step' : undefined}
                   onMouseDown={keepFocus}
                   onClick={() => go(i)}
-                  className={cx(BARE_BUTTON, 'group/seg flex min-w-0 flex-1 cursor-pointer items-center', phone ? 'h-8' : 'h-6')}
+                  className={cx(
+                    BARE_BUTTON,
+                    'group/seg flex min-w-0 flex-1 cursor-pointer items-center',
+                    phone ? 'h-8' : 'h-6',
+                    i > 0 && groupOf && groupOf(e) !== groupOf(entries[i - 1]!) && 'ml-2',
+                  )}
                 >
                   <span
                     className={cx(
@@ -232,12 +319,28 @@ export function QuestionSheet({
             {at + 1} of {entries.length}
           </span>
         )}
-        <IconButton label="Back to the message box" {...(phone ? {} : { kbd: 'Esc' })} size="sm" icon={<IconChevronDown />} onClick={onClose} className="-mr-2" />
+        {closeAs !== null && (
+          <IconButton
+            label={closeAs?.label ?? 'Back to the message box'}
+            {...(phone ? {} : { kbd: 'Esc' })}
+            size="sm"
+            icon={closeAs?.icon ?? <IconChevronDown />}
+            onClick={onClose}
+            className="-mr-2"
+          />
+        )}
       </nav>
 
-      <div className={cx('-mx-3 min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
+      <div className={cx('-mx-3 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-3', phone ? 'mt-3' : 'mt-4')}>
+        <div className={bodyClass}>
+        {head?.(entry)}
         <h3 className="m-0 text-lg font-semibold text-pretty text-text">{q.question}</h3>
         {q.context && <Markdown source={q.context} size="base" tone="secondary" className="mt-2" />}
+        {q.files && q.files.length > 0 && (
+          <div className="mt-4">
+            <ShownFiles key={keyOf(entry)} files={q.files} />
+          </div>
+        )}
 
         {q.options && (
           <div role="list" className="-mx-3 mt-5 flex flex-col">
@@ -267,6 +370,7 @@ export function QuestionSheet({
             })}
           </div>
         )}
+        </div>
       </div>
 
       <div className={cx('relative shrink-0', q.options ? 'mt-4' : 'mt-6')}>
@@ -274,7 +378,10 @@ export function QuestionSheet({
           ref={field}
           rows={1}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            if (!e.target.value && text) clearedAt.current = performance.now()
+            setText(e.target.value)
+          }}
           onKeyDown={onKeyDown}
           aria-label="Your answer"
           placeholder={placeholder}
@@ -359,6 +466,7 @@ export function useQuestionSheet({
   onAnswer,
   messageBox,
   phone,
+  opensItself = true,
 }: {
   threadId: string | null
   /** The thread's log has loaded, so its questions are the ones it already had. */
@@ -367,6 +475,11 @@ export function useQuestionSheet({
   onAnswer: (questionId: string, answer: QuestionAnswer) => void
   messageBox: () => HTMLTextAreaElement | null | undefined
   phone: boolean
+  /**
+   * A question that arrives opens the sheet. Off where the sheet would cover
+   * the whole chat (a phone's own questions page): only the pill opens it.
+   */
+  opensItself?: boolean
 }) {
   const [opened, setOpened] = useState(false)
   const [atId, setAtId] = useState<string | null>(null)
@@ -418,8 +531,11 @@ export function useQuestionSheet({
     if (firstOpen === undefined) return
     const box = messageBox()
     const writing = !!box && (box.value.trim() !== '' || document.activeElement === box)
-    // Already answering: stay on the question in view.
-    if (first || (!writing && !opened)) open()
+    // Already answering: stay on the question in view. Otherwise the first unanswered one is in front.
+    if (first || !opened) {
+      setAtId(firstOpen)
+      if (opensItself && (first || !writing)) setOpened(true)
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [newest, threadId, ready])
 

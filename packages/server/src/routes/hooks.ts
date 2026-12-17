@@ -1,8 +1,10 @@
 import {
   COMPACT_TEXT,
   DEFAULT_RUNTIME,
+  type ConductorConfig,
   type Feature,
   isBuildWorkerKind,
+  type PreparedKey,
   type Project,
   type SessionKind,
   type SessionRow,
@@ -37,7 +39,7 @@ import { isLeadSession } from '../services/lead-delivery'
 import { isMachinePrompt, isRuncastlePrompt, typedAfterOpening } from '../services/lead-prompt'
 import { markHumanMessage } from '../services/lead-status'
 import { clearWait } from '../services/waits'
-import { hasEverHadFeature, isEmptyRepo, keysToPrepare } from '../services/prep'
+import { hasEverHadFeature, isEmptyRepo, keysToPrepare, readConductorConfig } from '../services/prep'
 import { getProjectById, tryGetFeature } from '../services/repo'
 import { noteResolvedMerge, reconcileStandingConflict } from '../services/resolved-merge'
 import { reviveIfRunning } from '../threads/revive'
@@ -403,6 +405,7 @@ async function orchestratorPrepNote(ctx: AppCtx, project: Project): Promise<stri
   const open = keysToPrepare(ctx, project)
   const empty = await isEmptyRepo(project.repoPath).catch(() => false)
   const hadFeature = hasEverHadFeature(ctx, project.id)
+  const conductor = await readConductorConfig(project.repoPath).catch(() => null)
 
   const opening =
     empty || open.length === 0
@@ -415,7 +418,30 @@ async function orchestratorPrepNote(ctx: AppCtx, project: Project): Promise<stri
     `Repo: ${empty ? 'empty' : 'has code'}.`,
     `Features: ${hadFeature ? 'this project has had features' : 'none ever'}.`,
     `Opening (your skill's §0): ${opening}.`,
+    ...conductorNoteLines(conductor, open),
   ].join('\n')
+}
+
+/**
+ * What the repo's `conductor.json` adds to the start note
+ * (setup-reads-a-repo-s-conductor-json): each script, the setting it would
+ * pre-fill and whether that setting is still open (decision 2). What to do with
+ * them is the skill's preparation page. No file adds nothing.
+ */
+function conductorNoteLines(conductor: ConductorConfig | null, open: PreparedKey[]): string[] {
+  if (!conductor) return []
+  if (!conductor.ok) {
+    return [`conductor.json: found at the repo root, but ${conductor.reason}; prepare as usual and say so in one line.`]
+  }
+  const { setup, run, archive } = conductor.scripts
+  if (!setup && !run && !archive) return ['conductor.json: found at the repo root, naming no scripts.']
+  const target = (key: PreparedKey): string => (open.includes(key) ? `pre-fills ${key}` : `${key} is already set: keep it`)
+  return [
+    'conductor.json (Conductor’s workspace scripts) found at the repo root; references/preparation.md says what to do with them:',
+    ...(setup ? [`- setup (${target('setupCommand')}): ${JSON.stringify(setup)}`] : []),
+    ...(run ? [`- run (${target('devCommand')}): ${JSON.stringify(run)}`] : []),
+    ...(archive ? [`- archive (no runcastle setting; mention it, use it for nothing): ${JSON.stringify(archive)}`] : []),
+  ]
 }
 
 /**

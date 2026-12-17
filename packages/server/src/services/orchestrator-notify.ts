@@ -218,6 +218,8 @@ export type ShippedData = {
   reviewSummary?: string | null
   /** The decisions marked "Decided without you", as merged. */
   decidedWithoutYou?: DecidedWithoutYou[]
+  /** The pull request it merged through on GitHub; absent when it merged on this machine. */
+  pullRequest?: { number: number; url: string }
 }
 
 /** The feature's epic chat, when it has one that still exists. */

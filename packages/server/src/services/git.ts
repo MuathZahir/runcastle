@@ -4012,7 +4012,11 @@ export type EpicMainMerge =
   | { ok: false; kind: 'dirty'; target: string; files: string[]; message: string }
   | { ok: false; kind: 'conflict'; target: string; files: string[]; message: string }
 
-/** What a conflicting merge to the epic's target says (decision 7: the epic's agent brings its target in). */
+/**
+ * What a conflicting merge of an epic into its target says (decision 7: the
+ * epic's agent brings the target in), naming the branch as it is called
+ * (open-a-pull-request-instead-of-merging decision 6).
+ */
 export function epicTargetConflict(target: string): string {
   return `${target} has moved and conflicts with this epic. Ask the epic to bring ${target} in.`
 }

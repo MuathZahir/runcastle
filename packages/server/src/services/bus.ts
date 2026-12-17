@@ -67,9 +67,26 @@ type Subscriber = (signal: LiveSignal) => void
 
 const subscribers = new Set<Subscriber>()
 
+const arrivals = new Set<() => void>()
+
+/** Be told each time a client attaches to the live stream (a page opened, or a stream that reconnected). */
+export function onLiveSubscribe(fn: () => void): () => void {
+  arrivals.add(fn)
+  return () => {
+    arrivals.delete(fn)
+  }
+}
+
 /** Register a listener; call the returned function to detach it. */
 export function subscribeLive(fn: Subscriber): () => void {
   subscribers.add(fn)
+  for (const arrived of [...arrivals]) {
+    try {
+      arrived()
+    } catch (err) {
+      console.error('live bus arrival listener threw', err)
+    }
+  }
   return () => {
     subscribers.delete(fn)
   }

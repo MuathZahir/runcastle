@@ -50,3 +50,40 @@ Questions this raises, for you to settle or ask the human:
 - A target that exists only locally and not on the remote: a request cannot be opened against it.
 
 The human rejected a cluttered routing card earlier in this epic ("So cluttered. So much text. Box in a box in a box."), so keep the combined bar terse. This is a bigger and more visible change than the draft's settings assumed (Opus at medium effort, "Result only"); the human can raise the model or the level on this feature's header.
+
+## Decisions
+
+Check first: 2, 3, 4
+
+### 1. One name for the branch the work reaches
+**Decision:** A chat's entry carries one branch: for an epic with a branch, its own target (the one its bar names and changes); for any other project chat, the project's base. The pull request, "Merge to …", Complete, the sidebar's "3 not on dev" and the refusal lines all read it.
+**Why:** Main had the project's base, this epic had the epic's own target; ADR-0026 says the epic's target is the truth. Two fields would let the button and the request disagree.
+**Decided without you.** Alternative: keep both fields and pick per screen.
+
+### 2. An open pull request holds the epic's target
+**Decision:** While a pull request is open for an epic, its target cannot change. The bar's status shows the request instead of the "3 not on dev ▾" menu, the phone's "Merges into dev" row is hidden, and the server refuses with "Pull request #7 is open into main. Close it on GitHub to change where this epic merges."
+**Why:** GitHub does not move a request's base when runcastle's target changes, so the two would point at different branches. Chosen over retargeting the request on GitHub for the human, which is an outward action they did not ask for.
+**Decided without you.** Alternative: change the request's base on GitHub too (`gh pr edit --base`).
+
+### 3. A target that exists only on this machine is refused, not pushed
+**Decision:** Opening a pull request against a branch GitHub does not have stops before anything is pushed, with "dev is only on this machine, not on GitHub, so a pull request cannot be opened against it. Push dev first."
+**Why:** Pushing the human's base branch for them is an outward action; the human pushes it once.
+**Decided without you.** Alternative: push the target branch to GitHub as part of opening.
+
+### 4. A gone target offers no pull request
+**Decision:** When the epic's target branch no longer exists, "Open pull request" is gone from the bar, the phone sheet and the Complete card, as Merge is; the server refuses with "dev no longer exists. Choose where this epic merges first."
+**Why:** The orchestrator's note asked for it, and it matches Merge.
+**Decided without you.** Alternative: none worth keeping.
+
+### 5. The settings placeholder keeps this epic's wording
+**Decision:** The project setting for new work's branch keeps this epic's label "Branch for new work" with the placeholder "e.g. main", over main's "the base branch (detected)".
+**Why:** ADR-0026 renamed the setting; main's placeholder described the old meaning.
+**Decided without you.** Alternative: main's placeholder.
+
+## Build notes
+
+Main was merged into this feature's branch (not rebased). Main's two migrations keep their numbers; this epic's "epic base" column moved from 0089 to 0091, with its journal and snapshot regenerated. A database that already ran it under its old name (only dev machines on this epic's branch) has the record renamed on boot, so it is not run twice.
+
+The request's base comes from the same function the merge uses for an epic (its stored target). A quick feature's request already used the branch the feature was cut from; a test now pins it. The wording helper for a conflicting merge is one function, named after the target. CONTEXT.md decision 6 holds both epics' sentences in one bullet, plus "against the same branch it would merge into".
+
+Tested in the pull request service tests against a fake `gh` and a local bare remote: an epic retargeted to `dev` opens with `--base dev`; the target is held while a request is open; a local-only target and a gone target are refused before any push; a quick feature cut from `dev` opens against `dev`. The web tests cover the merged bar.
