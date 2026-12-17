@@ -26,6 +26,11 @@ const MIGRATIONS_DIR = resolveAsset(
 
 const STATEMENT_BREAKPOINT = '--> statement-breakpoint'
 
+/** Old file name → new: the epic-base column shipped on its epic's branch as 0089, which main took first. */
+const RENUMBERED: Record<string, string> = {
+  '0089_epic_base.sql': '0091_epic_base.sql',
+}
+
 /** The migrations this build ships: a database that has applied others came from a newer runcastle. */
 export function bundledMigrations(dir: string = MIGRATIONS_DIR): string[] {
   return readdirSync(dir)
@@ -43,6 +48,12 @@ export function runMigrations(db: Db, dir: string = MIGRATIONS_DIR): void {
       )`,
     ),
   )
+
+  // A migration renumbered when two branches both took the same number: a
+  // database that applied it under its old name has it already.
+  for (const [from, to] of Object.entries(RENUMBERED)) {
+    db.run(sql`UPDATE __migrations SET name = ${to} WHERE name = ${from}`)
+  }
 
   const appliedRows = db.all(sql.raw('SELECT name FROM __migrations')) as { name: string }[]
   const applied = new Set(appliedRows.map((r) => r.name))

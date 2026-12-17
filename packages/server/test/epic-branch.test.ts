@@ -310,14 +310,14 @@ describe("changing an epic's target (an-epic-names-its-real-target)", () => {
 
   it('names its target and whether it is gone on the thread list', async () => {
     const { e } = await epicWithFolder('Billing')
-    expect(entry(e.id)).toMatchObject({ epicTarget: 'main' })
-    expect(entry(e.id)?.epicTargetGone).toBeUndefined()
+    expect(entry(e.id)).toMatchObject({ baseBranch: 'main' })
+    expect(entry(e.id)?.baseBranchGone).toBeUndefined()
 
     await g.branch(['dev'])
     await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
     await g.deleteLocalBranch('dev', true)
     forgetOffMain()
-    expect(entry(e.id)).toMatchObject({ epicTarget: 'dev', epicTargetGone: true, featuresOffMain: 0 })
+    expect(entry(e.id)).toMatchObject({ baseBranch: 'dev', baseBranchGone: true, featuresOffMain: 0 })
   })
 
   it('counts the commits the old target gave the epic that the new one lacks', async () => {
@@ -354,7 +354,7 @@ describe("changing an epic's target (an-epic-names-its-real-target)", () => {
       { source: 'runcastle' },
     )
     // The bar and "Merge to" follow it.
-    expect(entry(e.id)).toMatchObject({ epicTarget: 'dev' })
+    expect(entry(e.id)).toMatchObject({ baseBranch: 'dev' })
     // The same branch again changes nothing and wakes no one.
     expect(await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })).toEqual({ target: 'dev', changed: false })
     expect(prompt).toHaveBeenCalledTimes(1)

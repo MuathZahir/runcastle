@@ -1,3 +1,9 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { trpc } from '../trpc'
+import { useLivePoll } from '../lib/live'
+import { setPendingThread } from '../lib/pending-worker'
+import { parsePath, pathFor } from '../lib/routes'
+import { backInApp, currentPath, onAppPopState, pushPath, replacePath } from '../lib/use-history-sync'
 import { portfolioEntries, portfolioTotals, type PortfolioEntry } from '../lib/portfolio'
 import { useProjectOverviews } from '../lib/use-notifications'
 import { useIsPhone } from '../lib/use-phone'
@@ -8,6 +14,8 @@ import { ProjectCard, QuietProject } from './ProjectCard'
 import { Frame } from './Frame'
 import { SidebarBackdrop } from './SidebarParts'
 import { PhoneRail } from './ProjectRail'
+import { CatchUp } from './project/CatchUp'
+import { QuestionsCard, QuestionsPage, useQueueShortcut, type WaitingQuestion } from './QuestionQueue'
 
 /**
  * All projects, the portfolio home (route `/`), as approved in
@@ -34,7 +42,50 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   const overviews = useProjectOverviews(projects)
   const entries = portfolioEntries(projects, overviews)
 
-  const content = <PortfolioContent entries={entries} nav={nav} phone={phone} />
+  // The page of every open project's waiting questions (one-queue-for-every-waiting-question),
+  // at `/questions` in place of the cards: from its line over them, or G.
+  const [questions, setQuestions] = useState(questionsInPath)
+  useEffect(() => onAppPopState(() => setQuestions(questionsInPath())), [])
+  const openQuestions = () => {
+    setQuestions(true)
+    pushPath(pathFor({ kind: 'home', questions: true }))
+  }
+  // Back where it was opened from; opened by a link, the cards in its place.
+  const leaveQuestions = () =>
+    backInApp(() => {
+      setQuestions(false)
+      replacePath(pathFor({ kind: 'home' }))
+    })
+  const waiting = trpc.thread.waitingQuestions.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
+  // What merged without the human in any open project (a-catch-up-after-time-away).
+  const utils = trpc.useUtils()
+  const merged = trpc.project.catchUp.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
+  const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })
+  useQueueShortcut(openQuestions)
+  const openQuestionChat = (q: WaitingQuestion) => {
+    if (q.home.kind === 'feature') return nav.enterProject(q.projectId, q.home.slug)
+    setPendingThread({ projectId: q.projectId, threadId: q.home.threadId })
+    nav.enterProject(q.projectId)
+  }
+
+  const content = questions ? (
+    <QuestionsPage onClose={leaveQuestions} onOpenChat={openQuestionChat} />
+  ) : (
+    <PortfolioContent
+      entries={entries}
+      nav={nav}
+      phone={phone}
+      queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}
+      catchUp={
+        <CatchUp
+          merged={merged}
+          everyProject
+          onMarkCaughtUp={() => markCaughtUp.mutate({})}
+          onOpenFeature={(m) => nav.enterProject(m.projectId, m.slug)}
+        />
+      }
+    />
+  )
 
   // A phone has room for the list alone: no sidebar, no topbar, and no Open a
   // project, which needs the computer's folders. The rail's phone row sits
@@ -43,8 +94,14 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
     return (
       <div className="relative isolate flex h-dvh min-h-0 flex-col bg-canvas p-2">
         <SidebarBackdrop />
-        <PhoneRail />
-        <main className="-mx-2 min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">{content}</main>
+        {questions ? (
+          <main className="-mx-2 -mb-2 flex min-h-0 flex-1 flex-col">{content}</main>
+        ) : (
+          <>
+            <PhoneRail />
+            <main className="-mx-2 min-h-0 flex-1 overflow-y-auto px-3 pt-4 pb-6">{content}</main>
+          </>
+        )}
       </div>
     )
   }
@@ -52,17 +109,39 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   return (
     <Frame rail>
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageTopbar crumbs={[{ label: 'Projects', icon: <IconHome /> }]} />
-        <Page routeKey="portfolio" width="wide" className="relative isolate">
-          <SidebarBackdrop />
-          {content}
-        </Page>
+        <PageTopbar
+          crumbs={
+            questions
+              ? [{ label: 'Projects', icon: <IconHome />, onClick: leaveQuestions }, { label: 'Questions waiting' }]
+              : [{ label: 'Projects', icon: <IconHome /> }]
+          }
+        />
+        {questions ? (
+          content
+        ) : (
+          <Page routeKey="portfolio" width="wide" className="relative isolate">
+            <SidebarBackdrop />
+            {content}
+          </Page>
+        )}
       </section>
     </Frame>
   )
 }
 
-function PortfolioContent({ entries, nav, phone }: { entries: PortfolioEntry[]; nav: ProjectNavApi; phone: boolean }) {
+function PortfolioContent({
+  entries,
+  nav,
+  phone,
+  queueLine,
+  catchUp,
+}: {
+  entries: PortfolioEntry[]
+  nav: ProjectNavApi
+  phone: boolean
+  queueLine: ReactNode
+  catchUp: ReactNode
+}) {
   const totals = portfolioTotals(entries)
   const cards = entries.filter((e) => e.kind === 'card')
   const quiet = entries.filter((e) => e.kind === 'line')
@@ -84,6 +163,8 @@ function PortfolioContent({ entries, nav, phone }: { entries: PortfolioEntry[]; 
           )
         }
       />
+      {queueLine && <div className={cx('mt-6', !phone && 'max-w-[320px]')}>{queueLine}</div>}
+      {catchUp && <div className={cx('mt-6 empty:hidden', !phone && 'max-w-[640px]')}>{catchUp}</div>}
       {cards.length > 0 ? (
         <section aria-label="Busy projects" className={cx('mt-8 grid gap-3', grid)}>
           {cards.map((e) => (
@@ -112,4 +193,10 @@ function PortfolioContent({ entries, nav, phone }: { entries: PortfolioEntry[]; 
       )}
     </>
   )
+}
+
+/** Whether the address is the questions page, `/questions`. */
+function questionsInPath(): boolean {
+  const here = parsePath(currentPath())
+  return here?.kind === 'home' && !!here.questions
 }

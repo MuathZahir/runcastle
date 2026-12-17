@@ -179,12 +179,42 @@ export function showFile(
   })
 }
 
+/**
+ * The files a pushed question carries (one-queue-for-every-waiting-question):
+ * each checked as `show_file` checks it, then copied beside the thread's log.
+ * All are checked before any is copied, so a refused one leaves nothing behind.
+ */
+export function questionFiles(ctx: AppCtx, session: SessionRow, files: { path: string; caption?: string | undefined }[]): ShownFile[] {
+  const checked = files.map((f) => ({ ...showableFile(ctx, session, f.path, 'push_question'), caption: f.caption }))
+  return checked.map(({ full, real, size, caption }) =>
+    storeShown(session.id, {
+      real,
+      name: basename(full),
+      path: isInside(resolve(session.worktreePath), full) ? relative(session.worktreePath, full).replaceAll('\\', '/') : full,
+      size,
+      caption,
+    }),
+  )
+}
+
 /** Copy a checked file beside the thread's log and log it as shown. */
 function logShown(
   ctx: AppCtx,
   sessionId: string,
   input: { real: string; name: string; path: string; size: number; caption?: string | undefined },
 ): { shown: true; name: string; as: ShownAs } {
+  const shown = storeShown(sessionId, input)
+  // A conversation from before logs reads back from its transcript until it has one.
+  seedFromTranscript(ctx, sessionId)
+  appendThreadEvent(sessionId, { type: 'file_shown', file: shown })
+  return { shown: true, name: shown.name, as: shown.as }
+}
+
+/** Copy a checked file beside the thread's log: what the chat's card reads. */
+function storeShown(
+  sessionId: string,
+  input: { real: string; name: string; path: string; size: number; caption?: string | undefined },
+): ShownFile {
   const { real, name, size } = input
   const ext = storedExt(name)
   const as = sortFile(ext, readHead(real))
@@ -203,10 +233,7 @@ function logShown(
     as,
     ...(caption ? { caption } : {}),
   }
-  // A conversation from before logs reads back from its transcript until it has one.
-  seedFromTranscript(ctx, sessionId)
-  appendThreadEvent(sessionId, { type: 'file_shown', file: shown })
-  return { shown: true, name, as }
+  return shown
 }
 
 /** A file a feature's chat showed, as the orchestrator is told about it. */

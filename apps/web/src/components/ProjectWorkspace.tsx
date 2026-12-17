@@ -29,22 +29,25 @@ import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar, PhoneViewScreen, type PhoneViewChoice } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
 import { EpicMerge, EpicPhoneBar, EpicTarget } from './project/EpicMerge'
+import { openRequestOf } from './project/EpicPullRequest'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
-import type { RouteResult } from '@runcastle/core'
+import type { ConductorConfig, RouteResult } from '@runcastle/core'
 import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
 import { epicIsOpen } from '@runcastle/core'
 import { epicFeatureGroups, epicFeaturesHint } from '../lib/feature-ui/epic-features'
 import { useEpicPanelOpen } from '../lib/epic-panel-open'
 import type { ThreadEntry } from '../lib/chat-thread'
 import type { FeatureListItem } from '../lib/api'
-import { featuresOf, useEpicActions } from './epic-actions'
-import { EpicCompleteOffer, EpicClosedLine } from './chat/thread/EpicClose'
+import { useEpicActions } from './epic-actions'
+import { EpicClosedLine } from './chat/thread/EpicClose'
+import { EpicCompleteCard } from './project/EpicCompleteCard'
 import { relTime } from '../lib/format'
 import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
 import { DotField } from './project/DotField'
 import { HomeQuickAccess } from './project/HomeQuickAccess'
+import { CatchUp } from './project/CatchUp'
 import { glowRouted, routedPlaces } from '../lib/routed-glow'
 
 /**
@@ -79,6 +82,7 @@ export function ProjectWorkspace({
   inboxRequest = 0,
   onConsumeInboxRequest,
   empty = false,
+  conductor = null,
   repoKnown = true,
   conversations = false,
   threadRequest = null,
@@ -105,6 +109,8 @@ export function ProjectWorkspace({
   onConsumeInboxRequest?: () => void
   /** Born-empty: nothing to drive, so no Test drive (drive decision 7). */
   empty?: boolean
+  /** The repo's `conductor.json`, for the Start card's one line about it (setup-reads-a-repo-s-conductor-json). */
+  conductor?: ConductorConfig | null
   /** Whether `empty` has been answered yet: the Start card waits for it rather than guess. */
   repoKnown?: boolean
   /** The Conversations page is open instead of a chat. */
@@ -161,6 +167,9 @@ export function ProjectWorkspace({
   const workers = useProjectWorkers(projectId)
   // Same key the sidebar polls: a chat holding features counts as active.
   const featuresQ = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  // What merged without the human since they last marked it caught up (a-catch-up-after-time-away).
+  const catchUpQ = trpc.project.catchUp.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })
   const fallback = talk.session?.id ?? null
   // A reload or a pasted link opens the chat the address names — when it is this project's.
   const {
@@ -413,6 +422,12 @@ export function ProjectWorkspace({
   const home = {
     backdrop: <DotField touch={phone} />,
     below: (
+      <div className="flex flex-col gap-3">
+        <CatchUp
+          merged={catchUpQ.data ?? []}
+          onMarkCaughtUp={() => markCaughtUp.mutate({ projectId })}
+          onOpenFeature={(m) => onOpenFeature?.(m.featureId)}
+        />
       <HomeQuickAccess
         groups={groups}
         phone={phone}
@@ -423,6 +438,7 @@ export function ProjectWorkspace({
         onTriage={() => talk.triage(open)}
         onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
       />
+      </div>
     ),
     centred: !phone,
   }
@@ -491,7 +507,7 @@ export function ProjectWorkspace({
       }
     },
   })
-  const epicTail = epicChatTail(inFrontEntry, featuresQ.data ?? [], epicActions)
+  const epicTail = epicChatTail(projectId, inFrontEntry, featuresQ.data ?? [], epicActions)
   const inFrontTitle = !inFront
     ? drafting
       ? NEW_EPIC_TITLE
@@ -648,8 +664,8 @@ export function ProjectWorkspace({
               onReturn={() => openView('drive')}
               {...(epicBranch ? { branch: epicBranch } : {})}
             />}
-            {/* Merge to main, quiet beside the drive (an-epic-has-its-own-branch decision 13). */}
-            {epicOpen && <EpicMerge epic={epicEntry} />}
+            {/* Merge to the base, quiet beside the drive (an-epic-has-its-own-branch decision 13); an open pull request in its place. */}
+            {epicOpen && <EpicMerge epic={epicEntry} projectId={projectId} />}
             {/* "Set all 4 features to…" in the epic's own "⋯" (a-simpler-feature-top-bar decisions 4, 9). */}
             {epicOpen && <EpicActions projectId={projectId} chatId={epicEntry.id} />}
             <PanelToggle
@@ -725,6 +741,7 @@ export function ProjectWorkspace({
                   name={project?.name ?? ''}
                   {...(project?.repoPath ? { repoPath: project.repoPath } : {})}
                   empty={empty}
+                  conductor={conductor}
                   starting={launch.isPending}
                   onStart={askOrchestrator}
                 />
@@ -798,6 +815,7 @@ function useRoomForPanel(page: RefObject<HTMLElement | null>): boolean {
  * last activity (the merge is a shipped feature's last).
  */
 function epicChatTail(
+  projectId: string,
   chat: ThreadEntry | undefined,
   features: readonly FeatureListItem[],
   actions: ReturnType<typeof useEpicActions>,
@@ -814,22 +832,8 @@ function epicChatTail(
     }
   }
   if (chat.closeOfferedAt === undefined || actions.blockedFor(chat)) return {}
-  const own = featuresOf(chat.id, features)
-  const shipped = own.filter((f) => f.status === 'shipped').sort((a, b) => b.lastActivityAt - a.lastActivityAt)
-  return {
-    tail: (
-      <EpicCompleteOffer
-        epic={{ title: chat.title, color: chat.color ?? null, icon: chat.icon ?? null }}
-        shipped={shipped.length}
-        drafts={own.filter((f) => f.status === 'draft').length}
-        startedAt={chat.createdAt}
-        recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
-        offMain={chat.featuresOffMain ?? 0}
-        target={chat.epicTarget ?? 'main'}
-        busy={actions.completing || chat.busy?.kind === 'merging'}
-        onComplete={() => actions.complete([chat.id])}
-        onLater={() => actions.dismissOffer(chat.id)}
-      />
-    ),
-  }
+  // A request opened from "Merge to …" has that work, and does not complete the epic: the card waits for it to merge or close.
+  const request = openRequestOf(chat)
+  if (request && !request.completes) return {}
+  return { tail: <EpicCompleteCard projectId={projectId} chat={chat} features={features} actions={actions} /> }
 }

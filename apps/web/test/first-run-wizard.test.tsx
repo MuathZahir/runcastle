@@ -12,7 +12,7 @@ import { atWidth } from './phone-width'
  * step comes first, which is the whole of the Back behaviour under test.
  */
 
-type Probe = { id?: string; status: string; detail: string; runtime?: string; check?: string }
+type Probe = { id?: string; status: string; detail: string; fix?: string; runtime?: string; check?: string }
 
 const stub = vi.hoisted(() => ({
   /** What `setup.doctor` answers this test. */
@@ -196,6 +196,36 @@ describe('FirstRunWizard', () => {
     expect(stub.seeded).toEqual([{ runtimes: ['codex'] }])
     expect(screen.getByRole('heading', { name: 'Open your first project' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+  })
+
+  // first-run-warns-about-the-tools-review-videos-need: a warning on the
+  // first-project screen, never a gate.
+  it('lists the missing review tools on the first-project screen, with how to install them', () => {
+    open([
+      identity('ok'),
+      ...codexSignedIn,
+      { id: 'agent-browser', status: 'missing', detail: 'agent-browser not found on PATH.', fix: 'npm install -g agent-browser && agent-browser install' },
+      { id: 'ffmpeg', status: 'ok', detail: '/usr/bin/ffmpeg' },
+    ])
+    click('Set up runcastle')
+    click('Continue')
+
+    expect(screen.getByRole('heading', { name: 'For review videos (optional)' })).toBeTruthy()
+    expect(screen.getByText('npm install -g agent-browser && agent-browser install')).toBeTruthy()
+    expect(screen.queryByText('/usr/bin/ffmpeg')).toBeNull()
+    expect(screen.getByLabelText('Repository path')).toBeTruthy()
+  })
+
+  it('says nothing about review tools when both are installed', () => {
+    open([
+      identity('ok'),
+      ...codexSignedIn,
+      { id: 'agent-browser', status: 'ok', detail: '/usr/bin/agent-browser' },
+      { id: 'ffmpeg', status: 'ok', detail: '/usr/bin/ffmpeg' },
+    ])
+    click('Set up runcastle')
+    click('Continue')
+    expect(screen.queryByRole('heading', { name: 'For review videos (optional)' })).toBeNull()
   })
 
   // Legacy rules are unlayered and beat utilities (apps/web/STYLE.md), so a

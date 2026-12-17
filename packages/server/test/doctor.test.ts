@@ -1,6 +1,20 @@
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { runDoctor, exitCodeFor, type ExecFn, type ExecOutcome, type ProbeResult } from '../src/doctor/doctor'
+import {
+  runDoctor,
+  exitCodeFor,
+  reviewToolProbes,
+  type ExecFn,
+  type ExecOutcome,
+  type ProbeResult,
+} from '../src/doctor/doctor'
+
+/** A host with the review's browser and recorder, so the canned reports never touch the real PATH. */
+const HOST_WITH_REVIEW_TOOLS = () => ({
+  browserPath: '/usr/bin/agent-browser',
+  browserFailure: undefined,
+  ffmpegPath: '/usr/bin/ffmpeg',
+})
 
 /**
  * A canned exec: maps `"cmd arg arg"` to an outcome. Anything not in the map is
@@ -38,6 +52,7 @@ describe('runDoctor — canned environments', () => {
   const base = {
     env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oauth-xxx' },
     platform: 'linux' as const,
+    driveHost: HOST_WITH_REVIEW_TOOLS,
   }
 
   it('reports every probe healthy on a fully-provisioned host', async () => {
@@ -138,6 +153,7 @@ describe('runDoctor — per-runtime readiness with conditional severity', () => 
   const base = {
     env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oauth-xxx' },
     platform: 'linux' as const,
+    driveHost: HOST_WITH_REVIEW_TOOLS,
     fileExists: () => false,
   }
 
@@ -221,6 +237,7 @@ describe('runDoctor — codex login is decided by the credentials file', () => {
   const base = {
     env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oauth-xxx' },
     platform: 'linux' as const,
+    driveHost: HOST_WITH_REVIEW_TOOLS,
     runtimes: ['codex'] as const,
   }
   const withStatus = (status: Partial<ExecOutcome>) =>
@@ -304,6 +321,7 @@ describe('exitCodeFor — gate vs diagnostic', () => {
   const base = {
     env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oauth-xxx' },
     platform: 'linux' as const,
+    driveHost: HOST_WITH_REVIEW_TOOLS,
   }
 
   it('gate mode passes when only Tier-2/warning checks fail', async () => {
@@ -327,5 +345,68 @@ describe('exitCodeFor — gate vs diagnostic', () => {
     const report = await runDoctor({ ...base, exec: cannedExec(ALL_HEALTHY) })
     expect(exitCodeFor(report, 'gate')).toBe(0)
     expect(exitCodeFor(report, 'diagnostic')).toBe(0)
+  })
+})
+describe('review tools (first-run-warns-about-the-tools-review-videos-need)', () => {
+  const base = {
+    env: { CLAUDE_CODE_OAUTH_TOKEN: 'sk-oauth-xxx' },
+    platform: 'linux' as const,
+  }
+  const bare = () => ({ browserPath: undefined, browserFailure: undefined, ffmpegPath: undefined })
+
+  it('reports both tools ok on a host that has them', async () => {
+    const report = await runDoctor({ ...base, driveHost: HOST_WITH_REVIEW_TOOLS, exec: cannedExec({}) })
+    expect(byId(report.results, 'agent-browser').status).toBe('ok')
+    expect(byId(report.results, 'ffmpeg').status).toBe('ok')
+  })
+
+  it('warns about missing tools without failing the report or its exit code', async () => {
+    const healthy = await runDoctor({ ...base, driveHost: HOST_WITH_REVIEW_TOOLS, exec: cannedExec({}) })
+    const missing = await runDoctor({ ...base, driveHost: bare, exec: cannedExec({}) })
+    for (const id of ['agent-browser', 'ffmpeg']) {
+      const row = byId(missing.results, id)
+      expect(row.status).toBe('missing')
+      expect(row.severity).toBe('warning')
+      expect(row.fix).toBeTruthy()
+    }
+    expect(missing.ok).toBe(healthy.ok)
+    expect(missing.tier1Ok).toBe(healthy.tier1Ok)
+    expect(exitCodeFor(missing, 'diagnostic')).toBe(exitCodeFor(healthy, 'diagnostic'))
+    expect(exitCodeFor(missing, 'gate')).toBe(exitCodeFor(healthy, 'gate'))
+  })
+
+  it('says why a browser that failed its health check is a gap', () => {
+    const [browser] = reviewToolProbes(
+      { browserPath: '/x/agent-browser', browserFailure: '/x/agent-browser --version: ETIMEDOUT after 3001ms', ffmpegPath: '/usr/bin/ffmpeg' },
+      'linux',
+    )
+    expect(browser?.status).toBe('unhealthy')
+    expect(browser?.detail).toContain('ETIMEDOUT')
+  })
+
+  it('gives each platform its own install line', () => {
+    const fixes = (platform: NodeJS.Platform) =>
+      reviewToolProbes(bare(), platform).map((r) => r.fix)
+    expect(fixes('darwin')).toEqual(['brew install agent-browser && agent-browser install', 'brew install ffmpeg'])
+    expect(fixes('win32')).toEqual(['npm install -g agent-browser; agent-browser install', 'winget install Gyan.FFmpeg'])
+    expect(fixes('linux')[0]).toBe('npm install -g agent-browser && agent-browser install')
+    expect(fixes('linux')[1]).toContain('sudo apt install ffmpeg')
+  })
+})
+
+describe('probeDriveHostAsync', () => {
+  it('retries a failed browser check once and reports it without blocking', async () => {
+    const { probeDriveHostAsync } = await import('../src/services/drive-host')
+    let calls = 0
+    const probe = await probeDriveHostAsync(async () => {
+      calls++
+      return { status: null, signal: 'SIGTERM', error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) }
+    })
+    if (probe.browserPath) {
+      expect(calls).toBe(2)
+      expect(probe.browserFailure).toContain('ETIMEDOUT')
+    } else {
+      expect(calls).toBe(0)
+    }
   })
 })

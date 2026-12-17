@@ -30,9 +30,14 @@ vi.mock('../src/trpc', () => ({
       }),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
+      // The catch-up panel: nothing merged while away here.
+      catchUp: { useQuery: () => ({ data: [] }) },
+      markCaughtUp: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
       rename: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
       close: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
     },
+    // The line over the cards counts questions waiting across projects — none here.
+    thread: { waitingQuestions: { useQuery: () => ({ data: [] }) } },
   },
 }))
 

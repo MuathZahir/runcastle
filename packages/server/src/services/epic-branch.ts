@@ -1,11 +1,11 @@
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { projectWorktreesDir } from '@runcastle/core/paths'
 import { homedir } from 'node:os'
 import type { Project, SessionRow } from '@runcastle/core'
 import { and, eq, inArray, isNotNull } from 'drizzle-orm'
-import { events, features, sessions } from '../db/schema'
+import { events, features, pullRequests, sessions } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError, NotFoundError } from '../errors'
 import { getSessionRow } from '../launcher/sessions'
@@ -19,6 +19,8 @@ import * as git from './git'
 import { getProjectById, requireProjectById } from './repo'
 import { busyOf, cleanupDone, whileMerging } from './busy'
 import { agentHost } from '../threads/types'
+import { mainBranchSync, refSha } from './git-refs'
+import { openRequestFor, refuseWhileRequestOpen } from './pull-request-rows'
 
 /**
  * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
@@ -257,6 +259,8 @@ export async function epicDriveBranch(ctx: AppCtx, project: Project, chatId: str
  */
 export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.EpicMainMerge> {
   const row = requireEpicRow(ctx, id)
+  // An open pull request has taken this work over (open-a-pull-request-instead-of-merging decision 1): "Merge to …" and Complete both pass here.
+  refuseWhileRequestOpen(ctx, id)
   const project = requireProjectById(ctx, row.projectId as string)
   const main = await epicBaseOf(ctx, project, row)
   if (!row.epicBranch) return { ok: true, merged: false, target: main }
@@ -303,7 +307,11 @@ export async function removeEpicBranch(ctx: AppCtx, id: string): Promise<void> {
 export interface OffMain {
   features: number
   notes: boolean
+  /** Those features' ids, oldest merge first. */
+  featureIds: string[]
 }
+
+const NONE_OFF_MAIN: OffMain = { features: 0, notes: false, featureIds: [] }
 
 /** Computed counts, per epic, kept while main's and the epic branch's tips stay where they were. */
 const offMainCache = new Map<string, { key: string; value: OffMain }>()
@@ -318,7 +326,7 @@ export function offMainFields(
   ctx: AppCtx,
   row: SessionRow,
   project?: Project | null,
-): { featuresOffMain?: number; notesOffMain?: boolean; epicTarget?: string; epicTargetGone?: boolean } {
+): { featuresOffMain?: number; notesOffMain?: boolean; baseBranch?: string; baseBranchGone?: boolean } {
   if (row.kind !== 'project' || !row.epicBranch || row.closedAt !== undefined || !row.projectId) return {}
   const p = project ?? getProjectById(ctx, row.projectId)
   if (!p) return {}
@@ -326,28 +334,51 @@ export function offMainFields(
   const target = targetSync(p, row)
   // an-epic-names-its-real-target decision 8: a target this repo lost is said, never shown as "On main".
   const gone = !refSha(p.repoPath, target)
-  return { featuresOffMain: off.features, notesOffMain: off.notes, epicTarget: target, ...(gone ? { epicTargetGone: true } : {}) }
+  return { featuresOffMain: off.features, notesOffMain: off.notes, baseBranch: target, ...(gone ? { baseBranchGone: true } : {}) }
 }
 
 /** The branch the epic merges into, read without git: its stored base, else the project's branch, else the main line. */
 function targetSync(project: Project, row: SessionRow): string {
-  return row.epicBase ?? (project.sessionBranch?.trim() || mainBranchSync(project.repoPath))
+  return row.epicBase ?? baseBranchSync(project)
 }
 
 /** {@link offMainFields}'s counts, from the cache when neither tip moved. */
 export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffMain {
   const branch = row.epicBranch
-  if (!branch) return { features: 0, notes: false }
+  if (!branch) return NONE_OFF_MAIN
   const main = targetSync(project, row)
   const mainSha = refSha(project.repoPath, main)
   const branchSha = refSha(project.repoPath, branch)
-  if (!mainSha || !branchSha) return { features: 0, notes: false }
-  const key = `${main}:${mainSha}:${branchSha}`
+  if (!mainSha || !branchSha) return NONE_OFF_MAIN
+  const landed = landedByRequest(ctx, row.id)
+  const key = `${main}:${mainSha}:${branchSha}:${landed.join(',')}`
   const hit = offMainCache.get(row.id)
   if (hit?.key === key) return hit.value
-  const value = countOffMain(ctx, project.repoPath, row.id, branch, main)
+  const value = countOffMain(ctx, project.repoPath, row.id, branch, main, landed)
   offMainCache.set(row.id, { key, value })
   return value
+}
+
+/** The project's base branch, read without a git process: the stored session branch, else the detected main line. */
+export function baseBranchSync(project: Pick<Project, 'sessionBranch' | 'repoPath'>): string {
+  return project.sessionBranch?.trim() || mainBranchSync(project.repoPath)
+}
+
+/**
+ * The commits of the epic's branch that reached its base through a merged pull
+ * request (open-a-pull-request-instead-of-merging): what each request had
+ * pushed when it merged. A squash or rebase merge on GitHub leaves those
+ * commits unreachable from the base, so "not on main" could not tell them
+ * landed from the history alone.
+ */
+function landedByRequest(ctx: AppCtx, id: string): string[] {
+  return ctx.db
+    .select({ sha: pullRequests.pushedSha })
+    .from(pullRequests)
+    .where(and(eq(pullRequests.targetId, id), eq(pullRequests.state, 'merged')))
+    .all()
+    .map((r) => r.sha)
+    .filter((sha) => /^[0-9a-f]{7,64}$/.test(sha))
 }
 
 /**
@@ -355,12 +386,17 @@ export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffM
  * on the branch's own line and not on main, and whether any plain commit on
  * that line is the epic's own (not a feature's outcome record).
  */
-function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string, main: string): OffMain {
-  const out = spawnSync('git', ['-C', repoPath, 'log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, '--'], {
-    encoding: 'utf8',
-    timeout: 10_000,
-  })
-  if (out.status !== 0) return { features: 0, notes: false }
+function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string, main: string, landed: readonly string[]): OffMain {
+  const log = (extra: readonly string[]) =>
+    spawnSync('git', ['-C', repoPath, 'log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, ...extra, '--'], {
+      encoding: 'utf8',
+      timeout: 10_000,
+      windowsHide: true,
+    })
+  // What a merged request carried is on the base already; a commit git no longer has (pruned) is left out of the exclusion.
+  let out = log(landed.map((sha) => `^${sha}`))
+  if (out.status !== 0 && landed.length > 0) out = log([])
+  if (out.status !== 0) return NONE_OFF_MAIN
   const line = out.stdout
     .split('\n')
     .filter(Boolean)
@@ -369,7 +405,7 @@ function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string,
       const [sha = '', ...parents] = head.trim().split(' ')
       return { sha, merge: parents.length > 1, subject }
     })
-  if (line.length === 0) return { features: 0, notes: false }
+  if (line.length === 0) return NONE_OFF_MAIN
   const merged = ctx.db
     .select({ id: features.id, slug: features.slug })
     .from(features)
@@ -387,77 +423,24 @@ function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string,
       if (typeof sha === 'string' && e.featureId) shas.set(e.featureId, sha)
     }
   }
-  const ahead = new Set(line.map((c) => c.sha))
-  const features_ = merged.filter((f) => {
-    const sha = shas.get(f.id)
-    return sha !== undefined && ahead.has(sha)
-  }).length
+  // Newest first in the log, so the oldest merge has the highest index.
+  const ahead = new Map(line.map((c, i) => [c.sha, i]))
+  const offMain = merged
+    .flatMap((f) => {
+      const at = ahead.get(shas.get(f.id) ?? '')
+      return at === undefined ? [] : [{ id: f.id, at }]
+    })
+    .sort((a, b) => b.at - a.at)
   const outcomes = merged.map((f) => `outcome for ${f.slug}`)
+  // Bringing the base back in after a request merged is a merge commit, so it is no note either.
   const notes = line.some((c) => !c.merge && !outcomes.some((o) => c.subject.endsWith(o)))
-  return { features: features_, notes }
+  return { features: offMain.length, notes, featureIds: offMain.map((f) => f.id) }
 }
 
 /** Forget an epic's counts (tests, and a branch that went). */
 export function forgetOffMain(id?: string): void {
   if (id) offMainCache.delete(id)
   else offMainCache.clear()
-}
-
-// --- reading refs without a git process ----------------------------------------
-
-/** The repository's common git dir (the main checkout's `.git`, also for a linked worktree), or undefined. */
-function commonGitDir(repoPath: string): string | undefined {
-  const dotGit = join(repoPath, '.git')
-  try {
-    if (statSync(dotGit).isDirectory()) return dotGit
-    const pointer = readFileSync(dotGit, 'utf8').match(/^gitdir:\s*(.+)$/m)?.[1]?.trim()
-    if (!pointer) return undefined
-    const gitdir = isAbsolute(pointer) ? pointer : resolve(repoPath, pointer)
-    const common = existsSync(join(gitdir, 'commondir')) ? readFileSync(join(gitdir, 'commondir'), 'utf8').trim() : '.'
-    return isAbsolute(common) ? common : resolve(gitdir, common)
-  } catch {
-    return undefined
-  }
-}
-
-/** A ref's sha from its loose file or `packed-refs`; undefined when neither holds it. */
-function readRef(gitDir: string, ref: string): string | undefined {
-  try {
-    const loose = readFileSync(join(gitDir, ...ref.split('/')), 'utf8').trim()
-    if (/^[0-9a-f]{40}/.test(loose)) return loose.slice(0, 40)
-  } catch {
-    // not loose — try packed-refs
-  }
-  try {
-    for (const l of readFileSync(join(gitDir, 'packed-refs'), 'utf8').split('\n')) {
-      if (l.endsWith(` ${ref}`)) return l.slice(0, 40)
-    }
-  } catch {
-    // no packed-refs
-  }
-  return undefined
-}
-
-/** The local branch's tip, read from the ref files. */
-function refSha(repoPath: string, branch: string): string | undefined {
-  const dir = commonGitDir(repoPath)
-  return dir ? readRef(dir, `refs/heads/${branch}`) : undefined
-}
-
-/** {@link git.detectMainBranch}'s answer, read from the ref files: origin's HEAD, else `main`, else `master`, else `main`. */
-function mainBranchSync(repoPath: string): string {
-  const dir = commonGitDir(repoPath)
-  if (!dir) return 'main'
-  try {
-    const head = readFileSync(join(dir, 'refs', 'remotes', 'origin', 'HEAD'), 'utf8').trim()
-    const m = head.match(/^ref:\s*refs\/remotes\/origin\/(.+)$/)
-    if (m?.[1]) return m[1]
-  } catch {
-    // no origin/HEAD
-  }
-  if (readRef(dir, 'refs/heads/main')) return 'main'
-  if (readRef(dir, 'refs/heads/master')) return 'master'
-  return 'main'
 }
 
 // --- changing the epic's target (an-epic-names-its-real-target) -------------
@@ -505,6 +488,9 @@ export function targetChangedLine(branch: string, from: string, to: string, from
 export async function setEpicTarget(ctx: AppCtx, id: string, to: string): Promise<{ target: string; changed: boolean }> {
   const { row, project } = changeableEpic(ctx, id)
   if (busyOf({ threadId: id })?.kind === 'merging') throw new GateError('This epic is merging; change where it merges once that lands')
+  // A request's base on GitHub does not follow a change here: while one is open, it fixes where the epic merges.
+  const open = openRequestFor(ctx, id)
+  if (open) throw new GateError(`Pull request #${open.number} is open into ${open.baseBranch}. Close it on GitHub to change where this epic merges.`)
   if (to === row.epicBranch) throw new GateError('An epic cannot merge into its own branch')
   if (!refSha(project.repoPath, to)) throw new GateError(`${to} does not exist`)
   const from = targetSync(project, row)

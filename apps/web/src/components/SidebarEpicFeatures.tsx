@@ -4,6 +4,7 @@ import { cx, DoneDot, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
 import { limitHeldUntil, needsMe, triageOf, unseenNeed, upNextProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
+import { UNKNOWN_BASE } from "../lib/base-branch";
 import {
   workerGroups,
   WORKER_STATUS_WORDS,
@@ -888,11 +889,11 @@ export function ShippedMark() {
   );
 }
 
-/** Not on the epic's target yet: a branch, quiet grey — waiting on the human's merge, not on an agent. */
-export function OffMainMark({ target = "main" }: { target?: string }) {
+/** Not on main: a branch, quiet grey — waiting on the human's merge, not on an agent. */
+export function OffMainMark({ base = UNKNOWN_BASE }: { base?: string }) {
   return (
     <span
-      aria-label={`Not on ${target}`}
+      aria-label={`Not on ${base}`}
       role="img"
       className="inline-flex size-4 shrink-0 items-center justify-center text-icon"
     >
@@ -1096,7 +1097,7 @@ export function EpicCardBody({
   onShipped,
   onMoreParked,
   offMain = 0,
-  target = "main",
+  base = UNKNOWN_BASE,
   onOffMain,
 }: {
   epicId: string;
@@ -1106,9 +1107,9 @@ export function EpicCardBody({
   shipped: number;
   /** Its features on its branch and not yet on main (an-epic-has-its-own-branch): "3 not on main". */
   offMain?: number;
-  /** The branch the epic merges into (an-epic-names-its-real-target decision 2): "3 not on dev". */
-  target?: string;
-  /** "3 not on dev" pressed: the epic's page, where its Merge is. */
+  /** The branch the epic's work goes to, by its real name. */
+  base?: string;
+  /** "3 not on main" pressed: the epic's page, where Merge to main is. */
   onOffMain?: (() => void) | undefined;
   currentFeature: string | null;
   onSelect: (id: string) => void;
@@ -1223,9 +1224,9 @@ export function EpicCardBody({
           {/* Both leave the card: off main opens the epic's page, shipped the list. They share the far end. */}
           {offMain > 0 && (
             <TrayToken
-              marks={[{ key: "offMain", mark: <OffMainMark target={target} />, count: offMain }]}
+              marks={[{ key: "offMain", mark: <OffMainMark base={base} />, count: offMain }]}
               onClick={() => onOffMain?.()}
-              label={`${label}: ${offMain} not on ${target}, open the epic to merge`}
+              label={`${label}: ${offMain} not on ${base}, open the epic to merge`}
               end
             />
           )}

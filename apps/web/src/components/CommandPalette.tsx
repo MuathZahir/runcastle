@@ -20,6 +20,7 @@ import {
   IconOrchestrator,
   IconPanelLeft,
   IconPanelRight,
+  IconMessage,
   IconPencil,
   IconPhone,
   IconPlus,
@@ -65,6 +66,10 @@ export interface CommandPaletteProps {
   onOpenProjectChat: () => void
   /** Open the note capture popover — the third door onto it (decisions #3). */
   onOpenNote: () => void
+  /** Open the one queue of waiting questions (also G); offered while any waits. */
+  onOpenQueue?: () => void
+  /** How many questions wait across the project's chats. */
+  questionsWaiting?: number
   /** Collapse or expand the sidebar (also ⌘/Ctrl B). */
   onToggleSidebar?: () => void
   /** Show or hide the feature's details panel — offered only on a feature. */
@@ -82,6 +87,7 @@ type ActionKind =
   | 'settings'
   | 'projectChat'
   | 'newNote'
+  | 'queue'
   | 'theme'
   | 'sidebar'
   | 'details'
@@ -126,6 +132,8 @@ export function CommandPalette(props: CommandPaletteProps) {
     onOpenSettings,
     onOpenProjectChat,
     onOpenNote,
+    onOpenQueue,
+    questionsWaiting = 0,
     onToggleSidebar,
     onToggleDetails,
     onOpenGlossary,
@@ -198,6 +206,18 @@ export function CommandPalette(props: CommandPaletteProps) {
   const actions = useMemo<Action[]>(() => {
     const nextTheme = theme.resolved === 'dark' ? 'light' : 'dark'
     const all: (Action & { shows: boolean })[] = [
+      ...(onOpenQueue && questionsWaiting > 0
+        ? [
+            {
+              kind: 'queue' as const,
+              shows: finds(q, 'answer questions waiting queue grill'),
+              glyph: <IconMessage />,
+              label: `Answer ${questionsWaiting} waiting ${questionsWaiting === 1 ? 'question' : 'questions'}`,
+              kbd: 'G',
+              run: onOpenQueue,
+            },
+          ]
+        : []),
       {
         // New is a conversation (decisions.md #12): the chat's terms already
         // answer to the words someone types looking to start one.
@@ -296,6 +316,8 @@ export function CommandPalette(props: CommandPaletteProps) {
     theme.toggle,
     onOpenProjectChat,
     onOpenNote,
+    onOpenQueue,
+    questionsWaiting,
     onOpenSettings,
     onToggleSidebar,
     onToggleDetails,

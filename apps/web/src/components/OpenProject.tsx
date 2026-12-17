@@ -10,6 +10,7 @@ import { IconArrowLeft, IconArrowRight, IconBranch, IconFolder, IconSearch, Logo
 import { Button, DialogBody, DialogHeader, FailureNote, TextField, cx } from '../ui'
 import { DirectoryPicker } from './DirectoryPicker'
 import { OnYourComputer } from './OnYourComputer'
+import { ReviewToolsNotice } from './first-run/ReviewToolsNotice'
 import { SetupFrame, StepHeading } from './first-run/StepLayout'
 
 /**
@@ -276,6 +277,9 @@ export function OpenProject({
       </StepHeading>
 
       {form}
+
+      {/* A new user hears here, before their first review, what review videos need. */}
+      {firstRun && <ReviewToolsNotice />}
 
       {!firstRun && (
         <footer className="mt-10 flex items-center border-t border-border pt-5">

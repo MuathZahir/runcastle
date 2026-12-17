@@ -17,10 +17,25 @@ import {
 } from '../../services/projects'
 import { requireProjectById } from '../../services/repo'
 import { epicDriveBranch } from '../../services/epic-branch'
+import { catchUp, markCaughtUp } from '../../services/catch-up'
 import { publicProcedure, router } from '../context'
 
 export const projectRouter = router({
   list: publicProcedure.query(({ ctx }) => listProjects(ctx)),
+
+  /**
+   * The home's catch-up (a-catch-up-after-time-away): what merged without the
+   * human since they last marked the project caught up, or across every open
+   * project when none is named (Portfolio Home).
+   */
+  catchUp: publicProcedure
+    .input(z.object({ projectId: z.string().optional() }))
+    .query(({ ctx, input }) => catchUp(ctx, input.projectId)),
+
+  /** "Mark caught up": the project's catch-up, or every open project's, starts empty from now. */
+  markCaughtUp: publicProcedure
+    .input(z.object({ projectId: z.string().optional() }))
+    .mutation(({ ctx, input }) => ({ projects: markCaughtUp(ctx, { projectId: input.projectId }) })),
 
   // --- repo picker ----------------------------------------------------------
   // These two back the browse dialog in front of `open`. They live on the

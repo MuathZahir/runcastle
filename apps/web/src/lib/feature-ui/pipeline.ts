@@ -10,7 +10,7 @@ export const PHASE_TIP: Record<PipelineStage, string> = {
   planning: 'Talk it through with the feature’s agent; it asks only what is yours to decide, then builds',
   building: 'Workers build it on your machine',
   review: 'Test-drive the branch, plan more work, or merge',
-  shipped: 'Merged to main',
+  shipped: 'Merged to the base branch',
 }
 
 export { nextStep } from './next-step'

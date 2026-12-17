@@ -44,6 +44,12 @@ describe('workspaceView', () => {
     const page = { shelf: 'backlog', epicId: null }
     expect(workspaceView(state({ allFeatures: page, projectSelected: true, selectedFeatureId: 'f1' }))).toBe('features')
   })
+
+  // one-queue-for-every-waiting-question: "a full page. Not an overlay" — it takes the body over everything else.
+  it('gives the body to the questions page when it is open', () => {
+    const page = { shelf: 'backlog', epicId: null }
+    expect(workspaceView(state({ questions: true, allFeatures: page, projectSelected: true, selectedFeatureId: 'f1' }))).toBe('questions')
+  })
 })
 
 describe('matchesProjectChat', () => {

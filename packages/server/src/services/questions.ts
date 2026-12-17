@@ -17,6 +17,7 @@ import { GateError, InvalidInputError } from '../errors'
 import { publishTurn } from '../launcher/sessions'
 import type { TurnEnding } from '../threads/host'
 import { questionsWhy, seedFromTranscript, threadQuestions, threadRow } from '../threads/read'
+import { questionFiles } from '../threads/shown'
 import { agentHost, appendThreadEvent } from '../threads/types'
 import { emitForSession } from './events'
 
@@ -35,7 +36,12 @@ export interface PushQuestionInput {
   context?: string
   recommendation: { answer: string }
   options?: PushedQuestionOption[]
+  /** Pictures and files to show with the question, as `show_file` takes them. */
+  files?: { path: string; caption?: string | undefined }[]
 }
+
+/** How many files a question may carry. */
+export const QUESTION_FILES_MAX = 6
 
 /** How few and how many choices a question may carry. */
 export const QUESTION_OPTIONS_MIN = 2
@@ -76,6 +82,11 @@ export function pushQuestion(ctx: AppCtx, session: SessionRow, input: PushQuesti
       throw new InvalidInputError(`with options, \`recommendation.answer\` must be one of their labels (${options.map((o) => `"${o.label}"`).join(', ')}); got "${answer}".`)
     }
   }
+  if (input.files && input.files.length > QUESTION_FILES_MAX) {
+    throw new InvalidInputError(`a question carries at most ${QUESTION_FILES_MAX} files; show the rest with show_file, or pick the ones that decide it.`)
+  }
+  // Last, once the rest is sound: a refused question leaves no copies behind.
+  const files = input.files?.length ? questionFiles(ctx, session, input.files) : undefined
   seedFromTranscript(ctx, session.id)
   const pushed: PushedQuestion = {
     id: newId('q'),
@@ -84,6 +95,7 @@ export function pushQuestion(ctx: AppCtx, session: SessionRow, input: PushQuesti
     ...(context ? { context } : {}),
     pick: { answer },
     ...(options ? { options } : {}),
+    ...(files ? { files } : {}),
   }
   appendThreadEvent(session.id, { type: 'question_pushed', ...pushed })
   // The sidebar's "needs you" and its count read off the log: they move now.

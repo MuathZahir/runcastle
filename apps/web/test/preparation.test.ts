@@ -52,7 +52,7 @@ describe('describeFinding', () => {
   it('credits the human when they set it, and never mentions staleness', () => {
     const note = describeFinding(finding({ source: 'human', staleCommits: 900 }))
     expect(note).toMatch(/^You set this/)
-    expect(note).not.toContain('main has moved')
+    expect(note).not.toContain('has moved')
   })
 
   it('says a measured value was measured', () => {
@@ -67,7 +67,7 @@ describe('describeFinding', () => {
     expect(note).toContain('Proposed by preparation from config (not executed)')
   })
 
-  it('reports how far main has moved since the measurement', () => {
+  it('reports how far the base branch has moved since the measurement', () => {
     expect(describeFinding(finding({ staleCommits: 1 }))).toContain('1 commit since')
     expect(describeFinding(finding({ staleCommits: 42 }))).toContain('42 commits since')
     expect(describeFinding(finding({ staleCommits: 0 }))).toContain('has not moved since')
@@ -233,7 +233,7 @@ describe('describeFinding — the dry-run stamp', () => {
 
   it('leaves an unverifiable key’s note exactly as it was', () => {
     const note = describeFinding(finding({ key: 'verifyCommands', staleCommits: 0 }))
-    expect(note).toBe('Established by preparation just now — main has not moved since.')
+    expect(note).toBe('Established by preparation just now — the base branch has not moved since.')
   })
 })
 

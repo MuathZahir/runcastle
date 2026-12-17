@@ -8,13 +8,16 @@
  * on?" with "3 commits from main that dev lacks come along". The epic's one
  * feature is merged into its branch through the real merge flow, so the bar
  * reads "1 not on main". `gone` points the epic at `release-2`, a branch the
- * repo does not have, so the bar reads "release-2 is gone".
+ * repo does not have, so the bar reads "release-2 is gone". `pullRequest`
+ * points the epic at `dev` and gives the repo a GitHub-looking origin whose
+ * pushes land in a bare copy on this machine (`url.<bare>.insteadOf`), so a
+ * signed-in `gh` offers "Open pull request into dev…".
  *
  * Nothing runs (a scenario starts no agent). Changing the target in the drive
  * is real: it writes the epic's target and posts the waking line into its chat.
  * A second run reuses the project and its epic; a fresh drive starts over.
  */
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
@@ -84,7 +87,36 @@ async function mergedFeature(ctx: AppCtx, project: Project, epicId: string): Pro
   if (!merged.ok) throw new Error(`merging ${FEATURE} into ${merged.base} stopped on: ${merged.files.join(', ')}`)
 }
 
-export async function epicTargetScenario({ name, gone = false }: { name: string; gone?: boolean }): Promise<void> {
+/**
+ * A GitHub address for origin that git rewrites to a bare repo in the drive's
+ * data dir: runcastle reads the address from config and sees GitHub, while
+ * pushes and `ls-remote` stay on this machine. The repo name does not exist on
+ * GitHub, so pressing Open in the dialog fails at `gh pr create` and opens
+ * nothing.
+ */
+const FAKE_ORIGIN = 'https://github.com/runcastle-scenario/no-such-repo.git'
+
+function originOnThisMachine(repo: string, dataDir: string, name: string): void {
+  const bare = join(dataDir, `${name}-origin.git`)
+  if (!existsSync(bare)) {
+    mkdirSync(bare, { recursive: true })
+    git(bare, ['init', '-q', '--bare'])
+  }
+  const remotes = git(repo, ['remote']).split('\n').map((r) => r.trim())
+  if (!remotes.includes('origin')) git(repo, ['remote', 'add', 'origin', FAKE_ORIGIN])
+  git(repo, ['config', `url.${bare}.insteadOf`, FAKE_ORIGIN])
+  git(repo, ['push', '-q', 'origin', 'main', 'dev'])
+}
+
+export async function epicTargetScenario({
+  name,
+  gone = false,
+  pullRequest = false,
+}: {
+  name: string
+  gone?: boolean
+  pullRequest?: boolean
+}): Promise<void> {
   await runScenario(name, async (ctx, dataDir) => {
     const project = await demoProject(ctx, dataDir, `${name}-demo`)
     git(project.repoPath, ['config', 'user.name', 'Scenario'])
@@ -98,6 +130,10 @@ export async function epicTargetScenario({ name, gone = false }: { name: string;
     git(project.repoPath, ['checkout', '-q', 'dev'])
     // The epic merges into release-2, a branch this repo does not have (deleted since, as far as the bar can tell).
     if (gone) exec(ctx, 'UPDATE sessions SET epic_base = ? WHERE id = ?', 'release-2', epicId)
+    if (pullRequest) {
+      originOnThisMachine(project.repoPath, dataDir, name)
+      exec(ctx, 'UPDATE sessions SET epic_base = ? WHERE id = ?', 'dev', epicId)
+    }
     return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(epicId)}`
   })
 }

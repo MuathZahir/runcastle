@@ -15,6 +15,7 @@ export function HeaderAction({
   busy,
   onAction,
   split,
+  menu,
   quiet = false,
   loading = false,
 }: {
@@ -28,6 +29,11 @@ export function HeaderAction({
    * `PageTopbar`'s `actionsGiveWay`.
    */
   split?: { kind: ActionKind; label: string; picker: ReactNode; menuLabel: string; tail?: string | null }
+  /**
+   * Other ways to do this action, behind a caret when this is that action:
+   * Merge's "Open pull request into main…" (open-a-pull-request-instead-of-merging).
+   */
+  menu?: { kind: ActionKind; items: ReactNode; menuLabel: string }
   /** The second button of the row: Merge beside the need's own. */
   quiet?: boolean
   /** A spinner in place of its icon: the merge it started is still running (merge-answers-right-away decision 2). */
@@ -48,6 +54,13 @@ export function HeaderAction({
     return (
       <SplitButton {...props} picker={split.picker} menuLabel={split.menuLabel} shrinks={!!tail}>
         {tail ? <ShrinkingLabel lead={split.label.slice(0, -tail.length)} tail={tail} /> : split.label}
+      </SplitButton>
+    )
+  }
+  if (menu?.kind === action.kind) {
+    return (
+      <SplitButton {...props} menu={menu.items} menuLabel={menu.menuLabel}>
+        {quiet ? <span className="@max-[480px]/topbar:sr-only">{action.label}</span> : action.label}
       </SplitButton>
     )
   }
