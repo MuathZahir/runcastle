@@ -131,3 +131,18 @@ The "Lands on" menu under the empty New chat and its hook go. The settings field
 **Left out.** The labels on a running epic and changing its target (the next feature). Branches that exist only on the remote. Turning the settings field into a branch picker.
 
 **What differed in the build.** No boot step: the migration fills an existing epic's base from its `epic.branch_cut` event, else from the project's stored branch, and a row still empty falls back when it is read. The file-reading copy of main-line detection (`mainBranchSync`) stays, only as that fallback for the "not on main" count. An epic that becomes one with no routing card (an old chat, the naming tool) starts from the project's branch, else the checkout's, else the main line. A feature started with no base asked for (a parked draft's Start with no pick, the tools) now uses the project's branch before the checkout's. The existing "New work finds its own home" scenario does not reach a card that starts new work, so there are four scenarios in `.runcastle/scenarios/routing/`, one per branch state: must pick, remembered, one candidate, gone.
+
+## Review summary
+
+- Shipped: 2026-12-17
+- 11 commits · 47 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **On a phone, the branch menu squeezes the card's message box down to "Or tell the ag"** (defect, low) — fixed: c5de7d87: the card's footer wraps on a narrow screen (message box on one line, branch menu and accept under it). Checked at 390px on a drive.
+- **No scenario reaches a routing card with a remembered, single-candidate or missing branch** (observation, low) — open
+- **A missing remembered branch is explained only on hover, so a phone shows no reason** (observation, low) — open
+- **The New chat's launch prompt names the checkout's branch while a pick is still owed** (observation, low) — open
+- **The walkthrough recording stopped early: its encoder fell behind** (observation, low) — open
