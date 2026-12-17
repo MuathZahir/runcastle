@@ -91,10 +91,11 @@ export async function epicTargetScenario({ name, gone = false }: { name: string;
     git(project.repoPath, ['config', 'user.email', 'scenario@example.com'])
     git(project.repoPath, ['checkout', '-q', 'main'])
     devBehindMain(project.repoPath)
-    // The human works on dev: their checkout sits there, as the brief's project does.
-    git(project.repoPath, ['checkout', '-q', 'dev'])
+    // The epic is cut while the checkout is on main: new work starts from the checkout's branch, and this epic is the one cut from the wrong one.
     const epicId = epicChat(ctx, project)
     await mergedFeature(ctx, project, epicId)
+    // Then the human works on dev, as the brief's project does: the branch list marks it "your checkout".
+    git(project.repoPath, ['checkout', '-q', 'dev'])
     // The epic merges into release-2, a branch this repo does not have (deleted since, as far as the bar can tell).
     if (gone) exec(ctx, 'UPDATE sessions SET epic_base = ? WHERE id = ?', 'release-2', epicId)
     return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(epicId)}`
