@@ -22,8 +22,13 @@ const allTexts = (): [string, string][] => [
   ...referencePages().map((f): [string, string] => [f, read('references', f)]),
 ]
 
-/** The budgets of decision 6: about 5K for the entry skill, every reference page under 6K. */
+/**
+ * The budgets of decision 6: about 5K for the entry skill, every reference page under 6K.
+ * The entry skill may reach 6.5K since it carries the testing and waiting rules
+ * word for word (agents-test-and-wait-without-wasting-time decision 7).
+ */
 const BUDGET = 6000
+const SKILL_BUDGET = 6500
 
 describe('the feature skill', () => {
   it('ships as the entry skill the feature chat alone may open', () => {
@@ -38,8 +43,8 @@ describe('the feature skill', () => {
     }
   })
 
-  it(`keeps SKILL.md within ${BUDGET} bytes`, () => {
-    expect(bytes('SKILL.md')).toBeLessThanOrEqual(BUDGET)
+  it(`keeps SKILL.md within ${SKILL_BUDGET} bytes`, () => {
+    expect(bytes('SKILL.md')).toBeLessThanOrEqual(SKILL_BUDGET)
   })
 
   it.each(referencePages())(`keeps references/%s within ${BUDGET} bytes`, (page) => {
@@ -83,7 +88,7 @@ describe('the feature skill', () => {
 
   it('quotes the human’s words in assignments and brings the base in before the review and before ready', () => {
     expect(skill()).toMatch(/the human's words it needs unchanged/)
-    expect(skill()).toMatch(/bring the base branch in, commit, and get the checks green\*\*, then run one review/)
+    expect(skill()).toMatch(/bring the base branch in, commit, and get the checks green\*\* \(that one full run\), then run one review/)
     expect(skill()).toMatch(/Bring the base in again, then `declare_ready/)
     expect(skill()).toMatch(/skim of the diff's shape/)
   })

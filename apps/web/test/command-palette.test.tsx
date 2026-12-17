@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CommandPalette } from '../src/components/CommandPalette'
 import { FeatureCommandsValue } from '../src/lib/feature-commands'
+import type { ThreadEntry } from '../src/lib/chat-thread'
 import type { ProjectNavApi } from '../src/lib/use-project-nav'
 import { listItem } from './fixtures'
 import { Dialog } from '../src/ui'
@@ -22,6 +23,19 @@ const nav: ProjectNavApi = {
   cancelOpen: vi.fn(),
 }
 
+const epicThread = (over: Partial<ThreadEntry>): ThreadEntry => ({
+  id: 'th',
+  title: 'Epic',
+  role: 'project',
+  state: 'idle',
+  createdAt: 0,
+  updatedAt: 0,
+  runtime: 'claude-code',
+  need: null,
+  epicNamed: true,
+  ...over,
+})
+
 describe('CommandPalette', () => {
   afterEach(cleanup)
 
@@ -39,6 +53,8 @@ describe('CommandPalette', () => {
             open={paletteOpen}
             onClose={() => setPaletteOpen(false)}
             features={[]}
+            threads={[]}
+            onOpenEpic={vi.fn()}
             selectedFeatureId={null}
             onSelect={vi.fn()}
             onOpenSettings={vi.fn()}
@@ -76,6 +92,8 @@ describe('CommandPalette', () => {
         open
         onClose={vi.fn()}
         features={[]}
+        threads={[]}
+        onOpenEpic={vi.fn()}
         selectedFeatureId={null}
         onSelect={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -104,6 +122,8 @@ describe('CommandPalette', () => {
         open
         onClose={vi.fn()}
         features={[]}
+        threads={[]}
+        onOpenEpic={vi.fn()}
         selectedFeatureId={null}
         onSelect={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -128,6 +148,8 @@ describe('CommandPalette', () => {
           open
           onClose={vi.fn()}
           features={[]}
+          threads={[]}
+          onOpenEpic={vi.fn()}
           selectedFeatureId={null}
           onSelect={vi.fn()}
           onOpenSettings={vi.fn()}
@@ -182,6 +204,8 @@ describe('CommandPalette', () => {
           open
           onClose={onClose}
           features={[listItem()]}
+          threads={[]}
+          onOpenEpic={vi.fn()}
           selectedFeatureId={null}
           onSelect={vi.fn()}
           onOpenSettings={vi.fn()}
@@ -203,5 +227,34 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
     expect(openPlan).toHaveBeenCalledOnce()
     expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  /** search-finds-epics-and-works-on-the-phone decisions 2–6. */
+  it('lists epics above features with their state, shows a feature’s epic, and Enter opens the epic’s chat', () => {
+    const onOpenEpic = vi.fn()
+    render(
+      <CommandPalette
+        open
+        onClose={vi.fn()}
+        features={[{ ...listItem({ id: 'f1', slug: 'receipts' }), title: 'Receipts', chatId: 'th_bill' }]}
+        threads={[epicThread({ id: 'th_bill', title: 'Billing', closedAt: Date.now() - 3 * 86_400_000 })]}
+        onOpenEpic={onOpenEpic}
+        selectedFeatureId={null}
+        onSelect={vi.fn()}
+        onOpenSettings={vi.fn()}
+        onOpenProjectChat={vi.fn()}
+        onOpenNote={vi.fn()}
+        nav={nav}
+      />,
+    )
+    const input = screen.getByRole('textbox')
+    expect(screen.queryByRole('option', { name: /Completed/ })).toBeNull()
+    fireEvent.change(input, { target: { value: 'billing' } })
+
+    const rows = screen.getAllByRole('option').map((o) => o.textContent)
+    expect(rows[0]).toBe('BillingCompleted 3d ago')
+    expect(rows[1]).toMatch(/^ReceiptsBilling/)
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onOpenEpic).toHaveBeenCalledExactlyOnceWith('th_bill')
   })
 })

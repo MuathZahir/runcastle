@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pagekiln · Seats</title>
+    <!--
+      The design the designs clip opens (clip-designs.tsx): pagekiln's Seats
+      page, as a lead's design page would be, on made-up data with its
+      "Design · states" switcher in the corner. The clip's prepare step
+      (scripts/social-studio/clips/designs.mjs) serves it on its own port, which
+      stands in for the design pass-through.
+
+      Four states: Seats, Inviting, Seat limit reached, No one yet. The state
+      lives in the address (?state=), switched in place. The filming page posts
+      { type: 'clip-hot-update', version: 2 } into the frame when the agent
+      edits it, standing in for the dev server's hot update: the limit warning
+      turns red and gains a Buy seats button, in place, the state kept.
+    -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1f2328; background: #faf8f6; }
+      header { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #ece6e1; }
+      .mark { width: 18px; height: 18px; border-radius: 5px; background: #d9480f; }
+      header b { font-size: 18px; }
+      .grow { flex: 1; }
+      .pill { padding: 3px 12px; border-radius: 999px; background: #fff0e8; color: #d9480f; font-weight: 700; font-size: 13px; }
+      .who { display: flex; align-items: center; gap: 8px; color: #57606a; font-size: 14px; }
+      .avatar { width: 28px; height: 28px; border-radius: 50%; background: #e9ecef; color: #495057; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+      .wrap { display: flex; gap: 28px; max-width: 920px; margin: 0 auto; padding: 28px 24px 150px; }
+      nav { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #57606a; }
+      nav .label { font-size: 12px; font-weight: 600; color: #8c959f; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 10px 6px; }
+      nav span { padding: 6px 10px; border-radius: 7px; }
+      nav span.on { background: #fff0e8; color: #b93c0b; font-weight: 600; }
+      main { flex: 1; min-width: 0; }
+      .top { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+      h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+      .sub { margin: 2px 0 0; color: #6e7781; font-size: 14px; }
+      button { font: 600 14px system-ui, sans-serif; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+      .primary { background: #d9480f; color: #fff; }
+      .primary[disabled] { background: #e9ddd6; color: #a3948b; cursor: default; }
+      .ghost { background: #fff; color: #1f2328; border: 1px solid #d0d7de; }
+      .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; }
+      .meter { padding: 16px 18px; margin-bottom: 14px; }
+      .meter .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+      .meter b { font-size: 17px; }
+      .meter small { color: #6e7781; font-size: 13px; }
+      .bar { display: flex; gap: 4px; margin-top: 10px; }
+      .bar i { flex: 1; height: 8px; border-radius: 4px; background: #ede7e2; }
+      .bar i.on { background: #d9480f; }
+      .bar.full i.on { background: #b35c00; }
+      .bar.full.v2 i.on { background: #c92a2a; }
+      .notice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; }
+      .notice .icon { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; flex-shrink: 0; }
+      .notice p { margin: 0; flex: 1; min-width: 0; }
+      .notice.amber { background: #fff7e6; border: 1px solid #f5dca8; color: #7a4a00; }
+      .notice.amber .icon { background: #fde7b8; color: #9a5b00; }
+      .notice.red { background: #fdecec; border: 1px solid #f3b4b4; color: #8f1d1d; }
+      .notice.red .icon { background: #f8caca; color: #c92a2a; }
+      .notice.red button { background: #c92a2a; color: #fff; padding: 8px 14px; }
+      .members { overflow: hidden; }
+      .members .head { display: flex; justify-content: space-between; padding: 10px 18px; font-size: 12px; font-weight: 600; color: #8c959f; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #eef0f2; }
+      .person { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid #eef0f2; }
+      .person:last-child { border-bottom: 0; }
+      .person .avatar { width: 34px; height: 34px; font-size: 14px; }
+      .person .name { flex: 1; min-width: 0; }
+      .person .name div { font-weight: 600; font-size: 14px; }
+      .person .name small { display: block; color: #6e7781; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .role { font-size: 13px; color: #57606a; }
+      .tag { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #f1f3f5; color: #57606a; }
+      .tag.pending { background: #fff0e8; color: #b93c0b; }
+      .empty { text-align: center; padding: 30px 20px 28px; }
+      .empty .circle { width: 52px; height: 52px; border-radius: 50%; margin: 0 auto 12px; background: #fff0e8; color: #d9480f; display: grid; place-items: center; font-size: 26px; font-weight: 700; }
+      .empty b { display: block; font-size: 17px; }
+      .empty p { margin: 4px auto 16px; color: #6e7781; font-size: 14px; max-width: 300px; }
+      .veil { position: fixed; inset: 0; background: rgb(31 35 40 / 0.35); display: grid; place-items: center; padding: 20px; z-index: 5; }
+      .dialog { width: 100%; max-width: 380px; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.18); }
+      .dialog h2 { margin: 0; font-size: 19px; }
+      .dialog .sub { margin-bottom: 16px; }
+      .field { display: block; font-size: 13px; font-weight: 600; color: #57606a; margin-bottom: 12px; }
+      .input { margin-top: 5px; padding: 9px 12px; border: 1.5px solid #d9480f; border-radius: 8px; font-weight: 400; font-size: 14px; color: #1f2328; box-shadow: 0 0 0 3px #fff0e8; }
+      .input.plain { border-color: #d0d7de; box-shadow: none; display: flex; justify-content: space-between; }
+      .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+      .dialog .left { margin-right: auto; align-self: center; color: #6e7781; font-size: 13px; }
+      @media (max-width: 620px) {
+        nav { display: none; }
+        .wrap { padding: 22px 16px 150px; }
+        .role { display: none; }
+      }
+      /* The design's own switcher: styled apart from pagekiln, never part of it. */
+      #states { position: fixed; right: 12px; bottom: 12px; width: 372px; max-width: calc(100% - 24px); z-index: 10; border: 1px dashed #4a5160; border-radius: 10px; background: #1f232b; padding: 6px; font-size: 12px; color: #8a909b; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+      #states .head { padding: 2px 6px 4px; font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; color: #b5bac3; }
+      #states .row { display: flex; flex-wrap: wrap; gap: 4px; }
+      #states button { height: 24px; border: 0; border-radius: 6px; background: none; color: #8a909b; font: 12px system-ui, sans-serif; padding: 0 8px; cursor: pointer; }
+      #states button[aria-pressed='true'] { background: #2f3542; color: #e8e9ec; }
+      #states p { margin: 4px 8px 2px; line-height: 16px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="mark"></span><b>pagekiln</b><span class="grow"></span>
+      <span class="pill">Pro</span>
+      <span class="who"><span class="avatar">A</span>Ana</span>
+    </header>
+    <div class="wrap">
+      <nav>
+        <div class="label">Settings</div>
+        <span>Profile</span>
+        <span>Billing</span>
+        <span class="on">Seats</span>
+        <span>Notifications</span>
+      </nav>
+      <main id="app"></main>
+    </div>
+    <div id="states" role="group" aria-label="Design · states">
+      <div class="head">Design · states</div>
+      <div class="row" id="state-buttons"></div>
+      <p id="state-hint"></p>
+    </div>
+    <script>
+      const PEOPLE = [
+        { name: 'Ana Ruiz', email: 'ana@inkwell.example', role: 'Owner', tag: 'You' },
+        { name: 'Theo Marsh', email: 'theo@inkwell.example', role: 'Editor' },
+        { name: 'Priya Nand', email: 'priya@inkwell.example', role: 'Editor' },
+        { name: 'Jonas Feld', email: 'jonas@inkwell.example', role: 'Viewer' },
+        { name: 'Lena Okafor', email: 'lena@inkwell.example', role: 'Editor' },
+      ]
+      const SEATS = 5
+      const STATES = [
+        { key: 'seats', label: 'Seats', hint: 'Four of five seats used, with room to invite one more.' },
+        { key: 'inviting', label: 'Inviting', hint: 'Invite open, an address typed in.' },
+        { key: 'limit', label: 'Seat limit reached', hint: 'Every seat taken: inviting is off.' },
+        { key: 'empty', label: 'No one yet', hint: 'Only the owner, before anyone is invited.' },
+      ]
+      const params = new URLSearchParams(location.search)
+      let state = STATES.some((s) => s.key === params.get('state')) ? params.get('state') : 'seats'
+      // The design's version: 2 once the agent has made the limit warning red with a Buy seats button.
+      let version = Number(params.get('v')) === 2 ? 2 : 1
+
+      const initials = (name) => name.split(' ').map((w) => w[0]).join('')
+      const person = (p) => `<div class="person"><span class="avatar">${initials(p.name)}</span>
+        <span class="name"><div>${p.name}</div><small>${p.email}</small></span>
+        ${p.tag ? `<span class="tag ${p.pending ? 'pending' : ''}">${p.tag}</span>` : ''}<span class="role">${p.role}</span></div>`
+
+      function render() {
+        const people = state === 'empty' ? PEOPLE.slice(0, 1) : state === 'limit' ? PEOPLE : PEOPLE.slice(0, 4)
+        const used = people.length
+        const full = used >= SEATS
+        const bar = Array.from({ length: SEATS }, (_, i) => `<i class="${i < used ? 'on' : ''}"></i>`).join('')
+        const notice = !full
+          ? ''
+          : version === 2
+            ? `<div class="notice red" data-version="2"><span class="icon">!</span><p><b>All 5 seats are in use.</b> Buy more to invite someone new.</p><button type="button">Buy seats</button></div>`
+            : `<div class="notice amber"><span class="icon">!</span><p><b>All 5 seats are in use.</b> Remove someone to invite someone new.</p></div>`
+        const list = state === 'empty'
+          ? `<div class="card members"><div class="head"><span>Members</span><span>Role</span></div>${person(people[0])}
+              <div class="empty"><div class="circle">+</div><b>No one else yet</b><p>Invite your first teammate and write together.</p><button type="button" class="primary">Invite people</button></div></div>`
+          : `<div class="card members"><div class="head"><span>Members</span><span>Role</span></div>${people.map(person).join('')}</div>`
+        document.getElementById('app').innerHTML = `
+          <div class="top"><div class="grow"><h1>Seats</h1><p class="sub">Everyone on the Inkwell team writes with Pro.</p></div>
+            <button type="button" class="primary" ${full ? 'disabled' : ''}>Invite</button></div>
+          <div class="card meter"><div class="row"><b>${used} of ${SEATS} seats used</b><small>$12 a seat each month</small></div><div class="bar ${full ? 'full' : ''} ${version === 2 ? 'v2' : ''}">${bar}</div></div>
+          ${notice}${list}
+          ${state === 'inviting'
+            ? `<div class="veil"><div class="dialog"><h2>Invite to Inkwell</h2><p class="sub">They join on the team's Pro plan.</p>
+                <label class="field">Email<div class="input">mia@inkwell.example</div></label>
+                <label class="field">Role<div class="input plain"><span>Editor</span><span>▾</span></div></label>
+                <div class="actions"><span class="left">Uses the last seat</span><button type="button" class="ghost">Cancel</button><button type="button" class="primary">Send invite</button></div></div></div>`
+            : ''}`
+        document.getElementById('state-buttons').innerHTML = STATES.map((s) => `<button type="button" data-k="${s.key}" aria-pressed="${s.key === state}">${s.label}</button>`).join('')
+        document.getElementById('state-hint').textContent = STATES.find((s) => s.key === state).hint
+        if (window.parent !== window) window.parent.postMessage({ type: 'runcastle-design-report', state, tweaks: {} }, '*')
+      }
+
+      document.getElementById('state-buttons').addEventListener('click', (e) => {
+        const k = e.target.closest('button')?.dataset.k
+        if (!k) return
+        state = k
+        const url = new URL(location.href)
+        url.searchParams.set('state', k)
+        history.replaceState(null, '', url)
+        render()
+      })
+      // A design page is a dead end: links and buttons in pagekiln itself do nothing.
+      document.addEventListener('click', (e) => { if (e.target.closest('a[href]')) e.preventDefault() }, true)
+      // The dev server's hot update, as the filming page sends it: the new version, drawn in place.
+      window.addEventListener('message', (e) => {
+        if (e.data?.type !== 'clip-hot-update') return
+        version = e.data.version
+        render()
+      })
+      render()
+    </script>
+  </body>
+</html>

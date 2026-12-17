@@ -360,7 +360,7 @@ function FeaturePage({
         chat={<ChatColumn key={moment.key} moment={moment} goNew={() => setMoment('new')} notices={notices} />}
         panel={
           open && (
-            <FeaturePanel view="work" views={['work', 'design']} label={(v) => PANEL_VIEW_LABEL[v]} onSwitch={noop} onCollapse={() => setOpen(false)} onClose={() => setOpen(false)}>
+            <FeaturePanel view="work" views={['work', 'design']} label={(v) => PANEL_VIEW_LABEL[v]} onSwitch={noop}>
               <div className="px-6 py-6">
                 <DimLine>The panel, unchanged: tickets, design, drive.</DimLine>
               </div>
@@ -368,7 +368,6 @@ function FeaturePage({
           )
         }
         share={0.5}
-        collapsed={false}
         onResize={noop}
         onToggleFull={noop}
       />

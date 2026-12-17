@@ -20,7 +20,7 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicsFrom, isNewChat, isRouting } from '../lib/feature-ui/epics'
+import { epicInView, epicsFrom, isNewChat, isParked, isRouting } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
@@ -45,6 +45,7 @@ import {
   DriveCard,
   FeatureDriveSlot,
   SidebarBackdrop,
+  SidebarBacklogRow,
   SidebarHead,
   SidebarStatusLine,
   SidebarThreadRow,
@@ -72,11 +73,16 @@ export interface SidebarProps {
   /** "All N epics": the page every epic lives on. */
   onOpenConversations?: () => void
   /**
-   * The All features page (epics-hold-their-own-work decisions 2, 5): its row
-   * opens it on Backlog; an epic's "3 shipped" on Shipped and its "N more in All
-   * features" on Backlog, each narrowed to that epic.
+   * The All features page (epics-hold-their-own-work decisions 2, 5): the
+   * Backlog row opens it on Backlog, the "Quick features" heading on Shipped
+   * (a-backlog-you-can-see decision 3); an epic's "3 shipped" on Shipped and its
+   * "N more in All features" on Backlog, each narrowed to that epic.
    */
   onOpenAllFeatures?: (page?: { shelf?: FeatureShelf; epicId?: string }) => void
+  /** The shelf All features is open on: the Backlog row lights on Backlog, the "Quick features" heading on the others. */
+  allFeaturesShelf?: FeatureShelf | null
+  /** The epic All features is narrowed to: it stays listed while that page is open. */
+  allFeaturesEpicId?: string | null
   /** Open note capture — the discoverable half of ⌘/Ctrl+J. */
   onOpenNote?: () => void
   onOpenCmdk?: () => void
@@ -118,8 +124,8 @@ function groupByFeature<W extends { featureId: string | null }>(workers: readonl
  *   nested under it, each holding its parked drafts and its shipped count
  *   (epics-hold-their-own-work), then "All N epics", then "Quick features" — on
  *   every page and on the phone;
- * - the "All features" row, where the Backlog, Shipped and Archived shelves
- *   were: it opens the page that lists them;
+ * - the Backlog row with how many features are parked, pinned under the
+ *   scrolling list (a-backlog-you-can-see decision 2);
  * - foot — live drives as cards, then the icon-only status line.
  *
  * Every feature row is two lines; its menu is a hover "…" or a right-click.
@@ -139,13 +145,15 @@ export function Sidebar(props: SidebarProps) {
     onOpenChat,
     onOpenConversations,
     onOpenAllFeatures,
+    allFeaturesShelf = null,
+    allFeaturesEpicId = null,
     onOpenNote,
     onOpenCmdk,
     onOpenWorkerChat,
   } = props
   const utils = trpc.useUtils()
   const toast = useToast()
-  // On a phone this is the list (phone decision 1): no search, no foot, no hover controls.
+  // On a phone this is the list (phone decision 1), with a head of its own: no foot, no hover controls.
   const phone = useIsPhone()
 
   const poll = useLivePoll()
@@ -200,11 +208,24 @@ export function Sidebar(props: SidebarProps) {
   // caught up with), grouped with the features each cut.
   const chats = withStandIns(threadList ?? [], projectThreads?.threads.filter((t) => t.role === 'project') ?? [])
   const currentChat = projectThreads?.current ?? null
+  // The phone's list (phone decision 1): only shown with nothing open, so no
+  // row is current, and a row is the whole door — no hover menu, no threads,
+  // no nested workers (workers-nest-under-their-feature decision 8).
+  const currentFeature = !phone && view === 'feature' ? selectedFeatureId : null
+  const inView = epicInView(
+    {
+      chat: currentChat,
+      feature: features.find((f) => f.id === currentFeature),
+      narrowedTo: view === 'features' ? allFeaturesEpicId : null,
+    },
+    chats,
+    features,
+  )
   const now = Date.now()
   // A chat nobody has sent anything in is no epic yet (epics-that-look-alive
   // decision 5): the dotted slot shows it open, and its card comes with its first message.
   const shown = (t: ThreadEntry) =>
-    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: currentChat, features, now, drafted: hasDraft })
+    t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: inView, features, now, drafted: hasDraft })
   const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isNewChat(t, features))
   // A New chat still routing is no epic yet: the newest takes the Ask box's face (new-work-finds-its-own-home decisions 14, 15).
   // In front, it is still the New screen, so the Ask box steps out as it does there.
@@ -239,10 +260,6 @@ export function Sidebar(props: SidebarProps) {
     }))
   }
 
-  // The phone's list (phone decision 1): only shown with nothing open, so no
-  // row is current, and a row is the whole door — no hover menu, no threads,
-  // no nested workers (workers-nest-under-their-feature decision 8).
-  const currentFeature = !phone && view === 'feature' ? selectedFeatureId : null
   const isOpen = (f: FeatureListItem) => f.id === currentFeature
   // A feature row opens its lead (decisions 1, 7); the open one's brings its
   // lead back to the front. A row that needs you opens the exact chat its
@@ -358,7 +375,7 @@ export function Sidebar(props: SidebarProps) {
       <SidebarBackdrop />
       {phone ? (
         <>
-          <PhoneListHead nav={nav} {...(onOpenNote ? { onOpenNote } : {})} />
+          <PhoneListHead nav={nav} onOpenSearch={() => onOpenCmdk?.()} {...(onOpenNote ? { onOpenNote } : {})} />
           <ComputerUnreachable failed={list.isError} readAt={list.dataUpdatedAt} />
         </>
       ) : (
@@ -403,8 +420,8 @@ export function Sidebar(props: SidebarProps) {
               onOpenEpic={openEpic}
               onSelectFeature={selectFeature}
               onAllEpics={allConversations ?? onSelectProject}
-              {...(onOpenAllFeatures ? { onAllFeatures: () => onOpenAllFeatures() } : {})}
-              allFeaturesCurrent={view === 'features'}
+              {...(onOpenAllFeatures ? { onAllFeatures: () => onOpenAllFeatures({ shelf: 'shipped' }) } : {})}
+              allFeaturesCurrent={view === 'features' && allFeaturesShelf !== 'backlog'}
               featureActions={featureActions}
               workersFor={workersFor}
               newWorkerFor={newWorkerFor}
@@ -429,8 +446,17 @@ export function Sidebar(props: SidebarProps) {
           )}
         </div>
 
+      {onOpenAllFeatures && (
+        <SidebarBacklogRow
+          count={features.filter(isParked).length}
+          current={view === 'features' && allFeaturesShelf === 'backlog'}
+          onOpen={() => onOpenAllFeatures({ shelf: 'backlog' })}
+        />
+      )}
+
       {/* Every waiting question's way in, with the foot's cards: it stays put while the list scrolls. */}
       {questionsCard && <div className="shrink-0 pt-2">{questionsCard}</div>}
+
       {phone ? <PhoneNotificationsRow projectId={projectId} /> : <SidebarFoot {...props} />}
 
       {deleteDialog}

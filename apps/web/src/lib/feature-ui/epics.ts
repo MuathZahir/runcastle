@@ -182,6 +182,40 @@ export function epicNameOf(f: Pick<FeatureListItem, 'chatId'>, chats: readonly T
 }
 
 /**
+ * Which epic each parked feature is filed under (a-backlog-you-can-see decision
+ * 1): the epic it belongs to, else the one it came from. The second is only a
+ * note: the feature starts off main and is on no epic's card. Null when neither
+ * is an epic the chat list holds.
+ */
+export function backlogEpics(
+  chats: readonly ThreadEntry[],
+  features: readonly Pick<FeatureListItem, 'chatId'>[],
+): (f: Pick<FeatureListItem, 'chatId' | 'startedInThreadId'>) => ThreadEntry | null {
+  const projectChats = new Map(chats.filter((t) => t.role === 'project').map((t) => [t.id, t]))
+  return (f) => {
+    if (f.chatId) return projectChats.get(f.chatId) ?? null
+    const from = f.startedInThreadId ? projectChats.get(f.startedInThreadId) : undefined
+    return from && !isNewChat(from, features) ? from : null
+  }
+}
+
+/**
+ * The epic you are in (a-backlog-you-can-see decision 7), which the sidebar
+ * keeps listed even when it is at rest or completed: the chat in front, else the
+ * open feature's epic (a parked one's as the backlog files it), else the one All
+ * features is narrowed to.
+ */
+export function epicInView(
+  { chat, feature, narrowedTo }: { chat: string | null; feature: FeatureListItem | undefined; narrowedTo: string | null },
+  chats: readonly ThreadEntry[],
+  features: readonly FeatureListItem[],
+): string | null {
+  if (chat) return chat
+  if (!feature) return narrowedTo
+  return isParked(feature) ? (backlogEpics(chats, features)(feature)?.id ?? null) : (feature.chatId ?? null)
+}
+
+/**
  * The epic branch a feature merges into (an-epic-has-its-own-branch decision 2):
  * its base, when that is its origin epic's own branch; null for a lone feature
  * or one started before its epic had a branch (it merges into main).

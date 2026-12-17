@@ -262,7 +262,7 @@ function loggedEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEn
     lastHumanAt: lastHumanAt(events),
     runtime: row.runtime ?? DEFAULT_RUNTIME,
     ...limitOf(ctx, row.id),
-    ...epicLookOf(row),
+    ...epicLookOf(ctx, row),
   }
 }
 
@@ -447,15 +447,20 @@ function turnRuns(ctx: AppCtx, threadId: string): boolean {
  * than its dismissal, on an open epic.
  */
 export function epicLookOf(
+  ctx: AppCtx,
   row: SessionRow,
-): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt' | 'archivedAt' | 'epicBranch'> {
+): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt' | 'closeOfferSeen' | 'archivedAt' | 'epicBranch'> {
   if (row.kind !== 'project') return {}
+  const offer = closeOfferStands(row)
+  const seenAt = offer ? seenAtOf(ctx, row.id) : null
   return {
     ...(row.epicColor ? { color: row.epicColor } : {}),
     ...(row.epicIcon ? { icon: row.epicIcon } : {}),
     ...(row.epicIconByHuman ? { iconByHuman: true } : {}),
     ...(row.closedAt !== undefined ? { closedAt: row.closedAt } : {}),
-    ...(closeOfferStands(row) ? { closeOfferedAt: row.closeOfferedAt } : {}),
+    ...(offer ? { closeOfferedAt: row.closeOfferedAt } : {}),
+    // a-green-dot-when-work-is-done decision 3: opened since the offer, its green done mark dims.
+    ...(seenAt !== null && row.closeOfferedAt !== undefined && seenAt >= row.closeOfferedAt ? { closeOfferSeen: true } : {}),
     // an-epic-has-its-own-branch decisions 1, 9: its branch, and its Archived state.
     ...(row.archivedAt !== undefined ? { archivedAt: row.archivedAt } : {}),
     ...(row.epicBranch ? { epicBranch: row.epicBranch } : {}),
@@ -491,7 +496,7 @@ function freshEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEnt
     updatedAt: row.createdAt ?? 0,
     runtime: row.runtime ?? DEFAULT_RUNTIME,
     ...limitOf(ctx, row.id),
-    ...epicLookOf(row),
+    ...epicLookOf(ctx, row),
   }
 }
 
@@ -515,7 +520,7 @@ function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): Thre
     runtime: row.runtime ?? DEFAULT_RUNTIME,
     readOnlyTranscript: true,
     ...limitOf(ctx, row.id),
-    ...epicLookOf(row),
+    ...epicLookOf(ctx, row),
   }
 }
 

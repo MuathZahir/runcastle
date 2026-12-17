@@ -23,8 +23,8 @@ export type ListedWorker = RouterOutputs['worker']['list'][number]
 
 const need = (why: string, threadId: string, ago: number): Need => ({ why, since: now - ago, threadId, by: 'agent' })
 
-/** The moment Entry tags is at: the agent says what it builds, its workers build, the review is in. */
-export type TagsStage = 'plan' | 'workers' | 'review'
+/** The moment Entry tags is at: its design waits, the agent says what it builds, its workers build, the review is in. */
+export type TagsStage = 'design' | 'plan' | 'workers' | 'review'
 
 // ---------------------------------------------------------------------------
 // Entry tags — the feature every feature shot opens.
@@ -32,6 +32,10 @@ export type TagsStage = 'plan' | 'workers' | 'review'
 export const TAGS = { id: 'feat_tags', slug: 'entry-tags', title: 'Entry tags' }
 const TAGS_LEAD = 'tags_main'
 const READY = need('Ready to test · Tag an entry and filter the feed by it', TAGS_LEAD, 8 * MIN)
+const DESIGN_WAIT = need('Approve the tags design', TAGS_LEAD, 3 * MIN)
+
+/** Entry tags' need at `stage`: its design waits, or its result does. */
+const tagsNeed = (stage: TagsStage | null): Need | null => (stage === 'design' ? DESIGN_WAIT : stage === 'review' || stage === null ? READY : null)
 
 export function tagsFull(stage: TagsStage): Full {
   return {
@@ -50,8 +54,8 @@ export function tagsFull(stage: TagsStage): Full {
     dependsOn: [],
     blocks: [],
     upNextProblem: null,
-    working: stage !== 'review',
-    need: stage === 'review' ? READY : null,
+    working: stage === 'plan' || stage === 'workers',
+    need: tagsNeed(stage),
     limitUntil: null,
   } as unknown as Full
 }
@@ -106,12 +110,18 @@ export const TAGS_PACKAGE: ReviewPackage = {
     'Tagging an entry works from the entry itself, and typing a tag suggests the ones already in use. The feed filters by one tag or several, and the filter survives a reload. Both checks (unit tests, typecheck) passed on this build.',
   commitsSince: 0,
   hasWalkthrough: true,
+  decidedWithoutYou: [
+    { n: 3, title: 'Suggestions come from tags you already used' },
+    { n: 4, title: 'A tag is one word, lower case' },
+    { n: 5, title: 'Several tags narrow the feed (AND, not OR)' },
+  ],
   groups: [
     {
       id: 'g1',
       name: 'Tagging an entry',
+      file: '.runcastle/scenarios/tag-an-entry.ts',
+      check: 'Type a few letters: the tags you already use come up first.',
       shots: [
-        shot('An entry before tagging', picture('shiplog', [{ mood: 'win' }, { mood: 'grind' }, { mood: 'block' }])),
         shot('Typing a tag suggests the ones already in use', picture('shiplog', [{ mood: 'win', tags: ['re'] }, { mood: 'grind' }, { mood: 'block' }], SUGGEST)),
         shot('The tag shows as a chip on the entry', picture('shiplog', TAGGED)),
       ],
@@ -120,15 +130,18 @@ export const TAGS_PACKAGE: ReviewPackage = {
     {
       id: 'g2',
       name: 'Filtering the feed',
+      file: '.runcastle/scenarios/filter-by-tags.ts',
+      check: 'Pick two tags, then reload: the feed stays narrowed.',
       shots: [
         shot('The feed filtered to #release', picture('#release', [{ mood: 'win', tags: ['release', 'export'] }, { mood: 'win', tags: ['release'] }])),
-        shot('Two tags at once narrow the feed', picture('#release #export', [{ mood: 'win', tags: ['release', 'export'] }])),
       ],
       calls: [],
     },
     {
       id: 'g3',
-      name: 'Other checks',
+      name: 'A tag with spaces',
+      file: '.runcastle/scenarios/tag-with-spaces.ts',
+      check: 'Type two words as one tag: it is refused, with a line saying why.',
       shots: [shot('A tag with spaces is refused, with a line saying why', picture('shiplog', TAGGED))],
       calls: [],
     },
@@ -149,16 +162,9 @@ function f(id: string, title: string, over: Partial<FeatureListItem>, ago: numbe
 
 /** Every feature of the project, with Entry tags at `stage` (none open: the orchestrator's shots). */
 export function features(stage: TagsStage | null): FeatureListItem[] {
-  const tags: Partial<FeatureListItem> =
-    stage === 'review'
-      ? { need: READY }
-      : stage === 'workers'
-        ? { working: true, workersWorking: 2 }
-        : stage === 'plan'
-          ? { working: true }
-          : { need: READY }
+  const tags: Partial<FeatureListItem> = stage === 'plan' || stage === 'workers' ? { working: true } : { need: tagsNeed(stage) }
   return [
-    f(RT.id, RT.title, { working: true, workersWorking: 2, workerProgress: { counted: 5, landed: 2 } }, 3 * MIN),
+    f(RT.id, RT.title, { working: true, workerProgress: { counted: 5, landed: 2 } }, 3 * MIN),
     f('feat_empty', 'Clarify the empty entry error', { need: need('Block an empty entry, or warn?', 'empty_main', 12 * MIN) }, 12 * MIN),
     f(TAGS.id, TAGS.title, { ...tags, involvement: 'designsAndResult' }, 2 * MIN),
     f('feat_digest', 'Weekly digest email', { working: true }, 26 * MIN),
@@ -204,7 +210,7 @@ const FILTER = { id: 'worker_filter', label: 'Tag filter', purpose: 'Filter the 
 /** Every worker of the project, Entry tags' at `stage`. */
 export function workers(stage: TagsStage | null): ListedWorker[] {
   const tags =
-    stage === 'plan'
+    stage === 'plan' || stage === 'design'
       ? []
       : [CHIPS, FILTER].map((w, i) => worker(TAGS.id, w.id, w.label, w.purpose, stage === 'workers' ? 'working' : 'landed', w.model, (16 - i) * MIN))
   return [
@@ -291,6 +297,7 @@ const PLAN_TEXT = [
 
 /** Entry tags' lead chat, up to `stage`. */
 export function tagsLog(stage: TagsStage): Ev[] {
+  if (stage === 'design') return designLog()
   // At the plan moment the turn is a few minutes old, not half an hour.
   const now = stage === 'plan' ? Date.now() + 28 * MIN - 2 * MIN : Date.now()
   const plan: Ev[] = [
@@ -334,10 +341,67 @@ export function tagsLog(stage: TagsStage): Ev[] {
   ]
 }
 
+/** The design the lead shows before it builds: shiplog's feed with tags, its states on a switcher inside the page. */
+export const TAGS_DESIGN = { id: 'design_feed', title: 'Tags on the feed', path: '/preview/tags.html' }
+
+export const tagsDesigns = (state: 'waiting' | 'approved' = 'waiting') => [
+  {
+    ...TAGS_DESIGN,
+    state,
+    ...(state === 'approved' ? { approvedBy: 'human' as const } : {}),
+    isNew: false,
+    shownAt: now - 3 * MIN,
+    report: { state: 'feed', tweaks: {} },
+  },
+]
+
+/** Entry tags' lead chat while its design waits: read, drew it, showed it. `ago` moves it all earlier. */
+function designLog(ago = 0): Ev[] {
+  const now = Date.now() - ago
+  return [
+    ev(now - 14 * MIN, { type: 'prompt', id: 'td1', source: 'human', text: 'Let me tag entries and filter the feed by one or more tags.' }),
+    ev(now - 14 * MIN, { type: 'turn_started' }),
+    tool(now - 13 * MIN, 'td2', 'read', 'docs/features/entry-tags/brief.md'),
+    tool(now - 13 * MIN, 'td3', 'read', 'src/components/EntryCard.tsx'),
+    tool(now - 12 * MIN, 'td4', 'read', 'src/components/Feed.tsx'),
+    tool(now - 7 * MIN, 'td5', 'edit', 'preview/tags.html'),
+    tool(now - 4 * MIN, 'td6', 'other', 'show_design Tags on the feed'),
+    ev(now - 3 * MIN, { type: 'design_shown', designId: TAGS_DESIGN.id, featureId: TAGS.id }),
+    ev(now - 3 * MIN, {
+      type: 'agent_text',
+      messageId: 'td7',
+      text: [
+        'Before I build, here is how tags look on the feed. The switcher in the corner walks its four states: the feed, adding a tag, a filtered feed, and a filter with no matches.',
+        '',
+        'Approve it and I start building, or tell me what to change.',
+      ].join('\n'),
+    }),
+    ev(now - 3 * MIN, { type: 'turn_ended', reason: 'end_turn' }),
+  ]
+}
+
+/**
+ * The involve picture's chat: the design approved, then the plan, the turn
+ * running. Long enough that the plan sits low in the chat, clear of the menu.
+ */
+export function involveLog(): Ev[] {
+  const shown = designLog(10 * MIN)
+  return [
+    ...shown,
+    ev(now - 6 * MIN, { type: 'prompt', id: 'ti1', source: 'human', text: 'Approved. Go ahead.' }),
+    ev(now - 6 * MIN, { type: 'turn_started' }),
+    tool(now - 6 * MIN, 'ti2', 'read', 'src/db/schema.ts'),
+    tool(now - 5 * MIN, 'ti3', 'search', 'entries feed filter'),
+    ev(now - 5 * MIN, { type: 'agent_text', messageId: 'ti4', text: PLAN_TEXT }),
+    tool(now - 4 * MIN, 'ti5', 'edit', 'src/db/schema.ts'),
+    tool(now - 3 * MIN, 'ti6', 'edit', 'src/db/tags.ts'),
+  ]
+}
+
 export function featureChats(stage: TagsStage): Record<string, ThreadEntry[]> {
   return {
     [TAGS.id]: [
-      chat(TAGS_LEAD, 'Tags on entries', stage === 'review' ? 8 * MIN : 2 * MIN, stage === 'plan' ? 'working' : 'idle', 'main', stage === 'review' ? READY : null),
+      chat(TAGS_LEAD, 'Tags on entries', stage === 'review' ? 8 * MIN : 2 * MIN, stage === 'plan' ? 'working' : 'idle', 'main', tagsNeed(stage)),
     ],
   }
 }
@@ -370,3 +434,93 @@ export const DRIVE_NOTE: ProjectNote = note('n0', '"Log it" stays enabled with a
 })
 
 export const DRIVE_STARTED_AT = now - 9 * MIN
+
+// ---------------------------------------------------------------------------
+// Evening reminder — the questions picture: its lead works and asks as it goes.
+
+export const REMIND = { id: 'feat_remind', slug: 'evening-reminder', title: 'Evening reminder' }
+const REMIND_LEAD = 'remind_main'
+/** Two of its three questions still open; quiet, as a pushed question's need is while the agent works. */
+const QUESTIONS: Need = { why: '2 questions', since: now - 1 * MIN, threadId: REMIND_LEAD, by: 'agent', quiet: true }
+
+export function remindFull(): Full {
+  return {
+    ...tagsFull('plan'),
+    feature: {
+      ...listItem({ id: REMIND.id, slug: REMIND.slug, status: 'active', lastActivityAt: now - 1 * MIN, involvement: 'everything' }),
+      title: REMIND.title,
+      oneLiner: 'Remind me in the evening when I have not logged anything that day.',
+      branch: `feature/${REMIND.slug}`,
+      createdAt: now - 40 * MIN,
+    },
+    working: true,
+    need: QUESTIONS,
+  } as unknown as Full
+}
+
+/** The project's features with Evening reminder first, waiting on two questions while it works. */
+export function remindFeatures(): FeatureListItem[] {
+  return [f(REMIND.id, REMIND.title, { working: true, need: QUESTIONS, involvement: 'everything' }, 1 * MIN), ...features('workers')]
+}
+
+export const remindChats = (): Record<string, ThreadEntry[]> => ({
+  [REMIND.id]: [chat(REMIND_LEAD, 'Evening reminder', 1 * MIN, 'working', 'main', QUESTIONS)],
+})
+
+/** Its lead's chat: three questions pushed between its work, the first answered, a file being edited now. */
+export function remindLog(): Ev[] {
+  const t = now - 9 * MIN
+  return [
+    ev(t, { type: 'prompt', id: 'rp1', source: 'human', text: 'Remind me in the evening if I haven’t logged anything that day.' }),
+    ev(t, { type: 'turn_started' }),
+    ev(t + 0.2 * MIN, { type: 'agent_text', messageId: 'rm1', text: 'I’ll read how entries and settings work, and ask as questions come up.' }),
+    tool(t + 0.5 * MIN, 'rt1', 'read', 'docs/features/evening-reminder/brief.md'),
+    tool(t + 0.8 * MIN, 'rt2', 'read', 'src/settings/store.ts'),
+    tool(t + 1 * MIN, 'rt3', 'read', 'src/db/schema.ts'),
+    ev(t + 1.5 * MIN, {
+      type: 'question_pushed',
+      id: 'q_time',
+      title: 'Reminder time',
+      question: 'When should the reminder go out?',
+      context: 'Most entries are logged between 5 and 7 PM, so a reminder before then would nag.',
+      pick: { answer: '8 PM local time' },
+      options: [{ label: '8 PM local time' }, { label: '9 PM local time' }, { label: 'A time I pick in settings' }],
+    }),
+    tool(t + 2 * MIN, 'rt4', 'search', 'notification permission'),
+    ev(t + 2.5 * MIN, {
+      type: 'question_pushed',
+      id: 'q_channel',
+      title: 'How it reaches you',
+      question: 'How should the reminder reach you?',
+      context:
+        'shiplog has **no accounts and no email** today. A browser notification needs one permission prompt and nothing else.\n\nEmail needs an address field and a mail service, about a day more work.',
+      pick: { answer: 'Browser notification' },
+      options: [
+        { label: 'Browser notification', description: 'One permission prompt, no setup' },
+        { label: 'Email', description: 'Adds an address field and a mail service' },
+        { label: 'Both', description: 'Notification first, email as a fallback' },
+      ],
+    }),
+    ev(t + 3 * MIN, {
+      type: 'question_pushed',
+      id: 'q_weekend',
+      title: 'Weekends',
+      question: 'Should it remind you on weekends too?',
+      context: 'A streak counts every day, weekends included.',
+      pick: { answer: 'Yes, every day' },
+      options: [{ label: 'Yes, every day' }, { label: 'Weekdays only' }],
+    }),
+    ev(t + 5 * MIN, { type: 'question_answered', id: 'q_time', answer: { kind: 'option', label: '8 PM local time' } }),
+    ev(t + 5 * MIN, {
+      type: 'prompt',
+      id: 'rp2',
+      source: 'human',
+      text: 'Answer to your question q_time ("Reminder time"): 8 PM local time.',
+      display: { question: { id: 'q_time' } },
+    }),
+    tool(t + 6 * MIN, 'rt5', 'edit', 'src/db/schema.ts'),
+    tool(t + 7 * MIN, 'rt6', 'execute', 'bun test src/db'),
+    ev(t + 7.5 * MIN, { type: 'agent_text', messageId: 'rm2', text: '8 PM it is. The schedule is in; now the check for "nothing logged today".' }),
+    ev(t + 8 * MIN, { type: 'tool', call: { id: 'rt7', kind: 'edit', title: 'src/reminders/schedule.ts', status: 'in_progress' } }),
+  ]
+}

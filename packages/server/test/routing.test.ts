@@ -527,15 +527,35 @@ describe('a quick feature an epic’s agent or a lead creates (an-epic-s-agent-c
     expect(epicParked(ctx, epic.id).map((p) => p.slug)).toEqual([kept.slug])
   })
 
-  it('parked by a lead: joins no epic, and the epic is not told', async () => {
+  it('parked by a lead: joins no epic and the epic is not told, but it remembers where it came from (a-backlog-you-can-see)', async () => {
     const epic = epicChat('Payments')
     const feature = seedFeature(ctx, project.id, { slug: 'refunds', title: 'Refunds', chatId: epic.id })
     const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: repoPath })
 
     const out = await toolCreateFeature(ctx, lead, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
 
-    expect(getFeatureRow(ctx, out.id).chatId).toBeNull()
+    expect(getFeatureRow(ctx, out.id)).toMatchObject({ chatId: null, startedInThreadId: epic.id })
     expect(promptsOf(epic.id).filter((p) => p.source === 'runcastle')).toEqual([])
+    expect(epicParked(ctx, epic.id)).toEqual([])
+  })
+
+  it('parked by the lead of a feature with no epic: takes the epic that one remembers, quick or not', async () => {
+    const epic = epicChat('Payments')
+    const source = seedFeature(ctx, project.id, { slug: 'dark-mode', startedInThreadId: epic.id })
+    const lead = createSessionRow(ctx, { featureId: source.id, kind: 'chat', worktreePath: repoPath })
+    for (const quick of [true, undefined]) {
+      const out = await toolCreateFeature(ctx, lead, { title: 'Contrast', oneLiner: 'c', draft: true, ...(quick ? { quick } : {}) })
+      expect(getFeatureRow(ctx, out.id)).toMatchObject({ chatId: null, startedInThreadId: epic.id })
+    }
+  })
+
+  it('parked by the lead of a feature that only came from a New chat, or from nowhere: remembers nothing', async () => {
+    for (const from of [projectChat().id, null]) {
+      const source = seedFeature(ctx, project.id, { slug: `lone-${from}`, startedInThreadId: from })
+      const lead = createSessionRow(ctx, { featureId: source.id, kind: 'chat', worktreePath: repoPath })
+      const out = await toolCreateFeature(ctx, lead, { title: 'Contrast', oneLiner: 'c', draft: true, quick: true })
+      expect(getFeatureRow(ctx, out.id)).toMatchObject({ chatId: null, startedInThreadId: null })
+    }
   })
 
   it('refuses a base branch, so a quick feature is never cut from an epic’s', async () => {
@@ -560,12 +580,12 @@ describe('a quick feature an epic’s agent or a lead creates (an-epic-s-agent-c
     ).rejects.toThrow(/cannot wait on `refunds`/)
   })
 
-  it('is not the epic’s to start: the refusal sends the human to its page, not to take_feature', async () => {
+  it('is not the epic’s to start: the refusal sends the human to its page, or takes it first when they asked', async () => {
     const epic = epicChat('Payments')
     const out = await toolCreateFeature(ctx, epic, { title: 'Dark mode', oneLiner: 'dark', draft: true, quick: true })
     const verdict = mayAct(ctx, epic.id, getFeatureRow(ctx, out.id), 'start')
-    expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining('is a quick feature you made') })
-    expect(verdict.ok ? '' : verdict.reason).not.toContain('take_feature')
+    expect(verdict).toMatchObject({ ok: false, reason: expect.stringContaining('is a quick feature that came from this epic') })
+    expect(verdict.ok ? '' : verdict.reason).toContain('If the human asked you to run it, take it first with take_feature')
   })
 
   it('is offered to an epic’s agent and to a lead', async () => {

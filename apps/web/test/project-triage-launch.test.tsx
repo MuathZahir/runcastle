@@ -161,7 +161,7 @@ describe('the project workspace', () => {
     expect(panel()).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show the panel (1)' }))
     expect(within(panel()!).getAllByRole('region', { name: 'Notes' }).length).toBeGreaterThan(0)
-    fireEvent.click(screen.getByRole('button', { name: 'Hide the panel (1)' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Hide the panel' }))
     expect(panel()).toBeNull()
   })
 

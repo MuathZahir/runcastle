@@ -32,6 +32,7 @@ import { mountWebAppIfBuilt } from './routes/web'
 import { detachCopyOnce, isDatabaseCopy } from './services/database-copy'
 import { watchPullRequests } from './services/pull-request'
 import { maskStoredCommandTextOnce } from './services/command-text-upgrade'
+import { findEpicOriginsOnce } from './services/epic-origins'
 import { designServerStatus } from './services/design'
 import { sweepFeatureWorktrees } from './services/feature-worktrees'
 import { onDriveEnded, recoverCutOffDrives } from './services/git'
@@ -120,7 +121,8 @@ export function buildApp(ctx: AppCtx): Hono {
   return app
 }
 
-export async function startServer(): Promise<void> {
+/** Boot the server; resolves once it listens, with the port it listens on. */
+export async function startServer(): Promise<{ port: number }> {
   const config = loadConfig()
   ensureDataDir()
 
@@ -201,6 +203,18 @@ export async function startServer(): Promise<void> {
       }
     })
     .catch(() => {})
+
+  // The features parked before their epic was remembered are reconnected to it,
+  // once per install (a-backlog-you-can-see decision 5). Not awaited: it reads
+  // every chat's log, seconds on a big install, and yields between them. A
+  // copied database's chats are the live install's.
+  if (!isDatabaseCopy()) {
+    void findEpicOriginsOnce(ctx)
+      .then((r) => {
+        if (r.found > 0) console.log(`backlog: ${r.found} older feature(s) reconnected to the epic they came from`)
+      })
+      .catch((e) => console.error('backlog: could not reconnect older features to their epics; the next start tries again', e))
+  }
 
   // Talk worktrees of shipped/archived features and of projects that are gone
   // (a full checkout each). After both reconciliations, so nothing still marked
@@ -382,6 +396,7 @@ export async function startServer(): Promise<void> {
     process.on('SIGINT', shutdown)
     process.on('SIGTERM', shutdown)
   }
+  return { port: server.port ?? config.serverPort }
 }
 
 // NB: no `if (import.meta.main) startServer()` here. `src/bin/runcastle.ts` is

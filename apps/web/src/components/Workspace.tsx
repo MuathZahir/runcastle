@@ -33,7 +33,7 @@ import {
   type FeatureCommand,
   type FeatureCommands,
 } from '../lib/feature-commands'
-import type { DriveState } from '../lib/workspace'
+import { neverStarted, type DriveState } from '../lib/workspace'
 import {
   activeSession,
   defaultBaseBranch,
@@ -86,7 +86,7 @@ import { workersAtWork } from '../lib/workers'
 import { useStandingNotices } from './workspace/use-standing-notices'
 import { ScenarioChatContext } from './chat/ScenarioChat'
 import { useFeatureChatColumn } from './chat/use-feature-chat-column'
-import { FeaturePanel, PanelSplit, PanelStrip, PanelToggle, usePanel } from './workspace/FeaturePanel'
+import { FeaturePanel, PanelSplit, PanelToggle, usePanel } from './workspace/FeaturePanel'
 import { HeaderAction } from './workspace/HeaderAction'
 import { useFeaturePullRequest, withPullRequest } from './workspace/FeaturePullRequest'
 import { EpicPullRequestButton } from './EpicMainBar'
@@ -272,7 +272,8 @@ export function Workspace({
   // branch list is read HERE — Start fires from the next-step bar, and the base
   // has to be readable at that click, not buried in the body that shows the
   // picker beside it. Only fetched for a draft; every other feature already has a branch.
-  const isDraft = q.data?.feature.status === 'draft'
+  // One archived as a draft keeps the draft's page, its next step Unarchive.
+  const isDraft = neverStarted(q.data?.feature)
   const shipped = q.data?.feature.status === 'shipped'
   const branchesQ = trpc.project.branches.useQuery(
     { projectId: projectId ?? '' },
@@ -602,7 +603,7 @@ export function Workspace({
   const bringForward = (threadId: string) => {
     column.pick(threadId)
     const v = panel.state.view
-    if (v === 'drive' || (v && !panel.state.collapsed && panel.state.share >= 1)) panel.dispatch({ type: 'close' })
+    if (v === 'drive' || (v && panel.state.share >= 1)) panel.dispatch({ type: 'close' })
   }
 
   /**
@@ -914,7 +915,7 @@ export function Workspace({
       : []),
     // A feature with no epic, a draft or in progress (an-epic-can-take-a-feature-that-has-no-epic decision 5).
     ...(moveItem ? [moveItem] : []),
-    // A draft is never offered Archive (decision 8) — it is refused server-side.
+    // A draft is never offered Archive here; its epic's agent can archive one (an-epic-s-agent-can-change-its-drafts decision 5).
     ...(feature.status === 'archived'
       ? [{ key: 'unarchive', label: 'Unarchive', onSelect: () => unarchive.mutate({ featureId }) }]
       : feature.status !== 'draft'
@@ -993,13 +994,18 @@ export function Workspace({
       busy={actionsBusy}
       onAction={runAction}
       split={testDriveSplit}
-      draftBranch={{
-        branches: branchesQ.data?.branches,
-        value: effectiveDraftBase || null,
-        detected: branchesQ.data?.detected,
-        missing: draftBaseMissing === 'unpicked',
-        onPick: (base) => setDraftPick({ featureId, base }),
-      }}
+      // Start's base; an archived draft has no Start until it is back.
+      {...(feature.status === 'draft'
+        ? {
+            draftBranch: {
+              branches: branchesQ.data?.branches,
+              value: effectiveDraftBase || null,
+              detected: branchesQ.data?.detected,
+              missing: draftBaseMissing === 'unpicked',
+              onPick: (base: string) => setDraftPick({ featureId, base }),
+            },
+          }
+        : {})}
     />
   )
   const resumeAlert = resumeFailed.message && (
@@ -1038,7 +1044,7 @@ export function Workspace({
     <FeatureHeader feature={feature} isDraft={isDraft} facts={facts}>
       {isDraft && resumeAlert}
       <DependenciesRow
-        isDraft={isDraft}
+        isDraft={feature.status === 'draft'}
         dependsOn={full.dependsOn}
         candidates={dependencyCandidates(projectList.data ?? [], feature, full.dependsOn)}
         onChange={(dependsOn) => setDependencies.mutateAsync({ featureId, dependsOn })}
@@ -1106,6 +1112,8 @@ export function Workspace({
         )
       // The drive is the page, not a panel (test-drive-looks-the-part decision 13).
       case 'drive':
+      // An epic page's own view.
+      case 'features':
         return null
       case 'details':
         return (
@@ -1120,7 +1128,7 @@ export function Workspace({
   // A phone shows the chat alone, or one of its views full screen in its place;
   // Details and a drive are the computer's, so an address naming them shows the chat.
   const phoneView = phone ? phoneViewOf(shown) : null
-  const chatHidden = !phone && !!shown && !panel.state.collapsed && panel.state.share >= 1
+  const chatHidden = !phone && !!shown && panel.state.share >= 1
   // The drive stays mounted while it runs, so the app is as it was left on the
   // way back.
   const onDrive = shown === 'drive' && !phone
@@ -1425,24 +1433,12 @@ export function Workspace({
                     fresh={fresh}
                     // The Design tab opens on its list (decision 6), whatever design was open last.
                     onSwitch={(v) => panel.dispatch(v === 'design' ? { type: 'designList' } : { type: 'switch', view: v })}
-                    onCollapse={() => panel.dispatch({ type: 'collapse' })}
-                    onClose={() => panel.dispatch({ type: 'close' })}
                   >
                     {panelView(shown)}
                   </FeaturePanel>
                 )
               }
               share={panel.state.share}
-              collapsed={panel.state.collapsed}
-              strip={
-                shown && (
-                  <PanelStrip
-                    label={labelOf(shown)}
-                    onExpand={() => panel.dispatch({ type: 'expand' })}
-                    onClose={() => panel.dispatch({ type: 'close' })}
-                  />
-                )
-              }
               onResize={(share) => panel.dispatch({ type: 'setWidth', share })}
               onToggleFull={() => panel.dispatch({ type: 'toggleFull' })}
             />

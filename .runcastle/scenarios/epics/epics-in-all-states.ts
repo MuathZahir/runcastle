@@ -20,6 +20,9 @@
  *   ends with its agent's offer to close it. **Onboarding Tour**, **Tags** and
  *   **Font Size** are closed (3, 12 and 38 days ago), so All epics opens on
  *   "Open 4 · Closed 3"; Onboarding Tour keeps one parked draft.
+ * - Search (search-finds-epics-and-works-on-the-phone): **Notes Import** is
+ *   archived, so typing "notes" in Ctrl+K finds an open and an archived epic,
+ *   then Notes Sync's features, none of which need have the word in its name.
  *
  * Nothing runs (a scenario starts no agent), so the chats read at rest and the
  * in-motion features read Idle rather than Working.
@@ -79,6 +82,8 @@ interface EpicSeed {
   asks?: string
   /** Closed this long ago (close-and-delete-epics): it lives on All epics → Closed. */
   closedAgo?: number
+  /** Closed, then archived this long ago: it lives on All epics → Archived, and search finds it last. */
+  archivedAgo?: number
   /** Its agent offered to close it after the last merge: the wrap-up card ends its chat. */
   offered?: true
   features: FeatureSeed[]
@@ -191,6 +196,17 @@ const EPICS: EpicSeed[] = [
     turns: [{ said: 'Could the font be bigger?', answered: 'Shipped: a font size setting.' }],
     features: [{ title: 'Font size setting', as: 'shipped' }],
   },
+  {
+    name: 'Notes Import',
+    color: 'violet',
+    icon: null,
+    startedAgo: 60 * 24 * HOUR,
+    wroteAgo: 58 * 24 * HOUR,
+    closedAgo: 57 * 24 * HOUR,
+    archivedAgo: 15 * 24 * HOUR,
+    turns: [{ said: 'Bring my old notes in from a file.', answered: 'Shipped: import from a text file.' }],
+    features: [{ title: 'Read a text file', as: 'shipped' }],
+  },
 ]
 
 /** Features no epic cut: a parked draft and an archived one, reached only from the All features page. */
@@ -270,6 +286,7 @@ async function seedEpic(ctx: AppCtx, project: Project, epic: EpicSeed, now: numb
   seedThreadLog(row.id, epicLog(epic, now - epic.wroteAgo, ids))
   if (epic.asks) setWait(ctx, row.id, epic.asks)
   if (epic.closedAgo !== undefined) exec(ctx, 'UPDATE sessions SET closed_at = ? WHERE id = ?', now - epic.closedAgo, row.id)
+  if (epic.archivedAgo !== undefined) exec(ctx, 'UPDATE sessions SET archived_at = ? WHERE id = ?', now - epic.archivedAgo, row.id)
   if (epic.offered) exec(ctx, 'UPDATE sessions SET close_offered_at = ? WHERE id = ?', now - epic.wroteAgo + 11 * MINUTE, row.id)
 }
 

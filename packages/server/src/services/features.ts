@@ -45,7 +45,9 @@ import { retireArchivedWorktree } from './feature-worktrees'
 import { removeFeatureReviewCaptures } from './review-capture-expiry'
 import * as git from './git'
 import { listDocs, previewSummary, scaffoldDocs } from './knowledge'
+import { briefAtLevel } from './involvement'
 import { deliverToLead } from './lead-delivery'
+import { requireAnnotatedModels } from './model-settings'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
 import { reopenIfClosed } from './epic-close'
 import { epicBaseFor } from './epic-branch'
@@ -62,6 +64,7 @@ import {
   getProjectById,
   listRunsByFeature,
   listSessionsByFeature,
+  neverStarted,
   projectForFeature,
   requireProjectById,
   rowToFeature,
@@ -224,7 +227,7 @@ export interface CreateFeatureInput {
    * (new-work-finds-its-own-home decision 4). Only when `chat` is absent.
    */
   epicId?: string
-  /** The hidden New chat a quick feature was routed from (decision 6). */
+  /** Where a feature with no epic came from: the hidden New chat it was routed from (decision 6), or the epic it remembers. */
   startedInThreadId?: string
   /** "Involve me in": the orchestrator's recommended level (how-involved-am-i); `everything` when absent. */
   involvement?: Involvement
@@ -327,14 +330,17 @@ function emitFeatureCreated(ctx: AppCtx, feature: Feature, cut: BranchCut | null
 }
 
 /**
- * The canonical draft refusal (decision 8). A draft's verb set is Start and
- * delete; every door that treats the feature as live calls this first, so the
+ * The canonical draft refusal (decision 8). A draft, archived or not, has no
+ * branch; every door that treats the feature as live calls this first, so the
  * human gets one consistent message pointing at the button that fixes it rather
  * than an incidental git failure about a branch that was never cut.
  */
 export function requireNotDraft(feature: Feature): void {
   if (feature.status === 'draft') {
     throw new GateError(`\`${feature.slug}\` is in the backlog — click Start to cut its branch and begin`)
+  }
+  if (neverStarted(feature)) {
+    throw new GateError(`\`${feature.slug}\` is an archived draft — unarchive it, then click Start to cut its branch and begin`)
   }
 }
 
@@ -903,8 +909,9 @@ function refuseWhileWorkersOpen(ctx: AppCtx, featureId: string): void {
 
 
 /**
- * Archive a feature (decision #8): allowed from any status except a draft or
- * an already-archived one. Ends any live session first (the same PTY-killing
+ * Archive a feature (decision #8): allowed from any status except an
+ * already-archived one. A draft has nothing on disk, so only its row changes,
+ * and it is no longer up next (an-epic-s-agent-can-change-its-drafts decision 5). Ends any live session first (the same PTY-killing
  * teardown the End-session button uses), flips status to `archived`, and emits
  * `feature.archived`. All data is kept — archiving only hides the feature behind
  * the sidebar's show-archived filter; `unarchiveFeature` reverses it. The talk
@@ -922,10 +929,6 @@ function endLiveSessions(ctx: AppCtx, featureId: string): void {
 
 export async function archiveFeature(ctx: AppCtx, featureId: string): Promise<Feature> {
   const feature = getFeatureRow(ctx, featureId)
-  // Archive is refused for drafts (decision 8): `unarchiveFeature` derives the
-  // restored status from the merge record and would resurrect a draft as
-  // active-without-a-branch. A draft IS the shelf; delete covers dead ideas.
-  requireNotDraft(feature)
   if (feature.status === 'archived') {
     throw new GateError(`feature ${feature.slug} is already archived`)
   }
@@ -933,13 +936,14 @@ export async function archiveFeature(ctx: AppCtx, featureId: string): Promise<Fe
   // End any live session — an archived feature must not keep a terminal alive.
   endLiveSessions(ctx, featureId)
 
-  ctx.db.update(features).set({ status: 'archived' }).where(eq(features.id, featureId)).run()
+  ctx.db.update(features).set({ status: 'archived', upNext: false }).where(eq(features.id, featureId)).run()
   clearFeatureWaits(ctx, featureId)
   emit(ctx, featureId, {
     type: 'feature.archived',
     message: `feature ${feature.slug} archived`,
     data: { from: feature.status },
   })
+  if (feature.status === 'draft') return { ...feature, status: 'archived', upNext: false }
   // Each stopped worker keeps a whole copy of the repo; nothing else would clean it up (decision 18).
   // After the answer (merge-answers-right-away decision 6).
   const project = projectForFeature(ctx, feature)
@@ -947,14 +951,14 @@ export async function archiveFeature(ctx: AppCtx, featureId: string): Promise<Fe
     { step: 'Removing workers…', run: () => removeFeatureWorkers(ctx, featureId, 'archived') },
     { step: 'Removing the feature folder…', run: () => retireArchivedWorktree(ctx, project, feature) },
   ])
-  return { ...feature, status: 'archived' }
+  return { ...feature, status: 'archived', upNext: false }
 }
 
 /**
  * Unarchive a feature (decision #8): restore its pre-archive status, derived
  * from the record of its merge — a feature whose merge landed (`feature.shipped`)
- * is restored to `shipped`, everything else to `active` (a draft is never
- * archived, so deriving is exact). Emits `feature.unarchived`.
+ * is restored to `shipped`, one that never started to `draft`, everything else
+ * to `active`. Emits `feature.unarchived`.
  */
 export function unarchiveFeature(ctx: AppCtx, featureId: string): Feature {
   const feature = getFeatureRow(ctx, featureId)
@@ -963,7 +967,7 @@ export function unarchiveFeature(ctx: AppCtx, featureId: string): Feature {
   }
 
   const merged = latestEventTs(ctx, featureId, 'feature.shipped') !== undefined
-  const restored: FeatureStatus = merged ? 'shipped' : 'active'
+  const restored: FeatureStatus = merged ? 'shipped' : neverStarted(feature) ? 'draft' : 'active'
   ctx.db.update(features).set({ status: restored }).where(eq(features.id, featureId)).run()
   emit(ctx, featureId, {
     type: 'feature.unarchived',
@@ -971,6 +975,52 @@ export function unarchiveFeature(ctx: AppCtx, featureId: string): Feature {
     data: { status: restored },
   })
   return { ...feature, status: restored }
+}
+
+/** What {@link editDraft} changes: only the keys given. A null model or effort clears the pick. */
+export interface DraftEdit {
+  title?: string
+  oneLiner?: string
+  /** The whole brief, replacing the one parked on the row. */
+  brief?: string
+  model?: string | null
+  effort?: EffortLevel | null
+}
+
+/**
+ * Change a draft in place (an-epic-s-agent-can-change-its-drafts): everything it
+ * was created with but its level (`setInvolvement`) and its dependencies. A
+ * rename keeps the slug and branch (decision 3), so links and edges hold.
+ * Returns the draft and the keys that really changed; none changed emits nothing.
+ */
+export function editDraft(ctx: AppCtx, featureId: string, edit: DraftEdit): { feature: Feature; changed: (keyof DraftEdit)[] } {
+  const feature = getFeatureRow(ctx, featureId)
+  if (feature.status !== 'draft') throw new GateError(`\`${feature.slug}\` is not a draft, so it cannot be edited`)
+  const text = (value: string | undefined, label: string): string | undefined => {
+    if (value !== undefined && !value.trim()) throw new InvalidInputError(`the ${label} cannot be empty`)
+    return value
+  }
+  const brief = text(edit.brief, 'brief')
+  const next: DraftEdit = {
+    title: text(edit.title, 'title')?.trim(),
+    oneLiner: text(edit.oneLiner, 'one-liner')?.trim(),
+    brief: brief === undefined ? undefined : briefAtLevel(brief, feature.involvement),
+    model: edit.model === undefined ? undefined : edit.model?.trim() || null,
+    effort: edit.effort,
+  }
+  if (next.model) requireAnnotatedModels(ctx, projectForFeature(ctx, feature), [next.model])
+  const changed = (Object.keys(next) as (keyof DraftEdit)[]).filter(
+    (key) => next[key] !== undefined && next[key] !== (feature[key] ?? null),
+  )
+  if (changed.length === 0) return { feature, changed }
+  const set = Object.fromEntries(changed.map((key) => [key, next[key]]))
+  ctx.db.update(features).set(set).where(eq(features.id, featureId)).run()
+  emit(ctx, featureId, {
+    type: 'feature.edited',
+    message: `draft ${feature.slug} edited (${changed.map((key) => (key === 'oneLiner' ? 'one-liner' : key)).join(', ')})`,
+    data: { changed },
+  })
+  return { feature: getFeatureRow(ctx, featureId), changed }
 }
 
 /**

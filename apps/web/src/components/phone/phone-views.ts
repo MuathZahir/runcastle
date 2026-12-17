@@ -51,7 +51,14 @@ export function phoneViewChoices(
  */
 export function featurePhoneStatus(status: FeatureStatus | undefined, onOpen?: () => void): PhoneChatStatus | undefined {
   if (!status) return undefined
-  const tone = status.kind === 'needsYou' ? 'waiting' : status.kind === 'working' ? 'working' : 'quiet'
+  const tone =
+    status.kind === 'needsYou'
+      ? status.label === 'Ready to test'
+        ? 'done'
+        : 'waiting'
+      : status.kind === 'working'
+        ? 'working'
+        : 'quiet'
   const words = status.kind === 'limit' ? USAGE_LIMIT_WORDS : status.label
   return { words, tone, ...(onOpen ? { onOpen } : {}) }
 }

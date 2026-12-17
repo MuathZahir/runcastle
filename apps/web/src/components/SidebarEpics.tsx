@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cx, StatusDot, UsageLimitMark } from "../ui";
+import { cx, DoneDot, StatusDot, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
 import type { ThreadEntry } from "../lib/chat-thread";
 import { IconArrowRight, IconList } from "../icons";
@@ -28,6 +28,7 @@ import {
   LONE_NEED_VARS,
   NeedDot,
   needCount,
+  needsAllDone,
 } from "./SidebarEpicFeatures";
 
 /**
@@ -145,6 +146,8 @@ export function SidebarEpicRow({
 }) {
   const words = epicWords(chat);
   const asking = !!standingNeed(chat.need);
+  // Offered to complete and asks nothing: the green done mark (a-green-dot-when-work-is-done decision 6).
+  const offersClose = !asking && !!chat.closeOfferedAt;
   return (
     <div
       data-epic={chat.id}
@@ -175,6 +178,16 @@ export function SidebarEpicRow({
                 )}
               >
                 <StatusDot tone="warning" />
+              </span>
+            )}
+            {offersClose && (
+              <span
+                className={cx(
+                  "inline-flex transition-opacity duration-(--dur-1)",
+                  actions.length > 0 && CONCEAL,
+                )}
+              >
+                <DoneDot label="Ready to complete" seen={!!chat.closeOfferSeen} />
               </span>
             )}
           </span>
@@ -262,11 +275,14 @@ export function SidebarEpicCard({
   color,
   icon,
   waiting = 0,
+  waitingDone = false,
   children,
 }: {
   chat: ThreadEntry;
   /** How many of its features need you: the count in its head, when shown. */
   waiting?: number;
+  /** Every one {@link waiting} counts is ready to test: the count turns green (a-green-dot-when-work-is-done decision 4). */
+  waitingDone?: boolean;
   /** Its colour (decision 2): the head's wash, grid and tile. */
   color?: EpicColor | null | undefined;
   /** Its icon (decision 1); the default chat bubble while unset. */
@@ -281,6 +297,10 @@ export function SidebarEpicCard({
   const need = standingNeed(chat.need);
   const working = chat.state === "working";
   const showCount = waiting > 0;
+  // Its agent offered to complete it and nothing of its own asks you: done, come and look (decision 6).
+  const offersClose = !need && !!chat.closeOfferedAt;
+  // A question anywhere in the epic keeps the count in the epic's colour (decision 4).
+  const countDone = waitingDone && !need;
   return (
     <div
       style={epicStyle(color)}
@@ -325,6 +345,16 @@ export function SidebarEpicCard({
                 <NeedDot label="Asks you" seen={!!need.seen} />
               </span>
             )}
+            {offersClose && (
+              <span
+                className={cx(
+                  "inline-flex size-4 items-center justify-center transition-opacity duration-(--dur-1)",
+                  actions.length > 0 && CONCEAL,
+                )}
+              >
+                <DoneDot label="Ready to complete" seen={!!chat.closeOfferSeen} />
+              </span>
+            )}
             {epicHeld(chat) && (
               <span
                 className={cx(
@@ -337,12 +367,19 @@ export function SidebarEpicCard({
             )}
             {showCount && (
               <span
-                aria-label={`${waiting} need${waiting === 1 ? "s" : ""} you`}
+                aria-label={countDone ? `${waiting} ready to test` : `${waiting} need${waiting === 1 ? "s" : ""} you`}
                 className={cx(
-                  "inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-(--epic) px-1 text-xs font-semibold text-canvas tabular-nums transition-opacity duration-(--dur-1)",
+                  "inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-xs font-semibold text-canvas tabular-nums transition-opacity duration-(--dur-1)",
+                  countDone ? "gap-1 bg-success pr-1.5 pl-1.5" : "bg-(--epic)",
                   actions.length > 0 && CONCEAL,
                 )}
               >
+                {countDone && (
+                  // A check before the number, so a done count differs from a question count by shape too (decision 4).
+                  <svg viewBox="0 0 10 10" className="size-2.5 shrink-0" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M2.4 5.3 4.2 7.1 7.6 3.3" />
+                  </svg>
+                )}
                 {waiting}
               </span>
             )}
@@ -432,9 +469,9 @@ export interface SidebarEpicsProps {
   onSelectFeature: (featureId: string) => void;
   /** Where every epic lives (today's Conversations page). */
   onAllEpics: () => void;
-  /** The All features page: the "Quick features" heading is its door, and shows even with no quick feature. */
+  /** The All features page, on Shipped: the "Quick features" heading is its door, and shows even with no quick feature. */
   onAllFeatures?: () => void;
-  /** The All features page is in front. */
+  /** The All features page is in front, on a shelf with no row of its own (the Backlog has one). */
   allFeaturesCurrent?: boolean;
   epicActions?: (chat: ThreadEntry) => FeatureAction[];
   featureActions?: (f: FeatureListItem) => FeatureAction[];
@@ -572,6 +609,7 @@ export function SidebarEpics({
                       color={g.epic.color}
                       icon={g.epic.icon}
                       waiting={needCount(g.epic.features)}
+                      waitingDone={needsAllDone(g.epic.features)}
                     >
                       {cardBody(g.epic)}
                     </SidebarEpicCard>

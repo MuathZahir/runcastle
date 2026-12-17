@@ -45,6 +45,7 @@ export {
   FindingSeverityChip,
   NoteAuthorChip,
   RunStatusChip,
+  DoneDot,
   SessionStatusDot,
   StatusDot,
   StatusLabel,

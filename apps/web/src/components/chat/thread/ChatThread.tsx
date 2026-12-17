@@ -305,13 +305,15 @@ export function ChatThread({
         <div data-foot-fade className="absolute inset-x-0 top-0 bottom-0 bg-[linear-gradient(to_bottom,transparent_calc(100%-96px),var(--color-surface)_calc(100%-52px))]" />
         <div className="pointer-events-auto relative mx-auto w-full max-w-(--content-max)">
           {!atBottom && (
-            <IconButton
-              label="Jump to the newest"
-              icon={<IconChevronDown />}
-              variant="secondary"
-              onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })}
-              className="absolute -top-11 left-1/2 -translate-x-1/2 animate-pop-in"
-            />
+            // The wrapper is the solid ground; the button's own background is see-through.
+            <span className="absolute -top-11 left-1/2 inline-flex -translate-x-1/2 animate-pop-in rounded-md bg-surface-raised shadow-popover">
+              <IconButton
+                label="Jump to the newest"
+                icon={<IconChevronDown />}
+                variant="secondary"
+                onClick={() => scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })}
+              />
+            </span>
           )}
           {!centred && footer}
         </div>
@@ -578,9 +580,9 @@ function Divider({ children }: { children: ReactNode }) {
 }
 
 /**
- * A message's actions, shown on hover or focus within it. They take no room,
- * so a thread's rhythm is its messages alone: an answer's hang under it, on
- * the turn's 12px step (`start`); yours sit beside your bubble (`beside`),
+ * A message's actions, shown on hover or focus within it. They take no room
+ * themselves: the turn's last words hang under it (`start`) in the 20px
+ * that message reserves below (`AgentMessage`), so they never cover what follows; yours sit beside your bubble (`beside`),
  * because what follows it in the turn is only 12px away. A phone has no
  * hover, so there they are not shown at all: nothing in a chat needs them.
  */
@@ -716,10 +718,10 @@ function UserMessage({
 /**
  * A stretch of the agent's words, and the changes card its turn made when it
  * is the turn's last (the-chat-looks-the-part decision 11): one block, so the
- * hover actions hang under the card rather than over it. An earlier stretch
- * copies itself; the turn's last words copy the whole turn's words, and only
- * they branch and name the model and the turn's time, because a branch always
- * carries the whole turn.
+ * hover actions hang under the card rather than over it. Only the turn's
+ * last words carry actions: they copy the whole turn's words, branch, and
+ * name the model and the turn's time, because a branch always carries the
+ * whole turn. An earlier stretch has none and reserves no room.
  */
 function AgentMessage({
   item,
@@ -733,19 +735,22 @@ function AgentMessage({
   /** Set on the turn's last words: every word the turn said. */
   turnWords?: string
 }) {
+  const phone = useIsPhone()
   const lastWords = turnWords !== undefined
   const about = [lastWords ? item.model : undefined, lastWords && item.turnSeconds !== undefined ? duration(item.turnSeconds) : undefined].filter(Boolean)
   return (
-    <div className="group/msg relative flex flex-col gap-3 animate-fade-in">
+    <div className={cx('group/msg relative flex flex-col gap-3 animate-fade-in', !phone && lastWords && 'mb-5')}>
       <Markdown source={item.text} size="base" tone="primary" breaks />
       {changes && <ChangesCard files={changes.files} {...(changes.at !== undefined ? { at: changes.at } : {})} />}
-      <Actions align="start">
-        <CopyButton text={turnWords ?? item.text} />
-        {lastWords && actions?.onBranch && (
-          <IconButton label="Branch into a new chat from here" icon={<IconBranchFrom />} size="sm" onClick={() => actions.onBranch?.(item.id)} />
-        )}
-        {about.length > 0 && <span className="self-center pl-1 text-xs text-text-tertiary">{about.join(' · ')}</span>}
-      </Actions>
+      {lastWords && (
+        <Actions align="start">
+          <CopyButton text={turnWords} />
+          {actions?.onBranch && (
+            <IconButton label="Branch into a new chat from here" icon={<IconBranchFrom />} size="sm" onClick={() => actions.onBranch?.(item.id)} />
+          )}
+          {about.length > 0 && <span className="self-center pl-1 text-xs text-text-tertiary">{about.join(' · ')}</span>}
+        </Actions>
+      )}
     </div>
   )
 }

@@ -9,6 +9,7 @@ export default defineConfig({
       'packages/*/test/**/*.test.ts',
       'apps/*/test/**/*.test.{ts,tsx}',
       'services/*/test/**/*.test.ts',
+      'scripts/*.test.ts',
     ],
     // Fixture repos under `test/fixtures/` carry their OWN test files — the
     // burn-cache probe fixtures exist precisely to be typechecked and tested by

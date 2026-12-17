@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   IconAlert,
+  IconArchive,
   IconArrowRight,
   IconBranchFrom,
   IconCheck,
@@ -9,6 +10,7 @@ import {
   IconDoc,
   IconGitMerge,
   IconOrchestrator,
+  IconPencil,
   IconPlay,
   IconPlus,
   IconSend,
@@ -16,12 +18,12 @@ import {
   IconX,
 } from '../../../icons'
 import { cx } from '../../../ui'
-import { StatusDot } from '../../../ui/status'
+import { DoneDot, StatusDot } from '../../../ui/status'
 import type { FeatureListItem } from '../../../lib/api'
 import type { FeatureAction } from '../../../lib/chat-thread'
 import { triageOf } from '../../../lib/feature-ui/sidebar'
 import { FeatureProgressIcon, featureStateWords } from '../../SidebarParts'
-import { rosterLabel, type Involvement } from '@runcastle/core'
+import { isReadyToTestWhy, rosterLabel, type Involvement } from '@runcastle/core'
 import { InvolvementSelect } from '../../involvement/Involvement'
 import { EFFORT_LABEL } from './ComposerParts'
 import { INSET, WELL } from './surfaces'
@@ -69,6 +71,14 @@ export function actionWords(action: FeatureAction, row: Pick<FeatureActionRow, '
       return 'Sent a message'
     case 'brief':
       return 'Brief updated'
+    case 'edited':
+      return 'Edited'
+    case 'level':
+      return 'Level changed'
+    case 'archived':
+      return 'Archived'
+    case 'unarchived':
+      return 'Back in the backlog'
     case 'taken':
       return 'Taken into this chat'
     case 'autopilotOn':
@@ -93,6 +103,10 @@ const ACTION_ICON: Record<FeatureAction, ReactNode> = {
   planningStopped: <IconStop size={14} />,
   messaged: <IconSend size={14} />,
   brief: <IconDoc size={14} />,
+  edited: <IconPencil size={14} />,
+  level: <IconPencil size={14} />,
+  archived: <IconArchive size={14} />,
+  unarchived: <IconArchive size={14} />,
   taken: <IconBranchFrom size={14} />,
   autopilotOn: <IconPlay size={14} />,
   autopilotOff: <IconStop size={14} />,
@@ -117,6 +131,10 @@ export function featuresCardHeading(rows: readonly FeatureActionRow[]): { text: 
   if (all('messaged')) return { text: `Messages sent to ${n} features`, icon: ACTION_ICON.messaged }
   if (all('merged')) return { text: `${n} features merged`, icon: ACTION_ICON.merged }
   if (all('brief')) return { text: `${n} briefs updated`, icon: ACTION_ICON.brief }
+  if (all('edited')) return { text: `${n} features edited`, icon: ACTION_ICON.edited }
+  if (all('level')) return { text: `Level changed on ${n} features`, icon: ACTION_ICON.level }
+  if (all('archived')) return { text: `${n} features archived`, icon: ACTION_ICON.archived }
+  if (all('unarchived')) return { text: `${n} features back in the backlog`, icon: ACTION_ICON.unarchived }
   // Rows that had different things done: each row says its own, a count would say nothing.
   return null
 }
@@ -130,6 +148,7 @@ export function featuresCardHeading(rows: readonly FeatureActionRow[]): { text: 
  */
 export function LiveState({ feature }: { feature: FeatureListItem }) {
   const needsYou = triageOf(feature) === 'needsYou'
+  const done = needsYou && isReadyToTestWhy(feature.need?.why ?? '')
   const words = featureStateWords(feature)
   const label = needsYou ? (words.split(' · ')[0] ?? words) : words
   return (
@@ -137,7 +156,7 @@ export function LiveState({ feature }: { feature: FeatureListItem }) {
       title={words === label ? undefined : words}
       className={cx('inline-flex min-w-0 items-center gap-1.5 text-xs whitespace-nowrap', needsYou ? 'text-warning-text' : 'text-text-tertiary')}
     >
-      {needsYou && <StatusDot tone="warning" />}
+      {done ? <DoneDot /> : needsYou && <StatusDot tone="warning" />}
       <span className="truncate">{label}</span>
     </span>
   )

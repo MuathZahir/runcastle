@@ -278,6 +278,11 @@ const FeatureActionName = z.enum([
   'planningStopped',
   'messaged',
   'brief',
+  /** The epic changed its own draft, or a level (an-epic-s-agent-can-change-its-drafts). */
+  'edited',
+  'level',
+  'archived',
+  'unarchived',
   /**
    * The epic took a feature that had no epic (`take_feature`, an-epic-can-take-a-feature-that-has-no-epic).
    * Older logs carry it from the retired per-feature tool (epics-on-autopilot decision 1).
@@ -973,6 +978,8 @@ export interface ThreadEntry {
    * set only while that offer stands — not dismissed since, and the epic still open.
    */
   closeOfferedAt?: number
+  /** The human opened the epic since its offer to close: its green done mark dims (a-green-dot-when-work-is-done decision 3). */
+  closeOfferSeen?: boolean
   /**
    * When the human archived this epic (an-epic-has-its-own-branch decision 9):
    * hidden from the sidebar and from routing, listed on the All epics page's

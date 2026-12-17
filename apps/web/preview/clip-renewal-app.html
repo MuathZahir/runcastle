@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pagekiln</title>
+    <!-- The made-up app the test drive clip drives (clip-test-drive.tsx): pagekiln,
+         signed in as Ana a month into Pro, after the renewal failed: the screen
+         that asks for a new card. Deliberately not runcastle's look, so the
+         drive's frame around it reads. Without a ?scenario it is the signed-out
+         home, as the dev server serves it before a scenario sets it up. -->
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1f2328; background: #faf8f6; }
+      header { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #ece6e1; }
+      .mark { width: 18px; height: 18px; border-radius: 5px; background: #d9480f; }
+      header b { font-size: 18px; }
+      .grow { flex: 1; }
+      .pill { padding: 3px 12px; border-radius: 999px; background: #fff0e8; color: #d9480f; font-weight: 700; font-size: 13px; }
+      .who { display: flex; align-items: center; gap: 8px; color: #57606a; font-size: 14px; }
+      .avatar { width: 28px; height: 28px; border-radius: 50%; background: #e9ecef; color: #495057; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+      main { max-width: 440px; margin: 40px auto; padding: 0 20px; }
+      .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 14px; padding: 28px 26px; box-shadow: 0 6px 24px rgb(0 0 0 / 0.05); text-align: center; }
+      .warn { width: 48px; height: 48px; margin: 0 auto 14px; border-radius: 50%; background: #fdecec; color: #c92a2a; display: grid; place-items: center; font-weight: 800; font-size: 24px; }
+      h1 { font-size: 23px; margin: 0 0 6px; }
+      .sub { margin: 0 0 18px; color: #6e7781; }
+      .row { display: flex; justify-content: space-between; padding: 12px 14px; border: 1px solid #e3e6ea; border-radius: 10px; font-size: 14px; color: #57606a; text-align: left; }
+      .row b { color: #c92a2a; font-weight: 600; }
+      body.out .in, body:not(.out) .out-only { display: none; }
+      .hero { text-align: center; padding-top: 40px; }
+      .hero h1 { font-size: 30px; }
+      .hero button { width: auto; padding: 12px 28px; }
+      button { width: 100%; margin-top: 16px; padding: 12px; border: 0; border-radius: 8px; background: #d9480f; color: #fff; font: 600 16px system-ui; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="mark"></span><b>pagekiln</b><span class="grow"></span>
+      <span class="pill in">Pro</span>
+      <span class="who in"><span class="avatar">A</span>Ana</span>
+      <span class="who out-only">Sign in</span>
+    </header>
+    <main class="out-only">
+      <section class="hero">
+        <h1>Write long things, calmly.</h1>
+        <p class="sub">Free to start. Pro is $12 a month.</p>
+        <button>Start writing</button>
+      </section>
+    </main>
+    <main class="in">
+      <section class="card">
+        <div class="warn">!</div>
+        <h1>Your payment didn't go through</h1>
+        <p class="sub">We couldn't renew Pro on Apr 3. Pro stays on while you fix it.</p>
+        <div class="row"><span>Card ending 0002</span><b>Declined</b></div>
+        <button>Update card</button>
+      </section>
+    </main>
+    <script>
+      if (!new URLSearchParams(location.search).get('scenario')) document.body.classList.add('out')
+    </script>
+  </body>
+</html>

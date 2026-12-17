@@ -248,8 +248,10 @@ describe('draft features', () => {
       draft = seedFeature(ctx, project.id, { slug: 'parked', status: 'draft' })
     })
 
-    it('refuses archive', async () => {
-      await expect(archiveFeature(ctx, draft.id)).rejects.toThrow(DRAFT_REFUSAL)
+    it('refuses every session door once archived too, naming the way back', async () => {
+      const parked = seedFeature(ctx, project.id, { slug: 'shelved', status: 'draft', baseBranch: null })
+      await archiveFeature(ctx, parked.id)
+      await expect(launchSession(ctx, { featureId: parked.id, kind: 'chat' })).rejects.toThrow(/archived draft — unarchive it/)
     })
 
     it('refuses every session door', async () => {

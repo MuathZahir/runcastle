@@ -41,6 +41,7 @@ import { hasThreadLog, readThreadEvents } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { isHostReview } from './review'
 import { emitWorker, getWorker, humanWrote, listProjectWorkers, listWorkers, setStatus, updateWorker } from './service'
+import { WAIT_RULE } from './wait-rule'
 
 /**
  * Drive workers (docs/features/drive-chats-become-workers): the Fix-drive chat
@@ -364,6 +365,7 @@ function workerRules(
     '',
     `- **Only the human talks to you.** ${parent[0]?.toUpperCase()}${parent.slice(1)} reads your handback and never writes to you.`,
     `- **Commit only what your guard allows**: ${writes}. Stage those files and commit; never switch branches, reset or push.`,
+    `- **Waiting:** ${WAIT_RULE}`,
     `- **After every commit, say in the chat which branch it landed on** (\`${branch}\`)` +
       (drive?.projectDrive ? ': on a project drive that is the checkout\'s current branch, which may be the base branch.' : '.'),
     '- **When the human is done, or says so**, call `hand_back` with a short summary (what you did, what is left), then end your turn. ' +
