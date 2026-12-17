@@ -15,7 +15,8 @@ import type {
   Ticket,
 } from '@runcastle/core'
 import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
-import type { Busy } from '@runcastle/core'
+import type { Busy, PullRequestView } from '@runcastle/core'
+import { requestViewFor } from './pull-request-rows'
 import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
 import { asc, desc, eq, or, sql } from 'drizzle-orm'
 import { rmSync } from 'node:fs'
@@ -179,6 +180,13 @@ export interface FeatureFull {
   limitUntil: number | null
   /** What a merge or archive is doing right now, or null (merge-answers-right-away decision 2). */
   busy: Busy | null
+  /**
+   * The newest pull request opened for the feature (open-a-pull-request-instead-of-merging
+   * decision 1), whatever became of it; null when none ever was. While its
+   * `state` is `open` it has taken over from Merge. The branch it goes into is
+   * `feature.baseBranch`, the real base whatever it is named.
+   */
+  pullRequest: PullRequestView | null
 }
 
 export interface CreateFeatureInput {
@@ -543,7 +551,14 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
     need: needOf(ctx, feature),
     limitUntil: feature.status === 'active' ? (limitHoldsByFeature(ctx, [id]).get(id) ?? null) : null,
     busy: busyOf({ featureId: id }),
+    pullRequest: featureRequest(ctx, feature),
   }
+}
+
+/** The newest pull request opened for the feature, as its page reads it; null when none ever was. */
+function featureRequest(ctx: AppCtx, feature: Feature): PullRequestView | null {
+  const project = getProjectById(ctx, feature.projectId)
+  return project ? requestViewFor(ctx, project.repoPath, feature.id) : null
 }
 
 /**

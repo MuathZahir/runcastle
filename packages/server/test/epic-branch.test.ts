@@ -25,7 +25,7 @@ import { THREAD_COMPLETED } from '../src/services/epic-close'
 import { LEGACY_PROJECT_BRANCH, upgradeProject } from '../src/services/epic-upgrade'
 import { listByProject } from '../src/services/events'
 import { createFeature } from '../src/services/features'
-import { __resetTestDriveState, activeDriveInfo, EPIC_MAIN_CONFLICT, epicFolder, projectDrive } from '../src/services/git'
+import { __resetTestDriveState, activeDriveInfo, epicFolder, epicMainConflict, projectDrive } from '../src/services/git'
 import { mergeFeatureFlow } from '../src/services/merge'
 import { openProject } from '../src/services/projects'
 import { requireProjectById } from '../src/services/repo'
@@ -281,8 +281,8 @@ describe('"Merge to main" (decision 3)', () => {
 
     const res = await caller().thread.mergeToMain({ threadId: e.id })
 
-    expect(res).toEqual({ ok: false, kind: 'conflict', target: 'main', files: ['README.md'], message: EPIC_MAIN_CONFLICT })
-    expect(EPIC_MAIN_CONFLICT).toBe('Main has moved and conflicts with this epic. Ask the epic to bring main in.')
+    expect(res).toEqual({ ok: false, kind: 'conflict', target: 'main', files: ['README.md'], message: epicMainConflict('main') })
+    expect(epicMainConflict('master')).toBe('master has moved and conflicts with this epic. Ask the epic to bring master in.')
     expect(await sha('main')).toBe(before)
     expect(await head()).toBe('elsewhere')
     expect((await g.status()).conflicted).toEqual([])
@@ -336,7 +336,7 @@ describe('Complete (decision 8)', () => {
     const res = await caller().thread.complete({ threadIds: [e.id] })
     await allCleanupsDone()
 
-    expect(res).toMatchObject({ ok: false, kind: 'conflict', threadId: e.id, completed: [], message: EPIC_MAIN_CONFLICT })
+    expect(res).toMatchObject({ ok: false, kind: 'conflict', threadId: e.id, completed: [], message: epicMainConflict('main') })
     expect(row(e.id).closedAt).toBeUndefined()
     expect((await g.branchLocal()).all).toContain(branch)
     expect(existsSync(folder)).toBe(true)

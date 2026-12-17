@@ -1,3 +1,4 @@
+import type { ConductorConfig } from '@runcastle/core'
 import { IconPlay } from '../../icons'
 import { Button, cx } from '../../ui'
 import { OrchestratorTile } from '../SidebarParts'
@@ -32,6 +33,7 @@ export function StartTheProject({
   empty,
   starting,
   onStart,
+  conductor = null,
 }: {
   /** The project's name, the page's one title. */
   name: string
@@ -41,7 +43,10 @@ export function StartTheProject({
   empty: boolean
   starting: boolean
   onStart: () => void
+  /** The repo's `conductor.json`, if it has one (setup-reads-a-repo-s-conductor-json decision 4). */
+  conductor?: ConductorConfig | null
 }) {
+  const conductorLine = empty ? null : conductorNote(conductor)
   return (
     <div className="relative isolate flex h-full min-h-0 flex-1 items-center justify-center overflow-y-auto px-6 py-10">
       <span aria-hidden className={cx('pointer-events-none absolute inset-0 -z-10', PAGE_GRID)} />
@@ -82,6 +87,16 @@ export function StartTheProject({
               </>
             )}
           </p>
+          {conductorLine && (
+            <p
+              data-conductor-note
+              className="m-0 -mt-2 animate-rise-in text-xs text-pretty text-text-tertiary"
+              style={{ animationDelay: '150ms' }}
+            >
+              Found <span className="font-mono">conductor.json</span>
+              {conductorLine}
+            </p>
+          )}
           <div className="flex animate-rise-in"
             style={{ animationDelay: '180ms' }}>
             <Button
@@ -100,4 +115,19 @@ export function StartTheProject({
       </div>
     </div>
   )
+}
+
+/**
+ * The rest of the card's one factual line about a repo's `conductor.json`,
+ * after "Found conductor.json" (setup-reads-a-repo-s-conductor-json decision
+ * 4): which of its scripts the first chat proposes, or why it cannot. `null`
+ * when there is no file.
+ */
+export function conductorNote(conductor: ConductorConfig | null): string | null {
+  if (!conductor) return null
+  if (!conductor.ok) return `, but ${conductor.reason}, so setup starts from scratch.`
+  const named = [conductor.scripts.setup && 'setup', conductor.scripts.run && 'run'].filter(Boolean)
+  if (named.length === 0) return ', but it names no setup or run script, so setup starts from scratch.'
+  const scripts = named.length === 2 ? 'setup and run scripts' : `${named[0]} script`
+  return `. Its ${scripts} will be proposed for you to confirm.`
 }

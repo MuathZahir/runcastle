@@ -30,6 +30,7 @@ import threadsApp from './routes/threads'
 import designsApp from './routes/designs'
 import { mountWebAppIfBuilt } from './routes/web'
 import { detachCopyOnce, isDatabaseCopy } from './services/database-copy'
+import { watchPullRequests } from './services/pull-request'
 import { maskStoredCommandTextOnce } from './services/command-text-upgrade'
 import { findEpicOriginsOnce } from './services/epic-origins'
 import { designServerStatus } from './services/design'
@@ -303,6 +304,8 @@ export async function startServer(): Promise<{ port: number }> {
   // …and say once when a project has features open, nothing running and nothing waiting on the human
   // (runcastle-says-when-nothing-is-running). A copied database's chats are the live install's, never this server's to flag.
   const quietWatch = isDatabaseCopy() ? undefined : startQuietWatch(ctx)
+  // …and look at open pull requests while the app is in use (open-a-pull-request-instead-of-merging decision 7). Never on a copied database: its requests are the live install's.
+  const stopPullRequestWatch = isDatabaseCopy() ? undefined : watchPullRequests(ctx)
 
   // Chats and workers a restart cut off mid-turn carry on, now that the server listens for the woken agent (agents-are-woken-only-when-it-matters decision 24).
   // Then a worker it caught before its turn began gets its message again (a-worker-never-shows-working-with-nothing-running decision 9).
@@ -380,6 +383,7 @@ export async function startServer(): Promise<{ port: number }> {
       killAllTrees: async () => {
         // Threads stopping for shutdown are not a stop of the work: the quiet watch looks away first.
         quietWatch?.stop()
+        stopPullRequestWatch?.()
         stopHourlySweep()
         await Promise.all([ptyRegistry().killAllTrees(), agentHost(ctx).stopAll('shutdown')])
       },

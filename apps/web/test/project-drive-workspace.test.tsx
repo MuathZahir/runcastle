@@ -100,6 +100,7 @@ vi.mock('../src/trpc', () => {
       useQueries: () => [],
       events: { listByProject: { useQuery: () => ({ data: undefined }) } },
       thread: {
+        waitingQuestions: { useQuery: () => ({ data: [] }) },
         list: { useQuery: () => ({ data: threadsAnswered ? threads : undefined, isPending: !threadsAnswered }) },
         entry: { useQuery: () => ({ data: undefined, isPending: false }) },
         rename: {
@@ -129,7 +130,17 @@ vi.mock('../src/trpc', () => {
         mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
+      pullRequest: {
+        support: { useQuery: () => ({ data: { ok: false, repo: null, reason: 'no-remote' } }) },
+        propose: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        open: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        update: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        check: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      },
       project: {
+        // The catch-up panel: nothing merged while away here.
+        catchUp: { useQuery: () => ({ data: [] }) },
+        markCaughtUp: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
         talkToProject: {
           useMutation: (opts: { onSuccess: (r: { sessionId: string }) => void }) => ({
             isPending: launching,

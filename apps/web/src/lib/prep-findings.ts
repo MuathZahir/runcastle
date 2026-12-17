@@ -180,10 +180,10 @@ function provenanceNote(f: {
   const when = relativeAge(f.establishedAt)
 
   if (f.staleCommits === undefined) {
-    return `${how} ${when}${f.establishedSha ? ' — age against main unknown' : ''}.`
+    return `${how} ${when}${f.establishedSha ? ' — age against the base branch unknown' : ''}.`
   }
-  if (f.staleCommits === 0) return `${how} ${when} — main has not moved since.`
-  return `${how} ${when} — main has moved ${f.staleCommits} commit${f.staleCommits === 1 ? '' : 's'} since.`
+  if (f.staleCommits === 0) return `${how} ${when} — the base branch has not moved since.`
+  return `${how} ${when} — the base branch has moved ${f.staleCommits} commit${f.staleCommits === 1 ? '' : 's'} since.`
 }
 
 /**

@@ -5,7 +5,8 @@
  * while workers, folders and branches are removed in the background.
  */
 export interface Busy {
-  kind: 'merging' | 'cleaning'
+  /** `opening`: a pull request is being pushed and opened (open-a-pull-request-instead-of-merging). */
+  kind: 'merging' | 'cleaning' | 'opening'
   /** The step in words, as the page shows it ("Merging…"). */
   step: string
 }

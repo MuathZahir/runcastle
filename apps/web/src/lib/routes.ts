@@ -64,8 +64,11 @@ function isFeatureShelf(segment: string): segment is FeatureShelf {
 
 /** Everywhere the app can be, in a form that survives a reload. */
 export type AppLocation =
-  /** The portfolio home — every open project as a card. */
-  | { kind: 'home' }
+  /**
+   * The portfolio home — every open project as a card; with `questions`, the
+   * page of every open project's waiting questions over it (`/questions`).
+   */
+  | { kind: 'home'; questions?: true }
   /** A project, landing on its restored feature (or its home). */
   | { kind: 'project'; projectId: string }
   /**
@@ -79,6 +82,8 @@ export type AppLocation =
   | { kind: 'chat'; projectId: string }
   /** Every conversation the project has had. */
   | { kind: 'conversations'; projectId: string }
+  /** Every question the project's chats are waiting on, one at a time (one-queue-for-every-waiting-question). */
+  | { kind: 'questions'; projectId: string }
   /**
    * Every feature not in motion (epics-hold-their-own-work decisions 2, 5): on
    * one shelf (Backlog when omitted), and narrowed to one epic when `epicId` is set.
@@ -110,12 +115,13 @@ export function addressedView(location: { view?: FeatureSegment; namesWork?: tru
  */
 export function samePage(a: AppLocation | null, b: AppLocation): boolean {
   if (!a || a.kind !== b.kind || projectIdOf(a) !== projectIdOf(b)) return false
+  if (a.kind === 'home') return !!a.questions === (b.kind === 'home' && !!b.questions)
   return a.kind !== 'feature' || (b.kind === 'feature' && a.featureSlug === b.featureSlug)
 }
 
 /** The canonical path for a location. Always absolute, never trailing-slashed. */
 export function pathFor(location: AppLocation): string {
-  if (location.kind === 'home') return '/'
+  if (location.kind === 'home') return location.questions ? '/questions' : '/'
   const project = `/p/${encodeURIComponent(location.projectId)}`
   switch (location.kind) {
     case 'project':
@@ -124,6 +130,8 @@ export function pathFor(location: AppLocation): string {
       return `${project}/chat`
     case 'conversations':
       return `${project}/conversations`
+    case 'questions':
+      return `${project}/questions`
     case 'features': {
       const shelf = location.shelf ?? 'backlog'
       // Backlog is the page's bare path; another shelf, or an epic, names the shelf.
@@ -158,6 +166,7 @@ export function parsePath(path: string): AppLocation | null {
   const parts = segments(path)
   if (!parts) return null
   if (parts.length === 0) return { kind: 'home' }
+  if (parts.length === 1 && parts[0] === 'questions') return { kind: 'home', questions: true }
   if (parts[0] !== 'p') return null
 
   const projectId = parts[1]
@@ -167,6 +176,7 @@ export function parsePath(path: string): AppLocation | null {
   if (parts.length === 2 || (parts.length === 3 && parts[2] === 'prepare')) return { kind: 'project', projectId }
   if (parts.length === 3 && parts[2] === 'chat') return { kind: 'chat', projectId }
   if (parts.length === 3 && parts[2] === 'conversations') return { kind: 'conversations', projectId }
+  if (parts.length === 3 && parts[2] === 'questions') return { kind: 'questions', projectId }
   if (parts[2] === 'features' && parts.length <= 5) {
     const shelf = parts[3]
     const epicId = parts[4]
@@ -202,7 +212,7 @@ export function parsePath(path: string): AppLocation | null {
  */
 export type InProjectLocation = Extract<
   AppLocation,
-  { kind: 'feature' | 'chat' | 'conversations' | 'features' }
+  { kind: 'feature' | 'chat' | 'conversations' | 'features' | 'questions' }
 >
 
 /**
@@ -227,14 +237,17 @@ export function locationFor(state: {
   projectSelected: boolean
   /** The Orchestrator's Conversations page, rather than its chat. */
   conversations?: boolean
-  /** The All features page, on a shelf and maybe narrowed to an epic; it wins over the rest. */
+  /** The All features page, on a shelf and maybe narrowed to an epic; it wins over the rest but the questions page. */
   allFeatures?: { shelf: FeatureShelf; epicId: string | null } | null
+  /** The page of waiting questions; it wins over the rest. */
+  questions?: boolean
   /** The selected feature's slug, or null when none is selected. */
   featureSlug: string | null
   /** The selected feature's view; Work when omitted. */
   featureView?: FeatureView
 }): AppLocation {
   const { projectId, featureView = 'work' } = state
+  if (state.questions) return { kind: 'questions', projectId }
   if (state.allFeatures) return featuresLocation(projectId, state.allFeatures)
   if (state.projectSelected) return { kind: state.conversations ? 'conversations' : 'chat', projectId }
   if (state.featureSlug) {

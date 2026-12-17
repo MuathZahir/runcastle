@@ -153,6 +153,8 @@ export async function openProject(ctx: AppCtx, rawPath: string): Promise<Project
     devCommand: null,
     closedAt: null,
     position: nextPosition(ctx),
+    // A new project starts caught up: nothing merged before it was opened here.
+    caughtUpAt: Date.now(),
   }
   const inserted = ctx.db.insert(projects).values(row).returning().get()
   const project = rowToProject(inserted)

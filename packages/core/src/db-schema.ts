@@ -95,6 +95,11 @@ export const projects = sqliteTable('projects', {
   // Subject prefix for commits authored by runcastle's docs machinery. Null
   // uses the product default; burn-agent ticket subjects stay unchanged.
   docsCommitPrefix: text('docs_commit_prefix'),
+  // When the human last marked this project caught up (a-catch-up-after-time-away):
+  // the home's catch-up lists what landed without them after it. The migration
+  // sets it to the upgrade's moment and an opened project to its opening, so the
+  // catch-up never lists merges from before it existed. Null reads as "now".
+  caughtUpAt: integer('caught_up_at'),
 })
 
 /**
@@ -710,4 +715,51 @@ export const pushKeys = sqliteTable('push_keys', {
   id: integer('id').primaryKey(),
   publicKey: text('public_key').notNull(),
   privateKey: text('private_key').notNull(),
+})
+
+/**
+ * A pull request runcastle opened in place of a local merge
+ * (open-a-pull-request-instead-of-merging, decision 1): one row per request,
+ * a branch going into its base. While `state` is `open` the local merge of the
+ * same work is refused; a merge on GitHub finishes it as the local merge does.
+ */
+export const pullRequests = sqliteTable(
+  'pull_requests',
+  {
+    id: text('id').primaryKey(),
+    projectId: text('project_id').notNull(),
+    /** What the request carries: one feature with no epic, or an epic's branch. */
+    kind: text('kind').$type<'feature' | 'epic'>().notNull(),
+    /** The feature's id, or the epic's thread id. */
+    targetId: text('target_id').notNull(),
+    number: integer('number').notNull(),
+    url: text('url').notNull(),
+    /** The branch pushed (`feature/<slug>` or `epic/<slug>`). */
+    headBranch: text('head_branch').notNull(),
+    /** The branch it goes into: the project's real base, whatever it is called. */
+    baseBranch: text('base_branch').notNull(),
+    /** The head branch's commit at the last push. */
+    pushedSha: text('pushed_sha').notNull(),
+    state: text('state').$type<'open' | 'merged' | 'closed'>().notNull(),
+    /** Opened from an epic's Complete: the epic closes when the request merges. */
+    completes: integer('completes', { mode: 'boolean' }).notNull().default(false),
+    /** The features it covers: the feature itself, or the epic's features new since its last merge to the base. */
+    featureIds: text('feature_ids', { mode: 'json' }).$type<string[]>().notNull(),
+    /** Its folder on the `runcastle-media` branch; null when no pictures were pushed. */
+    mediaFolder: text('media_folder'),
+    openedAt: integer('opened_at').notNull(),
+    checkedAt: integer('checked_at'),
+    /** When it was seen merged or closed. */
+    closedAt: integer('closed_at'),
+  },
+  (t) => [index('pull_requests_project_state_idx').on(t.projectId, t.state), index('pull_requests_target_idx').on(t.targetId)],
+)
+
+/** The two checkboxes of the Open pull request dialog, as the project last left them (decisions 2 and 5). */
+export const pullRequestChoices = sqliteTable('pull_request_choices', {
+  projectId: text('project_id').primaryKey(),
+  /** Push the screenshots and the walkthrough. Off until the human turns it on: it adds a branch to their remote. */
+  media: integer('media', { mode: 'boolean' }).notNull().default(false),
+  /** The "Built & verified with runcastle" line. */
+  credit: integer('credit', { mode: 'boolean' }).notNull().default(true),
 })

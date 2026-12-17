@@ -36,6 +36,7 @@ vi.mock('../src/trpc', () => {
       thread: {
         list: { useQuery: query([]) },
         entry: { useQuery: query(null) },
+        waitingQuestions: { useQuery: query([]) },
         new: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         rename: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         // epic lifecycle (close-and-delete-epics; an-epic-has-its-own-branch)
@@ -46,7 +47,17 @@ vi.mock('../src/trpc', () => {
         mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
+      pullRequest: {
+        support: { useQuery: () => ({ data: { ok: false, repo: null, reason: 'no-remote' } }) },
+        propose: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        open: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        update: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        check: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+      },
       project: {
+        // The catch-up panel: nothing merged while away here.
+        catchUp: { useQuery: () => ({ data: [] }) },
+        markCaughtUp: { useMutation: () => ({ isPending: false, mutate: () => undefined }) },
         list: { useQuery: query([{ id: 'proj_1', name: 'acme' }]) },
         branches: { useQuery: query({ current: 'main', detected: 'main', branches: ['main'] }) },
         testDrive: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },

@@ -88,8 +88,9 @@ function sourceFiles(dir: string): string[] {
   })
 }
 
-/** A literal that is a code token, not words: no space and no capital letter. */
+/** A literal that is a code token, not words: no space and no capital letter, or a dotted path such as `thread.waitingQuestions`. */
 function isCodeToken(text: string): boolean {
+  if (/^[a-z]\w*(\.\w+)+$/.test(text)) return true
   return !/\s/.test(text.trim()) && !/[A-Z]/.test(text)
 }
 

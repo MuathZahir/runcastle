@@ -109,7 +109,7 @@ describe('push_question and remove_question', () => {
   })
 
   it('teaches the protocol in the tool’s own description', () => {
-    for (const phrase of ['one question per call', 'keep working', 'do not hang on', 'in any order', 'skips or changed answers', 'End your turn', 'wait_for_you']) {
+    for (const phrase of ['one question per call', 'keep working', 'do not hang on', 'in any order', 'skips or changed answers', 'End your turn', 'wait_for_you', 'stand alone', 'never point back at the chat']) {
       expect(PUSH_QUESTION_DESCRIPTION).toContain(phrase)
     }
   })
