@@ -888,11 +888,11 @@ export function ShippedMark() {
   );
 }
 
-/** Not on main: a branch, quiet grey — waiting on the human's merge, not on an agent. */
-export function OffMainMark() {
+/** Not on the epic's target yet: a branch, quiet grey — waiting on the human's merge, not on an agent. */
+export function OffMainMark({ target = "main" }: { target?: string }) {
   return (
     <span
-      aria-label="Not on main"
+      aria-label={`Not on ${target}`}
       role="img"
       className="inline-flex size-4 shrink-0 items-center justify-center text-icon"
     >
@@ -1096,6 +1096,7 @@ export function EpicCardBody({
   onShipped,
   onMoreParked,
   offMain = 0,
+  target = "main",
   onOffMain,
 }: {
   epicId: string;
@@ -1105,7 +1106,9 @@ export function EpicCardBody({
   shipped: number;
   /** Its features on its branch and not yet on main (an-epic-has-its-own-branch): "3 not on main". */
   offMain?: number;
-  /** "3 not on main" pressed: the epic's page, where Merge to main is. */
+  /** The branch the epic merges into (an-epic-names-its-real-target decision 2): "3 not on dev". */
+  target?: string;
+  /** "3 not on dev" pressed: the epic's page, where its Merge is. */
   onOffMain?: (() => void) | undefined;
   currentFeature: string | null;
   onSelect: (id: string) => void;
@@ -1220,9 +1223,9 @@ export function EpicCardBody({
           {/* Both leave the card: off main opens the epic's page, shipped the list. They share the far end. */}
           {offMain > 0 && (
             <TrayToken
-              marks={[{ key: "offMain", mark: <OffMainMark />, count: offMain }]}
+              marks={[{ key: "offMain", mark: <OffMainMark target={target} />, count: offMain }]}
               onClick={() => onOffMain?.()}
-              label={`${label}: ${offMain} not on main, open the epic to merge`}
+              label={`${label}: ${offMain} not on ${target}, open the epic to merge`}
               end
             />
           )}

@@ -14,6 +14,10 @@ import type { ThreadEntry } from '../src/lib/chat-thread'
 /** Each mutation the components ask for: what it was sent, and a way to answer it as the server would. */
 const server = vi.hoisted(() => ({
   sent: {} as Record<string, unknown[]>,
+  /** What each query answers, by name; undefined while in flight. */
+  data: {} as Record<string, unknown>,
+  /** The inputs each enabled query was read with. */
+  read: {} as Record<string, unknown[]>,
   answer: {} as Record<string, (result: unknown) => void>,
   fail: {} as Record<string, (message: string) => void>,
 }))
@@ -40,11 +44,21 @@ vi.mock('../src/trpc', async () => {
         },
       }
     }
+  const query =
+    (name: string) =>
+    (input: unknown, opts: { enabled?: boolean } = {}) => {
+      if (opts.enabled === false) return { data: undefined, isError: false }
+      ;(server.read[name] ??= []).push(input)
+      return { data: server.data[name], isError: false }
+    }
   const invalidate = { invalidate: () => Promise.resolve() }
   return {
     trpc: {
       useUtils: () => ({ thread: { list: invalidate, export: { fetch: vi.fn() } }, feature: { list: invalidate } }),
+      project: { branches: { useQuery: query('branches') } },
       thread: {
+        targetCarried: { useQuery: query('targetCarried') },
+        setTarget: { useMutation: mutation('setTarget') },
         mergeToMain: { useMutation: mutation('mergeToMain') },
         complete: { useMutation: mutation('complete') },
         reopen: { useMutation: mutation('reopen') },
@@ -57,7 +71,7 @@ vi.mock('../src/trpc', async () => {
   }
 })
 
-import { EpicMerge, EpicPhoneBar, askEpicWords } from '../src/components/project/EpicMerge'
+import { EpicMerge, EpicPhoneBar, EpicTarget, askEpicWords } from '../src/components/project/EpicMerge'
 import { useEpicActions } from '../src/components/epic-actions'
 import { ConversationsPage } from '../src/components/project/ConversationsPage'
 import { ToastProvider } from '../src/lib/toast'
@@ -99,6 +113,9 @@ const toasts = () => document.body.textContent ?? ''
 
 beforeEach(() => {
   for (const k of Object.keys(server.sent)) delete server.sent[k]
+  for (const k of Object.keys(server.read)) delete server.read[k]
+  for (const k of Object.keys(server.data)) delete server.data[k]
+  server.data.branches = { current: 'dev', detected: 'main', branches: ['main', 'dev', 'release', 'epic/billing-export'], remoteBranches: [] }
 })
 afterEach(() => {
   cleanup()
@@ -107,7 +124,7 @@ afterEach(() => {
 })
 
 describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)", () => {
-  const phoneBar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicPhoneBar epic={epic(over)} title="Billing Export" onBack={() => {}} />)
+  const phoneBar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicPhoneBar epic={epic(over)} projectId="proj_1" title="Billing Export" onBack={() => {}} />)
 
   it('is a line of the “…” sheet that merges, and says what reached main', () => {
     phoneBar()
@@ -130,9 +147,25 @@ describe("the epic's Merge to main on a phone (merge-from-the-phone decision 2)"
     expect(screen.queryByRole('alert')).toBeNull()
   })
 
-  it('has no “…” when main already holds everything', () => {
+  it('has no Merge line when main already holds everything, only where it merges', () => {
     phoneBar({ featuresOffMain: 0, notesOffMain: false })
-    expect(screen.queryByRole('button', { name: 'More' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.queryByRole('button', { name: /^Merge to main/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Merges into main/ })).toBeTruthy()
+  })
+
+  it('names the real target, and changes it through a sheet of branches and a confirm (an-epic-names-its-real-target decision 5)', () => {
+    server.data.targetCarried = { from: 'dev', carried: 12 }
+    phoneBar({ epicTarget: 'dev' })
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    expect(screen.getByRole('button', { name: /^Merge to dev/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Merges into dev/ }))
+    // The epic's own branch is not a place it can merge into.
+    expect(screen.queryByRole('button', { name: /epic\/billing-export/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^release/ }))
+    expect(document.body.textContent).toContain('12 commits from dev that release lacks come along.')
+    fireEvent.click(screen.getByRole('button', { name: 'Change to release' }))
+    expect(server.sent.setTarget).toEqual([{ threadId: 'sess_billing', branch: 'release' }])
   })
 })
 
@@ -184,6 +217,64 @@ describe("the epic bar's Merge to main", () => {
   it('has no button once everything is on main', () => {
     wrap(<EpicMerge epic={epic({ featuresOffMain: 0, notesOffMain: false })} />)
     expect(screen.queryByRole('button', { name: /Merge to main/ })).toBeNull()
+  })
+})
+
+describe("the epic bar's target menu (an-epic-names-its-real-target)", () => {
+  const bar = (over: Partial<ThreadEntry> = {}) => wrap(<EpicTarget epic={epic({ epicTarget: 'main', ...over })} projectId="proj_1" />)
+
+  it('names the target in the status, and asks once with the count before changing it', () => {
+    server.data.targetCarried = { from: 'main', carried: 12 }
+    bar()
+    fireEvent.click(screen.getByRole('button', { name: /3 not on main/ }))
+    expect(screen.queryByRole('option', { name: /epic\/billing-export/ })).toBeNull()
+    fireEvent.click(screen.getByRole('option', { name: /^dev/ }))
+    expect(server.read.targetCarried).toContainEqual({ threadId: 'sess_billing', branch: 'dev' })
+    const confirm = screen.getByRole('dialog', { name: 'Merge into dev from now on?' })
+    expect(confirm.textContent).toContain('12 commits from main that dev lacks come along.')
+    fireEvent.click(screen.getByRole('button', { name: 'Change to dev' }))
+    expect(server.sent.setTarget).toEqual([{ threadId: 'sess_billing', branch: 'dev' }])
+    act(() => server.answer.setTarget!({ target: 'dev', changed: true }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('leaves the count out when nothing comes along, and Cancel changes nothing', () => {
+    server.data.targetCarried = { from: 'main', carried: 0 }
+    bar()
+    fireEvent.click(screen.getByRole('button', { name: /3 not on main/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^release/ }))
+    expect(screen.getByRole('dialog').textContent).not.toContain('come along')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(server.sent.setTarget).toBeUndefined()
+  })
+
+  it('says a deleted target is gone, offers no Merge, and still picks another (decision 8)', () => {
+    server.data.targetCarried = { from: 'old', carried: null }
+    wrap(
+      <>
+        <EpicTarget epic={epic({ epicTarget: 'old', epicTargetGone: true })} projectId="proj_1" />
+        <EpicMerge epic={epic({ epicTarget: 'old', epicTargetGone: true })} />
+      </>,
+    )
+    expect(screen.queryByRole('button', { name: /Merge to/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /old is gone/ }))
+    fireEvent.click(screen.getByRole('option', { name: /^dev/ }))
+    const confirm = screen.getByRole('dialog')
+    expect(confirm.textContent).not.toContain('come along')
+    expect((screen.getByRole('button', { name: 'Change to dev' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('is off while the epic merges (decision 10)', () => {
+    bar({ busy: { kind: 'merging', step: 'Merging…' } })
+    expect((screen.getByRole('button', { name: /3 not on main/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('merges to the real target and says so', () => {
+    wrap(<EpicMerge epic={epic({ epicTarget: 'dev' })} />)
+    fireEvent.click(screen.getByRole('button', { name: /Merge to dev/ }))
+    act(() => server.answer.mergeToMain!({ ok: true, merged: true, target: 'dev', sha: 'abc' }))
+    expect(toasts()).toContain('3 features merged to dev')
   })
 })
 

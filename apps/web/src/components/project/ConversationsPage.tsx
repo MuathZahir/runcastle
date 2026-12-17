@@ -420,7 +420,7 @@ export function ConversationsPage({
               shelf === 'archived'
                 ? 'An epic you archive lands here, with everything it holds.'
                 : shelf === 'completed'
-                  ? 'An epic you complete lands here once its work is on main.'
+                  ? 'An epic you complete lands here once its work is merged.'
                   : 'Start one with New, or reopen one from Completed.'
             }
             className="mt-12"

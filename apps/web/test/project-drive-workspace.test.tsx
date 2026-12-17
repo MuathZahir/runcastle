@@ -127,6 +127,8 @@ vi.mock('../src/trpc', () => {
         archive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         unarchive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        targetCarried: { useQuery: () => ({ data: undefined, isError: false }) },
+        setTarget: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       project: {

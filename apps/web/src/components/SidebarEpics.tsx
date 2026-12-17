@@ -559,6 +559,7 @@ export function SidebarEpics({
         onShipped={onShipped && (() => onShipped(epic.chat.id))}
         onMoreParked={onMoreParked && (() => onMoreParked(epic.chat.id))}
         offMain={epic.offMain ?? 0}
+        target={epic.chat.epicTarget ?? "main"}
         onOffMain={() => onOpenEpic(epic.chat.id)}
       />
     );
