@@ -20,7 +20,7 @@ import type { AppCtx } from '../db/types'
 import { GateError, InvalidInputError } from '../errors'
 import { LINK_WHAT_YOU_NAME } from './link-rule'
 import { resolveSkillsRoot } from '../launcher/skills-root'
-import { releaseReviewDrive, reviewDrive, reviewDriveFor } from '../services/git'
+import { detectMainBranch, releaseReviewDrive, reviewDrive, reviewDriveFor } from '../services/git'
 import { reapRecorder } from '../services/recorder-reap'
 import { listByFeature as listFindings, reportFinding } from '../services/review-findings'
 import { startSaw } from '../services/review-saw'
@@ -261,7 +261,8 @@ export async function renderReviewAssignment(
   verify: ReviewVerify | null,
   checksPassed?: ChecksPassed | null,
 ): Promise<string> {
-  const base = feature.baseBranch ?? 'main'
+  // Every feature records its base; an old row without one falls back to the repo's main line, not a fixed "main".
+  const base = feature.baseBranch ?? (await detectMainBranch(project.repoPath))
   const shared = {
     FEATURE_BRANCH: feature.branch,
     BASE_BRANCH: base,

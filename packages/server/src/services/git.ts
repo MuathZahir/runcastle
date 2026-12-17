@@ -4012,8 +4012,10 @@ export type EpicMainMerge =
   | { ok: false; kind: 'dirty'; target: string; files: string[]; message: string }
   | { ok: false; kind: 'conflict'; target: string; files: string[]; message: string }
 
-/** What a conflicting Merge to main says (decision 7: the epic's agent brings main in). */
-export const EPIC_MAIN_CONFLICT = 'Main has moved and conflicts with this epic. Ask the epic to bring main in.'
+/** What a conflicting merge to the epic's target says (decision 7: the epic's agent brings its target in). */
+export function epicTargetConflict(target: string): string {
+  return `${target} has moved and conflicts with this epic. Ask the epic to bring ${target} in.`
+}
 
 /**
  * Merge the epic's branch into `main` in the human's checkout, as a feature
@@ -4028,7 +4030,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
   if (held) throw new GateError(`Cannot merge to ${main} while ${holderLabel(held)} is running — stop it first`)
   const g = git(project.repoPath)
   const local = (await g.branchLocal()).all
-  if (!local.includes(main)) throw new GateError(`Cannot merge — "${main}" does not exist`)
+  if (!local.includes(main)) throw new GateError(`${main} no longer exists. Pick the branch this epic merges into on its bar`)
   if (!local.includes(branch)) return { ok: true, merged: false, target: main }
   if ((await branchCommitsAhead(project.repoPath, main, branch)).length === 0) return { ok: true, merged: false, target: main }
 
@@ -4064,7 +4066,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
       const files = await conflictedFiles(g)
       await g.raw(['merge', '--abort'])
       await putBack()
-      return { ok: false, kind: 'conflict', target: main, files, message: EPIC_MAIN_CONFLICT }
+      return { ok: false, kind: 'conflict', target: main, files, message: epicTargetConflict(main) }
     }
     await putBack()
     throw e instanceof Error ? e : new Error(errMsg(e))

@@ -18,6 +18,7 @@ import {
   EPIC_BRANCH_REMOVED,
   EPIC_MERGE_REFUSED,
   EPIC_MERGED_TO_MAIN,
+  EPIC_TARGET_CHANGED,
   forgetOffMain,
   projectChatPlace,
 } from '../src/services/epic-branch'
@@ -25,7 +26,7 @@ import { THREAD_COMPLETED } from '../src/services/epic-close'
 import { LEGACY_PROJECT_BRANCH, upgradeProject } from '../src/services/epic-upgrade'
 import { listByProject } from '../src/services/events'
 import { createFeature } from '../src/services/features'
-import { __resetTestDriveState, activeDriveInfo, EPIC_MAIN_CONFLICT, epicFolder, projectDrive } from '../src/services/git'
+import { __resetTestDriveState, activeDriveInfo, epicFolder, epicTargetConflict, projectDrive } from '../src/services/git'
 import { mergeFeatureFlow } from '../src/services/merge'
 import { openProject } from '../src/services/projects'
 import { requireProjectById } from '../src/services/repo'
@@ -281,8 +282,8 @@ describe('"Merge to main" (decision 3)', () => {
 
     const res = await caller().thread.mergeToMain({ threadId: e.id })
 
-    expect(res).toEqual({ ok: false, kind: 'conflict', target: 'main', files: ['README.md'], message: EPIC_MAIN_CONFLICT })
-    expect(EPIC_MAIN_CONFLICT).toBe('Main has moved and conflicts with this epic. Ask the epic to bring main in.')
+    expect(res).toEqual({ ok: false, kind: 'conflict', target: 'main', files: ['README.md'], message: epicTargetConflict('main') })
+    expect(epicTargetConflict('dev')).toBe('dev has moved and conflicts with this epic. Ask the epic to bring dev in.')
     expect(await sha('main')).toBe(before)
     expect(await head()).toBe('elsewhere')
     expect((await g.status()).conflicted).toEqual([])
@@ -297,6 +298,93 @@ describe('"Merge to main" (decision 3)', () => {
     expect(await g.raw(['ls-tree', '--name-only', 'main'])).not.toContain('NOTES.md')
 
     await projectDrive(ctx, project, 'stop')
+  })
+})
+
+describe("changing an epic's target (an-epic-names-its-real-target)", () => {
+  /** A `dev` branch cut from main before main moved on by `ahead` commits; the epic is cut from main after. */
+  async function devBehindMain(ahead: number): Promise<void> {
+    await g.branch(['dev'])
+    for (let i = 0; i < ahead; i++) await commitIn(repoPath, `main-${i}.txt`, `${i}\n`)
+  }
+
+  it('names its target and whether it is gone on the thread list', async () => {
+    const { e } = await epicWithFolder('Billing')
+    expect(entry(e.id)).toMatchObject({ epicTarget: 'main' })
+    expect(entry(e.id)?.epicTargetGone).toBeUndefined()
+
+    await g.branch(['dev'])
+    await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
+    await g.deleteLocalBranch('dev', true)
+    forgetOffMain()
+    expect(entry(e.id)).toMatchObject({ epicTarget: 'dev', epicTargetGone: true, featuresOffMain: 0 })
+  })
+
+  it('counts the commits the old target gave the epic that the new one lacks', async () => {
+    await devBehindMain(3)
+    const { e, folder } = await epicWithFolder('Billing')
+    await commitIn(folder, 'NOTES.md', 'notes\n')
+    await g.checkoutLocalBranch('release')
+    await g.checkout('main')
+
+    expect(await caller().thread.targetCarried({ threadId: e.id, branch: 'dev' })).toEqual({ from: 'main', carried: 3 })
+    expect(await caller().thread.targetCarried({ threadId: e.id, branch: 'release' })).toEqual({ from: 'main', carried: 0 })
+    // What main gained after the epic last took it does not come along.
+    await commitIn(repoPath, 'later.txt', 'later\n')
+    expect(await caller().thread.targetCarried({ threadId: e.id, branch: 'dev' })).toEqual({ from: 'main', carried: 3 })
+    await expect(caller().thread.targetCarried({ threadId: e.id, branch: 'nope' })).rejects.toThrow(/nope does not exist/)
+  })
+
+  it('stores the new target, leaves the project alone, and wakes the epic to bring it in', async () => {
+    await devBehindMain(1)
+    const { e, branch } = await epicWithFolder('Billing')
+    const before = requireProjectById(ctx, project.id).sessionBranch
+    const prompt = vi.spyOn(host, 'prompt').mockResolvedValue({ promptId: 'p' } as Awaited<ReturnType<AgentHost['prompt']>>)
+
+    expect(await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })).toEqual({ target: 'dev', changed: true })
+
+    expect(row(e.id).epicBase).toBe('dev')
+    expect(requireProjectById(ctx, project.id).sessionBranch).toBe(before)
+    expect(eventsOf(EPIC_TARGET_CHANGED).map((ev) => ev.data)).toEqual([
+      expect.objectContaining({ sessionId: e.id, branch, from: 'main', to: 'dev' }),
+    ])
+    expect(prompt).toHaveBeenCalledWith(
+      e.id,
+      { text: `[runcastle] This epic now merges into dev (it was main). Bring dev into ${branch} and settle any conflicts.` },
+      { source: 'runcastle' },
+    )
+    // The bar and "Merge to" follow it.
+    expect(entry(e.id)).toMatchObject({ epicTarget: 'dev' })
+    // The same branch again changes nothing and wakes no one.
+    expect(await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })).toEqual({ target: 'dev', changed: false })
+    expect(prompt).toHaveBeenCalledTimes(1)
+  })
+
+  it('merges into the new target', async () => {
+    await devBehindMain(0)
+    const { e, folder } = await epicWithFolder('Billing')
+    await commitIn(folder, 'NOTES.md', 'notes\n')
+    vi.spyOn(host, 'prompt').mockResolvedValue({ promptId: 'p' } as Awaited<ReturnType<AgentHost['prompt']>>)
+    await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
+
+    expect(await caller().thread.mergeToMain({ threadId: e.id })).toMatchObject({ ok: true, merged: true, target: 'dev' })
+    expect(await g.raw(['show', 'dev:NOTES.md'])).toBe('notes\n')
+    expect(await g.raw(['ls-tree', '--name-only', 'main'])).not.toContain('NOTES.md')
+  })
+
+  it("refuses its own branch, a branch that does not exist, and a merge that is gone", async () => {
+    const { e, branch } = await epicWithFolder('Billing')
+    await expect(caller().thread.setTarget({ threadId: e.id, branch })).rejects.toThrow(/its own branch/)
+    await expect(caller().thread.setTarget({ threadId: e.id, branch: 'nope' })).rejects.toThrow(/nope does not exist/)
+    expect(row(e.id).epicBase).toBe('main')
+
+    // A target that was deleted: merging is refused naming it, never sent elsewhere.
+    await g.branch(['dev'])
+    vi.spyOn(host, 'prompt').mockResolvedValue({ promptId: 'p' } as Awaited<ReturnType<AgentHost['prompt']>>)
+    await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
+    await g.deleteLocalBranch('dev', true)
+    await expect(caller().thread.mergeToMain({ threadId: e.id })).rejects.toThrow(/dev no longer exists/)
+    expect(await caller().thread.targetCarried({ threadId: e.id, branch: 'main' })).toEqual({ from: 'dev', carried: null })
   })
 })
 
@@ -336,7 +424,7 @@ describe('Complete (decision 8)', () => {
     const res = await caller().thread.complete({ threadIds: [e.id] })
     await allCleanupsDone()
 
-    expect(res).toMatchObject({ ok: false, kind: 'conflict', threadId: e.id, completed: [], message: EPIC_MAIN_CONFLICT })
+    expect(res).toMatchObject({ ok: false, kind: 'conflict', threadId: e.id, completed: [], message: epicTargetConflict('main') })
     expect(row(e.id).closedAt).toBeUndefined()
     expect((await g.branchLocal()).all).toContain(branch)
     expect(existsSync(folder)).toBe(true)

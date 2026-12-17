@@ -36,7 +36,7 @@ import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
 import { answerQuestion } from '../../services/questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
-import { mergeEpicToMain } from '../../services/epic-branch'
+import { epicTargetCarried, mergeEpicToMain, setEpicTarget } from '../../services/epic-branch'
 import type { EpicMainMerge } from '../../services/git'
 import { publicProcedure, router } from '../context'
 
@@ -320,6 +320,20 @@ export const threadRouter = router({
    * answers `merged: false`.
    */
   mergeToMain: publicProcedure.input(threadId).mutation(({ ctx, input }): Promise<EpicMainMerge> => mergeEpicToMain(ctx, input.threadId)),
+
+  /**
+   * What pointing the epic at `branch` brings along: commits its current
+   * target gave it that `branch` lacks (an-epic-names-its-real-target decision 4).
+   * `carried` null when the current target no longer exists.
+   */
+  targetCarried: publicProcedure
+    .input(z.object({ threadId: z.string(), branch: z.string().min(1) }))
+    .query(({ ctx, input }) => epicTargetCarried(ctx, input.threadId, input.branch)),
+
+  /** Change the branch the epic merges into, and wake its agent to bring it in (decisions 1, 6). */
+  setTarget: publicProcedure
+    .input(z.object({ threadId: z.string(), branch: z.string().min(1) }))
+    .mutation(({ ctx, input }) => setEpicTarget(ctx, input.threadId, input.branch)),
 
   /**
    * Complete epics: from an epic's menu, the All epics selection bar or the
