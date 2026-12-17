@@ -2,7 +2,7 @@
 
 - **Status:** accepted (2026-12-17); the choice at the start is in force since
   `you-choose-the-branch-when-work-starts` merged into the epic on 2026-12-17, and the
-  target on a running epic comes with `an-epic-names-its-real-target-and-you-can-change-it`.
+  target on a running epic since `an-epic-names-its-real-target-and-you-can-change-it` merged the same day.
 - **Deciders:** Muath + the orchestrator, in the epic "Base Branch Choice"
 - **Amends:** ADR-0025 (where it says "main"); CONTEXT.md decisions 6 and 18
 
@@ -54,5 +54,9 @@ merge time, so changing the project's branch redirected epics already running.
 - An epic cut from one branch and pointed at another carries along whatever the first
   has that the second lacks.
 - A parked draft with no epic still picks its branch at Start with its own menu.
-- The "open a pull request instead of merging" option was built in another epic and is
-  not covered here; a parked feature checks that it targets the epic's real branch.
+- A pull request, where the human opens one instead of merging, goes against the same
+  branch the epic or feature would merge into (`a-pull-request-targets-the-epic-s-real-branch`,
+  2026-12-17). While a request is open for an epic its target cannot change, since GitHub
+  does not move a request's base; the human closes the request first. A target that is
+  only on this machine is refused, never pushed for the human, and a target that is gone
+  offers no request.
