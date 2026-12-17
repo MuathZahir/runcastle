@@ -48,7 +48,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 5, 6, 7
+Check first: 6, 7, 12
 
 ### 1. Where the choice lives
 **Decision:** One remembered branch per project. The routing card (the card accepted to start an epic) shows it as "Starts from dev, merges back to dev", with a menu to change it. Changing it there also becomes the project's new default. An epic keeps the branch it started from for good.
@@ -101,9 +101,15 @@ Check first: 5, 6, 7
 **Why:** It can then name the right branch in words and never promise the wrong one.
 **Decided without you.**
 
+### 12. The branch is a small "from dev" menu beside the accept button
+**Decision:** The card has no branch line of its own. Its footer shows `from dev` as a small menu directly left of the accept button, the same pattern a draft's Start button has; hovering it says "Starts from dev, merges back to dev". While a pick is owed, or the remembered branch is gone, it reads "Pick a branch" in the warning colour and the accept button is off. The card adds no other words: no list of candidates beside it (the menu names them) and no "starts here from now on" note. To make room and cut clutter, the keyboard hint leaves the footer (the shortcut still works and shows on hovering the button), a lone row starts closed, and an opened row shows its text plainly with no box inside it.
+**Why:** The human rejected the first design: "So cluttered. So much text. Box in a box in a box." Chosen over the full sentence "Starts from dev, merges back to dev" as its own line on the card.
+**Decided without you.** The design waits for the human's approval.
+Supersedes: the wording in 1, 7 and 9, and where the line sits in 5. One branch per card, and saving at accept, still hold.
+
 ## Build notes
 
-**Design.** One design page, `apps/web/preview/routing-branch.html`, on the real routing card (`RoutingCard`) and the shared branch picker (`BranchMenu`, which gained three optional props: the trigger's words, the checkout's branch, and which edge the list lines up with). Its states are the ones the build must reach: remembered, must-pick, one-candidate, changed, several, gone, open-epic. It waits for the human's approval and is not committed until then.
+**Design.** One design page, `apps/web/preview/routing-branch.html`, on the real routing card (`RoutingCard`) and the shared branch picker (`BranchMenu`, which gained optional props: the trigger's words, the checkout's branch, a small size, and which edge the list lines up with). Its states are the ones the build must reach: remembered, must-pick, one-candidate, changed, several, gone, open-epic. It waits for the human's approval and is not committed until then.
 
 **Approach.** Each epic gets a stored base: a new nullable column on the session row beside the epic's branch name, written when the branch is cut. Cutting, the epic's folder, merging and the "not on main" count all read it, and fall back to the project's branch only for a row that has none. A migration fills existing epics from their `epic.branch_cut` event (its data carries the base); a boot step fills any left with what the project resolves to today. The second, file-reading copy of main-line detection goes: the count reads the stored base.
 
