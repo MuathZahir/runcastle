@@ -602,14 +602,20 @@ describe('opening the Orchestrator', () => {
     expect(chatInFront()?.dataset.thread).toBe('sess_a')
   })
 
-  it('lists every chat when none is active, staying there as one turns active', () => {
-    const idle = { ...entry('sess_a', 'An older idea'), lastHumanAt: undefined }
-    threads = [idle]
+  it('lists every chat when every epic is completed, staying there as one turns active', () => {
+    const done = { ...entry('sess_a', 'An older idea'), lastHumanAt: undefined, closedAt: 1 }
+    threads = [done]
     const { rerender } = mount()
     expect(screen.getByRole('heading', { name: 'Epics' })).toBeTruthy()
-    threads = [{ ...idle, state: 'working' }]
+    threads = [{ ...done, state: 'working' }]
     rerender()
     expect(screen.getByRole('heading', { name: 'Epics' })).toBeTruthy()
+  })
+
+  it('opens an idle open epic: an open epic always counts as listed', () => {
+    threads = [{ ...entry('sess_a', 'An older idea'), lastHumanAt: undefined }]
+    mount()
+    expect(chatInFront()?.dataset.thread).toBe('sess_a')
   })
 
   it('waits for the list, showing no chat until it knows the latest', () => {
@@ -922,8 +928,8 @@ describe('a live project chat', () => {
     expect(chatName()).toBe('An older idea')
   })
 
-  it('leaves idle epics out of the sidebar, for the Epics page', () => {
-    threads = [entry('sess_1', 'Audit the journal', 2_000), { ...entry('sess_old', 'An older idea'), lastHumanAt: undefined }]
+  it('leaves completed epics out of the sidebar, for the Epics page', () => {
+    threads = [entry('sess_1', 'Audit the journal', 2_000), { ...entry('sess_old', 'An older idea'), lastHumanAt: undefined, closedAt: 1 }]
     mountWithSidebar(talk(), { onOpenConversations: () => {} })
     expect(orchestratorChats()).toEqual(['Audit the journal'])
     expect(within(sidebar()).getByRole('button', { name: 'Epics' }).title).toBe('All 2 epics')

@@ -1,15 +1,15 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
-import { type Feature, isQuestionAnswerPrompt, liveEvents, type ThreadEntry, type ThreadEvent } from '@runcastle/core'
+import { isQuestionAnswerPrompt, liveEvents, type ThreadEvent } from '@runcastle/core'
 import { epicNamingPassMarkerPath } from '@runcastle/core/paths'
 import { projects } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { RUNTIME_SPECS } from '../doctor/doctor'
 import { createSystemExec } from '../doctor/system-exec'
 import { getSessionRow } from '../launcher/sessions'
-import { list as listFeatures } from '../services/features'
 import { EPIC_NAME_MAX, writeEpicName } from './epic-name'
+import { epicIsListed } from './epic-look'
 import { hasThreadLog, readThreadEvents } from './log'
 import { listThreads } from './read'
 
@@ -23,9 +23,6 @@ import { listThreads } from './read'
  * to do the same.
  */
 
-/** How long the human's words keep a chat listed: the sidebar's `WRITTEN_KEEPS_LISTED_MS`. */
-const WRITTEN_KEEPS_LISTED_MS = 24 * 60 * 60 * 1000
-
 /** The most of a chat's opening the model reads. */
 const EXCERPT_MAX = 1500
 
@@ -37,19 +34,6 @@ const NAMING_TIMEOUT_MS = 60_000
 
 /** One model run: the prompt in, its raw answer out, or null when it failed. */
 export type NameModel = (prompt: string) => Promise<string | null>
-
-/**
- * Whether the sidebar lists a chat today (`threadIsActive` in the web's
- * `sidebar-threads.tsx`, minus the chat in front): working or asking, with a
- * feature of its own in motion or up next, or written in by the human in the last day.
- */
-export function chatIsListed(thread: ThreadEntry, features: readonly Pick<Feature, 'chatId' | 'status' | 'upNext'>[], now: number): boolean {
-  return (
-    thread.state !== 'idle' ||
-    features.some((f) => f.chatId === thread.id && (f.status === 'active' || (f.status === 'draft' && f.upNext))) ||
-    (thread.lastHumanAt !== undefined && now - thread.lastHumanAt < WRITTEN_KEEPS_LISTED_MS)
-  )
-}
 
 /** The chat's title and the start of what the human said, cut to {@link EXCERPT_MAX}. */
 export function namingPrompt(title: string, events: readonly ThreadEvent[]): string {
@@ -114,15 +98,14 @@ function namedOnRow(ctx: AppCtx, id: string, events: readonly ThreadEvent[]): bo
 }
 
 /** The orchestrator chats the pass names: listed, logged, and named by nobody. */
-export function chatsToName(ctx: AppCtx, now: number): { id: string; title: string; events: ThreadEvent[] }[] {
+export function chatsToName(ctx: AppCtx): { id: string; title: string; events: ThreadEvent[] }[] {
   const out: { id: string; title: string; events: ThreadEvent[] }[] = []
   for (const { id: projectId } of ctx.db.select({ id: projects.id }).from(projects).all()) {
-    const features = listFeatures(ctx, projectId)
     for (const thread of listThreads(ctx, { projectId })) {
       if (thread.role !== 'project' || thread.epicNamed || thread.humanNamed) continue
-      // A closed epic is finished with (close-and-delete-epics decision 1): nothing names it now.
-      if (thread.closedAt !== undefined) continue
-      if (!hasThreadLog(thread.id) || !chatIsListed(thread, features, now)) continue
+      // Only an open epic is listed (an-open-epic-stays-in-the-sidebar-until-you-close-it):
+      // a completed or archived one is finished with, and nothing names it now.
+      if (!epicIsListed(thread) || !hasThreadLog(thread.id)) continue
       const events = readThreadEvents(thread.id)
       if (namedOnRow(ctx, thread.id, events)) continue
       out.push({ id: thread.id, title: thread.title, events })
@@ -145,13 +128,13 @@ export interface NamingPassResult {
  */
 export async function runEpicNamingPassOnce(
   ctx: AppCtx,
-  opts: { model?: NameModel; now?: number; log?: (line: string) => void } = {},
+  opts: { model?: NameModel; log?: (line: string) => void } = {},
 ): Promise<NamingPassResult> {
   const marker = epicNamingPassMarkerPath()
   if (existsSync(marker)) return { ran: false, named: 0, skipped: 0 }
   const model = opts.model ?? claudeNameModel
   const log = opts.log ?? ((line: string) => console.log(line))
-  const chats = chatsToName(ctx, opts.now ?? Date.now())
+  const chats = chatsToName(ctx)
   mkdirSync(dirname(marker), { recursive: true })
   writeFileSync(marker, `${new Date().toISOString()}\n`)
   let named = 0

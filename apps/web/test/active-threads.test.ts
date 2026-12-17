@@ -35,17 +35,27 @@ const cut = (title: string, chatId: string, over: Partial<FeatureListItem> = {})
   ({ ...listItem(), id: title, title, chatId, status: 'active', ...over }) as FeatureListItem
 const held = cut
 
+/** A thread that is no epic (a feature's lead chat): today's rule still lists it. */
+const other = (id: string, over: Partial<ThreadEntry> = {}): ThreadEntry => thread(id, { role: 'main', ...over })
+
 const active = (t: ThreadEntry, features: FeatureListItem[] = [], current: string | null = null) =>
   threadIsActive(t, { current, features, now })
 
 describe('which threads the Orchestrator lists', () => {
+  it('lists an open epic until it is completed or archived, however long it sat idle', () => {
+    expect(active(thread('a'))).toBe(true)
+    expect(active(thread('a', { lastHumanAt: now - 30 * DAY }))).toBe(true)
+    expect(active(thread('a', { closedAt: now - DAY }))).toBe(false)
+    expect(active(thread('a', { archivedAt: now - DAY }))).toBe(false)
+  })
+
   it('lists a thread working or asking', () => {
-    expect(active(thread('a', { state: 'working' }))).toBe(true)
-    expect(active(thread('a', { state: 'waiting' }))).toBe(true)
+    expect(active(other('a', { state: 'working' }))).toBe(true)
+    expect(active(other('a', { state: 'waiting' }))).toBe(true)
   })
 
   it('lists the thread in front', () => {
-    expect(active(thread('a'), [], 'a')).toBe(true)
+    expect(active(other('a'), [], 'a')).toBe(true)
   })
 
   it('lists a completed epic only while you are in it (a-backlog-you-can-see decision 7)', () => {
@@ -56,20 +66,20 @@ describe('which threads the Orchestrator lists', () => {
   })
 
   it('lists a thread the human wrote in, for 24 hours', () => {
-    expect(active(thread('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS + 1 }))).toBe(true)
-    expect(active(thread('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS }))).toBe(false)
+    expect(active(other('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS + 1 }))).toBe(true)
+    expect(active(other('a', { lastHumanAt: now - WRITTEN_KEEPS_LISTED_MS }))).toBe(false)
   })
 
   it('lists a thread with words typed and not sent (leaving a new chat must not lose it)', () => {
     const drafted = (id: string) => id === 'a'
-    expect(active(thread('a'))).toBe(false)
-    expect(threadIsActive(thread('a'), { current: null, features: [], now, drafted })).toBe(true)
-    expect(threadIsActive(thread('b'), { current: null, features: [], now, drafted })).toBe(false)
+    expect(active(other('a'))).toBe(false)
+    expect(threadIsActive(other('a'), { current: null, features: [], now, drafted })).toBe(true)
+    expect(threadIsActive(other('b'), { current: null, features: [], now, drafted })).toBe(false)
   })
 
   it('lists a chat that cut a feature in flight or up next, by origin', () => {
-    expect(active(thread('a'), [cut('f', 'a')])).toBe(true)
-    expect(active(thread('a'), [cut('f', 'a', { status: 'draft', upNext: true })])).toBe(true)
+    expect(active(other('a'), [cut('f', 'a')])).toBe(true)
+    expect(active(other('a'), [cut('f', 'a', { status: 'draft', upNext: true })])).toBe(true)
   })
 
   it('keeps an epic listed while the human runs a feature it cut (decision 16)', () => {
@@ -78,8 +88,8 @@ describe('which threads the Orchestrator lists', () => {
   })
 
   it('counts a feature for the epic it belongs to only', () => {
-    expect(active(thread('a'), [cut('f', 'b')])).toBe(false)
-    expect(active(thread('b'), [cut('f', 'b')])).toBe(true)
+    expect(active(other('a'), [cut('f', 'b')])).toBe(false)
+    expect(active(other('b'), [cut('f', 'b')])).toBe(true)
   })
 
   it('does not count backlog, shipped or archived features, or another chat\'s', () => {
@@ -90,11 +100,11 @@ describe('which threads the Orchestrator lists', () => {
       cut('theirs', 'b'),
     ]
     expect(originFeatures('a', features)).toEqual([])
-    expect(active(thread('a'), features)).toBe(false)
+    expect(active(other('a'), features)).toBe(false)
   })
 
   it('does not list an idle thread nobody wrote in', () => {
-    expect(active(thread('a'))).toBe(false)
+    expect(active(other('a'))).toBe(false)
   })
 })
 
@@ -103,13 +113,19 @@ describe('arriving at the Orchestrator', () => {
     const threads = [
       thread('old', { state: 'working', updatedAt: now - DAY }),
       thread('new', { state: 'working', updatedAt: now - 1 }),
-      thread('idle', { updatedAt: now }),
+      thread('done', { closedAt: now - DAY, updatedAt: now }),
     ]
     expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'chat', threadId: 'new' })
   })
 
-  it('goes to the Conversations page when chats exist and none is active', () => {
-    expect(orchestratorLanding([thread('a')], [], now)).toEqual({ kind: 'conversations' })
+  it('opens an idle open epic: an open epic always counts', () => {
+    const threads = [thread('older', { updatedAt: now - 2 * DAY }), thread('newer', { updatedAt: now - DAY })]
+    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'chat', threadId: 'newer' })
+  })
+
+  it('goes to the Conversations page when every epic is completed or archived', () => {
+    const threads = [thread('a', { closedAt: now - DAY }), thread('b', { archivedAt: now - DAY })]
+    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'conversations' })
   })
 
   it('has nowhere to go in a project with no chats', () => {
@@ -119,7 +135,7 @@ describe('arriving at the Orchestrator', () => {
   it('never picks an old drive chat', () => {
     const threads = [
       thread('s', { role: 'old-drive-chat', state: 'working', updatedAt: now }),
-      thread('a'),
+      thread('a', { closedAt: now - DAY }),
     ]
     expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'conversations' })
   })
@@ -220,7 +236,7 @@ describe('a chat that needs you', () => {
   })
 
   it('keeps a chat that needs you listed', () => {
-    const asking = thread('a', { need: { why: 'Which?', since: now, threadId: 'a', by: 'agent' } })
+    const asking = other('a', { need: { why: 'Which?', since: now, threadId: 'a', by: 'agent' } })
     expect(threadIsActive(asking, { current: null, features: [], now })).toBe(true)
   })
 })

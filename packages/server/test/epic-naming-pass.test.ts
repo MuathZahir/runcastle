@@ -2,6 +2,8 @@ import { existsSync } from 'node:fs'
 import type { ThreadEvent } from '@runcastle/core'
 import { epicNamingPassMarkerPath } from '@runcastle/core/paths'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { eq } from 'drizzle-orm'
+import { sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, setSessionTitle } from '../src/launcher/sessions'
 import { cleanEpicName, namingPrompt, runEpicNamingPassOnce, type NameModel } from '../src/threads/epic-naming-pass'
@@ -65,7 +67,7 @@ function stub(answers: Record<string, string | Error>): NameModel & { prompts: s
 }
 
 describe('the epic naming pass', () => {
-  it("names only listed chats nobody named, as the orchestrator's title", async () => {
+  it("names only open chats nobody named, as the orchestrator's title", async () => {
     const recent = chat('people should pay with stripe', NOW - HOUR)
     const old = chat('an old question', NOW - 48 * HOUR)
     const holding = chat('the login rework', NOW - 48 * HOUR)
@@ -75,16 +77,24 @@ describe('the epic naming pass', () => {
     const legacy = chat('renamed long ago', NOW - HOUR)
     setSessionTitle(ctx, legacy, 'Old rename')
 
-    const model = stub({ stripe: 'Payment System', login: '"Login Rework."' })
-    const logs: string[] = []
-    const result = await runEpicNamingPassOnce(ctx, { model, now: NOW, log: (l) => logs.push(l) })
+    const done = chat('a finished thing', NOW - HOUR)
+    const shelved = chat('a shelved thing', NOW - HOUR)
+    ctx.db.update(sessions).set({ closedAt: NOW }).where(eq(sessions.id, done)).run()
+    ctx.db.update(sessions).set({ archivedAt: NOW }).where(eq(sessions.id, shelved)).run()
 
-    expect(result).toEqual({ ran: true, named: 2, skipped: 0 })
-    expect(model.prompts).toHaveLength(2)
+    const model = stub({ stripe: 'Payment System', login: '"Login Rework."', old: 'Old Question' })
+    const logs: string[] = []
+    const result = await runEpicNamingPassOnce(ctx, { model, log: (l) => logs.push(l) })
+
+    // An open epic is listed however long ago the human wrote in it.
+    expect(result).toEqual({ ran: true, named: 3, skipped: 0 })
+    expect(model.prompts).toHaveLength(3)
     expect(readThreadEvents(recent).at(-1)).toMatchObject({ type: 'title', title: 'Payment System', by: 'orchestrator' })
     expect(titleOf(recent)).toMatchObject({ title: 'Payment System', epicNamed: true })
     expect(titleOf(holding)).toMatchObject({ title: 'Login Rework', epicNamed: true })
-    for (const id of [old, epic, renamed, legacy]) expect(readThreadEvents(id).filter((e) => e.type === 'title')).toHaveLength(id === old || id === legacy ? 1 : 2)
+    expect(titleOf(old)).toMatchObject({ title: 'Old Question', epicNamed: true })
+    for (const id of [epic, renamed, legacy, done, shelved])
+      expect(readThreadEvents(id).filter((e) => e.type === 'title')).toHaveLength(id === legacy || id === done || id === shelved ? 1 : 2)
     expect(titleOf(epic)?.title).toBe('Search')
     expect(titleOf(renamed)?.title).toBe('Mine')
     expect(logs).toEqual([])
@@ -108,7 +118,7 @@ describe('the epic naming pass', () => {
     const logs: string[] = []
     const model = stub({ odd: 'Sure! Here is a name:\nPayment System', failing: new Error('could not launch claude') })
 
-    expect(await runEpicNamingPassOnce(ctx, { model, now: NOW, log: (l) => logs.push(l) })).toEqual({ ran: true, named: 0, skipped: 2 })
+    expect(await runEpicNamingPassOnce(ctx, { model, log: (l) => logs.push(l) })).toEqual({ ran: true, named: 0, skipped: 2 })
 
     for (const id of [odd, failed]) expect(titleOf(id)).toMatchObject({ epicNamed: false })
     expect(logs).toHaveLength(2)
@@ -118,12 +128,12 @@ describe('the epic naming pass', () => {
 
   it('does nothing on a second start', async () => {
     chat('people should pay with stripe', NOW - HOUR)
-    expect((await runEpicNamingPassOnce(ctx, { model: stub({}), now: NOW })).ran).toBe(true)
+    expect((await runEpicNamingPassOnce(ctx, { model: stub({}) })).ran).toBe(true)
     expect(existsSync(epicNamingPassMarkerPath())).toBe(true)
 
     const later = chat('a newer chat', NOW - HOUR)
     const model = stub({})
-    expect(await runEpicNamingPassOnce(ctx, { model, now: NOW })).toEqual({ ran: false, named: 0, skipped: 0 })
+    expect(await runEpicNamingPassOnce(ctx, { model })).toEqual({ ran: false, named: 0, skipped: 0 })
     expect(model.prompts).toEqual([])
     expect(titleOf(later)).toMatchObject({ epicNamed: false })
   })
