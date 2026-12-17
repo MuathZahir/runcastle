@@ -62,8 +62,7 @@ afterEach(() => {
 describe('the model controls on every chat surface', () => {
   it('the project chat shows effort and fast mode, and its first message carries what the human picked', async () => {
     const api = server()
-    const landing = { value: 'main', branches: ['main'], detected: 'main', missing: false, pick: () => undefined, picking: false }
-    render(<ProjectChat threadId="th_project" onOpenThread={() => undefined} landing={landing} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_project" onOpenThread={() => undefined} />, { wrapper: api.Wrapper })
     await expectControls()
     fireEvent.click(screen.getByRole('switch', { name: 'Fast mode' }))
     send('Plan the audit')

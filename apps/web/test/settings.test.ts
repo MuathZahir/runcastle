@@ -449,7 +449,7 @@ describe('pageRows — one page per task', () => {
     expect(placeholder('scenarioRunner')).toBe('e.g. bun {file}')
     expect(placeholder('dbResetCommand')).toBe('e.g. pnpm db:reset')
     expect(placeholder('driveInstructions')).toContain('e.g. drive the sample project')
-    expect(placeholder('sessionBranch')).toBe('main (detected)')
+    expect(placeholder('sessionBranch')).toBe('e.g. main')
   })
 
   it('gives every row a tooltip to hold the explanation the row does not print', () => {

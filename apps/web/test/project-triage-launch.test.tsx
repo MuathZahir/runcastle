@@ -80,16 +80,6 @@ vi.mock('../src/components/chat/ThreadColumn', () => ({
   ThreadOpening: () => <section aria-label="Chat" aria-busy="true" data-thread-column="" />,
 }))
 vi.mock('../src/lib/toast', () => ({ useToast: () => ({ push: vi.fn() }) }))
-vi.mock('../src/lib/use-session-branch', () => ({
-  useSessionBranch: () => ({
-    value: 'main',
-    branches: ['main'],
-    detected: 'main',
-    missing: false,
-    pick: () => {},
-    picking: false,
-  }),
-}))
 
 const { useProjectTalk } = await import('../src/lib/use-project-talk')
 const { ProjectWorkspace } = await import('../src/components/ProjectWorkspace')

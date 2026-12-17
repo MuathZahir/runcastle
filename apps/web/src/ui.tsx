@@ -622,9 +622,15 @@ export function Section({
 const NOISE_BRANCH = /^(?:runcastle\/|worktree-|afk\/)/
 
 const BRANCH_TRIGGER =
-  'inline-flex h-(--control-h) min-w-0 items-center gap-1.5 rounded-md border px-2 text-sm ' +
+  'inline-flex min-w-0 items-center gap-1.5 rounded-md border ' +
   'transition-colors duration-(--dur-1) ease-app ' +
   'disabled:cursor-not-allowed disabled:text-text-disabled'
+
+/** The trigger's size: `md` beside a default button, `sm` beside a small one, as in a dock. */
+const BRANCH_TRIGGER_SIZE = {
+  md: 'h-(--control-h) px-2 text-sm',
+  sm: 'h-(--control-sm) px-1.5 text-xs',
+} as const
 
 /**
  * The inline branch picker: `landing on main ▾`, `from main ▾` — a branch
@@ -633,12 +639,21 @@ const BRANCH_TRIGGER =
  * no longer has — paints the trigger `warning` and is the caller's cue to
  * disable whatever the branch is an argument to. The list is a searchable
  * `Combobox`.
+ *
+ * `label` replaces the trigger's words when the branch is part of a sentence
+ * ("Starts from dev, merges back to dev"). `checkout` names the branch the
+ * human's checkout is on: it then heads the list beside the main line, each
+ * with a word saying what it is. `size="sm"` matches a small button beside it.
  */
 export function BranchMenu({
   prefix,
   value,
   branches,
   detected,
+  checkout,
+  label,
+  align = 'end',
+  size = 'md',
   onPick,
   missing = false,
   disabled = false,
@@ -646,6 +661,14 @@ export function BranchMenu({
 }: {
   /** The words before the branch: `landing on`, `from`. */
   prefix: string
+  /** The trigger's words, in place of `prefix value`. */
+  label?: ReactNode
+  /** The branch the human's checkout is on, headed off beside the main line. */
+  checkout?: string
+  /** Which edge of the trigger the list lines up with. */
+  align?: 'start' | 'end'
+  /** The trigger's height and type: `sm` beside a small button. */
+  size?: 'md' | 'sm'
   /** The branch on the trigger, or null while nothing is chosen. */
   value: string | null
   /** Every local branch, or undefined while the list is in flight. */
@@ -660,9 +683,10 @@ export function BranchMenu({
 }) {
   const offered = (branches ?? []).filter((b) => !NOISE_BRANCH.test(b))
   const main = detected && offered.includes(detected) ? detected : null
-  const others = offered.filter((b) => b !== main)
+  const mine = checkout && checkout !== main && offered.includes(checkout) ? checkout : null
+  const others = offered.filter((b) => b !== main && b !== mine)
 
-  const row = (branch: string) => (
+  const row = (branch: string, what?: string) => (
     <ComboboxItem
       key={branch}
       value={branch}
@@ -671,6 +695,7 @@ export function BranchMenu({
       onSelect={() => onPick(branch)}
     >
       {branch}
+      {what && <span className="ml-2 font-sans text-text-tertiary">{what}</span>}
     </ComboboxItem>
   )
 
@@ -682,6 +707,7 @@ export function BranchMenu({
         disabled={disabled || !branches}
         className={cx(
           BRANCH_TRIGGER,
+          BRANCH_TRIGGER_SIZE[size],
           missing
             ? 'border-transparent text-warning-text'
             : 'border-transparent text-text-secondary enabled:hover:bg-fill enabled:hover:text-text',
@@ -690,26 +716,34 @@ export function BranchMenu({
       >
         {/* A branch name is arbitrarily long and the trigger sits in a header
             row, so it ellipsizes; the chevron stays, because it says "menu". */}
-        <span className="truncate">
-          {prefix} {value ?? '…'}
-        </span>
+        <span className="truncate">{label ?? `${prefix} ${value ?? '…'}`}</span>
         <IconChevronDown size={12} className="shrink-0 text-icon" />
       </ComboboxTrigger>
-      <ComboboxContent align="end">
+      <ComboboxContent align={align}>
         <ComboboxInput placeholder="Find a branch…" />
         <ComboboxList label={`${prefix} branch`} className="font-mono text-xs">
           <ComboboxEmpty>
             {offered.length === 0 ? 'No branches to land on' : 'No branch matches'}
           </ComboboxEmpty>
-          {main ? (
+          {checkout !== undefined && (main || mine) ? (
+            <>
+              <ComboboxGroup heading="This repo">
+                {mine && row(mine, 'your checkout')}
+                {main && row(main, main === checkout ? 'main line, your checkout' : 'main line')}
+              </ComboboxGroup>
+              {others.length > 0 && (
+                <ComboboxGroup heading="Other local branches">{others.map((b) => row(b))}</ComboboxGroup>
+              )}
+            </>
+          ) : main ? (
             <>
               <ComboboxGroup heading="Detected main line">{row(main)}</ComboboxGroup>
               {others.length > 0 && (
-                <ComboboxGroup heading="Other local branches">{others.map(row)}</ComboboxGroup>
+                <ComboboxGroup heading="Other local branches">{others.map((b) => row(b))}</ComboboxGroup>
               )}
             </>
           ) : (
-            others.map(row)
+            others.map((b) => row(b))
           )}
         </ComboboxList>
       </ComboboxContent>

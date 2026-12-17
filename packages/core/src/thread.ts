@@ -438,6 +438,13 @@ export const RouteInput = z.object({
   threadId: z.string(),
   routingId: z.string(),
   homes: z.record(z.string(), RouteHome).default({}),
+  /**
+   * The branch the card's new epics and quick features start from and merge
+   * back to, as the card showed it (you-choose-the-branch-when-work-starts
+   * decision 5). Accepting makes it the project's branch for new work. Absent =
+   * the project's own, when it has exactly one.
+   */
+  branch: z.string().min(1).optional(),
 })
 export type RouteInput = z.infer<typeof RouteInput>
 

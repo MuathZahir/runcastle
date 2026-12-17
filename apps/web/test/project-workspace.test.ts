@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesProjectChat, projectSessionState, sessionBranchState, workspaceView } from '../src/lib/project-workspace'
+import { matchesProjectChat, projectSessionState, workspaceView } from '../src/lib/project-workspace'
 import type { ProjectSession } from '../src/lib/api'
 
 /**
@@ -78,51 +78,3 @@ describe('projectSessionState', () => {
   })
 })
 
-/**
- * Where the project chat's work lands is its own visible, per-project setting
- * (decisions 5–6): stored if a human picked, else detected at read time, and
- * only an explicit pick ever writes. The menu has to say which of those it is
- * showing — "main, because we looked" and "main, because you said so" are
- * different promises — and refuse the launch when the pick is gone.
- */
-describe('sessionBranchState', () => {
-  const branches = ['main', 'develop']
-
-  it('reads an unpicked project as detected, and never as a choice', () => {
-    const state = sessionBranchState(
-      { stored: null, effective: 'main', detected: 'main' },
-      branches,
-    )
-    expect(state).toEqual({ value: 'main', origin: 'detected' })
-  })
-
-  it('shows a human pick as theirs, over the detected main line', () => {
-    const state = sessionBranchState(
-      { stored: 'develop', effective: 'develop', detected: 'main' },
-      branches,
-    )
-    expect(state).toEqual({ value: 'develop', origin: 'picked' })
-  })
-
-  // The one state the menu exists to fix (spec, "Seams"): the launch refuses to
-  // run and points here, so here has to admit what is wrong.
-  it('marks a pick whose branch is gone, which is what blocks New chat', () => {
-    const state = sessionBranchState(
-      { stored: 'release/1.2', effective: 'release/1.2', detected: 'main' },
-      branches,
-    )
-    expect(state).toEqual({ value: 'release/1.2', origin: 'vanished' })
-  })
-
-  it('never accuses a pick of being gone while the branch list is in flight', () => {
-    expect(
-      sessionBranchState({ stored: 'develop', effective: 'develop', detected: 'main' }, undefined),
-    ).toMatchObject({ origin: 'picked' })
-  })
-
-  // "Detected" and "your pick" read as opposites, so there is no safe guess
-  // before the answer arrives — the picker renders nothing at all.
-  it('renders nothing until the query answers', () => {
-    expect(sessionBranchState(undefined, branches)).toBeNull()
-  })
-})

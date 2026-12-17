@@ -23,7 +23,7 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   'setup.doctor',
   'system.checkUpdate',
   'project.branches',
-  'project.sessionBranch',
+  'project.newWorkBranch',
   // Staleness of every prep finding: detectMainBranch plus a rev-list per sha.
   'project.prep',
   'feature.mergeDelta',

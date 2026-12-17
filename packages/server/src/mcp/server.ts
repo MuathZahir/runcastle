@@ -2136,6 +2136,12 @@ export interface BaseBranches {
   selectable: string[]
   /** The repo's main line — the suggestion to offer when `current` is unselectable. */
   detectedMain: string
+  /**
+   * The project's branch for new work (you-choose-the-branch-when-work-starts
+   * decision 11): what a new epic or quick feature starts from and merges back
+   * to. Null while the human has not picked: they pick on the routing card.
+   */
+  newWorkStartsFrom: string | null
 }
 
 /**
@@ -2333,6 +2339,7 @@ async function readBaseBranches(project: Project): Promise<BaseBranches> {
     currentIsSelectable: selectable.includes(current),
     selectable,
     detectedMain: await git.detectMainBranch(project.repoPath),
+    newWorkStartsFrom: (await git.newWorkBranch(project)).value,
   }
 }
 
@@ -3227,7 +3234,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Get project context',
         description:
-          'The project: base branch state, the charter, an index of live ADRs, a feature index, the open ' +
+          'The project: base branch state (`newWorkStartsFrom`: the branch new epics and quick features start from; ' +
+          'null means the human picks it on the routing card, so name none), the charter, an index of live ADRs, a feature index, the open ' +
           'epics work may be routed to, and the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {

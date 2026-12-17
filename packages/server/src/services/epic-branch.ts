@@ -51,11 +51,25 @@ export function isEpic(ctx: AppCtx, chatId: string): boolean {
   return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
 }
 
-/** The branch an epic's work reaches main on: the project's session branch, else the detected main line. */
+/**
+ * The branch work with no stored base starts from: the project's branch for
+ * new work, else the checkout's, else the main line ({@link git.newWorkBranchOrGuess}).
+ * A New chat's folder sits on it, and an epic cut by no routing card starts from it.
+ */
 export function epicMain(ctx: AppCtx, project: Project): Promise<string> {
-  return git.resolveSessionBranch(project, () =>
+  return git.newWorkBranchOrGuess(project, () =>
     emitProject(ctx, project.id, { type: 'repo.head_healed', message: 'created runcastle: initial commit so branches can be cut' }),
   )
+}
+
+/**
+ * The branch the epic started from and merges back to
+ * (you-choose-the-branch-when-work-starts decision 1): the one stored when its
+ * branch was cut, whatever the project's branch for new work is today. A row
+ * with none (a New chat still routing) answers {@link epicMain}.
+ */
+export function epicBaseOf(ctx: AppCtx, project: Project, row: SessionRow): Promise<string> {
+  return row.epicBase ? Promise.resolve(row.epicBase) : epicMain(ctx, project)
 }
 
 /** lowercase, non-alphanumeric runs → single hyphen, trimmed; `epic` for a name with no letters. */
@@ -77,22 +91,23 @@ const claiming = new Map<string, Promise<string>>()
  * The epic's branch, cut from main and stored on its row the first time it is
  * needed (decisions 1, 10): when its routing card makes the chat the epic, or,
  * for an epic open at the upgrade, at its next launch or first feature start.
+ * It starts from `from` (the branch its routing card named), else the
+ * project's branch for new work, and the row keeps that base for good.
  * Named from the epic's name now, unique among the repo's branches and the
  * project's other epics (`-2`, `-3`); a later rename leaves it alone. A stored
  * branch that has gone (Complete removed it, then the epic was reopened) is
  * cut again under the same name. Emits `epic.branch_cut` when it cuts one.
  */
-export function claimEpicBranch(ctx: AppCtx, project: Project, id: string): Promise<string> {
+export function claimEpicBranch(ctx: AppCtx, project: Project, id: string, from?: string): Promise<string> {
   const inFlight = claiming.get(id)
   if (inFlight) return inFlight
-  const claim = cutEpicBranch(ctx, project, id).finally(() => claiming.delete(id))
+  const claim = cutEpicBranch(ctx, project, id, from).finally(() => claiming.delete(id))
   claiming.set(id, claim)
   return claim
 }
 
-async function cutEpicBranch(ctx: AppCtx, project: Project, id: string): Promise<string> {
+async function cutEpicBranch(ctx: AppCtx, project: Project, id: string, from?: string): Promise<string> {
   const row = requireEpicRow(ctx, id)
-  const main = await epicMain(ctx, project)
   const local = new Set(await git.localBranches(project.repoPath))
   if (row.epicBranch && local.has(row.epicBranch)) return row.epicBranch
   const taken = new Set(
@@ -106,8 +121,10 @@ async function cutEpicBranch(ctx: AppCtx, project: Project, id: string): Promise
   )
   const branch =
     row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken)
+  // A branch cut again (Complete removed it, then the epic was reopened) keeps the base it had.
+  const main = row.epicBase ?? from ?? (await epicMain(ctx, project))
   await git.createBranchAt(project.repoPath, branch, main)
-  ctx.db.update(sessions).set({ epicBranch: branch }).where(eq(sessions.id, id)).run()
+  ctx.db.update(sessions).set({ epicBranch: branch, epicBase: main }).where(eq(sessions.id, id)).run()
   emitForSession(ctx, row, {
     type: EPIC_BRANCH_CUT,
     message: `the epic "${chatNameOf(ctx, id)}" works on ${branch}, cut from ${main}`,
@@ -131,15 +148,16 @@ export interface ProjectChatPlace {
  * ({@link moveChatFolder}).
  */
 export async function projectChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
-  const base = await epicMain(ctx, project)
   // A Complete's cleanup still removing this epic's folder finishes first.
   await cleanupDone({ threadId: row.id })
   if (row.epicBranch || isEpic(ctx, row.id)) {
     const branch = await claimEpicBranch(ctx, project, row.id)
+    const base = await epicBaseOf(ctx, project, requireEpicRow(ctx, row.id))
     const worktreePath = await git.ensureEpicWorktree(project, branch, base)
     moveChatFolder(ctx, row, worktreePath)
     return { worktreePath, branch, base }
   }
+  const base = await epicMain(ctx, project)
   const worktreePath = await git.ensureNewChatWorktree(project, base)
   moveChatFolder(ctx, row, worktreePath)
   return { worktreePath, branch: null, base }
@@ -148,12 +166,13 @@ export async function projectChatPlace(ctx: AppCtx, project: Project, row: Sessi
 /**
  * Make the chat an epic now (its routing card accepted, decision 1): cut its
  * branch and give it its folder. A chat whose agent runs elsewhere is stopped
- * first, so the next message opens it in the epic's folder. Returns the branch.
+ * first, so the next message opens it in the epic's folder. `from` is the
+ * branch the card named for it to start from. Returns the branch.
  */
-export async function becomeEpic(ctx: AppCtx, project: Project, id: string, stop: () => Promise<void>): Promise<string> {
-  const branch = await claimEpicBranch(ctx, project, id)
-  const worktreePath = await git.ensureEpicWorktree(project, branch, await epicMain(ctx, project))
+export async function becomeEpic(ctx: AppCtx, project: Project, id: string, stop: () => Promise<void>, from?: string): Promise<string> {
+  const branch = await claimEpicBranch(ctx, project, id, from)
   const row = requireEpicRow(ctx, id)
+  const worktreePath = await git.ensureEpicWorktree(project, branch, await epicBaseOf(ctx, project, row))
   if (row.worktreePath !== worktreePath) {
     await stop()
     moveChatFolder(ctx, requireEpicRow(ctx, id), worktreePath)
@@ -236,7 +255,7 @@ export async function epicDriveBranch(ctx: AppCtx, project: Project, chatId: str
 export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.EpicMainMerge> {
   const row = requireEpicRow(ctx, id)
   const project = requireProjectById(ctx, row.projectId as string)
-  const main = await epicMain(ctx, project)
+  const main = await epicBaseOf(ctx, project, row)
   if (!row.epicBranch) return { ok: true, merged: false, target: main }
   const features = offMainNow(ctx, project, row).features
   const owner = { threadId: id }
@@ -304,7 +323,7 @@ export function offMainFields(ctx: AppCtx, row: SessionRow, project?: Project | 
 export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffMain {
   const branch = row.epicBranch
   if (!branch) return { features: 0, notes: false }
-  const main = project.sessionBranch?.trim() || mainBranchSync(project.repoPath)
+  const main = row.epicBase ?? (project.sessionBranch?.trim() || mainBranchSync(project.repoPath))
   const mainSha = refSha(project.repoPath, main)
   const branchSha = refSha(project.repoPath, branch)
   if (!mainSha || !branchSha) return { features: 0, notes: false }

@@ -400,10 +400,10 @@ export async function startDraft(
 }
 
 /**
- * The base a feature is cut from: what the caller named, else the branch the
- * project checkout is standing on (decision 2). Never a stored project default —
- * a base nobody chose, that no surface showed, is exactly what this replaced.
- * Every shipped surface names one, so the fallback is a backstop, not a path.
+ * The base a feature is cut from: what the caller named, else the project's
+ * branch for new work (you-choose-the-branch-when-work-starts decision 3: the
+ * checkout sitting on a side branch does not steer a quick feature), else,
+ * while the project has none, the branch the checkout is standing on.
  */
 async function requestedBase(
   ctx: AppCtx,
@@ -412,6 +412,7 @@ async function requestedBase(
 ): Promise<string> {
   return (
     picked?.trim() ||
+    (await git.newWorkBranch(project)).value ||
     (await git.currentCheckoutBranch(project, () => {
       emitProject(ctx, project.id, {
         type: 'repo.head_healed',

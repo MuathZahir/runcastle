@@ -675,7 +675,7 @@ export function renderProjectPrompt(
           `- Branch: \`${branch}\`, this epic's own. Commit what you write here; the human merges it to`,
           `  \`${base}\` with "Merge to main" or "Complete".`,
         ]
-      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here.`]),
+      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says, and the human can change it on the routing card.`]),
     '- Every merged feature\'s docs are on disk here at `docs/features/<slug>/`; an in-flight',
     "  feature's are not.",
     '- A human is present: you talk with them in this chat.',
