@@ -455,6 +455,13 @@ export const sessions = sqliteTable('sessions', {
    */
   epicBranch: text('epic_branch'),
   /**
+   * The branch the epic started from and merges back to
+   * (you-choose-the-branch-when-work-starts decision 1): written when its branch
+   * is cut and kept for good, so a later change to the project's branch for new
+   * work never redirects a running epic. Null for a New chat still routing.
+   */
+  epicBase: text('epic_base'),
+  /**
    * When the human archived this epic (decision 9), ms: hidden from the sidebar
    * and from routing, its branch, folder, features and chat untouched. Null
    * while it is not archived.

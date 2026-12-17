@@ -717,6 +717,8 @@ export const SessionRow = z.object({
   closeOfferDismissedAt: z.number().optional(),
   /** The epic's own branch (an-epic-has-its-own-branch decision 1); unset for a New chat still routing — see the db schema. */
   epicBranch: z.string().optional(),
+  /** The branch the epic started from and merges back to; unset for a New chat still routing — see the db schema. */
+  epicBase: z.string().optional(),
   /** When the human archived this epic (decision 9); unset while it is not archived. */
   archivedAt: z.number().optional(),
 })

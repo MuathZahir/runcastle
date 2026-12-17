@@ -451,16 +451,6 @@ async function healUnbornHead(repoPath: string, onHealed?: HeadHealedReporter): 
   onHealed?.()
 }
 
-/** The orchestrator's landing branch, as the picker needs to render it. */
-export interface SessionBranchView {
-  /** What a human explicitly picked, or `null` while nobody has. */
-  stored: string | null
-  /** What the session will actually use: `stored` if set, else `detected`. */
-  effective: string
-  /** The repo's main line right now, as {@link detectMainBranch} reads it. */
-  detected: string
-}
-
 /**
  * Where the orchestrator's work lands: the stored pick if a human made one,
  * otherwise the detected main line (decisions 5–6). Detection NEVER writes the
@@ -487,11 +477,69 @@ export async function resolveSessionBranch(
   return stored
 }
 
-/** {@link resolveSessionBranch}'s three values, for the picker; never throws on a vanished pick. */
-export async function sessionBranchView(project: Project): Promise<SessionBranchView> {
+/** Branch name prefixes runcastle makes for itself: never a branch a human starts new work from. */
+const OWN_BRANCH_PREFIXES = ['feature/', 'epic/', 'runcastle/']
+
+/** Whether runcastle made the branch (a feature's, an epic's, or one of its own). */
+export function isOwnBranch(name: string): boolean {
+  return OWN_BRANCH_PREFIXES.some((p) => name.startsWith(p))
+}
+
+/**
+ * The project's branch for new work (you-choose-the-branch-when-work-starts
+ * decisions 2, 6, 8): what a new epic or quick feature starts from and merges
+ * back to, as the routing card shows it.
+ */
+export interface NewWorkBranch {
+  /** The branch new work starts from; null while the human owes a pick (the candidates differ, or the remembered one is gone). */
+  value: string | null
+  /** What the project remembers, or null while nobody picked. */
+  stored: string | null
+  /** The remembered branch, when it no longer exists in the repo. */
+  gone?: string
+  /** The repo's main line, as {@link detectMainBranch} reads it. */
+  detected: string
+  /** The branch the human's checkout is on; `''` when it is on none, or on one runcastle made. */
+  checkout: string
+  /** The branches the menu offers: every local one runcastle did not make. */
+  branches: string[]
+}
+
+/**
+ * {@link NewWorkBranch} for the project; never throws on a vanished pick and
+ * never writes. With no remembered branch the candidates are the main line and
+ * the checkout's branch: one candidate is the answer, two leave it to the human.
+ */
+export async function newWorkBranch(project: Project): Promise<NewWorkBranch> {
   const stored = project.sessionBranch?.trim() || null
   const detected = await detectMainBranch(project.repoPath)
-  return { stored, effective: stored ?? detected, detected }
+  let all: string[] = []
+  let current = ''
+  try {
+    const local = await git(project.repoPath).branchLocal()
+    all = local.detached ? local.all.filter((n) => n !== local.current) : local.all
+    current = local.detached ? '' : local.current
+  } catch {
+    // unborn or unreadable repo: no branch to offer yet
+  }
+  const branches = all.filter((n) => !isOwnBranch(n))
+  const checkout = branches.includes(current) ? current : ''
+  const base = { stored, detected, checkout, branches }
+  if (stored) return all.includes(stored) ? { ...base, value: stored } : { ...base, value: null, gone: stored }
+  const candidates = new Set([...(branches.includes(detected) ? [detected] : []), ...(checkout ? [checkout] : [])])
+  const [only] = [...candidates]
+  return { ...base, value: candidates.size === 1 && only ? only : null }
+}
+
+/**
+ * The branch work nobody picked a branch for sits on (a New chat's folder,
+ * made before any routing card): the project's branch for new work, else the
+ * checkout's branch, else the main line. Never throws on a vanished pick.
+ */
+export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHealedReporter): Promise<string> {
+  await healUnbornHead(project.repoPath, onHealed)
+  const view = await newWorkBranch(project)
+  return view.value ?? (view.checkout || view.detected)
 }
 
 // --- feature branch ---------------------------------------------------------

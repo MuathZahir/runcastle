@@ -22,7 +22,7 @@ import { createSessionRow, getSessionRow } from '../src/launcher/sessions'
 import { endSession } from '../src/pty/end-session'
 import { listByProject } from '../src/services/events'
 import { addNote as addProjectNote } from '../src/services/project-notes'
-import { epicFolder, resolveSessionBranch } from '../src/services/git'
+import { epicFolder, newWorkBranch, resolveSessionBranch } from '../src/services/git'
 import { claimEpicBranch, projectChatPlace } from '../src/services/epic-branch'
 import { requireProjectById } from '../src/services/repo'
 import { createCallerFactory } from '../src/trpc/context'
@@ -379,14 +379,14 @@ describe("the orchestrator's landing branch", () => {
     expect(await resolveSessionBranch(await pick('develop'))).toBe('develop')
   })
 
-  it('fails the launch, pointing at the picker, when a pick has gone missing', async () => {
+  it('still opens a New chat when the pick has gone missing, and says the pick is gone', async () => {
     const picked = await pick('develop')
     git(repoPath, 'branch', '-D', 'develop')
 
     await expect(resolveSessionBranch(picked)).rejects.toThrow(/no longer exists/)
-    // and the launch itself refuses rather than quietly re-detecting `main`
-    const launch = launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    await expect(launch).rejects.toThrow(/where this chat's work should land/)
+    expect(await newWorkBranch(picked)).toMatchObject({ value: null, gone: 'develop', stored: 'develop' })
+    // The launch does not fail: the routing card is where the human picks another.
+    await expect(launchProjectSession(ctx, { projectId: project.id }, { spawn: false })).resolves.toBeDefined()
   })
 
   it("cuts an epic's branch from the picked branch, and the New chat folder sits on it", async () => {
@@ -413,27 +413,26 @@ describe("the orchestrator's landing branch", () => {
     expect(existsSync(join(place.worktreePath, 'DEV.md'))).toBe(true)
   })
 
-  it('reports stored, effective and detected over tRPC for the picker', async () => {
-    expect(await trpc().project.sessionBranch({ projectId: project.id })).toEqual({
+  it("reports the project's branch for new work over tRPC, for the routing card", async () => {
+    // One candidate: the checkout is on the main line.
+    expect(await trpc().project.newWorkBranch({ projectId: project.id })).toEqual({
+      value: 'main',
       stored: null,
-      effective: 'main',
       detected: 'main',
+      checkout: 'main',
+      branches: ['develop', 'main'],
     })
+
+    // The checkout on another branch: two candidates, so the human owes a pick.
+    git(repoPath, 'checkout', '-q', 'develop')
+    expect(await trpc().project.newWorkBranch({ projectId: project.id })).toMatchObject({ value: null, checkout: 'develop', detected: 'main' })
+
+    // A checkout on a branch runcastle made is no candidate, and is not offered.
+    git(repoPath, 'checkout', '-q', '-b', 'feature/x')
+    expect(await trpc().project.newWorkBranch({ projectId: project.id })).toMatchObject({ value: 'main', checkout: '', branches: ['develop', 'main'] })
 
     await pick('develop')
-    expect(await trpc().project.sessionBranch({ projectId: project.id })).toEqual({
-      stored: 'develop',
-      effective: 'develop',
-      detected: 'main',
-    })
-
-    // clearing goes back to detection — reading never wrote the column
-    await pick(null)
-    expect(await trpc().project.sessionBranch({ projectId: project.id })).toEqual({
-      stored: null,
-      effective: 'main',
-      detected: 'main',
-    })
+    expect(await trpc().project.newWorkBranch({ projectId: project.id })).toMatchObject({ value: 'develop', stored: 'develop' })
   })
 
   it('announces every pick on the project timeline', async () => {
