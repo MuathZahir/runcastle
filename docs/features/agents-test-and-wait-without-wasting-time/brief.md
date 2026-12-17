@@ -43,3 +43,37 @@ This feature puts two rules into the guidance that leads and workers read, so bo
 Nothing must merge before it, and nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. The rule for tests
+**Decision:** "While building, run the typecheck and only the tests for what you changed. Run the project's full checks once, before the review, and again only after a fix that changed code."
+**Why:** Agreed with the human on 2026-12-17.
+
+### 2. The rule for waiting
+**Decision:** "Never sleep for a fixed time. Wait with a command that returns the moment the thing finishes, checking every few seconds, with a time limit. When you wait for a worker, end your turn: its hand-back wakes you."
+**Why:** Agreed with the human on 2026-12-17.
+
+### 3. Who it reaches
+**Decision:** Leads and workers, on every project.
+**Why:** Agreed with the human on 2026-12-17.
+
+### 4. One feature for both rules
+**Decision:** Both rules ship together, at Result only: the human sees the finished text before it merges.
+**Why:** Agreed with the human on 2026-12-17.
+
+### 5. Landing a worker from its own folder no longer runs the full checks
+**Decision:** Before landing a worker that built in its own folder, the lead runs the typecheck and the tests for what that worker changed, in its folder, and skims its diff. The project's full checks run once, before the review, as decision 1 says.
+**Why:** Rule 1 applied to landing: a full run per worker is exactly the repeat the measurement found, and the run before the review still catches anything the landed branches break together. Chosen over keeping a full run before each landing.
+**Decided without you.** Alternative: keep the full checks before every landing.
+
+### 6. Drive workers get the waiting rule too
+**Decision:** The waiting rule also reaches the workers started from a drive's buttons (scenario and fix-drive workers), without the line about waiting for a worker. The Review worker is left as it is.
+**Why:** They are workers and start dev servers they then wait on; the brief keeps the review's own checks and drive out of scope.
+**Decided without you.** Alternative: build workers only.
+
+## Build notes
+
+Guidance text only. The lead's skill (`SKILL.md`) gets the tests rule in rule 7 (how to build cheaply) and the waiting rule beside it; rule 8 keeps "get the checks green" and now points at that one full run. `references/workers.md` "Landing and dropping" follows decision 5. A build worker's briefing (`workers/worker.ts`) already had the tests rule in its own words ("never run the full suite: your lead runs those"); it gains the waiting rule. Drive workers' rules (`workers/drive.ts`) gain it too. The waiting wording lives in one shared constant so the copies stay identical, with a test that each briefing carries it and the review's does not.
+
+Built by the lead alone; a `gates` review at the end.
