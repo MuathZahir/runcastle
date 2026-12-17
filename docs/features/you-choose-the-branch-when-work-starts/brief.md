@@ -67,7 +67,7 @@ Check first: 5, 6, 7
 **Why:** Agreed by the human as proposed.
 
 ### 5. One branch line for the whole card
-**Decision:** The card carries one branch line, above the accept button, that covers every new epic and quick feature on it. It shows only when at least one row starts new work; rows sent to an open epic or dismissed do not need it. The design page keeps "a line on each row" as a switch to compare.
+**Decision:** The card carries one branch line, above the accept button, that covers every new epic and quick feature on it. It shows only when at least one row starts new work; rows sent to an open epic or dismissed do not need it.
 **Why:** A pick on the card becomes the project's default, so two rows with two different branches would leave it unclear which one the project remembers. One line is also quieter on a card with several rows. Chosen over a line and menu on every row, which lets one card start an epic from `dev` and a quick fix from `main`.
 **Decided without you.**
 
@@ -100,3 +100,21 @@ Check first: 5, 6, 7
 **Decision:** The orchestrator (the agent in a New chat that proposes the routing card) is told the project's branch for new work, or that none is picked yet and the human picks on the card. It no longer reports a branch read off the checkout.
 **Why:** It can then name the right branch in words and never promise the wrong one.
 **Decided without you.**
+
+## Build notes
+
+**Design.** One design page, `apps/web/preview/routing-branch.html`, on the real routing card (`RoutingCard`) and the shared branch picker (`BranchMenu`, which gained three optional props: the trigger's words, the checkout's branch, and which edge the list lines up with). Its states are the ones the build must reach: remembered, must-pick, one-candidate, changed, several, gone, open-epic. It waits for the human's approval and is not committed until then.
+
+**Approach.** Each epic gets a stored base: a new nullable column on the session row beside the epic's branch name, written when the branch is cut. Cutting, the epic's folder, merging and the "not on main" count all read it, and fall back to the project's branch only for a row that has none. A migration fills existing epics from their `epic.branch_cut` event (its data carries the base); a boot step fills any left with what the project resolves to today. The second, file-reading copy of main-line detection goes: the count reads the stored base.
+
+One server function answers "what is this project's branch for new work": the stored branch when it exists, else the single candidate, else "pick owed" with the candidates, else "gone". The card's query, the orchestrator's project context and its launch prompt all read it, and it never throws. A New chat's folder, made before any pick, sits on the stored branch, else the checkout's branch when that is a candidate, else the main line.
+
+Accepting the card sends the branch with it (one per card). The server refuses a card that starts new work with no branch or a branch that does not exist, cuts the epic or quick feature from it, and stores it as the project's branch when it differs, with an event. A quick feature made by the card gets the branch as its base, so the checkout no longer steers it. Parked drafts and their Start menu are untouched.
+
+The "Lands on" menu under the empty New chat and its hook go. The settings field keeps its key (`sessionBranch`) and gets the new label and help text.
+
+**Where to test.** Server: the routing service (`routing.test.ts`) for accept with a branch, with none, with a vanished one, and that the project's branch is updated; the epic branch tests for cut, merge and count reading the stored base after the project's branch changes; a migration test for the backfill, like the one for feature base branches. Web: the routing card test at the chat column seam for the line, the blocked accept and the branch sent. One new scenario: a first routing card in a repo whose checkout is on `dev`, landing on the must-pick card; the existing "New work finds its own home" scenario covers the remembered case.
+
+**Who builds.** The lead builds it alone, server first, then wires the card, then one review that drives the card.
+
+**Left out.** The labels on a running epic and changing its target (the next feature). Branches that exist only on the remote. Turning the settings field into a branch picker.
