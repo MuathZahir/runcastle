@@ -63,3 +63,14 @@ The sidebar's listing rule treats any open epic (a project chat with no complete
 The naming pass runs once per install (a marker file is written before its first model call), so counting every open epic cannot make it re-run; on an install that has not run it yet, it names each unnamed open epic once. Installs that already ran it make no new model calls.
 
 Tests: the web listing and landing tests and the server tests for both copies; the sidebar preview data loses its 24-hour sample. Built by the lead alone, then one gates review.
+
+## Review summary
+
+- Shipped: 2026-12-17
+- 4 commits · 13 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- No findings
