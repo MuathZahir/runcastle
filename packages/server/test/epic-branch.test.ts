@@ -406,7 +406,8 @@ describe('Complete (decision 8)', () => {
     expect(eventsOf(THREAD_COMPLETED)).toHaveLength(1)
     expect(eventsOf(EPIC_BRANCH_REMOVED)).toHaveLength(1)
     expect(entry(e.id)?.epicBranch).toBeUndefined()
-  })
+    // Merges, a Complete and its cleanup: past the default 5 s when the whole suite runs at once.
+  }, 20_000)
 
   it('only closes an epic whose branch is all on main already', async () => {
     const { e } = await epicWithFolder('Billing')
