@@ -48,7 +48,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 6, 7, 12
+Check first: 6, 7, 12, 13
 
 ### 1. Where the choice lives
 **Decision:** One remembered branch per project. The routing card (the card accepted to start an epic) shows it as "Starts from dev, merges back to dev", with a menu to change it. Changing it there also becomes the project's new default. An epic keeps the branch it started from for good.
@@ -107,6 +107,11 @@ Check first: 6, 7, 12
 The human then asked for "better structure and more spacing", and approved the roomier card on 2026-12-17.
 Supersedes: the wording in 1, 7 and 9, and where the line sits in 5. One branch per card, and saving at accept, still hold.
 
+### 13. A branch that is gone is named in the menu's own words
+**Decision:** When the remembered branch no longer exists, the menu beside the accept button reads "`release-2` is gone. Pick a branch" instead of only "Pick a branch". On a narrow screen the card's footer wraps: the message box on one line, the branch menu and accept button under it.
+**Why:** The review found that the reason showed only on hover, so a phone showed none, and that the menu squeezed the message box on a phone. Chosen over a separate caption under the footer.
+**Decided without you.**
+
 ## Build notes
 
 **Design.** One design page, `apps/web/preview/routing-branch.html`, on the real routing card (`RoutingCard`) and the shared branch picker (`BranchMenu`, which gained optional props: the trigger's words, the checkout's branch, a small size, and which edge the list lines up with). Its states are the ones the build must reach: remembered, must-pick, one-candidate, changed, several, gone, open-epic. The human approved it on 2026-12-17.
@@ -125,4 +130,4 @@ The "Lands on" menu under the empty New chat and its hook go. The settings field
 
 **Left out.** The labels on a running epic and changing its target (the next feature). Branches that exist only on the remote. Turning the settings field into a branch picker.
 
-**What differed in the build.** No boot step: the migration fills an existing epic's base from its `epic.branch_cut` event, else from the project's stored branch, and a row still empty falls back when it is read. The file-reading copy of main-line detection (`mainBranchSync`) stays, only as that fallback for the "not on main" count. An epic that becomes one with no routing card (an old chat, the naming tool) starts from the project's branch, else the checkout's, else the main line. A feature started with no base asked for (a parked draft's Start with no pick, the tools) now uses the project's branch before the checkout's. The scenario is `.runcastle/scenarios/routing/first-card-asks-for-the-branch.ts`.
+**What differed in the build.** No boot step: the migration fills an existing epic's base from its `epic.branch_cut` event, else from the project's stored branch, and a row still empty falls back when it is read. The file-reading copy of main-line detection (`mainBranchSync`) stays, only as that fallback for the "not on main" count. An epic that becomes one with no routing card (an old chat, the naming tool) starts from the project's branch, else the checkout's, else the main line. A feature started with no base asked for (a parked draft's Start with no pick, the tools) now uses the project's branch before the checkout's. The existing "New work finds its own home" scenario does not reach a card that starts new work, so there are four scenarios in `.runcastle/scenarios/routing/`, one per branch state: must pick, remembered, one candidate, gone.
