@@ -34,3 +34,32 @@ The rule lives in `threadIsActive()` in `apps/web/src/lib/sidebar-threads.tsx` (
 Nothing must merge first, and nothing waits on it.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 4
+
+### 1. An open epic stays until you complete or archive it
+**Decision:** an open epic stays in the sidebar until the human completes or archives it. Completed and archived epics behave as today: archived never shows, and completed shows only while you are in it.
+**Why:** the human's words: "I think we have to make it so that it only happens when the epic is actually in a complete state."
+
+### 2. Empty or abandoned epics stay too
+**Decision:** "All stay, I tidy once." Every open epic stays listed, even one with no features; the human archives or completes the stale ones by hand after this merges.
+**Why:** the human's choice, over a separate rule for empty epics.
+
+### 3. Where
+**Decision:** the project sidebar, for every runcastle user.
+**Why:** the human's words in the brief.
+
+### 4. Arriving at the Orchestrator opens the open epic that moved last
+**Decision:** with no chat addressed, the Orchestrator opens the open epic that moved last. It goes to the Conversations page only when every epic is completed or archived.
+**Why:** the landing rule picks among listed chats, and every open epic is now listed. Kept rather than adding a separate landing rule.
+**Decided without you.** Alternative: keep landing on the Conversations page when no epic is busy or recently written in.
+
+## Build notes
+
+The sidebar's listing rule treats any open epic (a project chat with no completed or archived mark) as listed; the 24-hour window and the other reasons stay only for other thread kinds, so features and worker threads list as before. Routed New chats stay hidden by the existing separate check. The two server copies (the colour picker's "listed now" and the one-off naming pass) follow the same rule.
+
+The naming pass runs once per install (a marker file is written before its first model call), so counting every open epic cannot make it re-run; on an install that has not run it yet, it names each unnamed open epic once. Installs that already ran it make no new model calls.
+
+Tests: the web listing and landing tests and the server tests for both copies; the sidebar preview data loses its 24-hour sample. Built by the lead alone, then one gates review.
