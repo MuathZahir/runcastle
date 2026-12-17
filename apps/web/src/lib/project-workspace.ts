@@ -28,48 +28,6 @@ export function projectSessionState(
   return session.status === 'launching' ? 'launching' : 'live'
 }
 
-/** Where the landing branch on screen came from (decisions 5–6). */
-export type SessionBranchOrigin =
-  /** A human picked it, and it is still a branch this repo has. */
-  | 'picked'
-  /** Nobody has picked, so it is the repo's main line, detected at read time. */
-  | 'detected'
-  /** A human picked it and it is gone — the next chat launch will refuse to run. */
-  | 'vanished'
-
-/** What the landing menu renders (decisions 5–6, and decisions.md #3). */
-export interface SessionBranchState {
-  /** The branch shown as chosen — the stored pick if there is one, else detection. */
-  value: string
-  origin: SessionBranchOrigin
-}
-
-/**
- * The menu's state, from `project.sessionBranch`'s `{ stored, effective,
- * detected }` and the project's local branches — `null` until the query lands,
- * because "detected" and "your pick" read as opposites and there is no safe
- * guess between them.
- *
- * The vanished case is why the query reports `stored` separately rather than
- * just an effective string: a pick whose branch has been deleted still shows,
- * and it is the one error state the menu paints — New chat is blocked until
- * another branch is picked, the menu being the one place that can be fixed
- * (spec, "Seams"). Unknown branches (list still in flight) never accuse a pick
- * of being gone.
- */
-export function sessionBranchState(
-  view: { stored: string | null; effective: string; detected: string } | undefined,
-  branches: readonly string[] | undefined,
-): SessionBranchState | null {
-  if (!view) return null
-  const origin: SessionBranchOrigin = !view.stored
-    ? 'detected'
-    : branches && !branches.includes(view.stored)
-      ? 'vanished'
-      : 'picked'
-  return { value: view.effective, origin }
-}
-
 /** Which surface owns the workspace body. */
 export type WorkspaceView = 'features' | 'project' | 'feature'
 

@@ -342,13 +342,13 @@ const FIELD_META: Record<string, FieldMeta> = {
     placeholder: DEFAULT_DOCS_COMMIT_PREFIX,
   },
   sessionBranch: {
-    label: 'Commits land on',
+    label: 'Branch for new work',
     tooltip:
-      'The branch an epic’s commits (charter, ADRs) land on when its chat’s terminal closes. Blank uses the repo’s detected main line; a pick takes effect at the next chat you open.',
+      'The branch new epics and quick features start from and merge back to. An epic keeps the branch it started from, so changing this only affects work started later.',
     control: 'text',
     page: 'project',
     group: 'chat',
-    placeholder: 'main (detected)',
+    placeholder: 'e.g. main',
   },
 }
 

@@ -97,7 +97,7 @@ export function mergeChange(into: ProjectChange, from: ProjectChange): void {
  */
 const PROJECT_READS_BY_TYPE: Record<string, readonly string[]> = {
   'project.prep': ['finding.', 'drive.', 'testdrive.', 'projectdrive.', 'prep.', 'scenario.', 'settings.'],
-  'project.sessionBranch': ['settings.'],
+  'project.newWorkBranch': ['settings.'],
   'project.projectSession': ['session.'],
   'project.conversations': ['session.'],
   'projectNotes.list': ['project_note.'],

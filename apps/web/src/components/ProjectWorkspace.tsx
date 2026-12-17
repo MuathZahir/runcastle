@@ -1,7 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
-import { useSessionBranch } from '../lib/use-session-branch'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
 import { PageTopbar } from '../ui'
@@ -136,8 +135,6 @@ export function ProjectWorkspace({
   // Same query key the nav already polls, so this costs no extra fetch.
   const projectsQ = trpc.project.list.useQuery()
   const project = projectsQ.data?.find((p) => p.id === projectId)
-  const landing = useSessionBranch(projectId)
-  // The same key the landing menu reads, so the checkout's branch is free.
   const branchesQ = trpc.project.branches.useQuery({ projectId, includeFeatureBranches: true })
   const projectDrive = useProjectDrive(projectId)
   const drive = projectDrive.drive
@@ -713,11 +710,10 @@ export function ProjectWorkspace({
                       }
                     : {})}
                   onOpenThread={open}
-                  landing={landing}
                   {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
                     ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
                     : {})}
-                  routing={{ epics: routeEpics(drafting ? null : inFront), onRouted }}
+                  routing={{ projectId, epics: routeEpics(drafting ? null : inFront), onRouted }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}

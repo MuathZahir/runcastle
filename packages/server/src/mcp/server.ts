@@ -3234,8 +3234,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Get project context',
         description:
-          'The project: base branch state (`newWorkStartsFrom` is the branch a new epic or quick feature starts from ' +
-          'and merges back to; null means the human picks it on the routing card, so name no branch), the charter, an index of live ADRs, a feature index, the open ' +
+          'The project: base branch state (`newWorkStartsFrom`: the branch new epics and quick features start from; ' +
+          'null means the human picks it on the routing card, so name none), the charter, an index of live ADRs, a feature index, the open ' +
           'epics work may be routed to, and the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {

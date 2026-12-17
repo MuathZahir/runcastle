@@ -393,7 +393,7 @@ export const LIVE_COVERED_PATHS: readonly string[] = [
   'findings',
   'project.prep',
   'project.list',
-  'project.sessionBranch',
+  'project.newWorkBranch',
   'project.projectSession',
   'project.conversations',
   'docs',
@@ -532,11 +532,9 @@ export function useLiveSync(): LiveStatus {
       // change under a running agent, and each one used to depend on its own
       // hardcoded interval (or on a remount) to notice.
       refetches.push(u.settings.get.invalidate())
-      // The project chat's landing branch is a settings write like any other, so
-      // the picker that shows it has to move on the same push — it has no
-      // polling interval of its own, and the settings overlay carries a row for
-      // the same value.
-      refetches.push(u.project.sessionBranch.invalidate())
+      // The project's branch for new work is a settings write like any other, so
+      // the routing card that shows it moves on the same push.
+      refetches.push(u.project.newWorkBranch.invalidate())
       refetches.push(u.feature.commitCount.invalidate())
       // The merge confirmation's "what lands" row is the same git read one step
       // further on (commits AND files), so it moves when the count does.

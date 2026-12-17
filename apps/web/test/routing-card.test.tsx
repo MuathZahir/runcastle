@@ -60,19 +60,24 @@ function log(pieces: RoutePiece[], notes = false): ThreadEvent[] {
 
 const RESULT: RouteResult = { landing: { kind: 'new' }, routed: [], notes: false }
 
+/** The project's branch for new work, as the server reports it; a test sets its own. */
+const MAIN = { value: 'main' as string | null, stored: 'main' as string | null, detected: 'main', checkout: 'main', branches: ['main', 'dev'] }
+let branch: typeof MAIN & { gone?: string } = MAIN
+
 function server(events: ThreadEvent[], route: (input: unknown) => unknown = () => RESULT) {
   return fakeTrpc({
     'thread.view': () => ({ items: [], state: 'idle', plan: [], tasks: [], agents: [], commands: [], process: 'stopped', cursor: -1 }),
     'thread.events': ({ after }: { after?: number }) => ({ events: events.filter((e) => after === undefined || e.i > after) }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.route': route,
+    'project.newWorkBranch': () => branch,
   })
 }
 
 function mount(events: ThreadEvent[], route?: (input: unknown) => unknown) {
   const api = server(events, route)
   const onRouted = vi.fn()
-  render(<ThreadColumn threadId="th_new" routing={{ epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
+  render(<ThreadColumn threadId="th_new" routing={{ projectId: 'proj_1', epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
   return { api, onRouted }
 }
 
@@ -84,6 +89,7 @@ afterEach(() => {
   cleanup()
   localStorage.clear()
   toasts.length = 0
+  branch = MAIN
 })
 
 describe('the routing card', () => {
@@ -190,7 +196,7 @@ describe('the routing card', () => {
     let landed!: () => void
     const onRouted = vi.fn(() => new Promise<void>((resolve) => (landed = resolve)))
     const api = server(events, route)
-    render(<ThreadColumn threadId="th_new" routing={{ epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
+    render(<ThreadColumn threadId="th_new" routing={{ projectId: 'proj_1', epics: EPICS, onRouted }} />, { wrapper: api.Wrapper })
     const accept = within(await card()).getByRole('button', { name: /Create it/ })
     fireEvent.click(accept)
     // A double click and the chord, before the busy state draws.
@@ -241,7 +247,50 @@ describe('the routing card', () => {
     expect(within(await card()).getByText('Where each of the 2 pieces goes')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Route all 2/ }))
     await waitFor(() => expect(api.inputs('thread.route')).toHaveLength(2))
-    expect(api.inputs('thread.route')[1]).toEqual({ threadId: 'th_new', routingId: 'r2', homes: {} })
+    expect(api.inputs('thread.route')[1]).toMatchObject({ threadId: 'th_new', routingId: 'r2', homes: {} })
+  })
+
+  it('names the branch new work starts from beside the accept button, and sends it', async () => {
+    const { api } = mount(log([TYPOS]))
+    const c = await card()
+    expect(await within(c).findByRole('button', { name: /from main/ })).toBeTruthy()
+    fireEvent.click(within(c).getByRole('button', { name: /Create it/ }))
+    await waitFor(() => expect(api.inputs('thread.route')).toEqual([{ threadId: 'th_new', routingId: 'r1', homes: {}, branch: 'main' }]))
+  })
+
+  it('cannot be accepted while a branch pick is owed; picking one sends it', async () => {
+    branch = { ...MAIN, value: null, stored: null, checkout: 'dev' }
+    const { api } = mount(log([SHARED]))
+    const c = await card()
+    const menu = await within(c).findByRole('button', { name: /Pick a branch/ })
+    const accept = within(c).getByRole('button', { name: /Start the epic/ }) as HTMLButtonElement
+    expect(accept.disabled).toBe(true)
+    fireEvent.keyDown(c, { key: 'Enter', ctrlKey: true })
+    expect(api.inputs('thread.route')).toEqual([])
+
+    fireEvent.click(menu)
+    fireEvent.click(screen.getByRole('option', { name: /dev/ }))
+    expect(within(c).getByRole('button', { name: /from dev/ })).toBeTruthy()
+    expect(accept.disabled).toBe(false)
+    fireEvent.click(accept)
+    await waitFor(() => expect(api.inputs('thread.route')).toEqual([{ threadId: 'th_new', routingId: 'r1', homes: {}, branch: 'dev' }]))
+  })
+
+  it('asks for another branch when the remembered one is gone', async () => {
+    branch = { ...MAIN, value: null, stored: 'old', gone: 'old' }
+    mount(log([TYPOS]))
+    const c = await card()
+    expect(await within(c).findByRole('button', { name: /Pick a branch/ })).toBeTruthy()
+    expect((within(c).getByRole('button', { name: /Create it/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('shows no branch on a card that starts no new work', async () => {
+    branch = { ...MAIN, value: null, stored: null, checkout: 'dev' }
+    const { api } = mount(log([SLUGS]))
+    const c = await card()
+    await waitFor(() => expect(api.inputs('project.newWorkBranch')).toHaveLength(1))
+    expect(within(c).queryByRole('button', { name: /Pick a branch|from / })).toBeNull()
+    expect((within(c).getByRole('button', { name: /Send it|Route|Create/ }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it('sends the agent the human’s own words instead, from the card’s line', async () => {
