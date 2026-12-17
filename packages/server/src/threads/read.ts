@@ -473,9 +473,9 @@ function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry): ThreadEn
   const project = getProjectById(ctx, row.projectId)
   if (!project) return entry
   const off = offMainFields(ctx, row, project)
-  // The real base branch's name, and the epic's pull request when it has one (open-a-pull-request-instead-of-merging decisions 1, 6).
+  // The branch the work reaches (an epic's own target, else the project's base), and the epic's pull request when it has one (open-a-pull-request-instead-of-merging decisions 1, 6).
   const pullRequest = requestViewFor(ctx, project.repoPath, row.id)
-  return { ...entry, ...off, baseBranch: baseBranchSync(project), ...(pullRequest ? { pullRequest } : {}) }
+  return { ...entry, baseBranch: baseBranchSync(project), ...off, ...(pullRequest ? { pullRequest } : {}) }
 }
 
 /** Whether the epic's close offer stands: offered, not dismissed since, and the epic still open (decision 8). */

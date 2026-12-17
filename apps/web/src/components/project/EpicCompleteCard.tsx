@@ -37,7 +37,7 @@ export function EpicCompleteCard({
         base={pr.base}
         busy={busy}
         {...(pr.request ? { pullRequest: pr.request } : {})}
-        {...(pr.offered && !pr.request && !busy ? { onOpenPullRequest: () => pr.ask(true) } : {})}
+        {...(pr.offered && !pr.request && !busy && !chat.baseBranchGone ? { onOpenPullRequest: () => pr.ask(true) } : {})}
         onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}
       />

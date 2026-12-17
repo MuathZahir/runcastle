@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 import type { ThreadEntry } from '../../lib/chat-thread'
-import type { SessionBranchApi } from '../../lib/use-session-branch'
-import { BranchMenu } from '../../ui'
 import { newChatDraftKey } from '../../lib/new-door'
 import { ThreadColumn, type RoutingDockProps } from '../chat/ThreadColumn'
 
@@ -13,8 +11,8 @@ import { ThreadColumn, type RoutingDockProps } from '../chat/ThreadColumn'
  * a new one starts it. With no id, it is the chat a project with none opens on:
  * `start` makes its thread on the first message.
  *
- * The line under the composer says where its work lands; until the first
- * message that is the landing branch's menu, the one choice a new chat takes.
+ * An epic's line under the composer names the branch it works on. A New chat
+ * has none: the branch new work starts from is on its routing card.
  *
  * Unstarted, it is the New screen (new-work-finds-its-own-home decision 9):
  * the sidebar's Ask box opens it holding what was typed there, and its first
@@ -28,7 +26,6 @@ export function ProjectChat({
   startsAs,
   onStarted,
   onOpenThread,
-  landing,
   epic,
   routing,
   tail,
@@ -43,11 +40,10 @@ export function ProjectChat({
   startsAs?: { projectId: string; kind: 'project' }
   onStarted?: (threadId: string) => void
   onOpenThread: (threadId: string) => void
-  landing: SessionBranchApi
   /**
    * Set for an epic's chat (an-epic-has-its-own-branch decision 1): its work
    * stays on its own branch until the human merges it, so the line under the
-   * composer names that branch instead of "Lands on main". No branch yet, no line.
+   * composer names that branch. No branch yet, no line.
    */
   epic?: { branch?: string }
   /** Where the New chat's routing card sends work, and where accepting it lands. */
@@ -83,25 +79,7 @@ export function ProjectChat({
       // home around it: an older empty New chat opened from the epics list falls
       // back to the plain empty chat.
       {...(home || startsAs ? { empty: <OrchestratorOpening /> } : {})}
-      {...(epic
-        ? epic.branch
-          ? { meta: `Works on ${epic.branch}` }
-          : {}
-        : landing.value
-          ? { meta: `Lands on ${landing.value}` }
-          : {})}
-      startMeta={
-        <BranchMenu
-          prefix="Lands on"
-          className="-ml-2"
-          value={landing.value}
-          branches={landing.branches}
-          detected={landing.detected}
-          missing={landing.missing}
-          disabled={landing.picking}
-          onPick={landing.pick}
-        />
-      }
+      {...(epic?.branch ? { meta: `Works on ${epic.branch}` } : {})}
     />
   )
 }

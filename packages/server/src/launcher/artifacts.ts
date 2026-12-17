@@ -632,7 +632,7 @@ export interface ProjectBrief {
   branch: string | null
   /** Its worktree — never the human's checkout (decision 18). */
   worktreePath: string
-  /** The project's main line: what the epic's branch was cut from, and what the human merges it into. */
+  /** An epic's target (its stored base): what the human merges its branch into. A New chat's: the branch new work starts from. */
   base: string
   /**
    * How many project notes were open when this session launched. Counted here so
@@ -648,7 +648,7 @@ export interface ProjectBrief {
  * true of this session. What the orchestrator is for and how it judges each
  * step are the project skill's (skills-become-short-rules) — restated here they
  * drift from it. What stays is where its writes go: an epic works on its own
- * branch in its own folder, which the human merges to main with "Merge to main"
+ * branch in its own folder, which the human merges into its target with "Merge to <target>"
  * or "Complete"; a New chat still routing has no branch and writes nothing.
  *
  * The task line asks first and explores second on purpose: told only to drive
@@ -673,9 +673,10 @@ export function renderProjectPrompt(
     ...(branch
       ? [
           `- Branch: \`${branch}\`, this epic's own. Commit what you write here; the human merges it to`,
-          `  \`${base}\` with "Merge to main" or "Complete".`,
+          `  \`${base}\`, this epic's target, with "Merge to ${base}" or "Complete". The human can change the`,
+          `  target on the epic's bar; runcastle then tells you in a line, and you bring the new target in.`,
         ]
-      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here.`]),
+      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says, and the human can change it on the routing card.`]),
     '- Every merged feature\'s docs are on disk here at `docs/features/<slug>/`; an in-flight',
     "  feature's are not.",
     '- A human is present: you talk with them in this chat.',

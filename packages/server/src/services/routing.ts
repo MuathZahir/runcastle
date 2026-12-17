@@ -27,6 +27,8 @@ import { tagRuncastlePrompt } from './lead-prompt'
 import { requireAnnotatedModels } from './model-settings'
 import { dismissNote, getNote, triageNotes } from './project-notes'
 import { requireProjectById } from './repo'
+import * as git from './git'
+import { updateSettings } from './settings'
 import { becomeEpic } from './epic-branch'
 
 /**
@@ -166,6 +168,8 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
   requireNotes(ctx, project.id, card.pieces)
   const kept = pieces.filter((p) => p.home.kind !== 'dismiss')
   const becomes = kept.length === 1 && kept[0]?.home.kind === 'new' ? kept[0] : null
+  // New work starts from the branch the card showed, and the project remembers it (decisions 5-7).
+  const from = pieces.some((p) => p.home.kind === 'new' || p.home.kind === 'quick') ? await startBranch(ctx, project, input.branch) : undefined
 
   accepting.add(card.routingId)
   return runAsActor('orchestrator', async () => {
@@ -174,7 +178,7 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
     const leads: Feature[] = []
     for (const [n, { piece, home }] of pieces.entries()) {
       try {
-        const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open)
+        const done = await routePiece(ctx, project, chat, piece, home, becomes?.piece === piece, open, from)
         routed.push({ pieceId: piece.id, title: piece.title, home, ...done.place })
         if (done.lead) leads.push(done.lead)
         if (piece.noteIds?.length) markNotes(ctx, piece.noteIds, home, done.outcome)
@@ -203,6 +207,29 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
     launchLeads(ctx, leads, launch)
     return { landing: routeLanding(routed, becomes ? chat.id : null), routed, notes: card.notes }
   }).finally(() => accepting.delete(card.routingId))
+}
+
+/**
+ * The branch the card's new work starts from: the one it sent, else the
+ * project's own when there is exactly one. Refused when a pick is owed, or the
+ * branch is no local branch of the repo. Stored as the project's branch for new
+ * work when it is not that already (decision 7: the pick is saved at accept).
+ */
+async function startBranch(ctx: AppCtx, project: Project, sent: string | undefined): Promise<string> {
+  const view = await git.newWorkBranch(project)
+  const from = sent?.trim() || view.value
+  if (!from) {
+    throw new GateError(
+      view.gone
+        ? `\`${view.gone}\` no longer exists in this repo. Pick the branch this work starts from on the card.`
+        : 'Pick the branch this work starts from on the card.',
+    )
+  }
+  if (!(await git.localBranches(project.repoPath)).includes(from)) {
+    throw new InvalidInputError(`\`${from}\` is not a branch of this repo. Pick another on the card.`)
+  }
+  if (view.stored !== from) updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: from })
+  return from
 }
 
 /** The routing cards whose accept is running, by routing id: one accept per card. */
@@ -237,6 +264,7 @@ async function routePiece(
   home: RouteHome,
   becomesThisChat: boolean,
   open: readonly OpenEpic[],
+  from: string | undefined,
 ): Promise<{
   place: Pick<RoutedPiece, 'chatId' | 'featureId'>
   outcome: { name?: string; title?: string; featureId?: string }
@@ -257,6 +285,7 @@ async function routePiece(
         oneLiner: piece.oneLiner,
         brief: piece.brief,
         startedInThreadId: chat.id,
+        ...(from ? { baseBranch: from } : {}),
         ...(piece.model ? { model: piece.model } : {}),
         ...(piece.effort ? { effort: piece.effort } : {}),
       })
@@ -270,13 +299,13 @@ async function routePiece(
         const named = writeEpicName(chat.id, name)
         const shown = named.named ? named.name : named.humanName
         // The chat is the epic now: its own branch, and its own folder on it (an-epic-has-its-own-branch decision 1).
-        await becomeEpic(ctx, project, chat.id, () => host.stop(chat.id, 'idle'))
+        await becomeEpic(ctx, project, chat.id, () => host.stop(chat.id, 'idle'), from)
         await host.prompt(chat.id, { text: becameEpicLine(shown) }, { source: 'runcastle', display: { summary: `Became the epic "${shown}"` } })
         return { place: { chatId: chat.id }, outcome: { name: shown } }
       }
       const row = await createProjectThread(ctx, project)
       writeEpicName(row.id, name)
-      await becomeEpic(ctx, project, row.id, async () => {})
+      await becomeEpic(ctx, project, row.id, async () => {}, from)
       const summary = openingSummary(row)
       await host.prompt(
         row.id,

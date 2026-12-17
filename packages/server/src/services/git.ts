@@ -451,16 +451,6 @@ async function healUnbornHead(repoPath: string, onHealed?: HeadHealedReporter): 
   onHealed?.()
 }
 
-/** The orchestrator's landing branch, as the picker needs to render it. */
-export interface SessionBranchView {
-  /** What a human explicitly picked, or `null` while nobody has. */
-  stored: string | null
-  /** What the session will actually use: `stored` if set, else `detected`. */
-  effective: string
-  /** The repo's main line right now, as {@link detectMainBranch} reads it. */
-  detected: string
-}
-
 /**
  * Where the orchestrator's work lands: the stored pick if a human made one,
  * otherwise the detected main line (decisions 5–6). Detection NEVER writes the
@@ -487,11 +477,69 @@ export async function resolveSessionBranch(
   return stored
 }
 
-/** {@link resolveSessionBranch}'s three values, for the picker; never throws on a vanished pick. */
-export async function sessionBranchView(project: Project): Promise<SessionBranchView> {
+/** Branch name prefixes runcastle makes for itself: never a branch a human starts new work from. */
+const OWN_BRANCH_PREFIXES = ['feature/', 'epic/', 'runcastle/']
+
+/** Whether runcastle made the branch (a feature's, an epic's, or one of its own). */
+export function isOwnBranch(name: string): boolean {
+  return OWN_BRANCH_PREFIXES.some((p) => name.startsWith(p))
+}
+
+/**
+ * The project's branch for new work (you-choose-the-branch-when-work-starts
+ * decisions 2, 6, 8): what a new epic or quick feature starts from and merges
+ * back to, as the routing card shows it.
+ */
+export interface NewWorkBranch {
+  /** The branch new work starts from; null while the human owes a pick (the candidates differ, or the remembered one is gone). */
+  value: string | null
+  /** What the project remembers, or null while nobody picked. */
+  stored: string | null
+  /** The remembered branch, when it no longer exists in the repo. */
+  gone?: string
+  /** The repo's main line, as {@link detectMainBranch} reads it. */
+  detected: string
+  /** The branch the human's checkout is on; `''` when it is on none, or on one runcastle made. */
+  checkout: string
+  /** The branches the menu offers: every local one runcastle did not make. */
+  branches: string[]
+}
+
+/**
+ * {@link NewWorkBranch} for the project; never throws on a vanished pick and
+ * never writes. With no remembered branch the candidates are the main line and
+ * the checkout's branch: one candidate is the answer, two leave it to the human.
+ */
+export async function newWorkBranch(project: Project): Promise<NewWorkBranch> {
   const stored = project.sessionBranch?.trim() || null
   const detected = await detectMainBranch(project.repoPath)
-  return { stored, effective: stored ?? detected, detected }
+  let all: string[] = []
+  let current = ''
+  try {
+    const local = await git(project.repoPath).branchLocal()
+    all = local.detached ? local.all.filter((n) => n !== local.current) : local.all
+    current = local.detached ? '' : local.current
+  } catch {
+    // unborn or unreadable repo: no branch to offer yet
+  }
+  const branches = all.filter((n) => !isOwnBranch(n))
+  const checkout = branches.includes(current) ? current : ''
+  const base = { stored, detected, checkout, branches }
+  if (stored) return all.includes(stored) ? { ...base, value: stored } : { ...base, value: null, gone: stored }
+  const candidates = new Set([...(branches.includes(detected) ? [detected] : []), ...(checkout ? [checkout] : [])])
+  const [only] = [...candidates]
+  return { ...base, value: candidates.size === 1 && only ? only : null }
+}
+
+/**
+ * The branch work nobody picked a branch for sits on (a New chat's folder,
+ * made before any routing card): the project's branch for new work, else the
+ * checkout's branch, else the main line. Never throws on a vanished pick.
+ */
+export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHealedReporter): Promise<string> {
+  await healUnbornHead(project.repoPath, onHealed)
+  const view = await newWorkBranch(project)
+  return view.value ?? (view.checkout || view.detected)
 }
 
 // --- feature branch ---------------------------------------------------------
@@ -3965,12 +4013,12 @@ export type EpicMainMerge =
   | { ok: false; kind: 'conflict'; target: string; files: string[]; message: string }
 
 /**
- * What a conflicting merge of an epic into its base says (decision 7: the
- * epic's agent brings the base in), naming the branch as it is called
+ * What a conflicting merge of an epic into its target says (decision 7: the
+ * epic's agent brings the target in), naming the branch as it is called
  * (open-a-pull-request-instead-of-merging decision 6).
  */
-export function epicMainConflict(base: string): string {
-  return `${base} has moved and conflicts with this epic. Ask the epic to bring ${base} in.`
+export function epicTargetConflict(target: string): string {
+  return `${target} has moved and conflicts with this epic. Ask the epic to bring ${target} in.`
 }
 
 /**
@@ -3986,7 +4034,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
   if (held) throw new GateError(`Cannot merge to ${main} while ${holderLabel(held)} is running — stop it first`)
   const g = git(project.repoPath)
   const local = (await g.branchLocal()).all
-  if (!local.includes(main)) throw new GateError(`Cannot merge — "${main}" does not exist`)
+  if (!local.includes(main)) throw new GateError(`${main} no longer exists. Pick the branch this epic merges into on its bar`)
   if (!local.includes(branch)) return { ok: true, merged: false, target: main }
   if ((await branchCommitsAhead(project.repoPath, main, branch)).length === 0) return { ok: true, merged: false, target: main }
 
@@ -4022,7 +4070,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
       const files = await conflictedFiles(g)
       await g.raw(['merge', '--abort'])
       await putBack()
-      return { ok: false, kind: 'conflict', target: main, files, message: epicMainConflict(main) }
+      return { ok: false, kind: 'conflict', target: main, files, message: epicTargetConflict(main) }
     }
     await putBack()
     throw e instanceof Error ? e : new Error(errMsg(e))

@@ -92,7 +92,7 @@ export function EpicCompleteOffer({
   /** Its features on its branch and not yet on main, which Complete merges first. */
   offMain?: number
   now?: number
-  /** The branch the epic's work goes to, whatever it is called. */
+  /** The branch the epic merges into: its own target, whatever it is called. */
   base?: string
   busy?: boolean
   /** A request opened from this card: the epic completes when it merges, so the card waits and offers nothing. */

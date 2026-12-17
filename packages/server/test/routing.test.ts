@@ -17,7 +17,9 @@ import { mayAct } from '../src/services/epic-acts'
 import { getFeatureFull } from '../src/services/features'
 import { addNote, getNote } from '../src/services/project-notes'
 import { openProject } from '../src/services/projects'
-import { getFeatureRow } from '../src/services/repo'
+import { getFeatureRow, requireProjectById } from '../src/services/repo'
+import { updateSettings } from '../src/services/settings'
+import { mergeEpicToMain } from '../src/services/epic-branch'
 import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
 import { routeCard, routeLanding } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
@@ -389,6 +391,80 @@ describe('thread.route', () => {
     const out = await routeCard(ctx, { threadId: chat.id, routingId, homes: { p1: { kind: 'epic', chatId: epic.id } } }, { spawn: false })
     expect(out.landing).toEqual({ kind: 'chat', chatId: epic.id })
     expect(promptsOf(epic.id).at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+  })
+})
+
+describe('the branch new work starts from (you-choose-the-branch-when-work-starts)', () => {
+  const stored = () => requireProjectById(ctx, project.id).sessionBranch
+  const accept = (chat: SessionRow, branch?: string) =>
+    routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {}, ...(branch ? { branch } : {}) }, { spawn: false })
+
+  it('one candidate: starts from it with no pick, and accepting remembers it', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
+    expect(stored()).toBeUndefined()
+
+    await accept(chat)
+
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', epicBase: 'main' })
+    expect(stored()).toBe('main')
+  })
+
+  it('the checkout on another branch: refused until the human picks, then cut from the pick, which the project remembers', async () => {
+    const g = simpleGit(repoPath)
+    await g.checkoutLocalBranch('dev')
+    writeFileSync(join(repoPath, 'DEV.md'), 'dev only\n')
+    await g.add(['DEV.md'])
+    await g.commit('dev only')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' }), piece('p2', { kind: 'quick' }, { title: 'Fix button' })],
+    })
+
+    await expect(accept(chat)).rejects.toThrow(/Pick the branch/)
+    expect(cardOf(chat.id)?.routingId).toBe(routingIdOf(chat.id))
+    expect(stored()).toBeUndefined()
+    await expect(accept(chat, 'nope')).rejects.toThrow(InvalidInputError)
+
+    const out = await accept(chat, 'dev')
+
+    const epicId = out.routed.find((r) => r.pieceId === 'p1')?.chatId as string
+    const epic = getSessionRow(ctx, epicId)
+    expect(epic).toMatchObject({ epicBranch: 'epic/data-export', epicBase: 'dev' })
+    expect(await g.revparse(['epic/data-export'])).toBe(await g.revparse(['dev']))
+    expect(getFeatureRow(ctx, out.routed.find((r) => r.pieceId === 'p2')?.featureId as string)).toMatchObject({ baseBranch: 'dev' })
+    expect(stored()).toBe('dev')
+    expect((await toolGetProjectContext(ctx, chat)).baseBranches).toMatchObject({ newWorkStartsFrom: 'dev' })
+
+    // The epic keeps the branch it started from when the project's branch changes later.
+    updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: 'main' })
+    expect(await mergeEpicToMain(ctx, epicId)).toMatchObject({ target: 'dev' })
+  })
+
+  it('a remembered branch that is gone: refused, naming it, until the human picks another', async () => {
+    const g = simpleGit(repoPath)
+    await g.branch(['dev'])
+    updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: 'dev' })
+    await g.branch(['-D', 'dev'])
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
+
+    await expect(accept(chat)).rejects.toThrow(/`dev` no longer exists/)
+    await accept(chat, 'main')
+
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBase: 'main' })
+    expect(stored()).toBe('main')
+  })
+
+  it('a card that starts no new work needs no pick and remembers nothing', async () => {
+    await simpleGit(repoPath).checkoutLocalBranch('dev')
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+
+    await accept(chat)
+
+    expect(stored()).toBeUndefined()
   })
 })
 

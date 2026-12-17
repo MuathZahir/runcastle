@@ -32,13 +32,14 @@ import { getSessionRow } from '../launcher/sessions'
 import { chatNameOf } from '../threads/chat-name'
 import { liveSubscriberCount, onLiveSubscribe } from './bus'
 import { busyOf, type Owner, whileOpening } from './busy'
-import { EPIC_MERGE_REFUSED, EPIC_MERGED_TO_MAIN, epicMain, offMainNow, requireEpicRow } from './epic-branch'
+import { EPIC_MERGE_REFUSED, EPIC_MERGED_TO_MAIN, epicBaseOf, offMainNow, requireEpicRow } from './epic-branch'
 import { closeMergedEpic, epicBlocked, folderDirt, requireUnblocked } from './epic-close'
 import { emit, emitForSession, emitProject, type EmitInput } from './events'
 import { requireNotDraft } from './features'
 import * as git from './git'
 import { finishShipped } from './merge'
 import { promoteOutcomeDoc } from './outcome'
+import { refSha } from './git-refs'
 import { openRequestFor, openRequestsOf, projectsWithOpenRequests, type PullRequestRow, requestView } from './pull-request-rows'
 import { getFeatureRow, getProjectById, requireProjectById, tryGetFeature } from './repo'
 import { listByFeature as listFindings } from './review-findings'
@@ -113,6 +114,15 @@ function run(cmd: string, args: readonly string[], opts: { cwd?: string; input?:
 const gitOut = (cwd: string, args: readonly string[], input?: string): Promise<string> => run('git', args, { cwd, input })
 
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+
+/**
+ * A request can only be opened against a branch GitHub has: one that lives on
+ * this machine alone is refused with a line saying so, never pushed for the human.
+ */
+async function requireBaseOnRemote(repoPath: string, base: string): Promise<void> {
+  const out = await gitOut(repoPath, ['ls-remote', '--heads', 'origin', `refs/heads/${base}`])
+  if (!out.trim()) throw new GateError(`${base} is only on this machine, not on GitHub, so a pull request cannot be opened against it. Push ${base} first.`)
+}
 
 // --- whether the option is offered -------------------------------------------
 
@@ -315,7 +325,9 @@ async function plan(ctx: AppCtx, target: PullRequestTarget): Promise<Plan> {
   refuseSecond(ctx, row.id)
   const project = requireProjectById(ctx, row.projectId as string)
   const repo = await requireSupport(project)
-  const base = await epicMain(ctx, project)
+  // The epic's own target, the branch "Merge to …" would reach (a-pull-request-targets-the-epic-s-real-branch).
+  const base = await epicBaseOf(ctx, project, row)
+  if (!refSha(project.repoPath, base)) throw new GateError(`${base} no longer exists. Choose where this epic merges first.`)
   const branch = row.epicBranch
   // Only what its base lacks: the features merged into the branch since it last reached the base (decision 4).
   const features = offMainNow(ctx, project, row).featureIds.flatMap((id) => tryGetFeature(ctx, id) ?? [])
@@ -587,6 +599,8 @@ export async function open(ctx: AppCtx, target: PullRequestTarget, input: OpenIn
   const files = input.media ? mediaFiles(p) : []
   const folder = files.length > 0 ? (input.mediaFolder ?? safeFolder(p.slug)) : null
   if (folder !== null && !FOLDER.test(folder)) throw new GateError('That is not a folder name the media branch can take')
+
+  await requireBaseOnRemote(repoPath, p.base)
 
   const row = await whileOpening(ctx, p.owner, folder ? 'Pushing the pictures…' : 'Pushing the branch…', async (step) => {
     if (folder) await pushMedia(repoPath, folder, files, `Media for ${title}`)

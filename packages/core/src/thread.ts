@@ -439,6 +439,13 @@ export const RouteInput = z.object({
   threadId: z.string(),
   routingId: z.string(),
   homes: z.record(z.string(), RouteHome).default({}),
+  /**
+   * The branch the card's new epics and quick features start from and merge
+   * back to, as the card showed it (you-choose-the-branch-when-work-starts
+   * decision 5). Accepting makes it the project's branch for new work. Absent =
+   * the project's own, when it has exactly one.
+   */
+  branch: z.string().min(1).optional(),
 })
 export type RouteInput = z.infer<typeof RouteInput>
 
@@ -996,8 +1003,16 @@ export interface ThreadEntry {
   featuresOffMain?: number
   /** …and whether the epic's own commits (its notes, its docs) are ahead of main. */
   notesOffMain?: boolean
-  /** The branch an epic's work reaches (the project's base, whatever it is named: `main`, `master`, `prod`); set for every project chat. */
+  /**
+   * The branch this chat's work reaches: for an open epic with a branch, its
+   * own stored target, the one its bar names and changes
+   * (an-epic-names-its-real-target, ADR-0026); for any other project chat, the
+   * project's base. Whatever it is named (`main`, `master`, `dev`), "main" in
+   * the two fields above means this branch, and a pull request opens against it.
+   */
   baseBranch?: string
+  /** The epic's target is a branch this repo no longer has (an-epic-names-its-real-target decision 8). */
+  baseBranchGone?: boolean
   /**
    * The newest pull request opened for the epic (open-a-pull-request-instead-of-merging
    * decision 1), whatever became of it; absent when none ever was. While its

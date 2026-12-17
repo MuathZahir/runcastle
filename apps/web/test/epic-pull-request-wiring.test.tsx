@@ -48,7 +48,10 @@ vi.mock('../src/trpc', async () => {
   return {
     trpc: {
       useUtils: () => ({ thread: { list: invalidate, export: { fetch: vi.fn() } }, feature: { list: invalidate } }),
+      project: { branches: { useQuery: () => ({ data: { branches: ['master', 'dev'], detected: 'master' } }) } },
       thread: {
+        targetCarried: { useQuery: () => ({ data: undefined, isError: false }) },
+        setTarget: { useMutation: mutation('setTarget') },
         mergeToMain: { useMutation: mutation('mergeToMain') },
         complete: { useMutation: mutation('complete') },
         reopen: { useMutation: mutation('reopen') },
@@ -318,6 +321,8 @@ describe("the phone's “…” sheet", () => {
     phoneBar({ pullRequest: request({ unpushed: 1 }) })
     fireEvent.click(screen.getByRole('button', { name: 'More' }))
     expect(screen.queryByRole('button', { name: /^Merge to master/ })).toBeNull()
+    // Its base on GitHub is fixed while it is open, so the target is not offered for change.
+    expect(screen.queryByRole('button', { name: /^Merges into/ })).toBeNull()
     expect(screen.getByRole('button', { name: /^View pull request/ })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^Check now/ })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /^Update pull request/ }))

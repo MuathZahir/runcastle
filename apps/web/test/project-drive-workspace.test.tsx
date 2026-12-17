@@ -128,6 +128,8 @@ vi.mock('../src/trpc', () => {
         archive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         unarchive: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         mergeToMain: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
+        targetCarried: { useQuery: () => ({ data: undefined, isError: false }) },
+        setTarget: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
         dismissCloseOffer: { useMutation: () => ({ isPending: false, mutate: () => {} }) },
       },
       pullRequest: {
@@ -225,16 +227,6 @@ vi.mock('../src/trpc', () => {
 })
 vi.mock('../src/lib/live', () => ({ useLivePoll: () => false, useLiveStatus: () => 'live' }))
 vi.mock('../src/lib/toast', () => ({ useToast: () => ({ push: toast }) }))
-vi.mock('../src/lib/use-session-branch', () => ({
-  useSessionBranch: () => ({
-    value: 'main',
-    branches: ['main'],
-    detected: 'main',
-    missing: false,
-    pick: () => {},
-    picking: false,
-  }),
-}))
 // The terminal is a websocket client; its mount is not what is under test.
 vi.mock('../src/components/TerminalView', () => ({ TerminalView: () => null }))
 // The thread itself is ThreadColumn's own test; here it names which thread is in front.

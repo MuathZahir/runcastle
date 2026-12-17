@@ -39,7 +39,7 @@ export const shellFakes = {
     prep: () => ({ pendingKeys: [], findings: [], prepared: true, empty: false, conductor: null, preparedAt: 1, dryRun: null }),
     projectSession: () => null,
     conversations: () => [],
-    sessionBranch: () => ({ stored: null, effective: 'main', detected: 'main' }),
+    newWorkBranch: () => ({ value: 'main', stored: null, detected: 'main', checkout: 'main', branches: ['main'] }),
     branches: () => ({ current: 'main', detected: 'main', branches: ['main'], remoteBranches: [] }),
   },
   setup: { doctor: () => setUpHost },

@@ -2,7 +2,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { SessionBranchApi } from '../src/lib/use-session-branch'
 import { fakeTrpc } from './fake-trpc'
 
 vi.mock('../src/lib/toast', () => ({ useToast: () => ({ push: () => undefined }) }))
@@ -14,15 +13,6 @@ vi.mock('../src/lib/live', async (importOriginal) => ({
 const { ProjectChat } = await import('../src/components/project/ProjectChat')
 
 const at = 1_700_000_000_000
-
-const landing: SessionBranchApi = {
-  value: 'main',
-  branches: ['main', 'develop'],
-  detected: 'main',
-  missing: false,
-  pick: () => {},
-  picking: false,
-}
 
 /** The project's server: one chat with history, and a new empty one. */
 function server() {
@@ -47,45 +37,35 @@ describe('a project chat', () => {
     localStorage.clear()
   })
 
-  it('opens at once as its thread, finished or not, with the landing branch under the composer and no End session', async () => {
+  it('opens at once as its thread, finished or not, with no branch line under the composer and no End session', async () => {
     const api = server()
-    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} />, { wrapper: api.Wrapper })
 
     const chat = screen.getByRole('region', { name: 'Epic chat' })
     expect(await screen.findByText('Three features: capture, triage, export.')).toBeTruthy()
-    expect(chat.textContent).toContain('Lands on main')
+    // The branch new work starts from is on the routing card, not under a New chat.
+    expect(chat.textContent).not.toContain('Lands on')
     expect(screen.getByLabelText('Message')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /End session|Resume/ })).toBeNull()
   })
 
   it("names an epic's own branch under the composer, not main (an-epic-has-its-own-branch)", async () => {
     const api = server()
-    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} epic={{ branch: 'epic/notes-sync' }} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} epic={{ branch: 'epic/notes-sync' }} />, { wrapper: api.Wrapper })
     const chat = screen.getByRole('region', { name: 'Epic chat' })
     await screen.findByText('Three features: capture, triage, export.')
     expect(chat.textContent).toContain('Works on epic/notes-sync')
     expect(chat.textContent).not.toContain('Lands on main')
     cleanup()
 
-    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} epic={{}} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} epic={{}} />, { wrapper: api.Wrapper })
     await screen.findByText('Three features: capture, triage, export.')
     expect(screen.getByRole('region', { name: 'Epic chat' }).textContent).not.toContain('Lands on')
   })
 
-  it('offers the landing branch as a menu only while nothing has been said', async () => {
-    const api = server()
-    render(<ProjectChat threadId="th_new" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
-    expect(await screen.findByRole('button', { name: /Lands on main/ })).toBeTruthy()
-    cleanup()
-
-    render(<ProjectChat threadId="th_old" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
-    await screen.findByText('Three features: capture, triage, export.')
-    expect(screen.queryByRole('button', { name: /Lands on main/ })).toBeNull()
-  })
-
   it("shows an empty chat away from the home as a plain empty chat, without the home's question", async () => {
     const api = server()
-    render(<ProjectChat threadId="th_new" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_new" onOpenThread={() => {}} />, { wrapper: api.Wrapper })
     expect(await screen.findByText('New chat')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'What are we building?' })).toBeNull()
   })
@@ -101,7 +81,7 @@ describe('a project chat', () => {
           startsAs={{ projectId: 'proj_1', kind: 'project' }}
           onStarted={setThreadId}
           onOpenThread={() => {}}
-          landing={landing}
+         
         />
       )
     }
@@ -119,7 +99,7 @@ describe('a project chat', () => {
 
   it('sends the first message of a new, empty chat to its own thread', async () => {
     const api = server()
-    render(<ProjectChat threadId="th_new" onOpenThread={() => {}} landing={landing} />, { wrapper: api.Wrapper })
+    render(<ProjectChat threadId="th_new" onOpenThread={() => {}} />, { wrapper: api.Wrapper })
 
     fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'A notes inbox for the project' } })
     fireEvent.keyDown(screen.getByLabelText('Message'), { key: 'Enter' })

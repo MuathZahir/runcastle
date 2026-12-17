@@ -5,7 +5,7 @@ import { reviewShotPath, reviewWalkthroughPath, worktreeDir } from '@runcastle/c
 import { eq } from 'drizzle-orm'
 import { simpleGit, type SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { pullRequests, workers } from '../src/db/schema'
+import { projects, pullRequests, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, getSessionRow } from '../src/launcher/sessions'
@@ -595,6 +595,65 @@ posix('an epic', () => {
     expect((await g.branchLocal()).all).not.toContain(branch)
     expect(existsSync(folder)).toBe(false)
     expect(readFileSync(join(repoPath, 'export.txt'), 'utf8')).toBe('Export CSV\n')
+  }, 30_000)
+})
+
+posix("the branch the work really merges into (a-pull-request-targets-the-epic-s-real-branch)", () => {
+  /** A `dev` branch off main, here and on the remote unless `local`. */
+  const devBranch = async (local = false) => {
+    await g.branch(['dev', 'main'])
+    if (!local) await g.push(['origin', 'dev'])
+  }
+  const openEpic = (e: SessionRow) =>
+    caller().pullRequest.open({ target: { kind: 'epic', threadId: e.id, completes: false }, title: 'Billing', body: 'b', media: false, credit: true })
+
+  it("opens an epic's request against its own target, and names it", async () => {
+    await devBranch()
+    const { e, branch } = await epicWithFolder('Billing')
+    await epicFeature(e, 'Export CSV', 'export.txt')
+    await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
+
+    expect(entry(e.id)?.baseBranch).toBe('dev')
+    expect((await caller().pullRequest.propose({ target: { kind: 'epic', threadId: e.id, completes: false } })).base).toBe('dev')
+    const view = await openEpic(e)
+    expect(view.base).toBe('dev')
+    expect(ghCalls().find((c) => c.args[1] === 'create')?.args).toEqual(expect.arrayContaining(['--base', 'dev', '--head', branch]))
+  }, 30_000)
+
+  it("holds the epic's target while its request is open", async () => {
+    await devBranch()
+    const { e } = await epicWithFolder('Billing')
+    await epicFeature(e, 'Export CSV', 'export.txt')
+    await openEpic(e)
+
+    await expect(caller().thread.setTarget({ threadId: e.id, branch: 'dev' })).rejects.toThrow('Pull request #7 is open into main. Close it on GitHub to change where this epic merges.')
+    expect(entry(e.id)?.baseBranch).toBe('main')
+  }, 30_000)
+
+  it('refuses a target that is gone, and one only on this machine, before pushing anything', async () => {
+    await devBranch(true)
+    const { e, branch } = await epicWithFolder('Billing')
+    await epicFeature(e, 'Export CSV', 'export.txt')
+    await caller().thread.setTarget({ threadId: e.id, branch: 'dev' })
+
+    await expect(openEpic(e)).rejects.toThrow('dev is only on this machine, not on GitHub, so a pull request cannot be opened against it. Push dev first.')
+    expect(ghCalls().filter((c) => c.args[1] === 'create')).toEqual([])
+    await expect(remoteSha(branch)).rejects.toThrow()
+
+    await g.deleteLocalBranch('dev', true)
+    expect(entry(e.id)).toMatchObject({ baseBranch: 'dev', baseBranchGone: true })
+    await expect(caller().pullRequest.propose({ target: { kind: 'epic', threadId: e.id, completes: false } })).rejects.toThrow('dev no longer exists. Choose where this epic merges first.')
+  }, 30_000)
+
+  it("opens a quick feature's request against the branch it was cut from", async () => {
+    await devBranch()
+    ctx.db.update(projects).set({ sessionBranch: 'dev' }).where(eq(projects.id, project.id)).run()
+    const feature = await loneFeature()
+    expect(feature.baseBranch).toBe('dev')
+
+    const view = await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: 'Export CSV', body: 'b', media: false, credit: true })
+    expect(view.base).toBe('dev')
+    expect(ghCalls().find((c) => c.args[1] === 'create')?.args).toEqual(expect.arrayContaining(['--base', 'dev']))
   }, 30_000)
 })
 

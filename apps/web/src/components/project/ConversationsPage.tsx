@@ -1,7 +1,6 @@
 import { Fragment, useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { IconArchive, IconCheck, IconMessage, IconSearch, IconUndo } from '../../icons'
 import { Button, Checkbox, EmptyState, Kbd, Page, PageHeader, SegmentedControl, Skeleton, SkeletonBar, TextField, cx } from '../../ui'
-import { baseWords } from '../../lib/base-branch'
 import { epicShelfWords, shelfOf, shelvedAt, type EpicShelf } from '../../lib/feature-ui/epic-shelf'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import type { ThreadEntry } from '../../lib/chat-thread'
@@ -421,7 +420,7 @@ export function ConversationsPage({
               shelf === 'archived'
                 ? 'An epic you archive lands here, with everything it holds.'
                 : shelf === 'completed'
-                  ? `An epic you complete lands here once its work is on ${baseWords(threads.find((t) => t.baseBranch)?.baseBranch)}.`
+                  ? 'An epic you complete lands here once its work is merged.'
                   : 'Start one with New, or reopen one from Completed.'
             }
             className="mt-12"

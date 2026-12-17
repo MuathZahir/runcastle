@@ -3,6 +3,7 @@
 - **Status:** accepted (2026-11-24); in force since `an-epic-has-its-own-branch` merged on 2026-11-28.
 - **Deciders:** Muath + the orchestrator, in the epic "Pre-Launch Polish"
 - **Amends:** CONTEXT.md decisions 6 and 18; ADR-0023 (where a feature is cut from and merges to)
+- **Amended by:** ADR-0026: "main" here means the epic's target, a branch the human chooses and can change
 
 ## Context
 

@@ -19,6 +19,8 @@ import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
 
 /** What a New chat needs to dock its routing card (new-work-finds-its-own-home decisions 11, 13). */
 export interface RoutingDockProps {
+  /** The project, whose branch for new work the card shows. */
+  projectId: string
   /** Every open epic, for the rows' pickers. */
   epics: readonly RouteEpic[]
   /**
@@ -76,7 +78,6 @@ export function ThreadColumn({
   empty,
   home,
   meta,
-  startMeta,
   notices,
   tail,
   head,
@@ -112,8 +113,6 @@ export function ThreadColumn({
   home?: { backdrop: ReactNode; below?: ReactNode; centred: boolean }
   /** The quiet line under the composer: where the agent works ("Feature worktree · feature/x"). */
   meta?: ReactNode
-  /** That line while nothing has been said here: what can still be chosen before the first message. */
-  startMeta?: ReactNode
   /** Lines above the thread (a failed resume, a drive's prerequisites). */
   notices?: ReactNode
   /** A line under the thread's last item (the main chat's waiting line). */
@@ -176,7 +175,7 @@ export function ThreadColumn({
   // "Working 1m 14s" fits beside Stop and Send.
   const phone = useIsPhone()
   const ask = view.ask
-  const line = phone ? null : startMeta && !t.loading && view.items.length === 0 ? startMeta : meta
+  const line = phone ? null : meta
   const decline = () => ask && t.answer(ask, { kind: 'decline' })
   // The card being accepted stays docked, its Accept busy, until the landing is
   // done: the server's "routing done" drops it from the view while the server
@@ -221,6 +220,7 @@ export function ThreadColumn({
       key={card.routingId}
       threadId={threadId!}
       card={card}
+      projectId={routing!.projectId}
       epics={routing!.epics}
       onRouted={routing!.onRouted}
       onHold={(c) => setHeld(c ? { threadId: threadId!, card: c } : null)}
@@ -384,12 +384,13 @@ export function ThreadColumn({
 
 /**
  * The routing card, docked: accepting it calls `thread.route` with the homes the
- * human changed. One accept at a time: a second click or Ctrl+Enter before the
+ * human changed and the branch its new work starts from. One accept at a time: a second click or Ctrl+Enter before the
  * busy state draws is ignored, and the column holds the card until it settles.
  */
 function RoutingDock({
   threadId,
   card,
+  projectId,
   epics,
   onRouted,
   onHold,
@@ -397,6 +398,7 @@ function RoutingDock({
 }: {
   threadId: string
   card: RoutingCardView
+  projectId: string
   epics: readonly RouteEpic[]
   onRouted: (result: RouteResult) => void | Promise<void>
   /** Keep this card docked while its accept is in flight (`null`: let go). */
@@ -405,9 +407,17 @@ function RoutingDock({
 }) {
   const toast = useToast()
   const inFlight = useRef(false)
+  const utils = trpc.useUtils()
+  // The branch the card's new work starts from; until it is read the card shows no menu and the server decides.
+  const branchQ = trpc.project.newWorkBranch.useQuery({ projectId })
   const route = trpc.thread.route.useMutation({
     // Returned, so the mutation stays pending through the landing.
-    onSuccess: (result) => onRouted(result),
+    onSuccess: (result) => {
+      // Accepting stores the branch as the project's, which settings shows too.
+      void utils.project.newWorkBranch.invalidate()
+      void utils.settings.get.invalidate()
+      return onRouted(result)
+    },
     onError: (e) => toast.push(e.message),
     onSettled: () => {
       inFlight.current = false
@@ -420,11 +430,12 @@ function RoutingDock({
       notes={card.notes}
       epics={epics}
       routing={route.isPending}
-      onRoute={(homes: Record<string, RouteHome>) => {
+      {...(branchQ.data ? { branch: branchQ.data } : {})}
+      onRoute={(homes: Record<string, RouteHome>, branch?: string) => {
         if (inFlight.current) return
         inFlight.current = true
         onHold(card)
-        route.mutate({ threadId, routingId: card.routingId, homes })
+        route.mutate({ threadId, routingId: card.routingId, homes, ...(branch ? { branch } : {}) })
       }}
       onSay={onSay}
     />

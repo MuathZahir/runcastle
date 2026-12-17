@@ -67,15 +67,13 @@ export const projectRouter = router({
     ),
 
   /**
-   * Where the orchestrator's work lands, as the picker needs it: what a human
-   * picked (`stored`, null until one does), what the next launch will actually
-   * use (`effective`), and the detected main line behind the unpicked default
-   * (`detected`). Reading never writes — the pick is made through
-   * `settings.update` with key `sessionBranch`.
+   * The project's branch for new work, as the routing card shows it: the branch
+   * (null while the human owes a pick), the candidates, and the branches its
+   * menu offers. Reading never writes: accepting the card stores the pick.
    */
-  sessionBranch: publicProcedure
+  newWorkBranch: publicProcedure
     .input(z.object({ projectId: z.string() }))
-    .query(({ ctx, input }) => git.sessionBranchView(requireProjectById(ctx, input.projectId))),
+    .query(({ ctx, input }) => git.newWorkBranch(requireProjectById(ctx, input.projectId))),
 
   open: publicProcedure
     .input(z.object({ repoPath: z.string().min(1) }))

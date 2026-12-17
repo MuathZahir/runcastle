@@ -166,12 +166,12 @@ describe('Settings — This project', () => {
       'Scenario runner',
       'Reset dev database',
       'How to drive this app',
-      'Commits land on',
+      'Branch for new work',
     ]
     for (const label of labels) expect(screen.getByLabelText(label)).toBeTruthy()
 
-    expect(screen.getByLabelText('Commits land on').getAttribute('placeholder')).toBe(
-      'the base branch (detected)',
+    expect(screen.getByLabelText('Branch for new work').getAttribute('placeholder')).toBe(
+      'e.g. main',
     )
     expect(screen.getByLabelText('Known failing tests').getAttribute('placeholder')).toContain(
       'e.g. 2 failing',
@@ -240,7 +240,7 @@ describe('Settings — This project', () => {
   it('refetches the findings as well as the settings after a write', () => {
     open()
 
-    const branch = screen.getByLabelText('Commits land on')
+    const branch = screen.getByLabelText('Branch for new work')
     fireEvent.change(branch, { target: { value: 'trunk' } })
     fireEvent.blur(branch)
 

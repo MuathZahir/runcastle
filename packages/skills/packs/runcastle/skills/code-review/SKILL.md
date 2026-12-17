@@ -30,7 +30,7 @@ Blending them lets the passing axis hide the failing one. That is the whole reas
 Unlike upstream, **nobody supplies the fixed point** — a runcastle feature branch has one by construction, and the review runs unattended. Resolve it, in this order, stopping at the first that works:
 
 1. The feature's `baseBranch`, if you were handed it (the ticket, the feature context, the prompt that called you).
-2. The repo's default branch — `git symbolic-ref --quiet --short refs/remotes/origin/HEAD`, else `main`, else `master`.
+2. The repo's default branch — `git symbolic-ref --quiet --short refs/remotes/origin/HEAD`, else `main`, else `master`. This is a last resort: a feature in an epic is cut from the epic's branch, and an epic may merge into `dev` or another branch, so when the branch name says `feature/` look for its `baseBranch` before guessing.
 
 Then take the merge-base comparison, three-dot, so the diff is the branch's own work and not everything that landed on base meanwhile:
 

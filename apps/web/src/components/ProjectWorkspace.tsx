@@ -1,7 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
-import { useSessionBranch } from '../lib/use-session-branch'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
 import { PageTopbar } from '../ui'
@@ -29,10 +28,8 @@ import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar, PhoneViewScreen, type PhoneViewChoice } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
-import { EpicMainStatus } from './EpicMainBar'
-import { EpicMerge, EpicPhoneBar } from './project/EpicMerge'
+import { EpicMerge, EpicPhoneBar, EpicTarget } from './project/EpicMerge'
 import { openRequestOf } from './project/EpicPullRequest'
-import { baseWords } from '../lib/base-branch'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -143,8 +140,6 @@ export function ProjectWorkspace({
   // Same query key the nav already polls, so this costs no extra fetch.
   const projectsQ = trpc.project.list.useQuery()
   const project = projectsQ.data?.find((p) => p.id === projectId)
-  const landing = useSessionBranch(projectId)
-  // The same key the landing menu reads, so the checkout's branch is free.
   const branchesQ = trpc.project.branches.useQuery({ projectId, includeFeatureBranches: true })
   const projectDrive = useProjectDrive(projectId)
   const drive = projectDrive.drive
@@ -655,17 +650,7 @@ export function ProjectWorkspace({
         {...(epicEntry ? { actionsGiveWay: true } : {})}
         {...(workerHeader ? { status: workerHeader.status } : {})}
         {...(epicOpen && epicBranch
-          ? {
-              status: (
-                <EpicMainStatus
-                  branch={epicBranch}
-                  base={baseWords(epicEntry.baseBranch)}
-                  features={epicEntry.featuresOffMain ?? 0}
-                  notes={epicEntry.notesOffMain ?? false}
-                  pullRequest={openRequestOf(epicEntry)}
-                />
-              ),
-            }
+          ? { status: <EpicTarget epic={epicEntry} projectId={projectId} /> }
           : {})}
         actions={
           <>
@@ -741,11 +726,10 @@ export function ProjectWorkspace({
                       }
                     : {})}
                   onOpenThread={open}
-                  landing={landing}
                   {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
                     ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
                     : {})}
-                  routing={{ epics: routeEpics(drafting ? null : inFront), onRouted }}
+                  routing={{ projectId, epics: routeEpics(drafting ? null : inFront), onRouted }}
                   {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
                 />
               )}
