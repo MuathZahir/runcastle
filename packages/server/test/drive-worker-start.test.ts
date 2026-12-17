@@ -27,6 +27,7 @@ import { type AgentHost, createAgentHost, setAgentHostForTests } from '../src/th
 import { threadLifecycle } from '../src/threads/lifecycle'
 import { appendThreadEvent, readThreadEvents } from '../src/threads/log'
 import { forgetDriveTurnBasesForTests, handBackDriveWorkers, handBackOrphanedDriveWorkers } from '../src/workers/drive'
+import { WAIT_RULE } from '../src/workers/wait-rule'
 import { writeHostHandback } from '../src/workers/review'
 import { getWorker, listProjectWorkers, listWorkers, setStatus, workerTurnSlot } from '../src/workers/service'
 import { useDataDir } from './helpers/data-dir'
@@ -199,6 +200,7 @@ describe('Fix drive', () => {
     expect(brief).toContain('which branch it landed on** (`feature/drive-me`)')
     expect(brief).toContain('call `hand_back`')
     expect(brief).toContain('Once `retry_drive` has the app answering again')
+    expect(brief).toContain(WAIT_RULE)
   })
 })
 
