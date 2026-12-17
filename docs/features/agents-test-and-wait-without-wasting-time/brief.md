@@ -77,3 +77,8 @@ Involve me in: Result only
 Guidance text only. The lead's skill (`SKILL.md`) gets the tests rule in rule 7 (how to build cheaply) and the waiting rule beside it; rule 8 keeps "get the checks green" and now points at that one full run. `references/workers.md` "Landing and dropping" follows decision 5. A build worker's briefing (`workers/worker.ts`) already had the tests rule in its own words ("never run the full suite: your lead runs those"); it gains the waiting rule. Drive workers' rules (`workers/drive.ts`) gain it too. The waiting wording lives in one shared constant so the copies stay identical, with a test that each briefing carries it and the review's does not.
 
 Built by the lead alone; a `gates` review at the end.
+
+### 7. The lead's skill may grow to 6.5K
+**Decision:** The cap on the lead's entry skill rises from 6,000 to 6,500 bytes, so both rules sit in it in the agreed words. Reference pages keep their 6K cap.
+**Why:** The rules must sit where the lead always reads them, and the agreed wording took the skill about 400 bytes over. Chosen over trimming other rules' text to make room, which would change what they say.
+**Decided without you.** Alternative: shorten other rules to stay under 6,000.
