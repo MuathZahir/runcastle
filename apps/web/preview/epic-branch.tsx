@@ -278,7 +278,7 @@ function EpicColumn({ epic, draft, setDraft, column }: { epic: Epic; draft: stri
         crumbs={[{ label: BILLING.title, icon: <EpicGlyph small color={BILLING.color} icon={BILLING.icon} />, shrink: true, floor: 'min-w-22' }]}
         trail
         actionsGiveWay
-        {...(!finished ? { status: <EpicMainStatus branch={BRANCH} features={epic.offMain} notes={epic.notes} /> } : {})}
+        {...(!finished ? { status: <EpicMainStatus branch={BRANCH} target="main" features={epic.offMain} notes={epic.notes} /> } : {})}
         actions={
           <>
             <ProjectDriveButton
@@ -293,6 +293,7 @@ function EpicColumn({ epic, draft, setDraft, column }: { epic: Epic; draft: stri
             {!finished && (
               <span className="mr-1 flex">
                 <EpicMergeButton
+                  target="main"
                   features={epic.offMain}
                   notes={epic.notes}
                   merging={epic.merging ?? false}
@@ -333,6 +334,7 @@ function EpicColumn({ epic, draft, setDraft, column }: { epic: Epic; draft: stri
                 shipped={12}
                 drafts={2}
                 offMain={epic.offMain}
+                target="main"
                 busy={epic.completing}
                 onComplete={epic.complete}
                 onLater={epic.dismiss}

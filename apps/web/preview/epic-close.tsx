@@ -107,6 +107,7 @@ function Page() {
                   recent={RECENT}
                   shipped={28}
                   drafts={s.drafts}
+                  target="main"
                   onComplete={() => {
                     setOffer(false)
                     setClosedAt(Date.now())

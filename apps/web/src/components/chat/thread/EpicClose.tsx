@@ -47,10 +47,10 @@ export interface ShippedFeature {
   mergedAt: number
 }
 
-/** What Complete will do, in a line: merge what main lacks, then close; or only close. */
-export function completeWords(offMain: number): string {
-  if (offMain <= 0) return 'Everything is on main; this closes the epic.'
-  return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to main, then closes the epic.`
+/** What Complete will do, in a line: merge what the epic's target lacks, then close; or only close. */
+export function completeWords(offMain: number, target: string): string {
+  if (offMain <= 0) return `Everything is on ${target}; this closes the epic.`
+  return `Merges ${offMain} ${offMain === 1 ? 'feature' : 'features'} to ${target}, then closes the epic.`
 }
 
 /**
@@ -70,6 +70,7 @@ export function EpicCompleteOffer({
   startedAt,
   recent,
   offMain = 0,
+  target,
   now: nowProp,
   busy = false,
   onComplete,
@@ -87,6 +88,8 @@ export function EpicCompleteOffer({
   recent: readonly ShippedFeature[]
   /** Its features on its branch and not yet on main, which Complete merges first. */
   offMain?: number
+  /** The branch the epic merges into. */
+  target: string
   now?: number
   busy?: boolean
   onComplete: () => void
@@ -165,7 +168,7 @@ export function EpicCompleteOffer({
         )}
 
         <div className="mt-5 flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-2 border-t border-border bg-fill px-5 py-3">
-          <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain)}</p>
+          <p className="m-0 mr-auto min-w-0 text-xs text-text-tertiary">{completeWords(offMain, target)}</p>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button variant="ghost" disabled={busy} onClick={onLater}>
               Not now

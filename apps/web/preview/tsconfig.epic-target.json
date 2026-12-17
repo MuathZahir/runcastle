@@ -1,0 +1,17 @@
+{
+  // Typechecks the an-epic-names-its-real-target design page. Run: bunx tsc --noEmit -p preview/tsconfig.epic-target.json
+  "extends": "../../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["node", "vite/client"],
+    "jsx": "react-jsx",
+    "paths": {
+      "@runcastle/server": ["../../../packages/server/src/trpc/router.ts"],
+      "@tanstack/react-query": ["../node_modules/@tanstack/react-query"],
+      // The shared design-report helper lives outside apps/web: point its imports here.
+      "react": ["../node_modules/@types/react"],
+      "@runcastle/core": ["../node_modules/@runcastle/core"]
+    }
+  },
+  "include": ["./epic-target.tsx"]
+}

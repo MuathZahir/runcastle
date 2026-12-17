@@ -70,6 +70,7 @@ export function EpicMerge({ epic }: { epic: ThreadEntry }) {
   return (
     <span className="mr-1 flex">
       <EpicMergeButton
+        target="main"
         features={m.features}
         notes={m.notes}
         merging={m.merging}
@@ -111,7 +112,7 @@ export function EpicPhoneBar({ epic, ...bar }: { epic: ThreadEntry } & Component
       />
       {m.refusal && !m.merging && (
         <div className="shrink-0 px-3 pt-2">
-          <EpicRefusalCard refusal={m.refusal} onDismiss={m.dismiss} onAskEpic={m.askEpic} />
+          <EpicRefusalCard refusal={m.refusal} target="main" onDismiss={m.dismiss} onAskEpic={m.askEpic} />
         </div>
       )}
     </>

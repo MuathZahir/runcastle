@@ -634,7 +634,7 @@ export function ProjectWorkspace({
         {...(epicEntry ? { actionsGiveWay: true } : {})}
         {...(workerHeader ? { status: workerHeader.status } : {})}
         {...(epicOpen && epicBranch
-          ? { status: <EpicMainStatus branch={epicBranch} features={epicEntry.featuresOffMain ?? 0} notes={epicEntry.notesOffMain ?? false} /> }
+          ? { status: <EpicMainStatus branch={epicBranch} target="main" features={epicEntry.featuresOffMain ?? 0} notes={epicEntry.notesOffMain ?? false} /> }
           : {})}
         actions={
           <>
@@ -825,6 +825,7 @@ function epicChatTail(
         startedAt={chat.createdAt}
         recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
         offMain={chat.featuresOffMain ?? 0}
+        target="main"
         busy={actions.completing || chat.busy?.kind === 'merging'}
         onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}
