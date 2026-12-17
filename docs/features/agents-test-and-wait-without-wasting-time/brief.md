@@ -82,3 +82,14 @@ Built by the lead alone; a `gates` review at the end.
 **Decision:** The cap on the lead's entry skill rises from 6,000 to 6,500 bytes, so both rules sit in it in the agreed words. Reference pages keep their 6K cap.
 **Why:** The rules must sit where the lead always reads them, and the agreed wording took the skill about 400 bytes over. Chosen over trimming other rules' text to make room, which would change what they say.
 **Decided without you.** Alternative: shorten other rules to stay under 6,000.
+
+## Review summary
+
+- Shipped: 2026-12-17
+- 3 commits · 9 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- No findings
