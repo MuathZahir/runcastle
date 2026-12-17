@@ -123,11 +123,11 @@ describe('the routing card', () => {
     expect(screen.getByText('Starts the epic “Shared Projects” with your words')).toBeTruthy()
   })
 
-  it('opens a lone piece’s row at once, and names the one thing Route does', async () => {
+  it('keeps a lone piece’s row closed, and names the one thing Route does', async () => {
     mount(log([TYPOS]))
     const c = await card()
     expect(within(c).getByText('Here’s where I’d send it')).toBeTruthy()
-    expect(within(row('Fix the settings typos')).getByRole('button', { expanded: true })).toBeTruthy()
+    expect(within(row('Fix the settings typos')).getByRole('button', { expanded: false })).toBeTruthy()
     expect(within(c).getByRole('button', { name: /Create it/ })).toBeTruthy()
   })
 

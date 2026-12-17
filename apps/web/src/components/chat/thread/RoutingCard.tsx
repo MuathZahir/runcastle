@@ -1,15 +1,13 @@
 import { useState } from 'react'
 import type { RouteHome, RoutePiece } from '@runcastle/core'
-import { BARE_BUTTON, Button, cx, IconButton, Kbd } from '../../../ui'
+import { BARE_BUTTON, BranchMenu, Button, cx, IconButton } from '../../../ui'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from '../../../ui/select'
 import { IconCheck, IconChevronRight, IconPlus, IconSparkle, IconUndo, IconX } from '../../../icons'
 import type { EpicColor, EpicIconId } from '../../../lib/epic-look'
 import { isMacLike } from '../../../lib/platform'
-import { useIsPhone } from '../../../lib/use-phone'
 import { Markdown } from '../../Markdown'
 import { EpicGlyph } from '../../SidebarEpics'
 import { DOCK } from './AskDock'
-import { INSET } from './surfaces'
 
 /**
  * The routing card (new-work-finds-its-own-home decisions 11, 12): the New
@@ -179,18 +177,18 @@ function RouteRow({
       data-route-row={piece.id}
       className={cx('rounded-md transition-colors duration-(--dur-1) ease-app', open ? 'bg-fill' : 'hover:bg-fill')}
     >
-      <div className="flex min-w-0 items-start gap-1.5 py-1.5 pr-1.5 pl-1">
+      <div className="flex min-w-0 items-center gap-3 py-2.5 pr-1 pl-2">
         <button
           type="button"
           aria-expanded={open}
           onClick={onToggle}
-          className={cx(BARE_BUTTON, 'flex min-w-0 flex-1 cursor-pointer items-start gap-1.5 text-left')}
+          className={cx(BARE_BUTTON, 'flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left')}
         >
           <IconChevronRight
-            size={14}
+            size={16}
             className={cx('mt-0.5 shrink-0 text-icon transition-transform duration-(--dur-1) ease-app', open && 'rotate-90')}
           />
-          <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-col gap-1">
             <span className={cx('text-sm font-medium', home.kind === 'dismiss' ? 'text-text-tertiary line-through' : 'text-text')}>{piece.title}</span>
             <span className="text-xs text-text-tertiary">{changed ? 'You changed this' : piece.why}</span>
           </span>
@@ -201,11 +199,59 @@ function RouteRow({
         </span>
       </div>
       {open && (
-        <div className="pr-2.5 pb-2.5 pl-[26px]">
-          <div className={cx(INSET, 'flex animate-fade-in flex-col gap-1 px-3 py-2.5')}>{sent}</div>
-        </div>
+        <div className="flex animate-fade-in flex-col gap-1.5 pr-4 pb-3 pl-8">{sent}</div>
       )}
     </div>
+  )
+}
+
+/** The branch new work on this card starts from and merges back to, and what the menu offers. */
+export interface RouteBranch {
+  /** The project's branch for new work, or null while the human owes a pick. */
+  value: string | null
+  /** A remembered branch this repo no longer has: a pick is owed. */
+  gone?: string
+  /** Every local branch, or undefined while the list is in flight. */
+  branches: string[] | undefined
+  /** The repo's main line. */
+  detected?: string
+  /** The branch the human's checkout is on, when it is one a human works on. */
+  checkout?: string
+}
+
+/** Whether a card starts new work: a new epic or a quick feature. Only then does a branch matter. */
+export function startsWork(pieces: readonly RoutePiece[], homes: Readonly<Record<string, RouteHome>>): boolean {
+  return pieces.some((p) => {
+    const kind = (homes[p.id] ?? p.home).kind
+    return kind === 'new' || kind === 'quick'
+  })
+}
+
+/**
+ * The card's branch (you-choose-the-branch-when-work-starts decisions 1, 5, 9,
+ * 12): `from dev`, a menu beside the accept button it is an argument to, as a
+ * draft's Start has. While a pick is owed it reads "Pick a branch" in the
+ * warning colour and the card cannot be accepted.
+ */
+function RouteBranchMenu({ branch, value, onPick }: { branch: RouteBranch; value: string | null; onPick: (b: string) => void }) {
+  return (
+    <span
+      data-route-branch
+      className="flex min-w-0 shrink items-center"
+      title={value ? `Starts from ${value}, merges back to ${value}` : branch.gone ? `${branch.gone} no longer exists` : 'Pick the branch this starts from and merges back to'}
+    >
+      <BranchMenu
+        prefix="from"
+        size="sm"
+        {...(value ? {} : { label: 'Pick a branch' })}
+        value={value}
+        branches={branch.branches}
+        {...(branch.detected ? { detected: branch.detected } : {})}
+        checkout={branch.checkout ?? ''}
+        missing={!value}
+        onPick={onPick}
+      />
+    </span>
   )
 }
 
@@ -231,6 +277,7 @@ export function RoutingCard({
   notes,
   epics,
   routing = false,
+  branch,
   onRoute,
   onSay,
 }: {
@@ -241,21 +288,28 @@ export function RoutingCard({
   epics: readonly RouteEpic[]
   /** The accept is on its way. */
   routing?: boolean
-  /** Accept: the homes the human changed, by piece id. */
-  onRoute: (homes: Record<string, RouteHome>) => void
+  /** The branch new work starts from; the line shows only when a row starts new work. */
+  branch?: RouteBranch
+  /** Accept: the homes the human changed, by piece id, and the branch new work starts from. */
+  onRoute: (homes: Record<string, RouteHome>, branch?: string) => void
   /** Words for the agent instead: "put the second one in Billing". */
   onSay: (words: string) => void
 }) {
   const [homes, setHomes] = useState<Record<string, RouteHome>>(() => Object.fromEntries(pieces.map((p) => [p.id, p.home])))
-  const [open, setOpen] = useState<string | null>(pieces.length === 1 ? pieces[0]!.id : null)
+  const [open, setOpen] = useState<string | null>(null)
   const [words, setWords] = useState('')
+  const [picked, setPicked] = useState<string | null>(null)
+  const branchLine = branch !== undefined && startsWork(pieces, homes)
+  const from = branchLine ? (picked ?? branch.value) : null
+  // A card that starts new work with no branch chosen cannot be accepted.
+  const owed = branchLine && !from
   const accept = () => {
-    if (!routing) onRoute(changedHomes(pieces, homes))
+    if (routing || owed) return
+    if (from) onRoute(changedHomes(pieces, homes), from)
+    else onRoute(changedHomes(pieces, homes))
   }
   const n = pieces.length
   const mac = typeof navigator !== 'undefined' && isMacLike(navigator.platform, navigator.userAgent)
-  // A phone has no keyboard chord to show.
-  const phone = useIsPhone()
   return (
     <div
       role="group"
@@ -269,17 +323,12 @@ export function RoutingCard({
       }}
       className={cx(DOCK, 'outline-none')}
     >
-      <div className="flex flex-col gap-0.5 px-2 pt-3 pb-1">
-        <div className="mb-1 flex flex-col gap-0.5 px-2">
-          <span className="flex items-center gap-1.5 text-xs font-medium text-text-tertiary">
-            <IconSparkle size={12} className="text-icon" />
-            Where it goes
-          </span>
-          <span className="text-base text-text">
-            {n === 1 ? 'Here’s where I’d send it' : notes ? `Where each of your ${n} notes goes` : `Where each of the ${n} pieces goes`}
-          </span>
-        </div>
-        <div className="flex max-h-[46vh] min-h-0 flex-col gap-0.5 overflow-y-auto">
+      <div className="flex flex-col px-2 pt-4 pb-2">
+        <span className="mb-3 flex items-center gap-2 px-2 text-base font-medium text-text">
+          <IconSparkle size={16} className="shrink-0 text-icon" />
+          {n === 1 ? 'Here’s where I’d send it' : notes ? `Where each of your ${n} notes goes` : `Where each of the ${n} pieces goes`}
+        </span>
+        <div className="flex max-h-[46vh] min-h-0 flex-col gap-1 overflow-y-auto">
           {pieces.map((p) => (
             <RouteRow
               key={p.id}
@@ -294,7 +343,7 @@ export function RoutingCard({
           ))}
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2 border-t border-border py-2 pr-2 pl-4">
+      <div className="flex shrink-0 items-center gap-3 border-t border-border py-3 pr-3 pl-4">
         <input
           value={words}
           aria-label="Tell the agent what to change"
@@ -309,12 +358,8 @@ export function RoutingCard({
           placeholder="Or tell the agent what to change"
           className="h-7 min-w-0 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
         />
-        {!phone && (
-          <span aria-hidden className="inline-flex shrink-0 items-center gap-0.5 text-xs text-text-tertiary">
-            <Kbd>{mac ? '⌘' : 'Ctrl'}</Kbd> <Kbd>Enter</Kbd>
-          </span>
-        )}
-        <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} onClick={accept}>
+        {branchLine && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
+        <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
           {routeLabel(pieces, homes)}
         </Button>
       </div>
