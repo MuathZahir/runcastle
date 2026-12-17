@@ -87,3 +87,14 @@ Main was merged into this feature's branch (not rebased). Main's two migrations 
 The request's base comes from the same function the merge uses for an epic (its stored target). A quick feature's request already used the branch the feature was cut from; a test now pins it. The wording helper for a conflicting merge is one function, named after the target. CONTEXT.md decision 6 holds both epics' sentences in one bullet, plus "against the same branch it would merge into".
 
 Tested in the pull request service tests against a fake `gh` and a local bare remote: an epic retargeted to `dev` opens with `--base dev`; the target is held while a request is open; a local-only target and a gone target are refused before any push; a quick feature cut from `dev` opens against `dev`. The web tests cover the merged bar.
+
+## Review summary
+
+- Shipped: 2026-12-17
+- 82 commits · 157 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **No scenario reaches an epic bar with "Open pull request into <target>"** (observation, low) — open
