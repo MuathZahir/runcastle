@@ -328,12 +328,12 @@ describe('closed epics are skipped wherever an epic is picked or listed', () => 
     const unnamed = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
     appendThreadEvent(unnamed.id, { type: 'prompt', id: 'p-u', text: 'make a thing', source: 'human' })
     const now = Date.now()
-    expect(epicIsListed(entry(named.id)!, [], now)).toBe(true)
-    expect(chatsToName(ctx, now).map((c) => c.id)).toContain(unnamed.id)
+    expect(epicIsListed(entry(named.id)!)).toBe(true)
+    expect(chatsToName(ctx).map((c) => c.id)).toContain(unnamed.id)
     await completeEpics(ctx, [named.id])
     await completeEpics(ctx, [unnamed.id])
-    expect(epicIsListed(entry(named.id)!, [], now)).toBe(false)
-    expect(chatsToName(ctx, now).map((c) => c.id)).not.toContain(unnamed.id)
+    expect(epicIsListed(entry(named.id)!)).toBe(false)
+    expect(chatsToName(ctx).map((c) => c.id)).not.toContain(unnamed.id)
   })
 
   it("openEpics and core's epicIsOpen agree, and both leave a completed or archived epic out", async () => {

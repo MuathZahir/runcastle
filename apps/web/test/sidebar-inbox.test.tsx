@@ -190,7 +190,7 @@ describe('the epic you are in stays in the sidebar (a-backlog-you-can-see decisi
   const seed = () => {
     data.threads = [
       epic('tour', 'Onboarding Tour', { closedAt: 1 }),
-      epic('rest', 'Search'),
+      epic('rest', 'Search', { closedAt: 1 }),
       epic('other', 'Old Audit', { closedAt: 1 }),
     ]
     data.features = [
@@ -203,7 +203,7 @@ describe('the epic you are in stays in the sidebar (a-backlog-you-can-see decisi
   }
   const listed = () => [...document.querySelectorAll('[data-epic]')].map((el) => el.getAttribute('data-epic'))
 
-  it('keeps a completed or resting epic listed on any of its features, and only that one', () => {
+  it('keeps a completed epic listed on any of its features, and only that one', () => {
     for (const [feature, its] of [
       ['Welcome tour', 'tour'],
       ['Replay the tour', 'tour'],
@@ -295,11 +295,17 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(within(screen.getByRole('region', { name: 'Quick features' })).getByText('Loose')).toBeTruthy()
   })
 
-  it('leaves a quiet chat out, for the page the "Epics" heading opens', () => {
+  it('keeps a quiet open epic, and leaves a completed one for the page the "Epics" heading opens', () => {
     const onOpenConversations = vi.fn()
-    data.threads = [epic('pay', 'Payment System', { state: 'waiting' }), epic('old', 'Old idea')]
+    data.threads = [
+      epic('pay', 'Payment System', { state: 'waiting' }),
+      epic('quiet', 'Quiet idea'),
+      epic('old', 'Old idea', { closedAt: 1 }),
+    ]
     rail({ onOpenConversations })
     expect(epicRow('Payment System')).toBeTruthy()
+    // An open epic stays until it is completed or archived, however long it sat idle.
+    expect(epicRow('Quiet idea')).toBeTruthy()
     expect(epicRow('Old idea')).toBeNull()
     fireEvent.click(within(epics()).getByRole('button', { name: 'Epics' }))
     expect(onOpenConversations).toHaveBeenCalledOnce()

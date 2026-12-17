@@ -63,16 +63,17 @@ describe('the colour a new epic takes (decision 2)', () => {
     expect(leastUsedEpicColor([null, undefined, 'nope'])).toBe('blue')
   })
 
-  it("counts only the project's listed epics: written in today, or with a feature it cut in motion", () => {
+  it("counts only the project's open epics: a completed or archived one frees its colour", () => {
     epic('blue', true)
-    epic('teal', true)
-    // In motion through a feature it cut, though nobody wrote in it today.
-    const cutter = epic('green', false)
-    seedFeature(ctx, projectId, { slug: 'moving', chatId: cutter.id, status: 'active' })
-    // Not listed: idle, nothing in motion, never written in. Its olive is free again.
-    epic('olive', false)
+    // Open though nobody wrote in it: an open epic stays listed until it is closed.
+    epic('teal', false)
+    epic('green', false)
+    const done = epic('olive', true)
+    const shelved = epic('amber', true)
+    ctx.db.update(sessions).set({ closedAt: Date.now() }).where(eq(sessions.id, done.id)).run()
+    ctx.db.update(sessions).set({ archivedAt: Date.now() }).where(eq(sessions.id, shelved.id)).run()
     expect(newEpicColor(ctx, projectId)).toBe('olive')
-    epic('olive', true)
+    epic('olive', false)
     expect(newEpicColor(ctx, projectId)).toBe('amber')
   })
 

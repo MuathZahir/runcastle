@@ -11,7 +11,8 @@
  *   The epic itself needs the human too: the orchestrator asked a question
  *   with `wait_for_you`, so its card carries the amber dot.
  * - **Dark Mode**, **Search** and **Release Tooling** are idle: slim rows,
- *   having shipped a few features each (Release Tooling none, and no icon yet).
+ *   having shipped a few features each (Release Tooling none, no icon yet, and
+ *   nobody has written in it for four days: still listed, as every open epic is).
  * - Parked drafts (epics-hold-their-own-work): Notes Sync holds seven, so its
  *   tray's parked drawer shows five and "2 more in All features"; Search one, plus an archived feature. Two features
  *   have no epic, a parked draft and an archived one, reached only from the
@@ -149,7 +150,9 @@ const EPICS: EpicSeed[] = [
     color: 'rust',
     icon: null,
     startedAgo: 5 * 24 * HOUR,
-    wroteAgo: 20 * HOUR,
+    // Days since anyone wrote in it, with no feature: an open epic stays listed
+    // anyway (an-open-epic-stays-in-the-sidebar-until-you-close-it).
+    wroteAgo: 4 * 24 * HOUR,
     turns: [
       {
         said: 'What would it take to publish releases from CI?',

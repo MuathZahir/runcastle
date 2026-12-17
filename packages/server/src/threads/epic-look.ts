@@ -1,7 +1,6 @@
 import {
   type EpicColor,
   type EpicIconId,
-  type Feature,
   leastUsedEpicColor,
   type SessionRow,
   type ThreadEntry,
@@ -12,7 +11,6 @@ import type { AppCtx } from '../db/types'
 import { GateError, NotFoundError } from '../errors'
 import { getSessionRow } from '../launcher/sessions'
 import { emitForSession } from '../services/events'
-import { list as listFeatures } from '../services/features'
 import { listThreads } from './read'
 
 /**
@@ -22,28 +20,14 @@ import { listThreads } from './read'
  * invalidates the thread lists at once.
  */
 
-/** How long the human's words keep a chat listed: the sidebar's `WRITTEN_KEEPS_LISTED_MS`. */
-const WRITTEN_KEEPS_LISTED_MS = 24 * 60 * 60 * 1000
-
 /**
- * Whether the sidebar lists an epic now, as the web's `threadIsActive` reads it
- * (minus the chat in front and unsent drafts, which only the browser knows):
- * working or asking, a feature it cut (`chatId`) in motion or up next, or
- * written in by the human in the last day. The epic list keys on origin, so
- * this does too, where the naming pass's older `chatIsListed` keys on holder.
- * A closed epic is never listed (close-and-delete-epics decision 1).
+ * Whether the sidebar lists an epic now, as the web's `threadIsActive` reads it:
+ * an open epic always is, until it is completed or archived
+ * (an-open-epic-stays-in-the-sidebar-until-you-close-it decision 1). Completed
+ * ones show only while in front, which only the browser knows, so never here.
  */
-export function epicIsListed(
-  thread: ThreadEntry,
-  features: readonly Pick<Feature, 'chatId' | 'status' | 'upNext'>[],
-  now: number,
-): boolean {
-  if (thread.closedAt !== undefined) return false
-  return (
-    thread.state !== 'idle' ||
-    features.some((f) => f.chatId === thread.id && (f.status === 'active' || (f.status === 'draft' && f.upNext))) ||
-    (thread.lastHumanAt !== undefined && now - thread.lastHumanAt < WRITTEN_KEEPS_LISTED_MS)
-  )
+export function epicIsListed(thread: Pick<ThreadEntry, 'closedAt' | 'archivedAt'>): boolean {
+  return thread.closedAt === undefined && thread.archivedAt === undefined
 }
 
 /**
@@ -51,10 +35,9 @@ export function epicIsListed(
  * the one least used among the project's epics listed now
  * ({@link epicIsListed}), ties broken by the palette's order.
  */
-export function newEpicColor(ctx: AppCtx, projectId: string, now: number = Date.now()): EpicColor {
-  const features = listFeatures(ctx, projectId)
+export function newEpicColor(ctx: AppCtx, projectId: string): EpicColor {
   const taken = listThreads(ctx, { projectId })
-    .filter((t) => t.role === 'project' && epicIsListed(t, features, now))
+    .filter((t) => t.role === 'project' && epicIsListed(t))
     .map((t) => t.color)
   return leastUsedEpicColor(taken)
 }
