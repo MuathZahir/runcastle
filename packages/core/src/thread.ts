@@ -996,6 +996,14 @@ export interface ThreadEntry {
   featuresOffMain?: number
   /** …and whether the epic's own commits (its notes, its docs) are ahead of main. */
   notesOffMain?: boolean
+  /**
+   * The branch the epic merges into, set with `featuresOffMain`: its stored
+   * base, the one its bar names and changes (an-epic-names-its-real-target).
+   * "main" in the two fields above means this branch.
+   */
+  epicTarget?: string
+  /** The epic's target is a branch this repo no longer has (decision 8). */
+  epicTargetGone?: boolean
 }
 
 /** Prompts runcastle sends wear this; the fold shows them as runcastle's line, not the human's bubble. */

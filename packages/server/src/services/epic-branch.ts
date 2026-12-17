@@ -18,6 +18,7 @@ import { emitForSession, emitProject } from './events'
 import * as git from './git'
 import { getProjectById, requireProjectById } from './repo'
 import { busyOf, cleanupDone, whileMerging } from './busy'
+import { agentHost } from '../threads/types'
 
 /**
  * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
@@ -34,6 +35,8 @@ export const EPIC_BRANCH_CUT = 'epic.branch_cut'
 export const EPIC_MERGED_TO_MAIN = 'epic.merged_to_main'
 /** The event a refused "Merge to main" leaves (uncommitted files in the way, or a conflict). */
 export const EPIC_MERGE_REFUSED = 'epic.merge_refused'
+/** The event changing the branch an epic merges into leaves (an-epic-names-its-real-target decision 1). */
+export const EPIC_TARGET_CHANGED = 'epic.target_changed'
 /** The event Complete removing the epic's branch and folder leaves. */
 export const EPIC_BRANCH_REMOVED = 'epic.branch_removed'
 
@@ -259,7 +262,7 @@ export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.Epic
   if (!row.epicBranch) return { ok: true, merged: false, target: main }
   const features = offMainNow(ctx, project, row).features
   const owner = { threadId: id }
-  if (busyOf(owner)?.kind === 'merging') throw new GateError('This epic is already merging to main')
+  if (busyOf(owner)?.kind === 'merging') throw new GateError(`This epic is already merging to ${main}`)
   // The note lets a reload show "Merging…" (merge-answers-right-away decision 7).
   const branch = row.epicBranch
   const res = await whileMerging(ctx, owner, 'Merging…', () => git.mergeEpicToMain(project, branch, main))
@@ -273,7 +276,7 @@ export async function mergeEpicToMain(ctx: AppCtx, id: string): Promise<git.Epic
   } else if (!res.ok) {
     emitForSession(ctx, row, {
       type: EPIC_MERGE_REFUSED,
-      message: `"Merge to main" of "${name}" was refused: ${res.message}`,
+      message: `"Merge to ${main}" of "${name}" was refused: ${res.message}`,
       data: { sessionId: id, branch: row.epicBranch, target: main, kind: res.kind, files: res.files },
     })
   }
@@ -311,19 +314,31 @@ const offMainCache = new Map<string, { key: string; value: OffMain }>()
  * read from the repository's ref files, and the counts are worked out again
  * (one `git log`) only when one of them has moved.
  */
-export function offMainFields(ctx: AppCtx, row: SessionRow, project?: Project | null): { featuresOffMain?: number; notesOffMain?: boolean } {
+export function offMainFields(
+  ctx: AppCtx,
+  row: SessionRow,
+  project?: Project | null,
+): { featuresOffMain?: number; notesOffMain?: boolean; epicTarget?: string; epicTargetGone?: boolean } {
   if (row.kind !== 'project' || !row.epicBranch || row.closedAt !== undefined || !row.projectId) return {}
   const p = project ?? getProjectById(ctx, row.projectId)
   if (!p) return {}
   const off = offMainNow(ctx, p, row)
-  return { featuresOffMain: off.features, notesOffMain: off.notes }
+  const target = targetSync(p, row)
+  // an-epic-names-its-real-target decision 8: a target this repo lost is said, never shown as "On main".
+  const gone = !refSha(p.repoPath, target)
+  return { featuresOffMain: off.features, notesOffMain: off.notes, epicTarget: target, ...(gone ? { epicTargetGone: true } : {}) }
+}
+
+/** The branch the epic merges into, read without git: its stored base, else the project's branch, else the main line. */
+function targetSync(project: Project, row: SessionRow): string {
+  return row.epicBase ?? (project.sessionBranch?.trim() || mainBranchSync(project.repoPath))
 }
 
 /** {@link offMainFields}'s counts, from the cache when neither tip moved. */
 export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffMain {
   const branch = row.epicBranch
   if (!branch) return { features: 0, notes: false }
-  const main = row.epicBase ?? (project.sessionBranch?.trim() || mainBranchSync(project.repoPath))
+  const main = targetSync(project, row)
   const mainSha = refSha(project.repoPath, main)
   const branchSha = refSha(project.repoPath, branch)
   if (!mainSha || !branchSha) return { features: 0, notes: false }
@@ -443,4 +458,70 @@ function mainBranchSync(repoPath: string): string {
   if (readRef(dir, 'refs/heads/main')) return 'main'
   if (readRef(dir, 'refs/heads/master')) return 'master'
   return 'main'
+}
+
+// --- changing the epic's target (an-epic-names-its-real-target) -------------
+
+/** The open epic with a branch whose target may change, and its project; else why not, thrown. */
+function changeableEpic(ctx: AppCtx, id: string): { row: SessionRow & { epicBranch: string }; project: Project } {
+  const row = requireEpicRow(ctx, id)
+  if (row.closedAt !== undefined || row.archivedAt !== undefined) throw new GateError('A completed or archived epic merges nowhere; reopen it first')
+  if (!row.epicBranch) throw new GateError('This epic has no branch yet')
+  return { row: row as SessionRow & { epicBranch: string }, project: requireProjectById(ctx, row.projectId as string) }
+}
+
+/**
+ * What changing an epic's target to `to` brings along (decision 4): the
+ * commits its current target gave the epic, up to where the epic last took
+ * them, that `to` lacks. `null` when the current target no longer exists, so
+ * there is nothing to count from; 0 for a branch that has them all.
+ */
+export async function epicTargetCarried(ctx: AppCtx, id: string, to: string): Promise<{ from: string; carried: number | null }> {
+  const { row, project } = changeableEpic(ctx, id)
+  const from = targetSync(project, row)
+  if (!refSha(project.repoPath, to)) throw new GateError(`${to} does not exist`)
+  if (!refSha(project.repoPath, from) || from === to) return { from, carried: from === to ? 0 : null }
+  const run = (args: string[]) => spawnSync('git', ['-C', project.repoPath, ...args], { encoding: 'utf8', windowsHide: true })
+  const base = run(['merge-base', row.epicBranch, from])
+  const at = base.status === 0 ? base.stdout.trim() : ''
+  if (!at) return { from, carried: null }
+  const out = run(['rev-list', '--count', `${to}..${at}`])
+  const n = out.status === 0 ? Number.parseInt(out.stdout.trim(), 10) : Number.NaN
+  return { from, carried: Number.isFinite(n) ? n : null }
+}
+
+/** What the epic's agent is told once its target changed (decision 6): bring the new one in. */
+export function targetChangedLine(branch: string, from: string, to: string, fromGone: boolean): string {
+  return `[runcastle] This epic now merges into ${to} (it was ${from}${fromGone ? ', which no longer exists' : ''}). Bring ${to} into ${branch} and settle any conflicts.`
+}
+
+/**
+ * Point an open epic at another branch (decisions 1, 6, 8-10): the stored base
+ * changes, nothing is rebased, the project's own branch for new work stays.
+ * Refused while a merge runs, for the epic's own branch, and for a branch this
+ * repo does not have. Emits `epic.target_changed` and wakes the epic's agent to
+ * bring the new target in.
+ */
+export async function setEpicTarget(ctx: AppCtx, id: string, to: string): Promise<{ target: string; changed: boolean }> {
+  const { row, project } = changeableEpic(ctx, id)
+  if (busyOf({ threadId: id })?.kind === 'merging') throw new GateError('This epic is merging; change where it merges once that lands')
+  if (to === row.epicBranch) throw new GateError('An epic cannot merge into its own branch')
+  if (!refSha(project.repoPath, to)) throw new GateError(`${to} does not exist`)
+  const from = targetSync(project, row)
+  const fromGone = !refSha(project.repoPath, from)
+  if (from === to && !fromGone) return { target: to, changed: false }
+  ctx.db.update(sessions).set({ epicBase: to }).where(eq(sessions.id, id)).run()
+  offMainCache.delete(id)
+  emitForSession(ctx, row, {
+    type: EPIC_TARGET_CHANGED,
+    message: `the epic "${chatNameOf(ctx, id)}" now merges into ${to} (it was ${from})`,
+    data: { sessionId: id, branch: row.epicBranch, from, to },
+  })
+  try {
+    await agentHost(ctx).prompt(id, { text: targetChangedLine(row.epicBranch, from, to, fromGone) }, { source: 'runcastle' })
+  } catch (err) {
+    // Best effort, as runcastle's other lines: the change stands, and the epic's briefing names the new target.
+    console.error('telling the epic its new target failed', err)
+  }
+  return { target: to, changed: true }
 }

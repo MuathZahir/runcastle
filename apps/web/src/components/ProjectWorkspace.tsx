@@ -28,8 +28,7 @@ import { useProjectDrive, type SlotDrive } from '../lib/use-project-drive'
 import { useIsPhone } from '../lib/use-phone'
 import { PhoneChatBar, PhoneViewScreen, type PhoneViewChoice } from './phone/PhoneChatBar'
 import { EpicActions } from './involvement/InvolvementControls'
-import { EpicMainStatus } from './EpicMainBar'
-import { EpicMerge, EpicPhoneBar } from './project/EpicMerge'
+import { EpicMerge, EpicPhoneBar, EpicTarget } from './project/EpicMerge'
 import { threadPhoneStatus } from './phone/phone-views'
 import { RoutedPopup } from './project/RoutedPopup'
 import type { RouteEpic } from './chat/thread/RoutingCard'
@@ -599,6 +598,7 @@ export function ProjectWorkspace({
         epicOpen ? (
           <EpicPhoneBar
             epic={epicEntry}
+            projectId={projectId}
             title={inFrontTitle ?? 'Epics'}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
             views={phoneViews}
@@ -634,7 +634,7 @@ export function ProjectWorkspace({
         {...(epicEntry ? { actionsGiveWay: true } : {})}
         {...(workerHeader ? { status: workerHeader.status } : {})}
         {...(epicOpen && epicBranch
-          ? { status: <EpicMainStatus branch={epicBranch} features={epicEntry.featuresOffMain ?? 0} notes={epicEntry.notesOffMain ?? false} /> }
+          ? { status: <EpicTarget epic={epicEntry} projectId={projectId} /> }
           : {})}
         actions={
           <>
@@ -825,6 +825,7 @@ function epicChatTail(
         startedAt={chat.createdAt}
         recent={shipped.slice(0, 3).map((f) => ({ title: f.title, mergedAt: f.lastActivityAt }))}
         offMain={chat.featuresOffMain ?? 0}
+        target={chat.epicTarget ?? 'main'}
         busy={actions.completing || chat.busy?.kind === 'merging'}
         onComplete={() => actions.complete([chat.id])}
         onLater={() => actions.dismissOffer(chat.id)}

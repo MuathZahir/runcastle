@@ -113,7 +113,7 @@ describe('the `project` session kind', () => {
     expect(out).toContain('/wt/__epic-billing')
     expect(out).toContain('/repo')
     // the human merges it, into the RESOLVED session branch (an-epic-has-its-own-branch decisions 1, 3)
-    expect(out).toContain('the human merges it to\n  `develop` with "Merge to main" or "Complete".')
+    expect(out).toContain('the human merges it to\n  `develop`, this epic\'s target, with "Merge to develop" or "Complete".')
     // the old landing line is gone (decision 1)
     expect(out).not.toContain('terminal closes')
     expect(out).not.toContain('git pull')
