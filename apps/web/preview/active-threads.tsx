@@ -87,13 +87,19 @@ interface State {
 
 const quiet = heldFeatures.map((f) => ({ ...f, chatId: null }))
 const allIdle = allThreads.map((t) => ({ ...t, state: 'idle' as const, updatedAt: t.updatedAt - 2 * 86_400_000 }))
-const onlyNotes = allIdle.map((t) => (t.id === NOTES ? { ...t, updatedAt: Date.now() - 20 * 60_000 } : t))
+/** Every epic completed: an open one would stay listed however long it sat idle. */
+const allDone = allIdle.map((t) => ({ ...t, closedAt: t.closedAt ?? t.updatedAt }))
+const onlyNotes = allDone.map((t) => {
+  if (t.id !== NOTES) return t
+  const { closedAt: _done, ...open } = t
+  return { ...open, updatedAt: Date.now() - 20 * 60_000 }
+})
 
 const STATES: State[] = [
   { key: 'active', label: 'Active', current: NOTES, threads: allThreads, features: heldFeatures },
   { key: 'old', label: 'Old thread open', current: OLD, threads: allThreads, features: heldFeatures },
   { key: 'quiet', label: 'Holding, idle', current: DESIGN, threads: allIdle, features: heldFeatures, later: true },
-  { key: 'none', label: 'Nothing active', current: null, threads: allIdle, features: quiet, later: true },
+  { key: 'none', label: 'Nothing open', current: null, threads: allDone, features: quiet, later: true },
   { key: 'one', label: 'One thread', current: NOTES, threads: onlyNotes, features: quiet, later: true },
   { key: 'today', label: 'Today', current: MOBILE, threads: allThreads, features: heldFeatures, today: true },
 ]

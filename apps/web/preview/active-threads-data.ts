@@ -5,7 +5,8 @@ import { busyFeatures } from './sidebar-data'
 
 /**
  * Sample data for /preview/active-threads.html: an Orchestrator with 78 threads,
- * of which a handful are active, and the busy project's features held by them.
+ * of which a handful are open (the rest completed, so the sidebar leaves them
+ * out), and the busy project's features held by them.
  * The topics are real generated titles from this repo's own threads.
  */
 
@@ -47,9 +48,9 @@ export const allThreads: ThreadEntry[] = [
   t(VPS, 'Running Runcastle on a remote VPS', 6 * HOUR, 3 * HOUR),
   t(MOBILE, 'Runcastle mobile remote access', 2 * DAY, 40 * MIN, { state: 'waiting' }),
   t(DESIGN, 'Sidebar design alignment across app', 3 * DAY, 3 * DAY),
-  t(OLD, 'Runcastle desktop app feasibility', 5 * DAY, 5 * DAY),
+  t(OLD, 'Runcastle desktop app feasibility', 5 * DAY, 5 * DAY, { closedAt: now - 5 * DAY }),
   ...Array.from({ length: 73 }, (_, i) =>
-    t(`thread_${i}`, FILLER[i % FILLER.length]!, (6 + i) * DAY, (6 + i) * DAY),
+    t(`thread_${i}`, FILLER[i % FILLER.length]!, (6 + i) * DAY, (6 + i) * DAY, { closedAt: now - (6 + i) * DAY }),
   ),
 ]
 

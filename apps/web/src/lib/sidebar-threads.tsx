@@ -57,7 +57,10 @@ export function sidebarThreadOrder(threads: readonly ThreadEntry[]): ThreadEntry
   })
 }
 
-/** How long writing in a thread keeps it listed: a talk-only thread must not vanish on clicking away. */
+/**
+ * How long writing in a thread keeps it listed: a talk-only thread must not vanish
+ * on clicking away. An open epic needs none of it: it stays until it is closed.
+ */
 export const WRITTEN_KEEPS_LISTED_MS = 24 * 60 * 60 * 1000
 
 /** In flight, or a draft marked up next: what keeps a chat's epic in the list. */
@@ -75,7 +78,9 @@ export function originFeatures(threadId: string, features: readonly FeatureListI
 
 /**
  * Whether the sidebar lists a chat (the-sidebar-shows-only-active-threads, with
- * orchestrator-chats-become-epics decision 16): it is working, needs you, or a
+ * orchestrator-chats-become-epics decision 16). An open epic always is: it
+ * leaves only when completed or archived (an-open-epic-stays-in-the-sidebar-until-you-close-it
+ * decision 1). Any other thread is listed while it is working, needs you, or a
  * feature it cut is in flight or up next, it is in view (its chat, or a feature
  * or a list of its own), or the human wrote in it lately, or left words unsent
  * in it. Everything else lives on the Epics page.
@@ -101,6 +106,7 @@ export function threadIsActive(
   // (a-backlog-you-can-see decision 7). All epics lists both.
   if (thread.archivedAt !== undefined) return false
   if (thread.closedAt !== undefined) return thread.id === current
+  if (thread.role === 'project') return true
   return (
     thread.state !== 'idle' ||
     !!thread.need ||
@@ -118,8 +124,8 @@ export function threadIsActive(
 export type OrchestratorLanding = { kind: 'chat'; threadId: string } | { kind: 'conversations' } | { kind: 'none' }
 
 /**
- * Arriving with no chat addressed: the active chat that moved last, else the
- * Conversations page, else (a project with no chats) nothing. Scenario chats
+ * Arriving with no chat addressed: the active chat that moved last (any open
+ * epic counts), else the Conversations page, else (a project with no chats) nothing. Scenario chats
  * are never picked.
  */
 export function orchestratorLanding(
