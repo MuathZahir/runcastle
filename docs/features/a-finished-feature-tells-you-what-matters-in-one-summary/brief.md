@@ -38,3 +38,63 @@ This feature gives a finished feature one short summary the human can trust as t
 Nothing must merge before it. "Agents write shorter" runs beside it and edits the same skill pack in other sections: the general writing rules. This feature owns the rules about decisions and the finished-feature summary.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 5, 7, 6, 11
+
+### 1. One summary, in every place they look
+**Decision:** When a feature finishes, its lead writes one summary in a fixed shape that fits on a screen: what you got in a line or two, the decisions you would want to know, and anything left undone. The same text is the lead's last word in the chat and the top of the review page, and the project home's catch-up shows it for features that merged themselves. The chat and the brief file stay as the long record.
+**Why:** The human finds a wall of text in all three places today ("All of them"), so decisions pass them unseen.
+
+### 2. Split the decisions
+**Decision:** A decision is one the human would want to know when it changes how the app behaves for its users, is expensive to change later, or departs from the normal way of doing the thing. Those few show in full, each as one plain line: what it chose, what it turned down, and what that costs the human. The rest fold away. The lead judges which are which; there is no machinery for it.
+**Why:** The human's answer: "Split them."
+
+### 3. No review hunt for unlisted decisions
+**Decision:** The review does not look for big decisions the lead never wrote down.
+**Why:** The human's answer: "No need for that."
+
+### 4. Who sees it
+**Decision:** The human, for every finished feature, at every level of "Involve me in".
+**Why:** From the brief.
+
+### 5. Runcastle shows the summary as a card, from the ready call
+**Decision:** The lead hands "what you got" and "left undone" to runcastle when it declares the feature ready. Runcastle adds the decisions from the brief file and posts the summary in the chat as a card in the lead's name, the last thing it says; the lead writes nothing after it that repeats it. The same card component draws it on the review page and in the catch-up.
+**Why:** One source of text and one component, so the three places can never differ and the decisions fold the same way everywhere. Chosen over the lead typing it as a normal chat message that runcastle copies, which can drift and cannot fold.
+**Decided without you.**
+
+### 6. A decision is marked "worth knowing" with one line in the brief file
+**Decision:** Under a decision in `## Decisions`, the lead adds `**Worth knowing:** <what it chose, what it turned down, what that costs you>`. The screens show that line for each marked decision. Every other decision the lead made without the human folds away under "N more decisions", by title.
+**Why:** It keeps the brief file the one record, and the line is already written in the shape the human asked for. Chosen over a separate list passed with the ready call, which would repeat the brief.
+**Decided without you.**
+
+### 7. Build choices that meet the bar are recorded as decisions too
+**Decision:** A choice about how something is built goes under `## Decisions`, marked worth knowing, whenever it meets the bar in decision 2, even though the lead may make it freely. Today such choices go to the build notes, where the human never looks.
+**Why:** The human's own example, a chat that starts a new session for every message, was a build choice; under today's rules it would never reach the summary. Chosen over keeping the summary to decisions about what the human gets.
+**Decided without you.**
+
+### 8. The human's own decisions stay out of the summary
+**Decision:** The summary lists only decisions the lead made without the human. Ones the human made are already theirs and stay in the brief file.
+**Why:** Repeating what they decided adds length and hides the new ones. Chosen over listing all decisions, the human's folded.
+**Decided without you.**
+
+### 9. The review page puts the summary first
+**Decision:** The review page opens with the summary. The review's own parts (its verdict, the scenarios to drive, the pictures, the findings and the full account) follow below it, unchanged.
+**Why:** The human asked for the summary at the top; the rest is still needed to test the feature. Chosen over a separate tab for the summary.
+**Decided without you.**
+
+### 10. The epic's chat receives the summary at merge
+**Decision:** When a feature merges, its epic's chat receives the summary (what you got, the worth-knowing lines, how many other decisions, what was left undone) in place of today's bare list of decision titles.
+**Why:** The epic's agent passes news on to the human, and it should pass on the same few lines. Chosen over sending only the worth-knowing decisions.
+**Decided without you.**
+
+### 11. A catch-up line shows what you got
+**Decision:** On the project home, each line for a feature that merged itself shows its "what you got" line under its title. Opening the line shows the worth-knowing decisions, the folded rest and what was left undone, above the undo command.
+**Why:** The catch-up is where the human meets self-merged features first; the title alone does not say what changed. Chosen over keeping the line to its title and showing everything only when opened.
+**Decided without you.**
+
+### 12. Older features keep today's look
+**Decision:** A feature declared ready before this change has no summary; its review page and catch-up line show the decision titles as today.
+**Why:** No old text can be rewritten into the new shape honestly. Chosen over hiding their decisions.
+**Decided without you.**
