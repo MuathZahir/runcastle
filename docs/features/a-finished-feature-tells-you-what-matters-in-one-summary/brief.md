@@ -98,3 +98,17 @@ Check first: 5, 7, 6, 11
 **Decision:** A feature declared ready before this change has no summary; its review page and catch-up line show the decision titles as today.
 **Why:** No old text can be rewritten into the new shape honestly. Chosen over hiding their decisions.
 **Decided without you.**
+
+## Build notes
+
+**The shape.** One value, the feature summary: what you got, the worth-knowing decisions (number, title, one line), the other decisions the lead made without the human (number, title), and what was left undone. Its type lives in core beside the review package. One web component draws it, as a card in the chat, at the top of the review page, and split across a catch-up line (what you got under the title, the rest when opened). Those components and the two design pages (`finished-summary`, `catch-up-summary`) are the design; the build only connects real data and never restyles.
+
+**Where it comes from.** The ready call gains a required summary input: what you got, and what was left undone. Runcastle reads the branch's brief file for the decisions: every entry marked "Decided without you" that also carries a `**Worth knowing:**` line is shown in full, the rest by title. The parser grows beside today's decided-without-you reader in core. Runcastle stores the composed summary with the ready declaration (a new JSON column, so one migration) and posts it to the chat as a new thread event, below the review package, or alone when no review ran; at "Nothing" it comes before the merge line. The review package takes the newest ready declaration's summary. The merge event carries it, so the catch-up and the epic's chat read it from there; the epic's merge message sends the summary's lines in place of the bare decision titles.
+
+**The rules.** The lead's skill pack says when a decision is worth knowing (the human's three tests), that a build choice meeting them is recorded as a decision too, how to write the one line, and that the ready call carries the summary and the lead writes nothing after it that repeats it. These go in the decision and ready rules and the feature-file page; the sibling feature "Agents write shorter" owns the general writing rules, so this feature leaves those lines alone.
+
+**Tests.** Core: the parser on briefs with and without the mark, old `decisions.md` files included. Server: the ready call stores the summary and posts the card; the merge event, the catch-up and the epic's message carry it. Web: render tests of the summary, the catch-up line and the review page, with and without a summary. Scenarios: extend the existing "Feature ready with scenarios" and "Merged while away" scenarios to seed summaries, and add one for a feature that merged itself at "Nothing".
+
+**Left out.** Any length limit on the summary (the human chose soft rules); a review step that hunts for unlisted decisions; rewording the general writing rules; shortening the chat or the brief file.
+
+**Who builds what.** After the designs are approved: one "on its own" worker, "Summary plumbing", builds the server, core and skill-pack parts with their tests. I prove the scenarios and run one driven review at the end.
