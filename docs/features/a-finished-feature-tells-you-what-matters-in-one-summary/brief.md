@@ -89,7 +89,7 @@ Check first: 5, 7, 6, 11
 **Why:** The epic's agent passes news on to the human, and it should pass on the same few lines. Chosen over sending only the worth-knowing decisions.
 **Decided without you.**
 
-### 11. A catch-up line shows what you got
+### 11. A catch-up line shows what you got (replaced by 13)
 **Decision:** On the project home, each line for a feature that merged itself shows its "what you got" line under its title. Opening the line shows the worth-knowing decisions, the folded rest and what was left undone, above the undo command.
 **Why:** The catch-up is where the human meets self-merged features first; the title alone does not say what changed. Chosen over keeping the line to its title and showing everything only when opened.
 **Decided without you.**
@@ -98,6 +98,10 @@ Check first: 5, 7, 6, 11
 **Decision:** A feature declared ready before this change has no summary; its review page and catch-up line show the decision titles as today.
 **Why:** No old text can be rewritten into the new shape honestly. Chosen over hiding their decisions.
 **Decided without you.**
+
+### 13. The home page only points at the summary (replaces 11)
+**Decision:** On the project home, a catch-up line stays one line: the title, an amber dot when the merge made a decision worth knowing, and when it merged. Opening it shows what you got in one sentence, a link to the feature's summary ("2 decisions worth knowing" when there are some), and a button that copies the undo command. The decisions and what was left undone stay on the summary itself.
+**Why:** The human, on the catch-up with the whole summary in it: "So much text, so cluttered. Clean it and distill. We don't have to see everything in the home page."
 
 ## Build notes
 
