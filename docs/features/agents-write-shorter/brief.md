@@ -1,0 +1,39 @@
+## Purpose
+
+The human finds what runcastle's agents write too long and hard to read, and misses what matters in it. They said: "This might be due to the verbosity of AI and how unreadable what it says can be. I have used Gemini Neon recently, and it's been amazing when it comes to this, since it speaks in a very understandable way and is usually a lot more concise. I would like to somehow make Runcastle also this concise."
+
+This feature sharpens the writing rules every runcastle agent gets, for every runcastle user.
+
+## Decided with the human
+
+- **Soft rules, no hard cap.** Offered a hard line cap like Gemini's tool, caveman style, or sharper wording of today's rules, they answered: "Keep soft rules." So: only sharpen the wording.
+- **Sources they pointed at:** popular skills on the internet and their own, "Bro and One Line".
+- **Who it is for:** the human reading any runcastle agent: the orchestrator, a feature's lead, a worker.
+- **They approve the exact wording.** This changes how every agent talks to them, so the level is Everything.
+
+## Understood
+
+- The rules live in two places today: the "How to talk to the human" section every session gets (`renderSessionPrompt` in `packages/server/src/launcher/artifacts.ts`), and rule 4 of the lead's and the orchestrator's skills in `packages/skills/packs/runcastle/skills/`. They say "Condense" and "plain words" with nothing concrete behind them.
+- The human's own rules file (`~/.claude/rules/plain-speech.md`) and their Bro skill (`~/.claude/skills/bro/SKILL.md`) are concrete: start with the answer, say each thing once, no label-and-colon openers, say what a thing does before its name, keep exact names and numbers, shorter than the first try. Their One Line skill: say the answer itself, not a description of the answer. These are their personal files; other runcastle users do not have them, so what works must live in runcastle.
+- Gemini's command-line tool is open source. Its instructions: no opening or closing filler, do not repeat yourself after a final synthesis, no summary after a change unless asked. Its "fewer than 3 lines" cap is the part the human turned down.
+- Tests of the popular caveman skill found a six-line rule did as well as the full skill, and dropping articles added little over a plain "be concise". Long rule files get ignored, and style rules fade in long sessions.
+- An earlier feature, `skills-become-short-rules`, cut the skills to about ten short rules each and kept "plain words" as one of the most important. Keep the rules short; sharpen, do not add a page.
+
+## Open
+
+- The exact wording, which the human approves.
+- Whether workers' handbacks to their lead and the review's written account need the same rules, or only text the human reads.
+- Whether anything guards against the rules fading in a long chat. Guidance first; machinery only if the human asks.
+
+## Must not swallow
+
+- The finished-feature summary and how decisions are marked and shown. That is the sibling feature "A finished feature tells you what matters in one summary".
+- A hard length cap, or caveman-style broken grammar.
+- Editing the human's personal rules or skills.
+- Changes to screens.
+
+## Ordering
+
+Nothing must merge before it. The sibling runs beside it and edits the same skill pack: it owns the rules about decisions and the finished-feature summary; this feature owns the general writing rules.
+
+Involve me in: Everything
