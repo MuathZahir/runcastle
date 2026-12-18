@@ -21,6 +21,7 @@ import { givenNames } from '../threads/naming'
 import { writeEpicName } from '../threads/epic-name'
 import { listThreads, threadRow, threadView } from '../threads/read'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
+import { hasThreadLog } from '../threads/log'
 import { emitProject, runAsActor } from './events'
 import { createFeature } from './features'
 import { launchLeadByLevel } from './lead-start'
@@ -400,4 +401,22 @@ export async function autoRouteAtTurnEnd(
     appendThreadEvent(row.id, { type: 'routing_proposed', routingId: newId('route'), pieces: now.pieces, notes: now.notes })
   }
   return null
+}
+
+/**
+ * At boot: a card left marked to start by itself whose turn already ended (the
+ * last server stopped before it routed, or mid-turn) would read "Starting…"
+ * for good, so it comes back as an ordinary card that waits for the click.
+ */
+export function unmarkStrandedAutoCards(ctx: AppCtx): number {
+  const rows = ctx.db.select().from(sessions).where(eq(sessions.kind, 'project')).all()
+  let n = 0
+  for (const row of rows) {
+    if (row.hidden || !hasThreadLog(row.id)) continue
+    const card = threadView(ctx, row.id).routing
+    if (!card?.auto) continue
+    appendThreadEvent(row.id, { type: 'routing_proposed', routingId: newId('route'), pieces: card.pieces, notes: card.notes })
+    n++
+  }
+  return n
 }

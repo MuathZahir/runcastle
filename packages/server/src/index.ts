@@ -14,6 +14,7 @@ import { runMigrations } from './db/migrate'
 import { recountAllSessions } from './services/usage'
 import type { AppCtx } from './db/types'
 import { reconcileStaleSessions, wakeCutOffChats } from './launcher/reconcile'
+import { unmarkStrandedAutoCards } from './services/routing'
 import { holdUpgradeNotes } from './services/upgrade-note'
 import { upgradeAutopilotFeatures } from './services/autopilot-upgrade'
 import { upgradeToEpicBranches } from './services/epic-upgrade'
@@ -172,6 +173,8 @@ export async function startServer(): Promise<{ port: number }> {
   // so the live-session guard recovers. Sessions with a PTY still alive in the registry (`bun --hot` reload) are skipped.
   const cutOffChats: SessionRow[] = []
   const reconciled = reconcileStaleSessions(ctx, cutOffChats)
+  // A routing card a restart caught before it started by itself waits for the click instead (a-one-piece-routing-starts-without-a-click).
+  if (!isDatabaseCopy()) unmarkStrandedAutoCards(ctx)
   if (reconciled.length > 0) {
     console.log(`reconciled ${reconciled.length} stale session(s) from a previous server run`)
   }

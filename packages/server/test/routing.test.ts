@@ -21,7 +21,7 @@ import { getFeatureRow, requireProjectById } from '../src/services/repo'
 import { updateSettings } from '../src/services/settings'
 import { mergeEpicToMain } from '../src/services/epic-branch'
 import { ROUTING_SHOWN, ROUTING_STARTS, toolProposeRouting } from '../src/mcp/routing-tool'
-import { autoRouteAtTurnEnd, routeCard, routeLanding } from '../src/services/routing'
+import { autoRouteAtTurnEnd, routeCard, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
 import { __resetTestDriveState, epicFolder } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
@@ -762,6 +762,19 @@ describe('a one-piece routing starts without a click (a-one-piece-routing-starts
 
     expect(out?.landing).toEqual({ kind: 'chat', chatId: chat.id })
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export' })
+  })
+
+  it('a card a restart caught before it started waits for the click instead', () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+    const first = routingIdOf(chat.id)
+
+    expect(unmarkStrandedAutoCards(ctx)).toBe(1)
+
+    expect(cardOf(chat.id)?.auto).toBeUndefined()
+    expect(routingIdOf(chat.id)).not.toBe(first)
+    expect(unmarkStrandedAutoCards(ctx)).toBe(0)
   })
 
   it('a turn the human stopped, or an accept that fails, brings the ordinary card back', async () => {
