@@ -23,7 +23,7 @@ git that cannot be undone, and for anything the brief names as theirs.
 
 Record each one under `## Decisions` (`./feature-file.md`) with the line
 `**Decided without you.**` under **Why:**, like the other marks. They overturn
-one by telling you.
+one by telling you. When a later decision replaces one, take its marks off.
 
 One is **worth knowing** when it changes how the app behaves for its users, is
 expensive to change later, or departs from the normal way of doing the thing.

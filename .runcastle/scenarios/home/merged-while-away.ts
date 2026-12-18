@@ -16,6 +16,9 @@
  * - **Pinned notes** was merged by the human (a click), 5h ago: it must NOT
  *   show.
  *
+ * Each feature with a summary has a lead chat that ends with its summary card,
+ * where the catch-up's "Open the summary" link lands.
+ *
  * Each self-merge is a real merge commit in the demo repo, so the undo command
  * the panel shows is one that works there. "Mark caught up" empties the panel
  * for good; run the scenario again for a fresh copy (each run seeds its own
@@ -32,8 +35,11 @@ import { features } from '../../../packages/server/src/db/schema.ts'
 import { markCaughtUp } from '../../../packages/server/src/services/catch-up.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { emit } from '../../../packages/server/src/services/events.ts'
+import { createSessionRow, markSessionEnded } from '../../../packages/server/src/launcher/sessions.ts'
+import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
+import type { FeatureSummary } from '../../../packages/core/src/feature-summary.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
-import { AUTHOR, demoProject, exec, git, HOUR, runScenario, scenarioRun, seedEpic } from '../_fixtures/drive-seed.ts'
+import { AUTHOR, demoProject, exec, git, HOUR, MODEL, runScenario, scenarioRun, seedEpic } from '../_fixtures/drive-seed.ts'
 
 /** A shipped feature and its `feature.shipped`, dated `ago` back. */
 function shipped(ctx: AppCtx, project: Project, epicId: string, title: string, ago: number, data: Record<string, unknown>): void {
@@ -56,6 +62,15 @@ function shipped(ctx: AppCtx, project: Project, epicId: string, title: string, a
       chatId: epicId,
     })
     .run()
+  // The lead's chat ends with its summary card, as the ready call posts it, so the catch-up's link lands on it.
+  if (data.summary) {
+    const lead = createSessionRow(ctx, { featureId: id, kind: 'chat', worktreePath: project.repoPath, model: MODEL })
+    markSessionEnded(ctx, lead.id)
+    appendThreadEvent(lead.id, { type: 'turn_started' })
+    appendThreadEvent(lead.id, { type: 'agent_text', messageId: 'm_ready', text: 'The checks pass, and it is ready.' })
+    appendThreadEvent(lead.id, { type: 'feature_summary', summary: data.summary as FeatureSummary, featureId: id })
+    appendThreadEvent(lead.id, { type: 'turn_ended', reason: 'end_turn' })
+  }
   const event = emit(ctx, id, { type: 'feature.shipped', message: 'merged to main', data: { base: 'main', outcome: null, ...data } })
   // Dated back: the merge flow stamps it now.
   exec(ctx, 'UPDATE events SET ts = ? WHERE id = ?', at, event.id)

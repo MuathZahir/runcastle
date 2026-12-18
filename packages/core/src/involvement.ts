@@ -101,6 +101,23 @@ function markedEntries(markdown: string): { decision: DecidedWithoutYou; text: s
 export const WORTH_KNOWING_MARK = '**Worth knowing:**'
 
 /**
+ * The text after an entry's {@link WORTH_KNOWING_MARK}, joined into one line
+ * when the writer wrapped it: it runs until a blank line, the next mark
+ * (`**…`) or a heading. Undefined when the entry has no such line.
+ */
+function worthKnowingLine(entry: string): string | undefined {
+  const lines = entry.split('\n').map((l) => l.trim())
+  const at = lines.findIndex((l) => l.startsWith(WORTH_KNOWING_MARK))
+  if (at < 0) return undefined
+  const parts = [lines[at]!.slice(WORTH_KNOWING_MARK.length)]
+  for (const line of lines.slice(at + 1)) {
+    if (!line || line.startsWith('**') || line.startsWith('#')) break
+    parts.push(line)
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim() || undefined
+}
+
+/**
  * The decisions a finished feature's summary lists (decisions 6, 8): every
  * entry {@link decidedWithoutYou} reads, split by whether it carries a
  * {@link WORTH_KNOWING_MARK} line. A marked entry shows that line in full; the
@@ -111,12 +128,7 @@ export function summaryDecisions(markdown: string): Pick<FeatureSummary, 'worthK
   const worthKnowing: WorthKnowing[] = []
   const otherDecisions: DecidedWithoutYou[] = []
   for (const { decision, text } of markedEntries(markdown)) {
-    const marked = text
-      .split('\n')
-      .find((l) => l.trim().startsWith(WORTH_KNOWING_MARK))
-      ?.trim()
-      .slice(WORTH_KNOWING_MARK.length)
-      .trim()
+    const marked = worthKnowingLine(text)
     if (marked) worthKnowing.push({ ...decision, line: marked })
     else otherDecisions.push(decision)
   }

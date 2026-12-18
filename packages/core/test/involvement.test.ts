@@ -47,6 +47,27 @@ describe('decidedWithoutYou', () => {
     expect(decidedWithoutYou(md)).toEqual([{ n: 2, title: 'Screens stay' }])
   })
 
+  it('joins a worth-knowing line the writer wrapped, up to the next mark or blank line', () => {
+    const md = [
+      '### 4. Sessions per message',
+      '**Decided without you.**',
+      '**Worth knowing:** Starts a new session per message,',
+      '  not one long one; replies forget',
+      'earlier turns.',
+      '**Why:** cheaper.',
+      '',
+      '### 5. Next',
+      '**Decided without you.**',
+      '**Worth knowing:** Short.',
+      '',
+      'A loose paragraph after it.',
+    ].join('\n')
+    expect(summaryDecisions(md).worthKnowing.map((d) => d.line)).toEqual([
+      'Starts a new session per message, not one long one; replies forget earlier turns.',
+      'Short.',
+    ])
+  })
+
   it('is empty for a file with no marks', () => {
     expect(decidedWithoutYou('## 1. A\n**Decision:** b')).toEqual([])
   })

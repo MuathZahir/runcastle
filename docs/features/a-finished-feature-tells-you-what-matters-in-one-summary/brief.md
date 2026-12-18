@@ -94,7 +94,6 @@ Check first: 5, 7, 6, 11
 ### 11. A catch-up line shows what you got (replaced by 13)
 **Decision:** On the project home, each line for a feature that merged itself shows its "what you got" line under its title. Opening the line shows the worth-knowing decisions, the folded rest and what was left undone, above the undo command.
 **Why:** The catch-up is where the human meets self-merged features first; the title alone does not say what changed. Chosen over keeping the line to its title and showing everything only when opened.
-**Decided without you.**
 
 ### 12. Older features keep today's look
 **Decision:** A feature declared ready before this change has no summary; its review page and catch-up line show the decision titles as today.
