@@ -73,3 +73,11 @@ Nothing waits on it and it waits on nothing.
 ### 7. Notes triage keeps its click
 **Decision:** A card built from project notes always waits for the click, even with one note.
 **Why:** That card is a call on each note the human wrote earlier (set aside dismisses it), so the click is the point.
+
+## Build notes
+
+The agent still calls `propose_routing`; nothing about how it routes changes. At propose time the server decides whether the card starts by itself (not a notes card, every kept piece to one home, and for new work a remembered branch that still exists) and marks the proposal `auto`. It cannot accept inside the tool call: accepting stops or hides the New chat's own agent, so the accept runs when the agent's turn ends, through the same accept path as the click. A turn the human stopped, or an accept that fails, re-proposes the same pieces unmarked, so the ordinary card comes back.
+
+The web shows a marked card as busy ("Starting…") while the turn runs, and when an auto routing it saw open finishes, it lands the human where the click would have. Only a card seen open in that screen lands, so reopening an old New chat by "Where this started" never moves anyone.
+
+Tests sit at the routing service (which cards qualify, the turn-end accept, the fall-back) and the card's component test (busy state, landing once).
