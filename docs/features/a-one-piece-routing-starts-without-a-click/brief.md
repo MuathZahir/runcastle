@@ -65,3 +65,7 @@ Nothing waits on it and it waits on nothing.
 ### 5. Several pieces to the same open epic count as one
 **Decision:** When every piece goes to the same open epic, the routing starts by itself. Pieces split across two or more homes keep the card, unchanged.
 **Why:** The human's "one task or one type of task": nothing is being sorted, so the click adds nothing.
+
+### 6. No setting turns it off
+**Decision:** It is simply how runcastle works.
+**Why:** One less thing to understand; a wrong start is cheap to stop. A setting can come later if it bites.
