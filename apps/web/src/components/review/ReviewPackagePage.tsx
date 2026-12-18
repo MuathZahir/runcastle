@@ -2,12 +2,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PackageFinding, ReviewPackage } from '@runcastle/core'
 import { IconAlert, IconChevronRight, IconEye, IconX } from '../../icons'
 import { Dialog, Disclosure, IconButton, cx } from '../../ui'
-import { findingsWords, firstStop, packageShots, packageStale, packageStops, type PackageStop } from '../../lib/feature-ui/review-package'
+import { firstStop, packageShots, packageStale, packageStops, type PackageStop } from '../../lib/feature-ui/review-package'
 import { useIsPhone } from '../../lib/use-phone'
 import { Markdown } from '../Markdown'
 import { Term } from '../Term'
-import { DriveThis, PackageFrame, PackageVideoFrame, ScenarioWords, StaleLine } from './ReviewPackageCard'
+import { DriveThis, FindingsMark, PackageFrame, PackageVideoFrame, ScenarioWords, StaleLine } from './ReviewPackageCard'
 import { ReviewCallRow } from './ReviewCallRow'
+import { FeatureSummaryBody, SummaryEyebrow } from '../summary/FeatureSummary'
 
 /** One finding, whole: what happened, where, and how to see it again. */
 function FindingBlock({ finding }: { finding: PackageFinding }) {
@@ -104,11 +105,15 @@ function RowMark({ stop, poster }: { stop: PackageStop; poster?: string }) {
 /** One row of the package's list. */
 function StopRow({ stop, poster, active, onPick }: { stop: PackageStop; poster?: string; active: boolean; onPick: () => void }) {
   const row = useRef<HTMLButtonElement>(null)
+  const was = useRef(active)
   // The list follows the arrows, where it scrolls by itself. On a phone it sits
   // under the stage in one scroll, and moving that would hide what just changed.
+  // Not on opening: the page then starts at its top, where the summary is.
   useEffect(() => {
+    const changed = was.current !== active
+    was.current = active
     const list = row.current?.closest('aside')
-    if (!active || !list || getComputedStyle(list).overflowY === 'visible') return
+    if (!changed || !active || !list || getComputedStyle(list).overflowY === 'visible') return
     row.current?.scrollIntoView?.({ block: 'nearest' })
   }, [active])
   return (
@@ -129,19 +134,27 @@ function StopRow({ stop, poster, active, onPick }: { stop: PackageStop; poster?:
         <span className={cx('line-clamp-2 min-w-0 text-xs', active ? 'text-text' : 'text-text-secondary', stop.kind === 'call' && 'font-mono')}>
           {stop.title}
         </span>
-        {stop.kind === 'findings' && <span className="text-xs text-text-tertiary">{findingsWords(stop.findings)}</span>}
       </span>
     </button>
   )
 }
 
-/** The verdict and the review's own account: all a package has when it holds nothing else. */
+/**
+ * The review's own line: what it found, then its verdict. Under a summary the
+ * verdict stays out, since the summary already says what was built; the full
+ * account below still has it.
+ */
 function Words({ pack }: { pack: ReviewPackage }) {
   return (
-    <>
-      <p className="m-0 px-1.5 text-sm text-text">{pack.verdict}</p>
-      {pack.empty && <p className="m-0 px-1.5 text-sm text-text-tertiary">{pack.empty}</p>}
-    </>
+    <div className="flex min-w-0 flex-col gap-1 px-1.5">
+      <p className="m-0 flex min-w-0 items-center gap-2 text-sm">
+        <span className="shrink-0 text-text-secondary">{pack.passKind === 'verification' ? 'Verification' : 'Review'}</span>
+        <span aria-hidden className="text-text-tertiary">·</span>
+        <FindingsMark pack={pack} />
+      </p>
+      {!pack.summary && <p className="m-0 text-sm text-text">{pack.verdict}</p>}
+      {pack.empty && <p className="m-0 text-sm text-text-tertiary">{pack.empty}</p>}
+    </div>
   )
 }
 
@@ -152,7 +165,8 @@ function Words({ pack }: { pack: ReviewPackage }) {
  */
 function DecidedWithoutYou({ pack }: { pack: ReviewPackage }) {
   const list = pack.decidedWithoutYou ?? []
-  if (!list.length) return null
+  // A package with a summary lists its decisions there.
+  if (!list.length || pack.summary) return null
   return (
     <section aria-labelledby="decided-without-you" className="flex min-w-0 flex-col gap-1.5 px-1.5">
       <h3 id="decided-without-you" className="m-0 flex items-baseline gap-1.5 text-xs font-medium text-text-tertiary">
@@ -168,6 +182,20 @@ function DecidedWithoutYou({ pack }: { pack: ReviewPackage }) {
         ))}
       </ol>
       <p className="m-0 pl-6 text-xs text-text-tertiary">To change one, tell the feature’s lead.</p>
+    </section>
+  )
+}
+
+/**
+ * The feature's one summary, first on the page (a-finished-feature-tells-you-what-matters-in-one-summary
+ * decision 9), ruled off from the review below it.
+ */
+function Summary({ pack }: { pack: ReviewPackage }) {
+  if (!pack.summary) return null
+  return (
+    <section aria-label="What you got" className="flex min-w-0 flex-col gap-2 border-b border-border px-1.5 pb-4">
+      <SummaryEyebrow />
+      <FeatureSummaryBody summary={pack.summary} />
     </section>
   )
 }
@@ -207,6 +235,7 @@ function PackageBody({ pack, walkthrough, onDrive }: { pack: ReviewPackage; walk
     return (
       <div className="min-h-0 flex-1 overflow-auto">
         <div className="mx-auto flex w-full max-w-[680px] min-w-0 flex-col gap-4 px-3.5 py-6">
+          <Summary pack={pack} />
           <Words pack={pack} />
           <DecidedWithoutYou pack={pack} />
           {pack.groups
@@ -242,6 +271,7 @@ function PackageBody({ pack, walkthrough, onDrive }: { pack: ReviewPackage; walk
         </div>
       </section>
       <aside aria-label="In this package" className="flex min-w-0 shrink-0 flex-col gap-4 p-3 md:w-[340px] md:overflow-auto">
+        <Summary pack={pack} />
         <Words pack={pack} />
         <DecidedWithoutYou pack={pack} />
         {loose.length > 0 && (

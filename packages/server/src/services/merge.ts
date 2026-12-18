@@ -12,6 +12,7 @@ import * as git from './git'
 import { promoteOutcomeDoc } from './outcome'
 import { refuseWhileRequestOpen } from './pull-request-rows'
 import { clearFeatureWaits } from './waits'
+import { decisionsDocAt, latestReadySummary } from './feature-summary'
 import { deliverToLead } from './lead-delivery'
 import { announceMerge, type ShippedData } from './orchestrator-notify'
 import { getFeatureRow, projectForFeature, setFeatureStatus } from './repo'
@@ -146,6 +147,8 @@ export async function finishShipped(ctx: AppCtx, project: Project, feature: Feat
       if (!outcome && (await git.fileAtRef(project.repoPath, landed.target, rel).catch(() => null)) !== null) outcome = rel
     }
   }
+  // The newest ready call's summary (a-finished-feature-tells-you-what-matters-in-one-summary decision 10).
+  const summary = latestReadySummary(ctx, feature.id)
   const shippedData: ShippedData = {
     base: landed.target,
     sha: landed.sha,
@@ -153,6 +156,7 @@ export async function finishShipped(ctx: AppCtx, project: Project, feature: Feat
     mergedBy: landed.by ?? null,
     reviewSummary: promoted.summary,
     decidedWithoutYou: await mergedDecisions(project.repoPath, landed.target, feature.slug),
+    ...(summary ? { summary } : {}),
     ...(landed.pullRequest ? { pullRequest: landed.pullRequest } : {}),
   }
   const shipped = emit(ctx, feature.id, {
@@ -205,10 +209,7 @@ export async function finishShipped(ctx: AppCtx, project: Project, feature: Feat
  */
 async function mergedDecisions(repoPath: string, target: string, slug: string): Promise<DecidedWithoutYou[]> {
   try {
-    const docs = featureDocsRel(slug)
-    const text =
-      (await git.fileAtRef(repoPath, target, `${docs}/decisions.md`)) ??
-      (await git.fileAtRef(repoPath, target, `${docs}/brief.md`))
+    const text = await decisionsDocAt(repoPath, target, slug)
     return text === null ? [] : decidedWithoutYou(text)
   } catch {
     return []

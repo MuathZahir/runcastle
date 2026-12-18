@@ -4,7 +4,7 @@ import { events, features, projects } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { emitProject } from './events'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
-import type { ShippedData } from './orchestrator-notify'
+import { type ShippedData, shippedSummary } from './orchestrator-notify'
 
 /**
  * A catch-up after time away (a-catch-up-after-time-away): what landed without
@@ -37,6 +37,7 @@ export function catchUp(ctx: AppCtx, projectId?: string): CatchUpMerge[] {
       const data = (event.data ?? {}) as ShippedData
       const pullRequest = validPullRequest(data.pullRequest)
       if (data.mergedBy !== MERGED_BY_RUNCASTLE && !pullRequest) continue
+      const summary = shippedSummary(data)
       merged.push({
         eventId: event.id,
         featureId: feature.id,
@@ -49,6 +50,7 @@ export function catchUp(ctx: AppCtx, projectId?: string): CatchUpMerge[] {
         sha: typeof data.sha === 'string' ? data.sha : null,
         ...(pullRequest ? { pullRequest } : {}),
         decidedWithoutYou: Array.isArray(data.decidedWithoutYou) ? data.decidedWithoutYou.filter(isDecision) : [],
+        ...(summary ? { summary } : {}),
       })
     }
   }

@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { revertCommand, type CatchUpMerge } from '@runcastle/core'
 import { baseWords } from '../../lib/base-branch'
 import { relTimeAgo, shortSha } from '../../lib/format'
-import { IconCheck, IconChevronDown, IconChevronRight, IconCopy, IconExternalLink, IconGitMerge, IconPullRequest } from '../../icons'
-import { IconButton } from '../../ui'
+import { IconCheck, IconChevronDown, IconChevronRight, IconExternalLink, IconGitMerge, IconPullRequest, IconUndo } from '../../icons'
+import { Tooltip } from '../../ui'
 
 /** Rows shown before "Show N more". */
 const SHOWN = 4
@@ -11,8 +11,9 @@ const SHOWN = 4
 /**
  * A catch-up after time away (a-catch-up-after-time-away): one quiet panel on
  * the home, only while something landed without the human since they last
- * marked it caught up. One line per merge; a click opens what was decided
- * without them and how to undo it. "Mark caught up" empties it.
+ * marked it caught up. One line per merge, a dot when it made a decision worth
+ * knowing; a click opens what it gave them in a sentence, the way to its
+ * summary, and its undo. "Mark caught up" empties it.
  *
  * `everyProject` is Portfolio Home's: each line names its project.
  */
@@ -99,6 +100,7 @@ function MergeRow({
   onToggle: () => void
   onOpenFeature: () => void
 }) {
+  const worth = m.summary?.worthKnowing.length ?? 0
   return (
     <li className="flex flex-col">
       <button
@@ -110,24 +112,30 @@ function MergeRow({
         <span className="inline-flex size-5 shrink-0 items-center justify-center text-icon">
           {m.pullRequest ? <IconPullRequest size={14} /> : <IconGitMerge size={14} />}
         </span>
-        <span className="min-w-0 flex-[1_1_auto] truncate">{m.title}</span>
-        <span className="max-w-[50%] shrink-0 truncate text-xs text-text-tertiary tabular-nums">
-          {mergedWords(m, everyProject, now)}
-        </span>
-        <span className="inline-flex shrink-0 text-icon">
-          {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
-        </span>
+        <span className="min-w-0 truncate">{m.title}</span>
+        {worth > 0 && (
+          // The one mark a line carries: this merge made a decision worth knowing.
+          <span role="img" aria-label={`${worth} ${worth === 1 ? 'decision' : 'decisions'} worth knowing`} className="block size-1.5 shrink-0 rounded-full bg-warning" />
+        )}
+        <span className="ml-auto max-w-[50%] shrink-0 truncate text-xs text-text-tertiary tabular-nums">{mergedWords(m, everyProject, now)}</span>
+        <span className="inline-flex shrink-0 text-icon">{open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}</span>
       </button>
       {open && <MergeDetail merge={m} onOpenFeature={onOpenFeature} />}
     </li>
   )
 }
 
-/** What opens under a line: the decisions made without the human, then how to undo it. */
+/**
+ * What opens under a line: what you got in a sentence, and two ways on. The
+ * rest of the summary (its decisions, what was left undone) is the feature's
+ * own, one click away; the home only points at it.
+ */
 function MergeDetail({ merge: m, onOpenFeature }: { merge: CatchUpMerge; onOpenFeature: () => void }) {
+  const worth = m.summary?.worthKnowing.length ?? 0
   return (
-    <div className="flex animate-pop-in flex-col gap-2.5 pt-1 pr-2 pb-2.5 pl-[38px] text-sm">
-      {m.decidedWithoutYou.length > 0 && (
+    <div className="flex animate-pop-in flex-col gap-2 pt-0.5 pr-2 pb-2.5 pl-[38px] text-sm">
+      {m.summary && <p className="m-0 text-pretty text-text-secondary">{m.summary.got}</p>}
+      {!m.summary && m.decidedWithoutYou.length > 0 && (
         <div className="flex flex-col gap-1">
           <span className="text-xs text-text-tertiary">Decided without you</span>
           <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-text-secondary">
@@ -139,27 +147,30 @@ function MergeDetail({ merge: m, onOpenFeature }: { merge: CatchUpMerge; onOpenF
           </ul>
         </div>
       )}
-      {m.pullRequest ? (
-        <a
-          href={m.pullRequest.url}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center gap-1 self-start text-xs text-text-secondary hover:text-text"
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
+        <button
+          type="button"
+          onClick={onOpenFeature}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs text-text-secondary hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
         >
-          Pull request #{m.pullRequest.number} on GitHub
-          <IconExternalLink size={12} />
-        </a>
-      ) : (
-        <UndoLine sha={m.sha} base={m.base} />
-      )}
-      <button
-        type="button"
-        onClick={onOpenFeature}
-        className="inline-flex cursor-pointer items-center gap-0.5 self-start rounded-sm text-xs text-text-tertiary hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
-      >
-        Open the feature
-        <IconChevronRight size={12} />
-      </button>
+          {worth > 0 && <span aria-hidden className="block size-1.5 shrink-0 rounded-full bg-warning" />}
+          {worth > 0 ? `${worth} ${worth === 1 ? 'decision' : 'decisions'} worth knowing` : m.summary ? 'Open the summary' : 'Open the feature'}
+          <IconChevronRight size={12} />
+        </button>
+        {m.pullRequest ? (
+          <a
+            href={m.pullRequest.url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-text-tertiary hover:text-text"
+          >
+            Pull request #{m.pullRequest.number}
+            <IconExternalLink size={12} />
+          </a>
+        ) : (
+          <UndoLine sha={m.sha} base={m.base} />
+        )}
+      </div>
     </div>
   )
 }
@@ -176,24 +187,20 @@ function UndoLine({ sha, base }: { sha: string | null; base: string | null }) {
   }
   const command = revertCommand(sha)
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs text-text-tertiary">To undo it, on {baseWords(base)}</span>
-      <div className="flex min-w-0 items-center gap-1">
-        {/* A short commit reads easier; the copy takes the whole one. */}
-        <code title={command} className="min-w-0 truncate rounded-sm bg-fill px-1.5 py-0.5 font-mono text-xs text-text-secondary">
-          {revertCommand(shortSha(sha))}
-        </code>
-        <IconButton
-          label={copied ? 'Copied' : 'Copy the command'}
-          icon={copied ? <IconCheck /> : <IconCopy />}
-          size="sm"
-          onClick={() => {
-            void navigator.clipboard?.writeText(command)
-            setCopied(true)
-            window.setTimeout(() => setCopied(false), 1200)
-          }}
-        />
-      </div>
-    </div>
+    // The command is never run from here: the button copies it, whole, and its tooltip shows it short.
+    <Tooltip label={`On ${baseWords(base)}: ${revertCommand(shortSha(sha))}`}>
+      <button
+        type="button"
+        onClick={() => {
+          void navigator.clipboard?.writeText(command)
+          setCopied(true)
+          window.setTimeout(() => setCopied(false), 1200)
+        }}
+        className="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs text-text-tertiary hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        {copied ? <IconCheck size={12} /> : <IconUndo size={12} />}
+        {copied ? 'Copied' : 'Copy the undo command'}
+      </button>
+    </Tooltip>
   )
 }

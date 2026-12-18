@@ -7,11 +7,17 @@
  * and was last marked caught up ten hours ago. Since then:
  *
  * - **Export notes as Markdown** merged itself into main 1h ago, with two
- *   decisions made without the human.
- * - **Undo for deleted notes** merged itself 4h ago, with one.
- * - **Faster search** had its pull request #42 merged on GitHub 7h ago.
+ *   decisions made without the human. Its summary names one as worth knowing
+ *   and one thing left undone.
+ * - **Undo for deleted notes** merged itself 4h ago, with one, folded away in
+ *   its summary.
+ * - **Faster search** had its pull request #42 merged on GitHub 7h ago, before
+ *   summaries: it shows as merges did, with no summary.
  * - **Pinned notes** was merged by the human (a click), 5h ago: it must NOT
  *   show.
+ *
+ * Each feature with a summary has a lead chat that ends with its summary card,
+ * where the catch-up's "Open the summary" link lands.
  *
  * Each self-merge is a real merge commit in the demo repo, so the undo command
  * the panel shows is one that works there. "Mark caught up" empties the panel
@@ -29,8 +35,11 @@ import { features } from '../../../packages/server/src/db/schema.ts'
 import { markCaughtUp } from '../../../packages/server/src/services/catch-up.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { emit } from '../../../packages/server/src/services/events.ts'
+import { createSessionRow, markSessionEnded } from '../../../packages/server/src/launcher/sessions.ts'
+import { appendThreadEvent } from '../../../packages/server/src/threads/log.ts'
+import type { FeatureSummary } from '../../../packages/core/src/feature-summary.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
-import { AUTHOR, demoProject, exec, git, HOUR, runScenario, scenarioRun, seedEpic } from '../_fixtures/drive-seed.ts'
+import { AUTHOR, demoProject, exec, git, HOUR, MODEL, runScenario, scenarioRun, seedEpic } from '../_fixtures/drive-seed.ts'
 
 /** A shipped feature and its `feature.shipped`, dated `ago` back. */
 function shipped(ctx: AppCtx, project: Project, epicId: string, title: string, ago: number, data: Record<string, unknown>): void {
@@ -53,6 +62,15 @@ function shipped(ctx: AppCtx, project: Project, epicId: string, title: string, a
       chatId: epicId,
     })
     .run()
+  // The lead's chat ends with its summary card, as the ready call posts it, so the catch-up's link lands on it.
+  if (data.summary) {
+    const lead = createSessionRow(ctx, { featureId: id, kind: 'chat', worktreePath: project.repoPath, model: MODEL })
+    markSessionEnded(ctx, lead.id)
+    appendThreadEvent(lead.id, { type: 'turn_started' })
+    appendThreadEvent(lead.id, { type: 'agent_text', messageId: 'm_ready', text: 'The checks pass, and it is ready.' })
+    appendThreadEvent(lead.id, { type: 'feature_summary', summary: data.summary as FeatureSummary, featureId: id })
+    appendThreadEvent(lead.id, { type: 'turn_ended', reason: 'end_turn' })
+  }
   const event = emit(ctx, id, { type: 'feature.shipped', message: 'merged to main', data: { base: 'main', outcome: null, ...data } })
   // Dated back: the merge flow stamps it now.
   exec(ctx, 'UPDATE events SET ts = ? WHERE id = ?', at, event.id)
@@ -102,6 +120,12 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
     sha: mergeCommit(repo, 'undo-for-deleted-notes', 'trash.ts'),
     mergedBy: 'runcastle',
     decidedWithoutYou: [{ n: 3, title: 'Deleted notes are kept for 30 days' }],
+    summary: {
+      got: 'A deleted note can be brought back from the trash.',
+      worthKnowing: [],
+      otherDecisions: [{ n: 3, title: 'Deleted notes are kept for 30 days' }],
+      leftUndone: [],
+    },
   })
   shipped(ctx, project, epic, 'Export notes as Markdown', 1 * HOUR, {
     sha: mergeCommit(repo, 'export-notes-as-markdown', 'export.ts'),
@@ -110,6 +134,18 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
       { n: 2, title: 'One file per note, named after its title' },
       { n: 4, title: 'Attachments go in a folder beside the notes' },
     ],
+    summary: {
+      got: 'Every note can be saved as a Markdown file, one file per note.',
+      worthKnowing: [
+        {
+          n: 2,
+          title: 'One file per note, named after its title',
+          line: 'One file per note, not one big file; two notes with the same title get a number added.',
+        },
+      ],
+      otherDecisions: [{ n: 4, title: 'Attachments go in a folder beside the notes' }],
+      leftUndone: ['Importing Markdown back in.'],
+    },
   })
   return entry
 }
