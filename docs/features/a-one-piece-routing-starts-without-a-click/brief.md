@@ -69,3 +69,7 @@ Nothing waits on it and it waits on nothing.
 ### 6. No setting turns it off
 **Decision:** It is simply how runcastle works.
 **Why:** One less thing to understand; a wrong start is cheap to stop. A setting can come later if it bites.
+
+### 7. Notes triage keeps its click
+**Decision:** A card built from project notes always waits for the click, even with one note.
+**Why:** That card is a call on each note the human wrote earlier (set aside dismisses it), so the click is the point.
