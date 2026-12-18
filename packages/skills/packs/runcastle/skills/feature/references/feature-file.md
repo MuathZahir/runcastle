@@ -30,7 +30,10 @@ worth knowing (`./involvement.md`). A decision the brief records under
   made it. It keeps its `**Assumed.**` line, or gains one.
 - `**Worth knowing:** <one plain line>` (`./involvement.md`)
 - `Supersedes: <n>` Replaces an earlier one. Never rewrite the old one: append
-  the new one, and amend the build notes where affected.
+  the new one, and amend the build notes where affected. Runcastle drops a
+  replaced decision from the summary by reading this line, so keep it to
+  numbers (`Supersedes: 4, 7`). When only part of one is replaced, say so in
+  words (`Supersedes: the wording in 4`) and it stays listed.
 
 Only the human's own words remove `**Assumed.**` and `**Changed by the
 orchestrator:**`, in the same edit that records their answer.

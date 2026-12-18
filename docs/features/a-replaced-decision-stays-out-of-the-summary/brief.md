@@ -28,3 +28,24 @@ Two low items the reviews of this epic's two features left open. The human asked
 Nothing must merge before it; both features it follows are merged into this epic's branch.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. A replaced decision stays out of the finished summary
+**Decision:** A decision that a later decision replaced is not counted or shown in the finished-feature summary, wherever it shows (the chat card, the review page, the catch-up, the epic's merge news).
+**Why:** Otherwise the human could be shown a choice that no longer holds.
+
+### 2. Workers lose the overlapping writing line
+**Decision:** Workers' briefings drop "Give the conclusion, not the search." The shared writing rules stay as they are.
+**Why:** The human asked for both open review items to be fixed.
+
+### 3. Only a whole replacement hides a decision
+**Decision:** A decision replaced only in part stays listed. The lead writes a whole replacement as `Supersedes: <numbers>` and a partial one in words.
+**Why:** The rest of a partly replaced decision still holds. Chosen over hiding anything a later decision touches.
+**Decided without you.**
+
+## Build notes
+
+The one function that reads the marked decisions out of a feature file (`packages/core/src/involvement.ts`) leaves replaced ones out, so every place that lists them follows. It reads the `Supersedes:` line the lead's guidance already asks for, plus headings ending "(replaces N)" or "(replaced by N)", as one merged feature wrote them. Summaries already saved at earlier merges are not recomputed.
+
+The whole worker line goes, including "the one fact it rests on".

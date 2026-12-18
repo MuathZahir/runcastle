@@ -132,3 +132,41 @@ describe('summaryDecisions', () => {
     expect(summaryDecisions('## 1. A\n**Worth knowing:** b')).toEqual({ worthKnowing: [], otherDecisions: [] })
   })
 })
+
+describe('a replaced decision', () => {
+  const entry = (heading: string, ...lines: string[]) => [`### ${heading}`, ...lines, ''].join('\n')
+  const listed = (...entries: string[]) => decidedWithoutYou(entries.join('\n')).map((d) => d.n)
+
+  it('is left out when a later entry’s Supersedes line names it', () => {
+    expect(
+      listed(
+        entry('1. a', DECIDED_WITHOUT_YOU_MARK),
+        entry('2. b', DECIDED_WITHOUT_YOU_MARK),
+        entry('3. c', DECIDED_WITHOUT_YOU_MARK),
+        entry('4. d', DECIDED_WITHOUT_YOU_MARK),
+        entry('5. the human’s own', 'Supersedes: 1'),
+        entry('6. e', DECIDED_WITHOUT_YOU_MARK, '**Supersedes:** 2, 3 and 4.'),
+      ),
+    ).toEqual([6])
+  })
+
+  it('is left out when a heading says it replaces or was replaced', () => {
+    expect(
+      listed(
+        entry('11. old (replaced by 13)', DECIDED_WITHOUT_YOU_MARK),
+        entry('12. older', DECIDED_WITHOUT_YOU_MARK),
+        entry('13. new (replaces 12)', DECIDED_WITHOUT_YOU_MARK),
+      ),
+    ).toEqual([13])
+  })
+
+  it('stays listed when only part of it was replaced', () => {
+    expect(
+      listed(
+        entry('1. a', DECIDED_WITHOUT_YOU_MARK),
+        entry('2. b', 'Supersedes: the wording in 1'),
+        entry('3. c', '**Supersedes:** 1 (the chat half).'),
+      ),
+    ).toEqual([1])
+  })
+})

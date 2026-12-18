@@ -75,21 +75,42 @@ export const DECIDED_WITHOUT_YOU_MARK = '**Decided without you.**'
  * Every decision carrying {@link DECIDED_WITHOUT_YOU_MARK}, by its number and
  * title, in file order: `### 4. Expired cards stay` under a `brief.md`'s
  * `## Decisions`, or `## 4. …` in an older feature's `decisions.md`. An entry
- * without a number is skipped: the human overturns one by its number.
+ * without a number is skipped: the human overturns one by its number. An
+ * entry a later one replaced is skipped too ({@link replacedNumbers}).
  */
 export function decidedWithoutYou(markdown: string): DecidedWithoutYou[] {
   return markedEntries(markdown).map(({ decision }) => decision)
 }
 
-/** Each numbered entry carrying {@link DECIDED_WITHOUT_YOU_MARK}, with its own text. */
-function markedEntries(markdown: string): { decision: DecidedWithoutYou; text: string }[] {
-  const found: { decision: DecidedWithoutYou; text: string }[] = []
-  for (const section of markdown.split(/^(?=#{2,3} )/m)) {
-    const head = /^#{2,3} +(\d+)\.\s*(.+?)\s*$/m.exec(section)
-    if (!head || !section.includes(DECIDED_WITHOUT_YOU_MARK)) continue
-    found.push({ decision: { n: Number(head[1]), title: head[2]! }, text: section })
+/**
+ * The numbers of the decisions a later entry replaced whole. Read from a
+ * `Supersedes: 4, 7` line of the newer entry, or from a heading ending
+ * `(replaces 11)` or `(replaced by 13)`. A `Supersedes:` line with any other
+ * words replaces only part of a decision, which therefore still holds.
+ */
+function replacedNumbers(entries: { n: number; title: string; text: string }[]): Set<number> {
+  const replaced = new Set<number>()
+  for (const { n, title, text } of entries) {
+    if (/\(replaced by \d+\)$/i.test(title)) replaced.add(n)
+    const lines = text.matchAll(/^(?:\*\*)?Supersedes:(?:\*\*)? *(\d+(?:(?: *, *| +and +)\d+)*)\.?[ \t\r]*$/gm)
+    const heading = /\(replaces (\d+)\)$/i.exec(title)
+    for (const list of [...[...lines].map((m) => m[1]!), heading?.[1] ?? '']) {
+      for (const [old] of list.matchAll(/\d+/g)) replaced.add(Number(old))
+    }
   }
-  return found
+  return replaced
+}
+
+/** Each numbered entry carrying {@link DECIDED_WITHOUT_YOU_MARK} and not replaced, with its own text. */
+function markedEntries(markdown: string): { decision: DecidedWithoutYou; text: string }[] {
+  const entries = markdown.split(/^(?=#{2,3} )/m).flatMap((text) => {
+    const head = /^#{2,3} +(\d+)\.\s*(.+?)\s*$/m.exec(text)
+    return head ? [{ n: Number(head[1]), title: head[2]!, text }] : []
+  })
+  const replaced = replacedNumbers(entries)
+  return entries
+    .filter(({ n, text }) => !replaced.has(n) && text.includes(DECIDED_WITHOUT_YOU_MARK))
+    .map(({ n, title, text }) => ({ decision: { n, title }, text }))
 }
 
 /**
