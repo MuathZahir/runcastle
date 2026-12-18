@@ -42,3 +42,15 @@ This feature sharpens the writing rules every runcastle agent gets, for every ru
 Nothing must merge before it. The sibling runs beside it and edits the same skill pack: it owns the rules about decisions and the finished-feature summary; this feature owns the general writing rules.
 
 Involve me in: Everything
+
+## Review summary
+
+- Shipped: 2026-12-18
+- 3 commits · 5 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **Orchestrator lost "say what a thing does for them, not its name"; the new rule invites code names** (defect, low) — fixed: bf843b9f restores "Say what a thing does for them, not its name" in the orchestrator's rule 4.
+- **Workers still carry the "conclusion" bullet the build notes say was removed** (observation, low) — open
