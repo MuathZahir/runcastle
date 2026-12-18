@@ -28,7 +28,7 @@ This feature sharpens the writing rules every runcastle agent gets, for every ru
 ## Build notes
 
 - One copy: `renderSessionPrompt` ends every session's briefing with the writing section. The lead's and orchestrator's rule 4 drop "Condense … conclusion first" and point at it, keeping their own lines (terms, playback).
-- Workers keep their senior-advisor section; its "Condense" and "conclusion" bullets go, since the writing section covers them.
+- Workers keep their senior-advisor section; its "Condense" bullet goes, since the writing section covers it; "Give the conclusion, not the search" stays, as it says more than the writing rules do.
 
 ## Must not swallow
 
