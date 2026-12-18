@@ -135,7 +135,7 @@ await runScenario('feature-at-review', async (ctx) => {
 
   // The lead's own last word before the human drives: the declaration sets
   // the waiting reason to "ready to test", which is what puts it under Needs you.
-  await declareReady(ctx, feature.id, { scenarios: [] })
+  await declareReady(ctx, feature.id, { scenarios: [], summary: { got: 'Notes can be exported as Markdown.', leftUndone: [] } })
 
   return `/p/${encodeURIComponent(project.id)}/f/${encodeURIComponent(feature.slug)}`
 })

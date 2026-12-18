@@ -7,9 +7,12 @@
  * and was last marked caught up ten hours ago. Since then:
  *
  * - **Export notes as Markdown** merged itself into main 1h ago, with two
- *   decisions made without the human.
- * - **Undo for deleted notes** merged itself 4h ago, with one.
- * - **Faster search** had its pull request #42 merged on GitHub 7h ago.
+ *   decisions made without the human. Its summary names one as worth knowing
+ *   and one thing left undone.
+ * - **Undo for deleted notes** merged itself 4h ago, with one, folded away in
+ *   its summary.
+ * - **Faster search** had its pull request #42 merged on GitHub 7h ago, before
+ *   summaries: it shows as merges did, with no summary.
  * - **Pinned notes** was merged by the human (a click), 5h ago: it must NOT
  *   show.
  *
@@ -102,6 +105,12 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
     sha: mergeCommit(repo, 'undo-for-deleted-notes', 'trash.ts'),
     mergedBy: 'runcastle',
     decidedWithoutYou: [{ n: 3, title: 'Deleted notes are kept for 30 days' }],
+    summary: {
+      got: 'A deleted note can be brought back from the trash.',
+      worthKnowing: [],
+      otherDecisions: [{ n: 3, title: 'Deleted notes are kept for 30 days' }],
+      leftUndone: [],
+    },
   })
   shipped(ctx, project, epic, 'Export notes as Markdown', 1 * HOUR, {
     sha: mergeCommit(repo, 'export-notes-as-markdown', 'export.ts'),
@@ -110,6 +119,18 @@ async function seed(ctx: AppCtx, dataDir: string): Promise<string> {
       { n: 2, title: 'One file per note, named after its title' },
       { n: 4, title: 'Attachments go in a folder beside the notes' },
     ],
+    summary: {
+      got: 'Every note can be saved as a Markdown file, one file per note.',
+      worthKnowing: [
+        {
+          n: 2,
+          title: 'One file per note, named after its title',
+          line: 'One file per note, not one big file; two notes with the same title get a number added.',
+        },
+      ],
+      otherDecisions: [{ n: 4, title: 'Attachments go in a folder beside the notes' }],
+      leftUndone: ['Importing Markdown back in.'],
+    },
   })
   return entry
 }
