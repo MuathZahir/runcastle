@@ -1,0 +1,1 @@
+ALTER TABLE `ready_declarations` ADD `summary` text;

@@ -59,8 +59,10 @@ afterEach(() => {
   rmTemp(repo)
 })
 
+const SUMMARY = { got: 'Notes export as Markdown.', leftUndone: ['Tables export as plain text.'] }
+
 const ready = (scenarios: { file: string; check: string }[], checksPassed?: boolean) =>
-  toolDeclareReady(ctx, getSessionRow(ctx, lead.id)!, { scenarios, ...(checksPassed ? { checksPassed } : {}) })
+  toolDeclareReady(ctx, getSessionRow(ctx, lead.id)!, { scenarios, ...(checksPassed ? { checksPassed } : {}), summary: SUMMARY })
 
 const declarations = () => ctx.db.select().from(readyDeclarations).where(eq(readyDeclarations.featureId, feature.id)).all()
 
@@ -83,7 +85,7 @@ function finishedReview(): string {
   return id
 }
 
-const packagesInLeadChat = () => readThreadEvents(lead.id).filter((e) => e.type === 'review_package')
+const summariesInLeadChat = () => readThreadEvents(lead.id).filter((e) => e.type === 'feature_summary')
 
 describe('declare_ready', () => {
   it('keeps the scenarios in the lead’s order, names the first, and waits on it', async () => {
@@ -192,19 +194,51 @@ describe('the review package at ready', () => {
   })
 })
 
-describe('the repost at ready', () => {
-  it('posts the newest review’s package in the lead’s chat each time the feature waits on the human', async () => {
+describe('the summary at ready', () => {
+  const BRIEF = [
+    '## Decisions',
+    '',
+    '### 1. Asked',
+    '**Decision:** the human chose it',
+    '',
+    '### 2. One file per note',
+    '**Decision:** one file each',
+    '**Decided without you.**',
+    '**Worth knowing:** One file per note, not one archive; a big export is many files.',
+    '',
+    '### 3. Blue button',
+    '**Decided without you.**',
+  ].join('\n')
+
+  it('stores the summary composed from the call and the branch’s brief on the declaration', async () => {
+    mkdirSync(join(repo, 'docs/features/notes'), { recursive: true })
+    commitOn(repo, 'feature/notes', 'docs/features/notes/brief.md', BRIEF, 'brief')
+    await ready([])
+    const summary = {
+      got: 'Notes export as Markdown.',
+      worthKnowing: [{ n: 2, title: 'One file per note', line: 'One file per note, not one archive; a big export is many files.' }],
+      otherDecisions: [{ n: 3, title: 'Blue button' }],
+      leftUndone: ['Tables export as plain text.'],
+    }
+    expect(declarations()[0]?.summary).toEqual(summary)
+    expect(summariesInLeadChat()).toEqual([expect.objectContaining({ summary, featureId: feature.id })])
+    expect(summariesInLeadChat()[0]).not.toHaveProperty('ticketId')
+  })
+
+  it('posts the summary with the newest review’s package each time the feature waits on the human, and no repost of the package', async () => {
     const reviewId = finishedReview()
     await ready([])
     await ready([{ file: `${DIR}/notes/empty-note.ts`, check: 'Export is off.' }])
-    expect(packagesInLeadChat()).toEqual([
+    expect(summariesInLeadChat()).toEqual([
       expect.objectContaining({ ticketId: reviewId, featureId: feature.id }),
       expect.objectContaining({ ticketId: reviewId, featureId: feature.id }),
     ])
+    expect(readThreadEvents(lead.id).some((e) => e.type === 'review_package')).toBe(false)
+    expect(listAfter(ctx, feature.id, 0).filter((e) => e.type === 'feature.summary_posted')).toHaveLength(2)
   })
 
-  it('posts nothing when no review ran', async () => {
-    await ready([])
-    expect(packagesInLeadChat()).toEqual([])
+  it('refuses a blank "what you got"', async () => {
+    await expect(toolDeclareReady(ctx, getSessionRow(ctx, lead.id)!, { scenarios: [], summary: { got: '  ', leftUndone: [] } })).rejects.toThrow(/summary\.got/)
+    expect(declarations()).toEqual([])
   })
 })

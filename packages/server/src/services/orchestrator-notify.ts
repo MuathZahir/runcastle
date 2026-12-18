@@ -4,6 +4,8 @@ import {
   type DecidedWithoutYou,
   type EventRow,
   type Feature,
+  type FeatureSummary,
+  FeatureSummarySchema,
   type PromptDisplay,
   type ReviewFinding,
 } from '@runcastle/core'
@@ -78,6 +80,8 @@ export interface MergeNews {
   reviewSummary: string | null
   /** The decisions the lead settled without the human, as merged. */
   decided: DecidedWithoutYou[]
+  /** The finished feature's summary, sent in place of `decided`; null on a feature from before the summary. */
+  summary: FeatureSummary | null
   /** The defects dismissed rather than fixed. */
   dismissed: Pick<ReviewFinding, 'title' | 'severity' | 'location' | 'resolutionNote'>[]
 }
@@ -121,6 +125,21 @@ function describe(event: EventRow, slug: string): string | null {
   return `${clip(event.message, MESSAGE_MAX)}. Read it with get_feature_context({ slug: "${slug}" }).`
 }
 
+/**
+ * The finished feature's summary as the epic reads it
+ * (a-finished-feature-tells-you-what-matters-in-one-summary decision 10): what
+ * the human got, each decision worth knowing, how many others, what was left undone.
+ */
+export function summaryLines(summary: FeatureSummary): string[] {
+  const others = summary.otherDecisions.length
+  return [
+    `What the human got: ${summary.got}`,
+    ...(summary.worthKnowing.length ? ['Worth knowing:', ...summary.worthKnowing.map((d) => `- ${d.n}. ${d.title}: ${d.line}`)] : []),
+    ...(others ? [`${others} more decision${others === 1 ? '' : 's'} made without the human.`] : []),
+    ...(summary.leftUndone.length ? ['Left undone:', ...summary.leftUndone.map((line) => `- ${line}`)] : []),
+  ]
+}
+
 /** The merge line's text after the prefix and the slug (decisions 2, 6, 7, 9). */
 function describeMerge(merge: MergeNews, slug: string): string {
   const head = `merged into ${merge.base} by ${merge.by}.`
@@ -128,9 +147,11 @@ function describeMerge(merge: MergeNews, slug: string): string {
   const summary = merge.reviewSummary?.replace(/^#+ *Review summary *\n/, '').trim()
   const settled = [
     ...(summary ? ['Review summary:', summary] : []),
-    ...(merge.decided.length
-      ? ['Decided without the human:', ...merge.decided.map((d) => `- ${d.n}. ${d.title}`)]
-      : []),
+    ...(merge.summary
+      ? summaryLines(merge.summary)
+      : merge.decided.length
+        ? ['Decided without the human:', ...merge.decided.map((d) => `- ${d.n}. ${d.title}`)]
+        : []),
     ...(merge.dismissed.length
       ? [
           'Defects dismissed, not fixed:',
@@ -218,8 +239,16 @@ export type ShippedData = {
   reviewSummary?: string | null
   /** The decisions marked "Decided without you", as merged. */
   decidedWithoutYou?: DecidedWithoutYou[]
+  /** The finished feature's summary from its newest ready call; absent on a feature from before the summary. */
+  summary?: FeatureSummary
   /** The pull request it merged through on GitHub; absent when it merged on this machine. */
   pullRequest?: { number: number; url: string }
+}
+
+/** A merge's summary, when its event carries a whole one. */
+export function shippedSummary(data: ShippedData): FeatureSummary | null {
+  const parsed = FeatureSummarySchema.safeParse(data.summary)
+  return parsed.success ? parsed.data : null
 }
 
 /** The feature's epic chat, when it has one that still exists. */
@@ -247,6 +276,7 @@ function mergeNewsFor(ctx: AppCtx, event: EventRow, feature: Feature): MergeNews
     parked: epicParked(ctx, epicId),
     reviewSummary: typeof data.reviewSummary === 'string' ? data.reviewSummary : null,
     decided: Array.isArray(data.decidedWithoutYou) ? data.decidedWithoutYou : [],
+    summary: shippedSummary(data),
     dismissed: listFindings(ctx, feature.id)
       .filter((f) => f.kind === 'defect' && f.status === 'dismissed')
       .map(({ title, severity, location, resolutionNote }) => ({ title, severity, location, resolutionNote })),

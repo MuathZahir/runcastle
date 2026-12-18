@@ -12,14 +12,15 @@ import {
   type WorkerRow,
   workerFeatureId,
 } from '@runcastle/core'
-import { featureDocsRel, reviewShotPath, reviewWalkthroughPath } from '@runcastle/core/paths'
+import { reviewShotPath, reviewWalkthroughPath } from '@runcastle/core/paths'
 import { and, eq } from 'drizzle-orm'
 import { workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
-import { commitsSince, fileAtRef } from './git'
+import { commitsSince } from './git'
 import { listByFeature as listFindings } from './review-findings'
 import { readSaw } from './review-saw'
 import { latestReadyScenarios, scenarioName } from './scenarios'
+import { decisionsDocAt, latestReadySummary } from './feature-summary'
 import { listRounds } from './runs'
 import { listByIds, listByFeature as listTickets } from './tickets'
 
@@ -144,10 +145,9 @@ export async function reviewPackage(ctx: AppCtx, pass: ReviewPass, feature: Feat
   const { verdict, account } = splitAccount(pass.account)
   // What the lead settled without the human (how-involved-am-i decision 2), from the feature's
   // decisions on the branch: an older feature's decisions.md, else the one growing brief.md.
-  const docs = featureDocsRel(feature.slug)
-  const decisions =
-    (await fileAtRef(repoPath, feature.branch, `${docs}/decisions.md`)) ??
-    (await fileAtRef(repoPath, feature.branch, `${docs}/brief.md`))
+  const decisions = await decisionsDocAt(repoPath, feature.branch, feature.slug)
+  // The newest ready call's summary leads the page (a-finished-feature-tells-you-what-matters-in-one-summary decision 9).
+  const summary = latestReadySummary(ctx, feature.id)
   return {
     ticketId: pass.id,
     featureId: pass.featureId,
@@ -173,6 +173,7 @@ export async function reviewPackage(ctx: AppCtx, pass: ReviewPass, feature: Feat
     ),
     empty: pictures ? null : noPicturesLine(pass.reviewMode, pass.failed),
     decidedWithoutYou: decisions === null ? [] : decidedWithoutYou(decisions),
+    ...(summary ? { summary } : {}),
   }
 }
 
