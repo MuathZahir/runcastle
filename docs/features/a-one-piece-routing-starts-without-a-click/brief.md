@@ -43,3 +43,17 @@ The accept step is `routeCard` in `packages/server/src/services/routing.ts`; the
 ## Ordering
 
 Nothing waits on it and it waits on nothing.
+
+## Decisions
+
+### 1. A one-piece routing starts by itself
+**Decision:** When a New chat's message routes to a single home, the work starts with no click on the routing card. What, where and who are as the brief's "Decided with the human" records them: the New chat and its routing card, for every runcastle user.
+**Why:** The human's words: "it should just start this epic or feature directly in this chat so that I don't have to click the start epic in the routing card."
+
+### 2. All three homes start by themselves
+**Decision:** A new epic, a quick feature and an open epic all start without the click. A quick feature starts on the model and effort the agent picked.
+**Why:** Chosen over "new epic only" and "everything but quick features". A wrong start is visible at once and can be stopped.
+
+### 3. The screen takes you where the work went
+**Decision:** Same landing as Accept today, without the click: the quick feature's chat or the open epic's chat; a new epic stays in this chat, which becomes it.
+**Why:** Chosen over staying in the New chat with a "Started X" link, which would bring a click back.
