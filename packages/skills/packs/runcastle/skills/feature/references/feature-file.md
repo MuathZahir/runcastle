@@ -13,7 +13,7 @@ already has `decisions.md` or `spec.md` keeps writing those to the end.
 Only decisions that change what the human gets, or that they might overturn;
 what an engineer settles while building goes to the build notes, unless
 worth knowing (`./involvement.md`). A decision the brief records under
-`## Decided with the human` is already theirs: copy it in with no mark. Append each the moment it settles, never in a batch at the end:
+`## Decided with the human` is already theirs: copy it in with no mark. Append each the moment it settles:
 
 ```markdown
 ### <n>. <short title>
@@ -29,11 +29,9 @@ worth knowing (`./involvement.md`). A decision the brief records under
 - `**Changed by the orchestrator:** <why>` An orchestrator message changed or
   made it. It keeps its `**Assumed.**` line, or gains one.
 - `**Worth knowing:** <one plain line>` (`./involvement.md`)
-- `Supersedes: <n>` Replaces an earlier one. Never rewrite the old one: append
-  the new one, and amend the build notes where affected. Runcastle drops a
-  replaced decision from the summary by reading this line, so keep it to
-  numbers (`Supersedes: 4, 7`). When only part of one is replaced, say so in
-  words (`Supersedes: the wording in 4`) and it stays listed.
+- `Supersedes: 4, 7` Replaces whole decisions, dropping them from the summary
+  (a part: use words). Never rewrite an old one: append, and amend build
+  notes.
 
 Only the human's own words remove `**Assumed.**` and `**Changed by the
 orchestrator:**`, in the same edit that records their answer.
