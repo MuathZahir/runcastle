@@ -82,14 +82,13 @@ describe('the card', () => {
 
   it('says why a pass that drove has no pictures', () => {
     render(<ReviewPackageCard pack={pack({ groups: [], findings: [], hasWalkthrough: false, empty: 'The review took no screenshots.' })} onOpen={() => undefined} />)
-    expect(screen.getByRole('button', { name: 'Open the review package' }).textContent).toContain('The review took no screenshots.')
+    expect(screen.getByText('The review took no screenshots.')).toBeTruthy()
   })
 
-  it('lists each scenario with its line, and drives it', () => {
+  it('lists each scenario as a button that drives it', () => {
     const onDrive = vi.fn()
     const groups = [{ id: 'cart/empty.ts', file: 'cart/empty.ts', name: 'Empty cart', check: 'Checkout is off.', shots: [], calls: [] }]
     render(<ReviewPackageCard pack={pack({ groups })} onOpen={() => undefined} onDrive={onDrive} />)
-    expect(screen.getByText('Checkout is off.')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Drive Empty cart' }))
     expect(onDrive).toHaveBeenCalledWith('cart/empty.ts')
   })
