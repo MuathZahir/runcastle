@@ -19,11 +19,16 @@ This feature sharpens the writing rules every runcastle agent gets, for every ru
 - Tests of the popular caveman skill found a six-line rule did as well as the full skill, and dropping articles added little over a plain "be concise". Long rule files get ignored, and style rules fade in long sessions.
 - An earlier feature, `skills-become-short-rules`, cut the skills to about ten short rules each and kept "plain words" as one of the most important. Keep the rules short; sharpen, do not add a page.
 
-## Open
+## Decisions
 
-- The exact wording, which the human approves.
-- Whether workers' handbacks to their lead and the review's written account need the same rules, or only text the human reads.
-- Whether anything guards against the rules fading in a long chat. Guidance first; machinery only if the human asks.
+- **The wording** (approved 2026-12-18, "Yes, use this wording"): the nine-line "How to write" section now in `writingSection()` in `packages/server/src/launcher/artifacts.ts`.
+- **Every agent gets it** (2026-12-18): orchestrator, lead, Q&A, workers and review, through one copy in every session's briefing.
+- **Rules only for now** (2026-12-18): nothing repeats the rules late in a long chat; add a reminder later only if replies drift.
+
+## Build notes
+
+- One copy: `renderSessionPrompt` ends every session's briefing with the writing section. The lead's and orchestrator's rule 4 drop "Condense … conclusion first" and point at it, keeping their own lines (terms, playback).
+- Workers keep their senior-advisor section; its "Condense" and "conclusion" bullets go, since the writing section covers them.
 
 ## Must not swallow
 

@@ -27,6 +27,7 @@ import {
   renderSystemPrompt,
   skillPackReadRule,
   talkingToTheHumanSection,
+  writingSection,
   writeSessionArtifacts,
 } from '../src/launcher/artifacts'
 import type { AcpLaunchSpec, RuntimeLaunchInput, RuntimeLaunchSpec } from '../src/launcher/runtimes'
@@ -858,16 +859,19 @@ describe('renderSessionPrompt', () => {
   ]
 
   // The lead's and the orchestrator's skills carry how to talk to the human
-  // (skills-become-short-rules), so their briefings end on their task instead.
-  it.each(briefs)('leaves the closing section off a %s brief', (_, brief) => {
+  // (skills-become-short-rules); every briefing ends on the one copy of the
+  // writing rules (agents-write-shorter).
+  it.each(briefs)('ends a %s brief on the writing rules, without the worker section', (_, brief) => {
     const prompt = renderSessionPrompt({ session: session(), project, config, ...brief })
 
     expect(prompt).not.toContain('## How to talk to the human')
     expect(prompt).not.toContain('outranks')
     expect(prompt).toContain('## Your task')
+    expect(prompt.split('## How to write')).toHaveLength(2)
+    expect(prompt.endsWith(writingSection())).toBe(true)
   })
 
-  it('ends a host worker brief with how to talk to the human, exactly once', () => {
+  it('ends a host worker brief with how to talk to the human, then the writing rules, each once', () => {
     const prompt = renderSessionPrompt({
       session: session({ kind: 'worker' }),
       project,
@@ -878,7 +882,9 @@ describe('renderSessionPrompt', () => {
 
     expect(prompt.startsWith('# a review worker\n\nReview the diff.')).toBe(true)
     expect(prompt.split('## How to talk to the human')).toHaveLength(2)
-    expect(prompt.endsWith(talkingToTheHumanSection())).toBe(true)
+    expect(prompt).toContain(talkingToTheHumanSection())
+    expect(prompt.split('## How to write')).toHaveLength(2)
+    expect(prompt.endsWith(writingSection())).toBe(true)
   })
 
   it('tells every session its session-to-session messaging is off, once', () => {
