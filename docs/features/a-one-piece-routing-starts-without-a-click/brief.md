@@ -1,0 +1,45 @@
+## Purpose
+
+In a New chat, the agent's first reply is a routing card: one row per piece of the human's message, each with a home (an open epic, a quick feature, or a new epic). Nothing starts until the human clicks accept. When the message is one piece of work, that click adds nothing: there is nothing to sort. This feature removes it.
+
+## Decided with the human
+
+The human's words (2026-12-18):
+
+> when I'm in a routing chat and I just tell the agent to fix one thing, meaning the agent would just route me to one epic or one feature, then it should just start this epic or feature directly in this chat so that I don't have to click the start epic in the routing card. I think that would make more sense if it's just one task or one type of task.
+
+- **What:** a routing with a single piece starts by itself.
+- **Where:** the New chat and its routing card.
+- **Who:** every runcastle user.
+
+## Understood (the orchestrator's reading, not yet the human's yes)
+
+The card does three jobs besides the click, and each needs an answer before the click can go:
+
+1. **The branch for new work.** ADR-0026 says runcastle never guesses it silently: when no branch is remembered, or the remembered one is gone, or the two candidates differ, the card cannot be accepted until the human picks. The orchestrator's pick: start by itself only when a branch is already remembered and still exists; otherwise show the card as today.
+2. **Changing the home.** The human can move a piece to another home on the card. With no click, a wrong home has already happened: a message sent to another epic, or a quick feature started.
+3. **The model and effort of a quick feature**, which the human can change on the card.
+
+The orchestrator's pick on 2 and 3: the routing still shows in the chat as a record of what started and where, with a link to it. What the human can still change after the fact is open.
+
+## Open, for this feature's own grill
+
+- Which homes start by themselves: a new epic (this chat becomes it; cheap to undo), a quick feature (a lead starts and spends tokens), an open epic (the words land in another chat). All three, or only some?
+- What the human sees in place of the card, and whether anything on it can be undone or changed.
+- Whether a setting turns this off, or it is simply how runcastle works.
+- "One type of task": does a message with several pieces that all go to the same home count as one? The orchestrator's reading is yes, but the human has not said so.
+- Notes triage (cards built from project notes): the orchestrator's pick is to leave it as it is, since a dismissed note is a decision.
+
+## Must not swallow
+
+- Cards with pieces going to more than one home: unchanged.
+- The branch rules of ADR-0026: they hold. This feature never picks a branch for the human.
+- Any redesign of the card itself.
+
+## Where to look
+
+The accept step is `routeCard` in `packages/server/src/services/routing.ts`; the agent's tool is in `packages/server/src/mcp/routing-tool.ts`; the card is `apps/web/src/components/chat/thread/RoutingCard.tsx`; the orchestrator's rule 6 is in `packages/skills/packs/runcastle/skills/project/SKILL.md`.
+
+## Ordering
+
+Nothing waits on it and it waits on nothing.
