@@ -2,7 +2,8 @@
  * Scenario: a feature declared ready with scenarios handed to the human
  * (ready-hands-you-what-to-test). Its lead's chat ends with the finished
  * feature's summary, posted by the ready call: what the human got, the one
- * decision worth knowing, two more folded away, what was left undone, and the
+ * decision worth knowing, two more folded away (a replaced one is not listed),
+ * what was left undone, and the
  * review package under it: each handed scenario with its line on what to check
  * and a "Drive this" button, a scenario the review ran but the lead did not hand
  * over, and the warning that a commit came after the pictures. The review's own
@@ -64,7 +65,7 @@ console.log('ENTRY_URL=/')
 `
 }
 
-/** The feature's brief on its branch: the decisions the summary reads, one of the human's and three made without them. */
+/** The feature's brief on its branch: the decisions the summary reads, one of the human's and three made without them that still hold, and one a later one replaced. */
 function brief(title: string): string {
   return `# ${title}
 
@@ -91,6 +92,12 @@ With no notes, the page says so and points at the box.
 **Decision:** Each notes scenario empties the table and adds notes through \`openNotes\`.
 **Why:** No second way into the data.
 **Decided without you.**
+
+### 5. Scenarios seed by calling the store's add
+**Decision:** Each notes scenario adds notes one by one and leaves the table as it finds it.
+**Why:** Emptying the table threw away notes written by hand.
+**Decided without you.**
+Supersedes: 4
 `
 }
 
