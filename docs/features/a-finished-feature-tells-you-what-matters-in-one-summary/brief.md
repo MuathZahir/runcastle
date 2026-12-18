@@ -117,3 +117,16 @@ Check first: 5, 7, 6, 11
 **Left out.** Any length limit on the summary (the human chose soft rules); a review step that hunts for unlisted decisions; rewording the general writing rules; shortening the chat or the brief file.
 
 **Who builds what.** After the designs are approved: one "on its own" worker, "Summary plumbing", builds the server, core and skill-pack parts with their tests. I prove the scenarios and run one driven review at the end.
+
+## Review summary
+
+- Shipped: 2026-12-18
+- 18 commits · 53 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Merged while away scenario: the catch-up's summary link lands on an empty "New chat"** (defect, low) — fixed: 548d46f1: each feature with a summary in "Merged while away" now has a lead chat that ends with its summary card. Checked by running the scenario.
+- **A "Worth knowing" line wrapped onto two lines is cut off in the summary, with no warning** (defect, medium) — fixed: 548d46f1: the reader now joins the wrapped lines until a blank line, the next mark or a heading. A core test covers it.
+- **A replaced decision is still counted in the summary (this feature's own decision 11 would show)** (observation, low) — open
