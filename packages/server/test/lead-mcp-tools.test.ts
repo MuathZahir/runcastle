@@ -81,9 +81,10 @@ describe('the lead’s MCP tools', () => {
     return Object.keys(tool?.inputSchema.properties ?? {})
   }
 
-  it('declare_ready takes the scenarios to hand over and whether the checks passed, needs no Go, and puts the feature under Needs you', async () => {
-    expect(await inputProperties('declare_ready')).toEqual(['scenarios', 'checksPassed'])
-    const out = await call('declare_ready', { scenarios: [] })
+  it('declare_ready takes the scenarios to hand over, whether the checks passed and the summary, needs no Go, and puts the feature under Needs you', async () => {
+    expect(await inputProperties('declare_ready')).toEqual(['scenarios', 'checksPassed', 'summary'])
+    expect((await call('declare_ready', { scenarios: [] })).isError).toBe(true)
+    const out = await call('declare_ready', { scenarios: [], summary: { got: 'It works.', leftUndone: [] } })
     expect(out.isError).toBe(false)
     expect(JSON.parse(out.text)).toMatchObject({ ok: true, need: { why: 'Ready to test', threadId: sessionId, by: 'agent' } })
     expect(getFeatureRow(ctx, featureId)).toMatchObject({ status: 'active' })
@@ -92,7 +93,10 @@ describe('the lead’s MCP tools', () => {
   })
 
   it('declare_ready refuses a check longer than one short line', async () => {
-    const out = await call('declare_ready', { scenarios: [{ file: '.runcastle/scenarios/a.ts', check: 'x'.repeat(161) }] })
+    const out = await call('declare_ready', {
+      scenarios: [{ file: '.runcastle/scenarios/a.ts', check: 'x'.repeat(161) }],
+      summary: { got: 'It works.', leftUndone: [] },
+    })
     expect(out.isError).toBe(true)
   })
 
