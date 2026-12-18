@@ -5,7 +5,7 @@ import { type Feature, foldThread, type Project, type SessionRow } from '@runcas
 import { eq } from 'drizzle-orm'
 import { simpleGit, type SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { sessions } from '../src/db/schema'
+import { readyDeclarations, sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
 import { toolMergeFeature } from '../src/mcp/orchestrator-tools'
@@ -187,6 +187,35 @@ describe('a merge tells the feature’s epic', () => {
     expect(prompt.text).toContain('\nDecided without the human:\n- 2. Dates in ISO\n')
     expect(prompt.text).not.toContain('Commas, not semicolons')
     expect(prompt.text).toContain('\nDefects dismissed, not fixed:\n- Header row repeats (low, export.ts:12): only on a second export, out of scope\n')
+  })
+
+  it('sends the finished feature’s summary in place of the bare decision titles', async () => {
+    const epic = chat()
+    const decisions = ['## 2. Dates in ISO', '**Decided without you.**', ''].join('\n')
+    const merged = await mergeable('export-csv', { chatId: epic.id, title: 'Export CSV' }, decisions)
+    const summary = {
+      got: 'Notes export as CSV.',
+      worthKnowing: [{ n: 2, title: 'Dates in ISO', line: 'Dates are ISO, not local; spreadsheets show them raw.' }],
+      otherDecisions: [{ n: 3, title: 'Commas' }, { n: 4, title: 'UTF-8' }],
+      leftUndone: ['No Excel format.'],
+    }
+    ctx.db.insert(readyDeclarations).values({ id: 'ready_1', featureId: merged.id, runId: null, scenario: '', scenarios: [], summary, createdAt: Date.now() }).run()
+
+    await caller.feature.merge({ featureId: merged.id })
+    await allCleanupsDone()
+
+    const prompt = await onePrompt(epic.id)
+    expect(prompt.text).toContain(
+      [
+        'What the human got: Notes export as CSV.',
+        'Worth knowing:',
+        '- 2. Dates in ISO: Dates are ISO, not local; spreadsheets show them raw.',
+        '2 more decisions made without the human.',
+        'Left undone:',
+        '- No Excel format.',
+      ].join('\n'),
+    )
+    expect(prompt.text).not.toContain('Decided without the human:')
   })
 
   it('counts an up-next draft this merge started as in progress, and launches its lead by its level', async () => {

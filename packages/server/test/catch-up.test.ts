@@ -76,6 +76,22 @@ describe('project.catchUp', () => {
     expect(list[1]!.pullRequest).toBeUndefined()
   })
 
+  it('carries the merge’s summary, and none for a merge from before it', async () => {
+    const p = project()
+    const summary = {
+      got: 'Notes export as Markdown.',
+      worthKnowing: [{ n: 2, title: 'One file per note', line: 'One file per note, not one archive.' }],
+      otherDecisions: [{ n: 3, title: 'Blue button' }],
+      leftUndone: [],
+    }
+    shipped(p, 'Old', { sha: 'd'.repeat(40), mergedBy: MERGED_BY_RUNCASTLE })
+    shipped(p, 'New', { sha: 'e'.repeat(40), mergedBy: MERGED_BY_RUNCASTLE, summary })
+    const [newest, oldest] = await caller.project.catchUp({ projectId: p })
+    expect(newest).toMatchObject({ title: 'New', summary })
+    expect(oldest!.title).toBe('Old')
+    expect(oldest!.summary).toBeUndefined()
+  })
+
   it('leaves out a merge the human clicked, or asked an epic for', async () => {
     const p = project()
     shipped(p, 'Clicked', { sha: 'b'.repeat(40), mergedBy: null })

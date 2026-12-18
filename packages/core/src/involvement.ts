@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import type { DecidedWithoutYou } from './review-package'
+import type { FeatureSummary, WorthKnowing } from './feature-summary'
 
 /**
  * How involved the human is in one feature (docs/features/how-involved-am-i):
@@ -77,12 +78,59 @@ export const DECIDED_WITHOUT_YOU_MARK = '**Decided without you.**'
  * without a number is skipped: the human overturns one by its number.
  */
 export function decidedWithoutYou(markdown: string): DecidedWithoutYou[] {
-  const found: DecidedWithoutYou[] = []
-  const sections = markdown.split(/^(?=#{2,3} )/m)
-  for (const section of sections) {
+  return markedEntries(markdown).map(({ decision }) => decision)
+}
+
+/** Each numbered entry carrying {@link DECIDED_WITHOUT_YOU_MARK}, with its own text. */
+function markedEntries(markdown: string): { decision: DecidedWithoutYou; text: string }[] {
+  const found: { decision: DecidedWithoutYou; text: string }[] = []
+  for (const section of markdown.split(/^(?=#{2,3} )/m)) {
     const head = /^#{2,3} +(\d+)\.\s*(.+?)\s*$/m.exec(section)
     if (!head || !section.includes(DECIDED_WITHOUT_YOU_MARK)) continue
-    found.push({ n: Number(head[1]), title: head[2]! })
+    found.push({ decision: { n: Number(head[1]), title: head[2]! }, text: section })
   }
   return found
+}
+
+/**
+ * The mark a lead puts before a decision's one plain line when the human
+ * would want to know it (a-finished-feature-tells-you-what-matters-in-one-summary
+ * decision 6): `**Worth knowing:** <what it chose, what it turned down, what
+ * that costs you>`.
+ */
+export const WORTH_KNOWING_MARK = '**Worth knowing:**'
+
+/**
+ * The text after an entry's {@link WORTH_KNOWING_MARK}, joined into one line
+ * when the writer wrapped it: it runs until a blank line, the next mark
+ * (`**…`) or a heading. Undefined when the entry has no such line.
+ */
+function worthKnowingLine(entry: string): string | undefined {
+  const lines = entry.split('\n').map((l) => l.trim())
+  const at = lines.findIndex((l) => l.startsWith(WORTH_KNOWING_MARK))
+  if (at < 0) return undefined
+  const parts = [lines[at]!.slice(WORTH_KNOWING_MARK.length)]
+  for (const line of lines.slice(at + 1)) {
+    if (!line || line.startsWith('**') || line.startsWith('#')) break
+    parts.push(line)
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim() || undefined
+}
+
+/**
+ * The decisions a finished feature's summary lists (decisions 6, 8): every
+ * entry {@link decidedWithoutYou} reads, split by whether it carries a
+ * {@link WORTH_KNOWING_MARK} line. A marked entry shows that line in full; the
+ * rest fold away by title. The human's own decisions (no "Decided without
+ * you" mark) stay out. Works on a `brief.md` and an older `decisions.md` alike.
+ */
+export function summaryDecisions(markdown: string): Pick<FeatureSummary, 'worthKnowing' | 'otherDecisions'> {
+  const worthKnowing: WorthKnowing[] = []
+  const otherDecisions: DecidedWithoutYou[] = []
+  for (const { decision, text } of markedEntries(markdown)) {
+    const marked = worthKnowingLine(text)
+    if (marked) worthKnowing.push({ ...decision, line: marked })
+    else otherDecisions.push(decision)
+  }
+  return { worthKnowing, otherDecisions }
 }

@@ -27,6 +27,7 @@ import { k } from './ComposerParts'
 import { ChangesCard, FileDiffContext, type LoadFileDiff, WorkBlock, duration } from './Work'
 import { SettingsLink } from '../../settings/MessageWithSettingsLink'
 import type { SettingsPage } from '../../../lib/settings'
+import { FeatureSummaryCard } from '../../summary/FeatureSummary'
 
 type ChangesItem = Extract<ThreadItem, { kind: 'changes' }>
 
@@ -439,6 +440,13 @@ function Item({
       return <ShownFiles files={item.files} />
     case 'review_package':
       return <ThreadReviewPackage ticketId={item.ticketId} {...(item.featureId ? { featureId: item.featureId } : {})} {...(item.older ? { older: true } : {})} />
+    case 'feature_summary':
+      // A summary that closes a review is one card with the package as its lower half.
+      return item.ticketId ? (
+        <ThreadReviewPackage ticketId={item.ticketId} summary={item.summary} {...(item.featureId ? { featureId: item.featureId } : {})} />
+      ) : (
+        <FeatureSummaryCard summary={item.summary} />
+      )
     case 'plan_card':
       return <PlanCardItem {...(item.older ? { older: true } : {})} {...(item.featureId ? { featureId: item.featureId } : {})} />
     case 'design_cards':

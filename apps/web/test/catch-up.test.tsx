@@ -56,7 +56,7 @@ describe('CatchUp', () => {
     expect(screen.getByText('notes-app · merged 1h ago')).toBeTruthy()
   })
 
-  it('opens a line to what was decided without the human and the undo command on its base', () => {
+  it('opens an older line to what was decided without the human and the undo command', () => {
     const writeText = vi.fn(() => Promise.resolve())
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
     const { onOpenFeature } = setup([merge(1, { decidedWithoutYou: [{ n: 3, title: 'Kept for 30 days' }] })])
@@ -64,17 +64,35 @@ describe('CatchUp', () => {
     fireEvent.click(screen.getByRole('button', { name: /Feature 1/ }))
     expect(screen.getByText('Decided without you')).toBeTruthy()
     expect(screen.getByText('Kept for 30 days')).toBeTruthy()
-    expect(screen.getByText('To undo it, on trunk')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the undo command' }))
     expect(writeText).toHaveBeenCalledWith(`git revert -m 1 ${SHA}`)
     fireEvent.click(screen.getByRole('button', { name: /Open the feature/ }))
+    expect(onOpenFeature).toHaveBeenCalledWith(expect.objectContaining({ featureId: 'feat_1' }))
+  })
+
+  it('keeps a line with a summary to one line, a dot marking a decision worth knowing', () => {
+    const summary = {
+      got: 'Notes export to PDF.',
+      worthKnowing: [{ n: 3, title: 'Made on the server', line: 'PDFs are made on the server; exporting needs it running.' }],
+      otherDecisions: [{ n: 4, title: 'Files are named after the note' }],
+      leftUndone: ['Exporting several notes at once.'],
+    }
+    const { onOpenFeature } = setup([merge(1, { summary })])
+    expect(screen.getByRole('img', { name: '1 decision worth knowing' })).toBeTruthy()
+    expect(screen.queryByText('Notes export to PDF.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Feature 1/ }))
+    expect(screen.getByText('Notes export to PDF.')).toBeTruthy()
+    // The decisions and what was left undone stay on the summary itself.
+    expect(screen.queryByText(/PDFs are made on the server/)).toBeNull()
+    expect(screen.queryByText(/several notes/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '1 decision worth knowing' }))
     expect(onOpenFeature).toHaveBeenCalledWith(expect.objectContaining({ featureId: 'feat_1' }))
   })
 
   it('links a pull request instead of an undo command', () => {
     setup([merge(1, { sha: null, pullRequest: { number: 42, url: 'https://github.com/x/y/pull/42' } })])
     fireEvent.click(screen.getByRole('button', { name: /Feature 1/ }))
-    expect(screen.getByRole('link', { name: /Pull request #42 on GitHub/ }).getAttribute('href')).toBe('https://github.com/x/y/pull/42')
+    expect(screen.getByRole('link', { name: /Pull request #42/ }).getAttribute('href')).toBe('https://github.com/x/y/pull/42')
     expect(screen.queryByText(/git revert/)).toBeNull()
   })
 

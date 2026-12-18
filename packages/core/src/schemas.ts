@@ -3,6 +3,7 @@ import { AgentRuntime, EffortLevel, ModelEntry, ModelNotes, ModelRows } from './
 import { ReviewGateRun } from './review-gates'
 import { EPIC_COLORS, EPIC_ICON_IDS } from './epic-look'
 import { DEFAULT_INVOLVEMENT, InvolvementSchema } from './involvement'
+import { FeatureSummarySchema } from './feature-summary'
 
 /**
  * Wire types for tRPC and MCP. Every schema here is the single source of
@@ -631,6 +632,12 @@ export const ReadyDeclaration = z.object({
   runId: z.string().nullable(),
   scenario: z.string(),
   scenarios: z.array(ReadyScenario).nullable().optional(),
+  /**
+   * The finished feature's one summary, composed from the ready call and the
+   * branch's brief (a-finished-feature-tells-you-what-matters-in-one-summary
+   * decision 5); null on a declaration made before the summary.
+   */
+  summary: FeatureSummarySchema.nullable().optional(),
   createdAt: z.number(),
 })
 export type ReadyDeclaration = z.infer<typeof ReadyDeclaration>

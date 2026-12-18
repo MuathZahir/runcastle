@@ -1,10 +1,12 @@
 /**
  * Scenario: a feature declared ready with scenarios handed to the human
- * (ready-hands-you-what-to-test). Its lead's chat ends with the review package,
- * posted again by the ready call: each handed scenario with its line on what to
- * check and a "Drive this" button, a scenario the review ran but the lead did
- * not hand over, and the warning that a commit came after the pictures. The
- * review's own handback card earlier in the chat has shrunk to one line.
+ * (ready-hands-you-what-to-test). Its lead's chat ends with the finished
+ * feature's summary, posted by the ready call: what the human got, the one
+ * decision worth knowing, two more folded away, what was left undone, and the
+ * review package under it: each handed scenario with its line on what to check
+ * and a "Drive this" button, a scenario the review ran but the lead did not hand
+ * over, and the warning that a commit came after the pictures. The review's own
+ * handback card earlier in the chat has shrunk to one line.
  *
  * Run by the project's scenario runner (`bun {file}`) inside a test drive of
  * runcastle. It seeds the DRIVEN instance and prints the feature's page as
@@ -62,6 +64,36 @@ console.log('ENTRY_URL=/')
 `
 }
 
+/** The feature's brief on its branch: the decisions the summary reads, one of the human's and three made without them. */
+function brief(title: string): string {
+  return `# ${title}
+
+With no notes, the page says so and points at the box.
+
+## Decisions
+
+### 1. The empty page points at the box
+**Decision:** With no notes, the page says so and points at the box to write one.
+**Why:** The human asked for it.
+
+### 2. The empty line is plain text, not a picture
+**Decision:** One line of text, no drawing.
+**Why:** Quick to read and nothing to load.
+**Decided without you.**
+**Worth knowing:** The empty page is one line of text, not a picture; it reads plainly but looks bare next to the rest of the app.
+
+### 3. The line sits where the list would be
+**Decision:** The empty line takes the list's place under the box.
+**Why:** The page keeps its shape.
+**Decided without you.**
+
+### 4. Scenarios seed through the app's own store
+**Decision:** Each notes scenario empties the table and adds notes through \`openNotes\`.
+**Why:** No second way into the data.
+**Decided without you.**
+`
+}
+
 const ACCOUNT =
   'Drive review: the empty list and a long list both read well · 1 observation\n\n' +
   'With no notes the page says so and points at the box; twelve notes list newest first.'
@@ -98,6 +130,9 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
   const folder = worktreeDir(project.id, feature.slug)
   // The branch: the scenarios and the change (what the review saw), then one more commit after it.
   const reviewed = commitIn(folder, 'feat: the notes page says when there are none, with scenarios', (dir) => {
+    const docs = join(dir, 'docs', 'features', feature.slug)
+    mkdirSync(docs, { recursive: true })
+    writeFileSync(join(docs, 'brief.md'), brief(feature.title))
     for (const s of NOTES_SCENARIOS) {
       const path = join(dir, '.runcastle', 'scenarios', s.file)
       mkdirSync(join(path, '..'), { recursive: true })
@@ -191,7 +226,7 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
     display: { reviewPackage: { workerId: review.id, label: 'Review' } },
   })
 
-  // The lead's ready turn: its words, then the ready call, which posts the package again under them.
+  // The lead's ready turn: its words, then the ready call, which posts the summary with the package under them.
   appendThreadEvent(lead.id, { type: 'turn_started' })
   appendThreadEvent(lead.id, {
     type: 'agent_text',
@@ -208,6 +243,10 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
         { file: 'notes/no-notes-yet.ts', check: 'The page says there are no notes yet and points at the box.' },
         { file: 'notes/a-long-list.ts', check: 'Twelve notes list newest first, and the empty line is gone.' },
       ],
+      summary: {
+        got: 'With no notes, the page now says so and points at the box to write the first one.',
+        leftUndone: ['The empty page has no picture; a drawing was left for a later feature.'],
+      },
     },
     lead.id,
   )

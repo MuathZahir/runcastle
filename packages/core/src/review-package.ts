@@ -1,4 +1,5 @@
 import type { DriveCallResult, FilledHttpRequest, ReviewFinding, ScenarioFailure } from './schemas'
+import type { FeatureSummary } from './feature-summary'
 import { reviewShotUrl } from './routes'
 
 /**
@@ -88,6 +89,13 @@ export interface ReviewPackage {
    * number and title. Absent on a package from before the setting.
    */
   decidedWithoutYou?: DecidedWithoutYou[]
+  /**
+   * The feature's one summary from its newest ready call
+   * (a-finished-feature-tells-you-what-matters-in-one-summary decision 9): the
+   * page opens with it. Absent before the feature was declared ready, and on
+   * features from before the summary.
+   */
+  summary?: FeatureSummary
 }
 
 /** One decision the lead made without the human, as `decisions.md` numbers and names it. */
