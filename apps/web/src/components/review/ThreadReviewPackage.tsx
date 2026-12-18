@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import type { FeatureSummary } from '@runcastle/core'
 import { ThreadCardsContext } from '../design/ThreadCards'
 import { FeatureLinksContext } from '../chat/thread/FeatureCardItems'
 import { ReviewPackageItem } from './ReviewPackageItem'
@@ -17,8 +18,18 @@ export function usePackageDrive(featureId: string | undefined): ((file: string) 
   return undefined
 }
 
-/** A review package in a thread, with its "Drive this" wired; `older` when the same package was posted again below. */
-export function ThreadReviewPackage({ ticketId, featureId, older }: { ticketId: string; featureId?: string; older?: boolean }) {
+/** A review package in a thread, with its "Drive this" wired; `older` when the same package was posted again below; under a `summary` when it closes a finished feature. */
+export function ThreadReviewPackage({
+  ticketId,
+  featureId,
+  older,
+  summary,
+}: {
+  ticketId: string
+  featureId?: string
+  older?: boolean
+  summary?: FeatureSummary
+}) {
   const onDrive = usePackageDrive(featureId)
-  return <ReviewPackageItem ticketId={ticketId} older={older} onDrive={onDrive} />
+  return <ReviewPackageItem ticketId={ticketId} older={older} onDrive={onDrive} {...(summary ? { summary } : {})} />
 }

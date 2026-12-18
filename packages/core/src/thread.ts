@@ -5,6 +5,7 @@ import type { Busy } from './busy'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
 import type { PullRequestView } from './pull-request'
+import type { FeatureSummary } from './feature-summary'
 
 /**
  * Threads (chat-as-web-components; ADR-0015). Every agent conversation is a
@@ -832,6 +833,8 @@ export type ThreadItem =
   /** A review pass's package: one attachment that opens everything the pass left. */
   /** `older`: the same package was posted again further down, so this copy is one line. */
   | { kind: 'review_package'; id: string; ticketId: string; featureId?: string; older?: boolean }
+  /** A finished feature's one summary, posted from the lead's ready call: its last word in the chat. */
+  | { kind: 'feature_summary'; id: string; summary: FeatureSummary; ticketId?: string; featureId?: string }
   /**
    * The plan, shown as a card; `older` when a later plan card of the same feature follows it
    * (it still opens the current plan). `featureId`: the feature, when an orchestrator chat showed it.
