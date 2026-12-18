@@ -49,3 +49,17 @@ Involve me in: Result only
 The one function that reads the marked decisions out of a feature file (`packages/core/src/involvement.ts`) leaves replaced ones out, so every place that lists them follows. It reads the `Supersedes:` line the lead's guidance already asks for, plus headings ending "(replaces N)" or "(replaced by N)", as one merged feature wrote them. Summaries already saved at earlier merges are not recomputed.
 
 The whole worker line goes, including "the one fact it rests on".
+
+## Review summary
+
+- Shipped: 2026-12-18
+- 5 commits · 6 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **"Supersedes: 1, and 2" or "1 & 2" hides nothing, so a replaced decision still shows** (observation, low) — open
+- **No scenario reaches a self-merged feature with a replaced decision (catch-up line, epic merge news)** (observation, low) — open
+- **The lead guidance also lost "never in a batch at the end", which nobody asked for** (observation, low) — open
+- **Two tests failed in the full test run, and both passed when rerun alone** (defect, low) — accepted, not fixed: Timing failures on a loaded machine, in areas this feature does not touch; both files passed when rerun alone.
