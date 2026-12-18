@@ -13,7 +13,7 @@ already has `decisions.md` or `spec.md` keeps writing those to the end.
 Only decisions that change what the human gets, or that they might overturn;
 what an engineer settles while building goes to the build notes, unless
 worth knowing (`./involvement.md`). A decision the brief records under
-`## Decided with the human` is already theirs: copy it in with no mark. Append each the moment it settles:
+`## Decided with the human` is already theirs: copy it in with no mark. Add each as it settles, never in a batch:
 
 ```markdown
 ### <n>. <short title>
