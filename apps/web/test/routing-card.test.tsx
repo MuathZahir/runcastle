@@ -70,6 +70,7 @@ function server(events: ThreadEvent[], route: (input: unknown) => unknown = () =
     'thread.events': ({ after }: { after?: number }) => ({ events: events.filter((e) => after === undefined || e.i > after) }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.route': route,
+    'thread.stop': () => ({ ok: true }),
     'project.newWorkBranch': () => branch,
   })
 }
@@ -336,6 +337,15 @@ describe('a card that starts by itself (a-one-piece-routing-starts-without-a-cli
     await api.queryClient.invalidateQueries()
     expect(onRouted).toHaveBeenCalledTimes(1)
     expect(api.inputs('thread.route')).toHaveLength(0)
+  })
+
+  it('can be called off with Stop while the agent finishes, and says it starts by itself', async () => {
+    const { api } = mount(autoLog())
+    await card()
+    expect(screen.getByText('Starts by itself when the agent finishes')).toBeTruthy()
+    expect(screen.queryByText('Nothing moves until you accept')).toBeNull()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(api.inputs('thread.stop')).toEqual([{ threadId: 'th_new' }]))
   })
 
   it('moves nobody when a chat it already started is opened again', async () => {

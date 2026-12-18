@@ -239,6 +239,7 @@ export function ThreadColumn({
       epics={routing!.epics}
       onRouted={routing!.onRouted}
       starting={!!card.auto}
+      {...(view.routing?.auto && view.state === 'working' ? { onStop: t.stop } : {})}
       onHold={(c) => setHeld(c ? { threadId: threadId!, card: c } : null)}
       onSay={(words) => {
         writeDraft(t.draftAt, words, true)
@@ -388,7 +389,11 @@ export function ThreadColumn({
               {children && <div className="mb-0.5 empty:hidden">{children}</div>}
               {!docked && !closed && !sheetShown && composerStrip}
               {footer}
-              {card && !ask && <span className="px-4 text-xs text-text-tertiary">Nothing moves until you accept</span>}
+              {card && !ask && (
+                <span className="px-4 text-xs text-text-tertiary">
+                  {card.auto ? 'Starts by itself when the agent finishes' : 'Nothing moves until you accept'}
+                </span>
+              )}
               {!docked && !sheetShown && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
           }
@@ -410,6 +415,7 @@ function RoutingDock({
   epics,
   onRouted,
   starting,
+  onStop,
   onHold,
   onSay,
 }: {
@@ -420,6 +426,8 @@ function RoutingDock({
   onRouted: (result: RouteResult) => void | Promise<void>
   /** It starts by itself: no Accept to click. */
   starting: boolean
+  /** Stop the agent's turn, so the card waits for a click instead. */
+  onStop?: () => void
   /** Keep this card docked while its accept is in flight (`null`: let go). */
   onHold: (card: RoutingCardView | null) => void
   onSay: (words: string) => void
@@ -450,6 +458,7 @@ function RoutingDock({
       epics={epics}
       routing={route.isPending}
       starting={starting}
+      {...(onStop ? { onStop } : {})}
       {...(branchQ.data ? { branch: branchQ.data } : {})}
       onRoute={(homes: Record<string, RouteHome>, branch?: string) => {
         if (inFlight.current) return

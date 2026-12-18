@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { RouteHome, RoutePiece } from '@runcastle/core'
 import { BARE_BUTTON, BranchMenu, Button, cx, IconButton } from '../../../ui'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger } from '../../../ui/select'
-import { IconCheck, IconChevronRight, IconPlus, IconSparkle, IconUndo, IconX } from '../../../icons'
+import { IconCheck, IconChevronRight, IconPlus, IconSparkle, IconStop, IconUndo, IconX } from '../../../icons'
 import type { EpicColor, EpicIconId } from '../../../lib/epic-look'
 import { isMacLike } from '../../../lib/platform'
 import { Markdown } from '../../Markdown'
@@ -278,6 +278,7 @@ export function RoutingCard({
   epics,
   routing = false,
   starting = false,
+  onStop,
   branch,
   onRoute,
   onSay,
@@ -294,6 +295,8 @@ export function RoutingCard({
    * nothing on it can be changed, and Accept reads "Starting…".
    */
   starting?: boolean
+  /** Call a card that starts by itself off before it starts: stops the agent's turn, and the ordinary card comes back. */
+  onStop?: () => void
   /** The branch new work starts from; the line shows only when a row starts new work. */
   branch?: RouteBranch
   /** Accept: the homes the human changed, by piece id, and the branch new work starts from. */
@@ -366,6 +369,11 @@ export function RoutingCard({
           className="h-7 min-w-56 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
         />
         <div className="ml-auto flex min-w-0 items-center gap-3">
+          {starting && onStop && (
+            <Button variant="secondary" size="sm" icon={<IconStop />} onClick={onStop}>
+              Stop
+            </Button>
+          )}
           {branchLine && !starting && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
           <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing || starting} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
             {starting ? 'Starting…' : routeLabel(pieces, homes)}
