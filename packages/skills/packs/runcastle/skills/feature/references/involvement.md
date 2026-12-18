@@ -22,8 +22,18 @@ git that cannot be undone, and for anything the brief names as theirs.
 ## Decisions made without them
 
 Record each one under `## Decisions` (`./feature-file.md`) with the line
-`**Decided without you.**` under **Why:**, like the other marks. The review
-package lists them; they overturn one by telling you.
+`**Decided without you.**` under **Why:**, like the other marks. They overturn
+one by telling you.
+
+One is **worth knowing** when it changes how the app behaves for its users, is
+expensive to change later, or departs from the normal way of doing the thing.
+Mark it with `**Worth knowing:** <what it chose, what it turned down, what that
+costs you>` in one plain line. A build choice that meets this is recorded under
+`## Decisions` too, not only in the build notes.
+
+The finished feature's summary, which your ready call carries, shows each
+worth-knowing line in full and folds the rest of yours away by title; the
+human's own decisions stay out of it.
 
 ## When the level changes mid-feature
 
@@ -32,5 +42,5 @@ package lists them; they overturn one by telling you.
   it, and carry on. A wait on something the level still asks (a design's yes,
   money, accounts) stays.
 - It became `nothing` while you wait as Ready to test: call `declare_ready`
-  again with the same scenarios and `checksPassed`, and it merges.
+  again with the same scenarios, summary and `checksPassed`, and it merges.
 - It went up: ask from then on.
