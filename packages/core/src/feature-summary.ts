@@ -1,3 +1,4 @@
+import * as z from 'zod'
 import type { DecidedWithoutYou } from './review-package'
 
 /**
@@ -26,3 +27,11 @@ export interface FeatureSummary {
   /** What the feature left undone, one item each; empty when nothing was. */
   leftUndone: string[]
 }
+
+/** A {@link FeatureSummary} as a log or a stored row carries it. */
+export const FeatureSummarySchema: z.ZodType<FeatureSummary> = z.object({
+  got: z.string(),
+  worthKnowing: z.array(z.object({ n: z.number(), title: z.string(), line: z.string() })),
+  otherDecisions: z.array(z.object({ n: z.number(), title: z.string() })),
+  leftUndone: z.array(z.string()),
+})
