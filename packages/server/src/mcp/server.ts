@@ -3599,10 +3599,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Declare the feature ready for the human',
         description:
           'Mark the feature ready: it waits on the human. Start test drive opens the first of `scenarios` (committed ' +
-          'files). `summary` is the finished feature\'s one summary: runcastle adds your decisions marked "Decided without ' +
-          'you" from the brief (each `**Worth knowing:**` line in full, the rest by title) and posts it as your last word, ' +
-          'with the review package. Write nothing after it that repeats it. At "Involve me in: Nothing" runcastle merges ' +
-          'instead when `checksPassed` and no defect is open (`autoMerge` says). Refused while a worker has work not landed.',
+          'files). Runcastle posts `summary`, with your decisions from the brief, as your last word; repeat none of it ' +
+          'after. At "Involve me in: Nothing" it merges instead when `checksPassed` and no defect is open (`autoMerge` ' +
+          'says). Refused while a worker has work not landed.',
         inputSchema: {
           scenarios: z
             .array(

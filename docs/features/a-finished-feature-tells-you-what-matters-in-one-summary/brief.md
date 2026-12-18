@@ -63,6 +63,7 @@ Check first: 5, 7, 6, 11
 **Decision:** The lead hands "what you got" and "left undone" to runcastle when it declares the feature ready. Runcastle adds the decisions from the brief file and posts the summary in the chat as a card in the lead's name, the last thing it says; the lead writes nothing after it that repeats it. The same card component draws it on the review page and in the catch-up.
 **Why:** One source of text and one component, so the three places can never differ and the decisions fold the same way everywhere. Chosen over the lead typing it as a normal chat message that runcastle copies, which can drift and cannot fold.
 **Decided without you.**
+**Worth knowing:** Runcastle posts the summary as a card from the ready call, not as the lead's own message, so every lead must now say what you got when it marks a feature ready.
 
 ### 6. A decision is marked "worth knowing" with one line in the brief file
 **Decision:** Under a decision in `## Decisions`, the lead adds `**Worth knowing:** <what it chose, what it turned down, what that costs you>`. The screens show that line for each marked decision. Every other decision the lead made without the human folds away under "N more decisions", by title.
@@ -73,6 +74,7 @@ Check first: 5, 7, 6, 11
 **Decision:** A choice about how something is built goes under `## Decisions`, marked worth knowing, whenever it meets the bar in decision 2, even though the lead may make it freely. Today such choices go to the build notes, where the human never looks.
 **Why:** The human's own example, a chat that starts a new session for every message, was a build choice; under today's rules it would never reach the summary. Chosen over keeping the summary to decisions about what the human gets.
 **Decided without you.**
+**Worth knowing:** Big build choices now go under Decisions too, not only the build notes, so briefs get a few more entries in exchange for none slipping past you.
 
 ### 8. The human's own decisions stay out of the summary
 **Decision:** The summary lists only decisions the lead made without the human. Ones the human made are already theirs and stay in the brief file.
