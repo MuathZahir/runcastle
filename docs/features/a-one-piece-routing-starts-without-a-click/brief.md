@@ -80,4 +80,6 @@ The agent still calls `propose_routing`; nothing about how it routes changes. At
 
 The web shows a marked card as busy ("Starting…") while the turn runs, and when an auto routing it saw open finishes, it lands the human where the click would have. Only a card seen open in that screen lands, so reopening an old New chat by "Where this started" never moves anyone.
 
+The orchestrator skill is unchanged: it sits at its size budget, and `propose_routing`'s own reply tells the agent the card starts by itself.
+
 Tests sit at the routing service (which cards qualify, the turn-end accept, the fall-back) and the card's component test (busy state, landing once).
