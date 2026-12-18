@@ -1,3 +1,4 @@
+import type { FeatureSummary } from './feature-summary'
 import type { DecidedWithoutYou } from './review-package'
 
 /**
@@ -23,6 +24,8 @@ export interface CatchUpMerge {
   pullRequest?: { number: number; url: string }
   /** The decisions its lead made without the human, as merged. */
   decidedWithoutYou: DecidedWithoutYou[]
+  /** Its one summary, as merged (decision 11); absent on a feature from before the summary. */
+  summary?: FeatureSummary
 }
 
 /** The undo command for a merge runcastle made: the merge commit reverted against its first parent. */

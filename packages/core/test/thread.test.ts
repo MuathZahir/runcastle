@@ -178,6 +178,45 @@ describe('foldThread: a review package posted again', () => {
   })
 })
 
+describe('foldThread: a finished feature’s summary', () => {
+  const running: ThreadEventBody[] = [prompt('p1'), { type: 'process', state: 'running' }, { type: 'turn_started' }]
+  const ready: ThreadEventBody = { type: 'tool', call: { id: 'c9', kind: 'other', title: 'mcp__runcastle__declare_ready', status: 'completed' } }
+  const say = (messageId: string, text: string): ThreadEventBody => ({ type: 'agent_text', messageId, text })
+  const end: ThreadEventBody = { type: 'turn_ended', reason: 'end_turn' }
+  const pack = (ticketId: string): ThreadEventBody => ({ type: 'review_package', ticketId, featureId: 'f1' })
+  const summary = { got: 'Notes sync.', worthKnowing: [{ n: 2, title: 'Kept 30 days', line: 'Keeps them 30 days.' }], otherDecisions: [], leftUndone: [] }
+  const summarized = (ticketId?: string): ThreadEventBody => ({ type: 'feature_summary', summary, featureId: 'f1', ...(ticketId ? { ticketId } : {}) })
+  const notice: ThreadEventBody = { type: 'notice', text: 'Runcastle merged this into main.' }
+
+  it('is the lead’s last word, and hides the package posted just before it for the same pass', () => {
+    const v = foldThread(log(...running, say('m1', 'Ready.'), ready, pack('r1'), summarized('r1'), say('m2', 'Done.'), end))
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'feature_summary'])
+    expect(v.items[2]).toMatchObject({ kind: 'feature_summary', summary, ticketId: 'r1', featureId: 'f1' })
+  })
+
+  it('shrinks an earlier turn’s package of the same pass and keeps another pass’s', () => {
+    const v = foldThread(log(...running, pack('r1'), pack('r0'), say('m1', 'Reviewed.'), end, prompt('p2'), { type: 'turn_started' }, ready, pack('r1'), summarized('r1'), end))
+    expect(v.items.flatMap((x) => (x.kind === 'review_package' ? [[x.ticketId, !!x.older]] : []))).toEqual([
+      ['r1', true],
+      ['r0', false],
+    ])
+    expect(kinds(v.items).at(-1)).toBe('feature_summary')
+  })
+
+  it('stands alone when no review ran', () => {
+    const v = foldThread(log(...running, say('m1', 'Ready.'), ready, summarized(), end))
+    expect(kinds(v.items)).toEqual(['user', 'agent', 'feature_summary'])
+    expect(v.items[2]).not.toHaveProperty('ticketId')
+  })
+
+  it('comes before runcastle’s merge line, in the turn and out of it', () => {
+    const inTurn = foldThread(log(...running, say('m1', 'Ready.'), ready, summarized('r1'), notice, end))
+    expect(kinds(inTurn.items)).toEqual(['user', 'agent', 'feature_summary', 'notice'])
+    const after = foldThread(log(...running, say('m1', 'Ready.'), end, summarized('r1'), notice))
+    expect(kinds(after.items)).toEqual(['user', 'agent', 'feature_summary', 'notice'])
+  })
+})
+
 describe('foldThread: shown files', () => {
   const file = (id: string): ShownFile => ({ id, src: `/f/${id}.png`, name: `${id}.png`, path: `${id}.png`, size: 1, as: 'image' })
   const shown = (id: string): ThreadEventBody => ({ type: 'file_shown', file: file(id) })

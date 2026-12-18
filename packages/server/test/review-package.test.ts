@@ -1,3 +1,4 @@
+import { readyDeclarations } from '../src/db/schema'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -173,6 +174,19 @@ describe('review package', () => {
 
     it('lists nothing decided without the human when the branch has no decisions.md', async () => {
       expect((await reviewPackage(ctx, ticketPass(ctx, pass), feature, project.repoPath)).decidedWithoutYou).toEqual([])
+    })
+
+    it('carries the newest ready declaration’s summary, and none before a ready with one', async () => {
+      expect((await reviewPackage(ctx, ticketPass(ctx, pass), feature, project.repoPath)).summary).toBeUndefined()
+      const older = { got: 'Older.', worthKnowing: [], otherDecisions: [], leftUndone: [] }
+      const newer = { got: 'Notes export.', worthKnowing: [], otherDecisions: [{ n: 2, title: 'Blue buttons' }], leftUndone: ['No tables.'] }
+      const declare = (id: string, summary: typeof older | null, createdAt: number) =>
+        ctx.db.insert(readyDeclarations).values({ id, featureId: feature.id, runId: null, scenario: '', scenarios: [], summary, createdAt }).run()
+      declare('ready_a', older, 1)
+      declare('ready_b', newer, 2)
+      expect((await reviewPackage(ctx, ticketPass(ctx, pass), feature, project.repoPath)).summary).toEqual(newer)
+      declare('ready_c', null, 3)
+      expect((await reviewPackage(ctx, ticketPass(ctx, pass), feature, project.repoPath)).summary).toBeUndefined()
     })
   })
 

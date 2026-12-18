@@ -5,6 +5,7 @@ import type { Busy } from './busy'
 import type { EpicColor, EpicIconId } from './epic-look'
 import type { Need } from './feature-need'
 import type { PullRequestView } from './pull-request'
+import { type FeatureSummary, FeatureSummarySchema } from './feature-summary'
 
 /**
  * Threads (chat-as-web-components; ADR-0015). Every agent conversation is a
@@ -698,6 +699,18 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
    * decision 17: which feature a chat asks about). Absent in logs written before.
    */
   z.object({ type: z.literal('review_package'), ticketId: z.string(), featureId: z.string().optional() }),
+  /**
+   * A finished feature's one summary, posted by runcastle from the lead's ready
+   * call (a-finished-feature-tells-you-what-matters-in-one-summary decision 5):
+   * the lead's last word. `ticketId`: the feature's newest review pass, whose
+   * package the card draws as its lower half; absent when no review ran.
+   */
+  z.object({
+    type: z.literal('feature_summary'),
+    summary: FeatureSummarySchema,
+    ticketId: z.string().optional(),
+    featureId: z.string().optional(),
+  }),
   /** The agent showed the feature's plan (`show_plan`): a plan card. */
   z.object({ type: z.literal('plan_shown'), featureId: z.string().optional() }),
   /** The agent showed one recorded design (`show_design`): a design card, which reads the record by id. */
@@ -832,6 +845,8 @@ export type ThreadItem =
   /** A review pass's package: one attachment that opens everything the pass left. */
   /** `older`: the same package was posted again further down, so this copy is one line. */
   | { kind: 'review_package'; id: string; ticketId: string; featureId?: string; older?: boolean }
+  /** A finished feature's one summary, posted from the lead's ready call: its last word in the chat. */
+  | { kind: 'feature_summary'; id: string; summary: FeatureSummary; ticketId?: string; featureId?: string }
   /**
    * The plan, shown as a card; `older` when a later plan card of the same feature follows it
    * (it still opens the current plan). `featureId`: the feature, when an orchestrator chat showed it.
@@ -1314,6 +1329,13 @@ interface Turn {
    * (ready-hands-you-what-to-test decision 6).
    */
   packages?: Extract<ThreadItem, { kind: 'review_package' }>[]
+  /**
+   * The finished feature's summary this part posted: laid out after its
+   * packages, the lead's last word (decision 5). What is shown after it in the
+   * part (runcastle's merge line) follows it, in `afterSummary`.
+   */
+  summary?: Extract<ThreadItem, { kind: 'feature_summary' }>
+  afterSummary?: ThreadItem[]
 }
 
 const BLANK_CALL: Omit<ToolCall, 'id'> = { kind: 'other', title: '', status: 'pending' }
@@ -1382,15 +1404,33 @@ export function lastAnsweredModel(log: readonly ThreadEvent[]): Extract<ThreadEv
  * for the same design follows (decision 19), and every review package the same
  * pass's package follows further down, whether it came as a package item or a
  * Review worker's handback (ready-hands-you-what-to-test decision 6): walked
- * newest first, so the newest card for each stays unmarked.
+ * newest first, so the newest card for each stays unmarked. A finished
+ * feature's summary counts as its pass's newest package, and hides the copy
+ * posted just before it (no words between): the summary card draws that
+ * package as its lower half (a-finished-feature-tells-you-what-matters-in-one-summary).
  */
 function markOlderCards(items: ThreadItem[]): void {
   // Per feature: an orchestrator chat can show several features' plans.
   const plansSeen = new Set<string>()
   const designsSeen = new Set<string>()
   const packagesSeen = new Set<string>()
+  /** Passes a summary closes, whose package posted just before it (no words between) is hidden: the card draws it. */
+  const drawnBySummary = new Set<string>()
   for (let n = items.length - 1; n >= 0; n--) {
     const item = items[n]
+    if (item.kind === 'feature_summary') {
+      if (item.ticketId) {
+        drawnBySummary.add(item.ticketId)
+        packagesSeen.add(item.ticketId)
+      }
+      continue
+    }
+    if (item.kind === 'agent' || item.kind === 'user') drawnBySummary.clear()
+    if (item.kind === 'review_package' && drawnBySummary.has(item.ticketId)) {
+      drawnBySummary.delete(item.ticketId)
+      items.splice(n, 1)
+      continue
+    }
     const pass = item.kind === 'review_package' ? item.ticketId : item.kind === 'user' && item.display && 'reviewPackage' in item.display ? item.display.reviewPackage.workerId : undefined
     if (pass !== undefined && (item.kind === 'review_package' || item.kind === 'user')) {
       if (packagesSeen.has(pass)) item.older = true
@@ -1701,6 +1741,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
     if (t.workers) out.push(t.workers)
     // A package closes it after that: the lead's words lead up to it, whenever in the turn it was posted.
     if (t.packages) out.push(...t.packages)
+    // The finished feature's summary closes it last; what was shown after it stays after it.
+    if (t.summary) out.push(t.summary, ...(t.afterSummary ?? []))
     items.splice(t.regionStart, items.length - t.regionStart, ...out)
   }
 
@@ -1709,6 +1751,11 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
     const open = turn as Turn | null
     if (!open) {
       items.push(item)
+      return
+    }
+    if (open.summary) {
+      open.afterSummary = [...(open.afterSummary ?? []), item]
+      render(true)
       return
     }
     open.segments.push({ kind: 'item', item, at })
@@ -1807,6 +1854,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
     turn.regionStart = -1
     turn.workers = undefined
     turn.packages = undefined
+    turn.summary = undefined
+    turn.afterSummary = undefined
   }
 
   /** A call first seen: under its subagent, else in the turn's run of tool calls. */
@@ -2124,6 +2173,25 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         const open = turn as Turn | null
         if (open) {
           open.packages = [...(open.packages ?? []), item]
+          render(true)
+        } else {
+          sync()
+          items.push(item)
+        }
+        break
+      }
+      case 'feature_summary': {
+        const item: Extract<ThreadItem, { kind: 'feature_summary' }> = {
+          kind: 'feature_summary',
+          id: `feature_summary:${e.i}`,
+          summary: e.summary,
+          ...(e.ticketId ? { ticketId: e.ticketId } : {}),
+          ...(e.featureId ? { featureId: e.featureId } : {}),
+        }
+        const open = turn as Turn | null
+        if (open) {
+          open.summary = item
+          open.afterSummary = undefined
           render(true)
         } else {
           sync()

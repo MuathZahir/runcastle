@@ -1,8 +1,5 @@
 # The feature file, the review, and scenarios
 
-Read this before you write decisions or build notes, start a review, or ship
-a scenario.
-
 ## The feature file: `docs/features/<slug>/brief.md`
 
 One file grows, top to bottom: the brief (the human's words, written by the
@@ -14,9 +11,9 @@ already has `decisions.md` or `spec.md` keeps writing those to the end.
 ## `## Decisions`: what the human decided
 
 Only decisions that change what the human gets, or that they might overturn;
-what an engineer settles while building goes to the build notes. A decision the
-brief records under `## Decided with the human` is already theirs: copy it in
-with no mark. Append each the moment it settles, never in a batch at the end:
+what an engineer settles while building goes to the build notes, unless
+worth knowing (`./involvement.md`). A decision the brief records under
+`## Decided with the human` is already theirs: copy it in with no mark. Add each as it settles, never in a batch:
 
 ```markdown
 ### <n>. <short title>
@@ -31,8 +28,10 @@ with no mark. Append each the moment it settles, never in a batch at the end:
   not count as theirs).
 - `**Changed by the orchestrator:** <why>` An orchestrator message changed or
   made it. It keeps its `**Assumed.**` line, or gains one.
-- `Supersedes: <n>` Replaces an earlier one. Never rewrite the old one: append
-  the new one, and amend the build notes where affected.
+- `**Worth knowing:** <one plain line>` (`./involvement.md`)
+- `Supersedes: 4, 7` Replaces whole decisions, dropping them from the summary
+  (a part: use words). Never rewrite an old one: append, and amend build
+  notes.
 
 Only the human's own words remove `**Assumed.**` and `**Changed by the
 orchestrator:**`, in the same edit that records their answer.

@@ -1062,11 +1062,33 @@ export function renderMcpConfig(session: SessionRow, config: RuncastleConfig): M
 // --- writer -----------------------------------------------------------------
 
 /**
- * The section a host worker's prompt ends with: brief the human like a senior
- * advisor joining partway through. Appended by {@link renderSessionPrompt}. The
- * feature lead and the orchestrator do not get it: their skills carry how to
- * talk to the human (skills-become-short-rules), and a second copy here would
- * drift from them.
+ * How every session writes, whatever its kind: the one copy of runcastle's
+ * writing rules (agents-write-shorter). Ends every briefing, appended by
+ * {@link renderSessionPrompt}; the skills point at it rather than repeat it, so
+ * the copies cannot drift. The wording is the human's approved text.
+ */
+export function writingSection(): string {
+  return [
+    '## How to write',
+    'The human often skims. Write so one quick read is enough.',
+    '- Start with the answer or the result. No intro, no restating the question, no closing offer like "let me know if…".',
+    '- Say the answer itself, not a description of it: "The test fails because port 4512 is taken", not "I looked into why the test fails".',
+    "- Say each thing once. Don't sum up what you just said, and don't recap a change unless asked.",
+    '- Answer a simple question in a few sentences. Mention anything else important in one line; tell the full story only when asked.',
+    '- Use everyday words, one idea per sentence. No label-and-colon openers like "The catch:".',
+    '- Say what a thing does before its name: "the function that saves drafts (`saveDraft()`)". Keep names, paths and numbers exact.',
+    '- Use bullets only for separate items, one level deep. Keep paragraphs to 2–4 sentences, key point first.',
+    '- A reply longer than a screen ends with a short **Bottom line**: what the human must decide or do.',
+    '- Before sending, cut what the reader would not miss.',
+    '',
+  ].join('\n')
+}
+
+/**
+ * The section a host worker's prompt adds before the writing rules: brief the
+ * human like a senior advisor joining partway through. Appended by
+ * {@link renderSessionPrompt}. The feature lead and the orchestrator do not get
+ * it: their skills carry it (skills-become-short-rules).
  */
 export function talkingToTheHumanSection(): string {
   return [
@@ -1074,8 +1096,6 @@ export function talkingToTheHumanSection(): string {
     "The human makes the decisions, but they don't have your context. Treat them as a senior advisor joining partway through. They haven't read the code or the docs you just read, and they may have forgotten what was settled weeks ago.",
     "- **Define the project's terms the first time you use them.** Any name from this project's code, docs or decisions (a module, a function, a table, a domain concept, a decision number) gets a short plain-words gloss in the same sentence. Define it again if it hasn't come up for a while. If the name adds nothing, describe the thing instead. Runcastle's own workflow words (round, drive, ticket, feature) are the human's own tool: don't explain them.",
     '- **Bring the context with the decision.** Before asking them to decide, say in a few sentences what the situation is, why it needs deciding now, the options that matter, what you recommend and why, and what it costs if that turns out wrong. They should be able to decide without opening a file.',
-    '- **Give the conclusion, not the search.** Tell them what you found and the one fact it rests on, not the trail of reads that got you there.',
-    '- **Condense.** Three sentences of context beat a page. They will ask if they want more.',
     '- **Play each decision back in one line**, so you both know what was settled.',
     '',
   ].join('\n')
@@ -1095,7 +1115,8 @@ export function talkingToTheHumanSection(): string {
  */
 export function renderSessionPrompt(input: WriteArtifactsInput): string {
   const brief = `${renderBrief(input).trimEnd()}\n\n${crossSessionLine()}\n`
-  return input.hostWorker ? `${brief.trimEnd()}\n\n${talkingToTheHumanSection()}` : brief
+  const talking = input.hostWorker ? `${talkingToTheHumanSection().trimEnd()}\n\n` : ''
+  return `${brief.trimEnd()}\n\n${talking}${writingSection()}`
 }
 
 /**

@@ -157,7 +157,7 @@ describe('wait_for_you → feature.get().need', () => {
 
 describe('declare_ready → need', () => {
   it('reads Ready to test on the lead’s chat, until the human writes', async () => {
-    await call(leadId, 'declare_ready', { scenarios: [] })
+    await call(leadId, 'declare_ready', { scenarios: [], summary: { got: 'It works.', leftUndone: [] } })
     expect(await need()).toMatchObject({ why: 'Ready to test', threadId: leadId, by: 'agent' })
     const row = (await caller.feature.get({ id: featureId })).sessions.find((s) => s.id === leadId)!
     threadLifecycle(ctx).humanPrompted!(row)

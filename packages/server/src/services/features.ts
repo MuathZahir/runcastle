@@ -2,6 +2,7 @@ import type {
   BlockRef,
   DependencyRef,
   Feature,
+  FeatureSummary,
   Need,
   FeatureStatus,
   EffortLevel,
@@ -54,6 +55,7 @@ import { epicBaseFor } from './epic-branch'
 import { mergeFeatureFlow } from './merge'
 import { openDefects } from './review-findings'
 import { finishedReviewPasses } from './review-package'
+import { composeSummary, decisionsDocAt, type ReadySummaryInput } from './feature-summary'
 import { listFeatureScenarios, SCENARIOS_DIR } from './scenarios'
 import { clearFeatureWaits, setWait, waitsByFeature } from './waits'
 import { refreshFeatureTokens } from './usage'
@@ -709,10 +711,15 @@ export function listReadyDeclarations(ctx: AppCtx, featureId: string): ReadyDecl
 /** What runcastle did with a ready declaration at "Involve me in: Nothing": merged it, or why not. */
 export type ReadyAutoMerge = { merged: true; base: string } | { merged: false; why: string }
 
-/** A ready call's input: the scenarios it hands the human, in order, and whether the lead's checks passed. */
+/**
+ * A ready call's input: the scenarios it hands the human, in order, whether the
+ * lead's checks passed, and its part of the finished feature's summary (what
+ * the human got, what was left undone).
+ */
 export interface DeclareReadyInput {
   scenarios: readonly ReadyScenario[]
   checksPassed?: boolean
+  summary: ReadySummaryInput
 }
 
 /**
@@ -725,9 +732,12 @@ export interface DeclareReadyInput {
  * opens, and an empty list means the opening page. Each file must be one the
  * branch's committed scenario listing holds. A declaration, never a gate.
  *
- * When it waits on the human and a review ran, runcastle posts the review
- * package again in the lead's chat, so the ready message ends with it
- * (decisions 6, 14).
+ * Runcastle composes the finished feature's one summary from the call's words
+ * and the decisions in the branch's brief, stores it on the declaration, and
+ * posts it in the lead's chat as its last word, with the newest review's
+ * package as the card's lower half when a review ran
+ * (a-finished-feature-tells-you-what-matters-in-one-summary decision 5; it
+ * takes the place of ready-hands-you-what-to-test's repost of the package).
  *
  * At "Involve me in: Nothing" (how-involved-am-i) nobody drives, so the
  * scenarios are ignored, and runcastle merges it instead, once the record is
@@ -753,6 +763,8 @@ export async function declareReady(
 
   const scenario = handed[0]?.name ?? ''
   const scenarios = handed.map(({ file, check }) => ({ file, check }))
+  const summary = composeSummary(input.summary, await decisionsDocAt(projectForFeature(ctx, feature).repoPath, feature.branch, feature.slug))
+  if (!summary.got) throw new InvalidInputError('say what the human got, in a line or two (summary.got)')
   const declaration = ctx.db
     .insert(readyDeclarations)
     .values({
@@ -761,6 +773,7 @@ export async function declareReady(
       runId: null,
       scenario,
       scenarios,
+      summary,
       createdAt: Date.now(),
     })
     .returning()
@@ -772,8 +785,11 @@ export async function declareReady(
   })
   if (human) {
     waitForTheHuman(ctx, feature, scenario, leadSessionId)
+    postSummary(ctx, feature, summary, leadSessionId)
     return { declaration }
   }
+  // Before the merge, so its line follows the summary in the chat.
+  postSummary(ctx, feature, summary, leadSessionId)
   const autoMerge = await mergeOnReady(ctx, feature, input.checksPassed === true)
   if (autoMerge.merged) return { declaration, autoMerge }
   waitForTheHuman(ctx, getFeatureRow(ctx, featureId), scenario, leadSessionId)
@@ -824,20 +840,29 @@ async function handedScenarios(
   })
 }
 
-/**
- * Today's "ready": the lead's chat waits on the human, and ends with the
- * feature's newest review package when a review ran (decisions 6, 14).
- */
+/** Today's "ready": the lead's chat waits on the human (needs-you decision 8), until they write in it. */
 function waitForTheHuman(ctx: AppCtx, feature: Feature, scenario: string, leadSessionId?: string): void {
-  // Needs you until the human writes in the lead's chat (needs-you decision 8).
+  const lead = leadSessionId ?? newestThread(ctx, { featureId: feature.id }, 'chat')?.id
+  if (lead) setWait(ctx, lead, readyToTestWhy(scenario), 'agent')
+}
+
+/**
+ * Post the finished feature's summary in the lead's chat, as its last word,
+ * with the newest review pass's package as the card's lower half when a review
+ * ran (ready-hands-you-what-to-test decisions 6, 14): the chat's fold hides a
+ * copy of that package posted just before it.
+ */
+function postSummary(ctx: AppCtx, feature: Feature, summary: FeatureSummary, leadSessionId?: string): void {
   const lead = leadSessionId ?? newestThread(ctx, { featureId: feature.id }, 'chat')?.id
   if (!lead) return
-  setWait(ctx, lead, readyToTestWhy(scenario), 'agent')
   const pass = finishedReviewPasses(ctx, feature.id)[0]
-  if (!pass) return
   seedFromTranscript(ctx, lead)
-  appendThreadEvent(lead, { type: 'review_package', ticketId: pass.id, featureId: feature.id })
-  emit(ctx, feature.id, { type: 'review.package_posted', message: 'review package posted again at ready', ticketId: pass.id })
+  appendThreadEvent(lead, { type: 'feature_summary', summary, featureId: feature.id, ...(pass ? { ticketId: pass.id } : {}) })
+  emit(ctx, feature.id, {
+    type: 'feature.summary_posted',
+    message: pass ? 'summary posted with the review package' : 'summary posted',
+    ...(pass ? { ticketId: pass.id } : {}),
+  })
 }
 
 /**

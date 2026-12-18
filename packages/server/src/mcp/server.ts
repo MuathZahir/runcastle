@@ -3598,10 +3598,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Declare the feature ready for the human',
         description:
-          'Mark the feature ready: it waits on the human, and the review package is posted again under your ' +
-          'message. Start test drive opens the first of `scenarios` (committed files). At "Involve me in: Nothing" ' +
-          'runcastle merges instead when `checksPassed` and no defect is open (`autoMerge` says). Refused while a ' +
-          'worker has work not landed.',
+          'Mark the feature ready: it waits on the human. Start test drive opens the first of `scenarios` (committed ' +
+          'files). Runcastle posts `summary`, with your decisions from the brief, as your last word; repeat none of it ' +
+          'after. At "Involve me in: Nothing" it merges instead when `checksPassed` and no defect is open (`autoMerge` ' +
+          'says). Refused while a worker has work not landed.',
         inputSchema: {
           scenarios: z
             .array(
@@ -3623,6 +3623,18 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
             .boolean()
             .optional()
             .describe('True only when your tests and checks passed on this commit. At "Nothing" there is no merge without it.'),
+          summary: z
+            .object({
+              got: z
+                .string()
+                .trim()
+                .min(1)
+                .describe('What the human got, in a line or two of plain words, e.g. "Deleted notes go to a trash you can restore from."'),
+              leftUndone: z
+                .array(z.string().trim().min(1))
+                .describe('What the feature left undone, one plain line each; [] when nothing was.'),
+            })
+            .describe('Your part of the finished feature\'s summary.'),
         },
       },
       async (args, extra) => {

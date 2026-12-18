@@ -30,6 +30,7 @@ import type {
 import type { ReviewGateRun } from './review-gates'
 import type { TokenBreakdown } from './usage'
 import type { EpicColor, EpicIconId } from './epic-look'
+import type { FeatureSummary } from './feature-summary'
 
 /**
  * Drizzle SQLite tables mirroring the zod schemas. JSON columns use
@@ -252,6 +253,8 @@ export const readyDeclarations = sqliteTable('ready_declarations', {
   scenario: text('scenario').notNull(),
   /** The scenarios handed over, in order (ready-hands-you-what-to-test decision 8); null on a declaration made before lists. */
   scenarios: text('scenarios', { mode: 'json' }).$type<ReadyScenario[]>(),
+  /** The finished feature's one summary (a-finished-feature-tells-you-what-matters-in-one-summary decision 5); null before it. */
+  summary: text('summary', { mode: 'json' }).$type<FeatureSummary>(),
   createdAt: integer('created_at').notNull(),
 })
 
