@@ -373,6 +373,8 @@ export function routingNeed(ctx: AppCtx, threadId: string): Need | null {
   const { view, events } = foldedLog(threadId)
   // A turn cut off with its process is over: the card waits all the same.
   if (!view.routing || (view.state === 'working' && agentHost(ctx).isRunning(threadId))) return null
+  // One that starts by itself asks nothing of the human (a-one-piece-routing-starts-without-a-click).
+  if (view.routing.auto) return null
   const routingId = view.routing.routingId
   const since = events.findLast((e) => e.type === 'routing_proposed' && e.routingId === routingId)?.at ?? 0
   return { why: ROUTING_NEED_WHY, since, threadId, by: 'agent' }

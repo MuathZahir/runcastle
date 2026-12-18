@@ -277,6 +277,7 @@ export function RoutingCard({
   notes,
   epics,
   routing = false,
+  starting = false,
   branch,
   onRoute,
   onSay,
@@ -288,6 +289,11 @@ export function RoutingCard({
   epics: readonly RouteEpic[]
   /** The accept is on its way. */
   routing?: boolean
+  /**
+   * It starts by itself once the agent's turn ends (a-one-piece-routing-starts-without-a-click):
+   * nothing on it can be changed, and Accept reads "Starting…".
+   */
+  starting?: boolean
   /** The branch new work starts from; the line shows only when a row starts new work. */
   branch?: RouteBranch
   /** Accept: the homes the human changed, by piece id, and the branch new work starts from. */
@@ -304,7 +310,7 @@ export function RoutingCard({
   // A card that starts new work with no branch chosen cannot be accepted.
   const owed = branchLine && !from
   const accept = () => {
-    if (routing || owed) return
+    if (routing || starting || owed) return
     if (from) onRoute(changedHomes(pieces, homes), from)
     else onRoute(changedHomes(pieces, homes))
   }
@@ -328,7 +334,7 @@ export function RoutingCard({
           <IconSparkle size={16} className="shrink-0 text-icon" />
           {n === 1 ? 'Here’s where I’d send it' : notes ? `Where each of your ${n} notes goes` : `Where each of the ${n} pieces goes`}
         </span>
-        <div className="flex max-h-[46vh] min-h-0 flex-col gap-1 overflow-y-auto">
+        <div inert={starting} className="flex max-h-[46vh] min-h-0 flex-col gap-1 overflow-y-auto">
           {pieces.map((p) => (
             <RouteRow
               key={p.id}
@@ -345,6 +351,7 @@ export function RoutingCard({
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-border py-3 pr-3 pl-4">
         <input
+          disabled={starting}
           value={words}
           aria-label="Tell the agent what to change"
           onChange={(e) => setWords(e.target.value)}
@@ -359,9 +366,9 @@ export function RoutingCard({
           className="h-7 min-w-56 flex-1 border-0 bg-transparent p-0 font-sans text-sm text-text outline-none placeholder:text-text-tertiary"
         />
         <div className="ml-auto flex min-w-0 items-center gap-3">
-          {branchLine && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
-          <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
-            {routeLabel(pieces, homes)}
+          {branchLine && !starting && <RouteBranchMenu branch={branch} value={from} onPick={setPicked} />}
+          <Button variant="primary" size="sm" icon={<IconCheck />} loading={routing || starting} disabled={owed} title={`${mac ? '⌘' : 'Ctrl'} Enter`} onClick={accept}>
+            {starting ? 'Starting…' : routeLabel(pieces, homes)}
           </Button>
         </div>
       </div>

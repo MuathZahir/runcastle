@@ -182,6 +182,21 @@ export function ThreadColumn({
   // is still finishing, which left a blank wait before the pop-up.
   const [held, setHeld] = useState<{ threadId: string; card: RoutingCardView } | null>(null)
   const card = routing && threadId ? (view.routing ?? (held?.threadId === threadId ? held.card : undefined)) : undefined
+  // A card that starts by itself (a-one-piece-routing-starts-without-a-click decision 3): held docked
+  // while the turn ends, and once the server has routed it the human lands as Accept would.
+  // Only a card this column saw open lands: reopening an old New chat moves nobody.
+  const sawAuto = useRef(new Set<string>())
+  const autoCard = view.routing?.auto && threadId ? view.routing : undefined
+  if (autoCard && !sawAuto.current.has(autoCard.routingId)) {
+    sawAuto.current.add(autoCard.routingId)
+    setHeld({ threadId: threadId!, card: autoCard })
+  }
+  const autoRouted = view.autoRouted
+  const onRouted = routing?.onRouted
+  useEffect(() => {
+    if (!autoRouted || !onRouted || !sawAuto.current.delete(autoRouted.routingId)) return
+    void Promise.resolve(onRouted(autoRouted.result)).finally(() => setHeld(null))
+  }, [autoRouted, onRouted])
   const docked = !!ask || !!card
   // Questions the agent pushed while it works (questions-arrive-while-the-agent-works):
   // a sheet in the message box's place, or a pill over it. An ask, a routing card
@@ -223,6 +238,7 @@ export function ThreadColumn({
       projectId={routing!.projectId}
       epics={routing!.epics}
       onRouted={routing!.onRouted}
+      starting={!!card.auto}
       onHold={(c) => setHeld(c ? { threadId: threadId!, card: c } : null)}
       onSay={(words) => {
         writeDraft(t.draftAt, words, true)
@@ -393,6 +409,7 @@ function RoutingDock({
   projectId,
   epics,
   onRouted,
+  starting,
   onHold,
   onSay,
 }: {
@@ -401,6 +418,8 @@ function RoutingDock({
   projectId: string
   epics: readonly RouteEpic[]
   onRouted: (result: RouteResult) => void | Promise<void>
+  /** It starts by itself: no Accept to click. */
+  starting: boolean
   /** Keep this card docked while its accept is in flight (`null`: let go). */
   onHold: (card: RoutingCardView | null) => void
   onSay: (words: string) => void
@@ -430,6 +449,7 @@ function RoutingDock({
       notes={card.notes}
       epics={epics}
       routing={route.isPending}
+      starting={starting}
       {...(branchQ.data ? { branch: branchQ.data } : {})}
       onRoute={(homes: Record<string, RouteHome>, branch?: string) => {
         if (inFlight.current) return

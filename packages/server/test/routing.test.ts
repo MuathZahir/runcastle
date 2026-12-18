@@ -20,8 +20,8 @@ import { openProject } from '../src/services/projects'
 import { getFeatureRow, requireProjectById } from '../src/services/repo'
 import { updateSettings } from '../src/services/settings'
 import { mergeEpicToMain } from '../src/services/epic-branch'
-import { ROUTING_SHOWN, toolProposeRouting } from '../src/mcp/routing-tool'
-import { routeCard, routeLanding } from '../src/services/routing'
+import { ROUTING_SHOWN, ROUTING_STARTS, toolProposeRouting } from '../src/mcp/routing-tool'
+import { autoRouteAtTurnEnd, routeCard, routeLanding } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
 import { __resetTestDriveState, epicFolder } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
@@ -673,5 +673,122 @@ describe('a quick feature an epic’s agent or a lead creates (an-epic-s-agent-c
       await client.close()
       expect(Object.keys(tool?.inputSchema.properties ?? {}), audience).toContain('quick')
     }
+  })
+})
+
+describe('a one-piece routing starts without a click (a-one-piece-routing-starts-without-a-click)', () => {
+  const remember = (branch = 'main') => updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: branch })
+  const turnEnds = (chat: SessionRow, cancelled = false) => autoRouteAtTurnEnd(ctx, chat, cancelled, { spawn: false })
+
+  it('marks a card with one home, and tells the agent it starts by itself', () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    expect(toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })).toBe(ROUTING_STARTS)
+    expect(cardOf(chat.id)?.auto).toBe(true)
+    // Several pieces, all to the same open epic, are one home (decision 5).
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id }), piece('p2', { kind: 'epic', chatId: epic.id })] })
+    expect(cardOf(chat.id)?.auto).toBe(true)
+    // It asks nothing of the human while the turn ends.
+    expect(threadNeed(ctx, chat)).toBeNull()
+  })
+
+  it('leaves the click on a card with two homes, a notes card, and new work with no remembered branch', () => {
+    const payments = epicChat('Payments')
+    const search = epicChat('Search')
+    const chat = projectChat()
+    expect(
+      toolProposeRouting(ctx, chat, {
+        pieces: [piece('p1', { kind: 'epic', chatId: payments.id }), piece('p2', { kind: 'epic', chatId: search.id })],
+      }),
+    ).toBe(ROUTING_SHOWN)
+    expect(cardOf(chat.id)?.auto).toBeUndefined()
+    // Two quick pieces are two features: two homes.
+    remember()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }), piece('p2', { kind: 'quick' })] })
+    expect(cardOf(chat.id)?.auto).toBeUndefined()
+    // Notes keep their click, even one (decision 7).
+    const note = addNote(ctx, project.id, 'export CSV')
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: payments.id }, { noteIds: [note.id] })], notes: true })
+    expect(cardOf(chat.id)?.auto).toBeUndefined()
+  })
+
+  it('never picks a branch: new work with none remembered, or the remembered one gone, keeps the card (decision 4)', () => {
+    const chat = projectChat()
+    expect(toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' })] })).toBe(ROUTING_SHOWN)
+    remember('dev')
+    expect(toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })).toBe(ROUTING_SHOWN)
+    remember('main')
+    expect(toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })).toBe(ROUTING_STARTS)
+  })
+
+  it("open epic: the turn's end sends the words there, and the view says where the human lands", async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+    const routingId = routingIdOf(chat.id)
+
+    const out = await turnEnds(chat)
+
+    expect(out?.landing).toEqual({ kind: 'chat', chatId: epic.id })
+    expect(promptsOf(epic.id).at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+    expect(cardOf(chat.id)).toBeUndefined()
+    expect(foldThread(readThreadEvents(chat.id)).autoRouted).toEqual({ routingId, result: out })
+    expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
+  })
+
+  it('quick: the feature is created and its lead started, on the agent’s model', async () => {
+    remember()
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV', model: 'claude-sonnet-5', effort: 'medium' })],
+    })
+
+    const out = await turnEnds(chat)
+    await leadsLaunched()
+
+    const featureId = out?.routed[0]?.featureId as string
+    expect(out?.landing).toEqual({ kind: 'feature', featureId })
+    expect(getFeatureRow(ctx, featureId)).toMatchObject({ title: 'Export CSV', model: 'claude-sonnet-5', effort: 'medium', baseBranch: 'main' })
+    expect(launchLeadByLevel).toHaveBeenCalledTimes(1)
+  })
+
+  it('new: this chat becomes the epic and lands on itself', async () => {
+    remember()
+    const chat = projectChat()
+    ctx.db.update(sessions).set({ worktreePath: worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG) }).where(eq(sessions.id, chat.id)).run()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
+
+    const out = await turnEnds(getSessionRow(ctx, chat.id) as SessionRow)
+
+    expect(out?.landing).toEqual({ kind: 'chat', chatId: chat.id })
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export' })
+  })
+
+  it('a turn the human stopped, or an accept that fails, brings the ordinary card back', async () => {
+    const epic = epicChat('Payments')
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+    const first = routingIdOf(chat.id)
+
+    expect(await turnEnds(chat, true)).toBeNull()
+    expect(cardOf(chat.id)).toMatchObject({ pieces: [{ id: 'p1' }] })
+    expect(cardOf(chat.id)?.auto).toBeUndefined()
+    expect(routingIdOf(chat.id)).not.toBe(first)
+    expect(promptsOf(epic.id).some((p) => p.text === "the human's words for p1")).toBe(false)
+
+    // A card already ordinary is left alone at the next turn's end.
+    const again = routingIdOf(chat.id)
+    expect(await turnEnds(chat)).toBeNull()
+    expect(routingIdOf(chat.id)).toBe(again)
+
+    // The epic closed between the proposal and the turn's end: the accept fails, the card comes back.
+    const other = projectChat()
+    toolProposeRouting(ctx, other, { pieces: [piece('p1', { kind: 'epic', chatId: epic.id })] })
+    ctx.db.update(sessions).set({ hidden: true }).where(eq(sessions.id, epic.id)).run()
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(await turnEnds(other)).toBeNull()
+    spy.mockRestore()
+    expect(cardOf(other.id)?.auto).toBeUndefined()
+    expect(cardOf(other.id)).toBeDefined()
   })
 })
