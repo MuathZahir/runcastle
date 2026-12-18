@@ -57,3 +57,7 @@ Nothing waits on it and it waits on nothing.
 ### 3. The screen takes you where the work went
 **Decision:** Same landing as Accept today, without the click: the quick feature's chat or the open epic's chat; a new epic stays in this chat, which becomes it.
 **Why:** Chosen over staying in the New chat with a "Started X" link, which would bring a click back.
+
+### 4. No remembered branch: the card shows as today
+**Decision:** New work (a new epic or quick feature) starts by itself only when the project's remembered starting branch still exists. With none remembered, or the remembered one gone, the card shows as today, branch picker and all. Sending to an open epic needs no branch, so it always starts by itself.
+**Why:** ADR-0026: runcastle never picks a branch for the human silently.
