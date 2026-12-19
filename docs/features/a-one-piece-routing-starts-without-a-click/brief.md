@@ -83,3 +83,18 @@ The web shows a marked card as busy ("Starting…") while the turn runs, and whe
 The orchestrator skill is unchanged: it sits at its size budget, and `propose_routing`'s own reply tells the agent the card starts by itself.
 
 Tests sit at the routing service (which cards qualify, the turn-end accept, the fall-back) and the card's component test (busy state, landing once).
+
+## Review summary
+
+- Shipped: 2026-12-19
+- 12 commits · 11 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **While the card says "Starting…", the New chat has no Stop button and no usable input** (defect, medium) — fixed: The "Starting…" card now has a Stop button while the agent's turn runs; it cancels the turn, and the server puts the ordinary card back for a click. Fix commit: "fix(routing): a card starting by itself can be stopped, and says it starts by itself".
+- **A "Starting…" card still says "Nothing moves until you accept"** (defect, medium) — fixed: The line under a self-starting card now reads "Starts by itself when the agent finishes". Same fix commit.
+- **A project that has never accepted a card still needs the first click, even with only one branch** (observation, low) — open
+- **The routing agent picked "Minimal" effort for Sonnet, and the lead's chat shows "High"** (observation, low) — open
+- **No scenario reaches a card that starts by itself** (observation, low) — open
