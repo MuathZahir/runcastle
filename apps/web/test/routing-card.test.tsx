@@ -70,6 +70,7 @@ function server(events: ThreadEvent[], route: (input: unknown) => unknown = () =
     'thread.events': ({ after }: { after?: number }) => ({ events: events.filter((e) => after === undefined || e.i > after) }),
     'thread.send': () => ({ promptId: 'p_sent' }),
     'thread.route': route,
+    'thread.stop': () => ({ ok: true }),
     'project.newWorkBranch': () => branch,
   })
 }
@@ -301,5 +302,75 @@ describe('the routing card', () => {
     fireEvent.keyDown(line, { key: 'Enter' })
     await waitFor(() => expect(api.inputs('thread.send')).toEqual([expect.objectContaining({ threadId: 'th_new', text: 'Put it in Billing Export' })]))
     expect(api.inputs('thread.route')).toEqual([])
+  })
+})
+
+describe('a card that starts by itself (a-one-piece-routing-starts-without-a-click)', () => {
+  const autoLog = (): ThreadEvent[] => [
+    { i: 0, at, type: 'prompt', id: 'p1', text: 'Fix the typo', source: 'human' },
+    { i: 1, at, type: 'turn_started' },
+    { i: 2, at, type: 'routing_proposed', routingId: 'r1', pieces: [SLUGS], notes: false, auto: true },
+  ]
+  const LANDED: RouteResult = {
+    landing: { kind: 'chat', chatId: 'c_sidebar' },
+    routed: [{ pieceId: 'slugs', title: SLUGS.title, home: SLUGS.home, chatId: 'c_sidebar' }],
+    notes: false,
+  }
+
+  it('reads "Starting…" with nothing to click, then lands the human where the work went, once', async () => {
+    const events = autoLog()
+    const { api, onRouted } = mount(events)
+    const starting = within(await card()).getByRole('button', { name: /Starting…/ })
+    expect(starting.getAttribute('aria-busy')).toBe('true')
+    fireEvent.click(starting)
+    fireEvent.keyDown(screen.getByRole('group', { name: 'Where this goes' }), { key: 'Enter', ctrlKey: true })
+    expect(api.inputs('thread.route')).toHaveLength(0)
+
+    // The turn ends and the server routes it.
+    events.push(
+      { i: 3, at, type: 'turn_ended', reason: 'end_turn' },
+      { i: 4, at, type: 'routing_done', routingId: 'r1', routed: LANDED.routed, auto: { landing: LANDED.landing, notes: false } },
+    )
+    await api.queryClient.invalidateQueries()
+    await waitFor(() => expect(onRouted).toHaveBeenCalledWith(LANDED))
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Where this goes' })).toBeNull())
+    await api.queryClient.invalidateQueries()
+    expect(onRouted).toHaveBeenCalledTimes(1)
+    expect(api.inputs('thread.route')).toHaveLength(0)
+  })
+
+  it('can be called off with Stop while the agent finishes, and says it starts by itself', async () => {
+    const { api } = mount(autoLog())
+    await card()
+    expect(screen.getByText('Starts by itself when the agent finishes')).toBeTruthy()
+    expect(screen.queryByText('Nothing moves until you accept')).toBeNull()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(api.inputs('thread.stop')).toEqual([{ threadId: 'th_new' }]))
+  })
+
+  it('moves nobody when a chat it already started is opened again', async () => {
+    const events: ThreadEvent[] = [
+      ...autoLog(),
+      { i: 3, at, type: 'turn_ended', reason: 'end_turn' },
+      { i: 4, at, type: 'routing_done', routingId: 'r1', routed: LANDED.routed, auto: { landing: LANDED.landing, notes: false } },
+    ]
+    const { onRouted } = mount(events)
+    await screen.findByText('Fix the typo')
+    expect(screen.queryByRole('group', { name: 'Where this goes' })).toBeNull()
+    expect(onRouted).not.toHaveBeenCalled()
+  })
+
+  it('gives the click back when the card comes back unmarked', async () => {
+    const events = autoLog()
+    const { api } = mount(events)
+    await within(await card()).findByRole('button', { name: /Starting…/ })
+    events.push(
+      { i: 3, at, type: 'turn_ended', reason: 'cancelled' },
+      { i: 4, at, type: 'routing_proposed', routingId: 'r2', pieces: [SLUGS], notes: false },
+    )
+    await api.queryClient.invalidateQueries()
+    const accept = await screen.findByRole('button', { name: /Send it/ })
+    fireEvent.click(accept)
+    await waitFor(() => expect(api.inputs('thread.route')).toEqual([{ threadId: 'th_new', routingId: 'r2', homes: {} }]))
   })
 })

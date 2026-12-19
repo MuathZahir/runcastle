@@ -766,6 +766,12 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     pieces: z.array(RoutePiece).min(1),
     /** The pieces are project notes (Triage notes), not parts of one message. */
     notes: z.boolean(),
+    /**
+     * The card starts by itself when the turn that proposed it ends, with no
+     * click (a-one-piece-routing-starts-without-a-click decisions 1-7): one
+     * home, no notes, and for new work a remembered branch that still exists.
+     */
+    auto: z.boolean().optional(),
   }),
   /** The human accepted the routing card and every piece went to its home. */
   z.object({
@@ -774,6 +780,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     routed: z.array(RoutedPiece),
     /** This chat became the epic (a lone new-epic piece). */
     becameEpic: z.boolean().optional(),
+    /** It started by itself, with no click: where it leaves the human, as Accept's answer would. */
+    auto: z.object({ landing: RouteLanding, notes: z.boolean() }).optional(),
   }),
   /** The agent pushed a question and keeps working (`push_question`); the event's own time is when. */
   z.object({ type: z.literal('question_pushed'), ...PushedQuestion.shape }),
@@ -909,7 +917,12 @@ export interface ThreadView {
   /** What the agent waits on the human for, when `state` is `waiting`. */
   ask?: Ask
   /** The open routing card (new-work-finds-its-own-home): docked until accepted; the thread waits on it once the turn ends. */
-  routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean }
+  routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean; auto?: boolean }
+  /**
+   * The newest card that started by itself (a-one-piece-routing-starts-without-a-click):
+   * what Accept would have answered, so a screen that saw the card open lands the human as a click would.
+   */
+  autoRouted?: { routingId: string; result: RouteResult }
   /**
    * The questions the agent pushed, in push order, each with its current
    * answer (questions-arrive-while-the-agent-works); a removed one is gone, and
@@ -1548,7 +1561,7 @@ export function foldThread(log: readonly ThreadEvent[], seed?: FoldSeed | null):
 export interface FoldSeed {
   /** The index of the first event folded after it: the cut. */
   from: number
-  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
+  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'autoRouted' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
   ask?: LoggedAsk
   listed: BackgroundTask[]
   /** Only those the log after the cut mentions: nothing else asks. */
@@ -1890,6 +1903,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         ...(view.title !== undefined ? { title: view.title } : {}),
         ...(view.suggestion !== undefined ? { suggestion: view.suggestion } : {}),
         ...(view.routing ? { routing: view.routing } : {}),
+        ...(view.autoRouted ? { autoRouted: view.autoRouted } : {}),
         questions: view.questions,
         plan: view.plan,
         tasks: view.tasks,
@@ -2249,10 +2263,11 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         view.suggestion = e.text ?? undefined
         break
       case 'routing_proposed':
-        view.routing = { routingId: e.routingId, pieces: e.pieces, notes: e.notes }
+        view.routing = { routingId: e.routingId, pieces: e.pieces, notes: e.notes, ...(e.auto ? { auto: true } : {}) }
         break
       case 'routing_done':
         if (view.routing?.routingId === e.routingId) view.routing = undefined
+        if (e.auto) view.autoRouted = { routingId: e.routingId, result: { landing: e.auto.landing, routed: e.routed, notes: e.auto.notes } }
         break
       // Each change replaces the list: a seed taken earlier keeps the one it saw.
       case 'question_pushed': {

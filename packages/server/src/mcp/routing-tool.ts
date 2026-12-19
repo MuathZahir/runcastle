@@ -3,7 +3,7 @@ import type { AppCtx } from '../db/types'
 import { GateError, InvalidInputError } from '../errors'
 import { requireAnnotatedModels } from '../services/model-settings'
 import { requireProjectById } from '../services/repo'
-import { isEpic, openEpics, requireHome, requireNotes } from '../services/routing'
+import { isEpic, openEpics, requireHome, requireNotes, startsByItself } from '../services/routing'
 import { EPIC_NAME_MAX } from '../threads/epic-name'
 import { seedFromTranscript } from '../threads/read'
 import { appendThreadEvent } from '../threads/types'
@@ -25,11 +25,16 @@ export interface ProposeRoutingInput {
 export const ROUTING_SHOWN =
   'The routing card is shown: the human accepts it, or changes a row’s home first. End your turn here.'
 
+/** What `propose_routing` tells the agent when the card starts by itself (a-one-piece-routing-starts-without-a-click). */
+export const ROUTING_STARTS =
+  'The work goes to one home, so it starts by itself when your turn ends, with no click. End your turn here.'
+
 /**
  * `propose_routing`: show the routing card in this New chat (decision 11). A
  * newer card replaces the open one. Refused once the chat is an epic, for a
  * home that is no open epic of this project, a quick piece's model with no
  * note, or a note that is not open; with `notes`, every piece routes notes.
+ * A card with one home starts by itself when the turn ends (`startsByItself`).
  */
 export function toolProposeRouting(ctx: AppCtx, session: SessionRow, input: ProposeRoutingInput): string {
   const projectId = requireOrchestratorSession(ctx, session)
@@ -57,8 +62,10 @@ export function toolProposeRouting(ctx: AppCtx, session: SessionRow, input: Prop
     if (bare) throw new InvalidInputError(`piece "${bare.id}" routes no note; with \`notes: true\` each piece carries its noteIds.`)
   }
   requireNotes(ctx, projectId, pieces)
+  const notes = input.notes === true
+  const auto = startsByItself(project, pieces, notes)
   seedFromTranscript(ctx, session.id)
-  appendThreadEvent(session.id, { type: 'routing_proposed', routingId: newId('route'), pieces, notes: input.notes === true })
-  return ROUTING_SHOWN
+  appendThreadEvent(session.id, { type: 'routing_proposed', routingId: newId('route'), pieces, notes, ...(auto ? { auto: true } : {}) })
+  return auto ? ROUTING_STARTS : ROUTING_SHOWN
 }
 

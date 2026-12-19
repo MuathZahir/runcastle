@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import {
   epicIsOpen,
   newId,
@@ -20,6 +21,7 @@ import { givenNames } from '../threads/naming'
 import { writeEpicName } from '../threads/epic-name'
 import { listThreads, threadRow, threadView } from '../threads/read'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
+import { hasThreadLog } from '../threads/log'
 import { emitProject, runAsActor } from './events'
 import { createFeature } from './features'
 import { launchLeadByLevel } from './lead-start'
@@ -147,7 +149,11 @@ function hideChat(ctx: AppCtx, chat: SessionRow, why: 'kept' | 'thrown'): void {
  * stopped) when it made none and did not become the epic. `launch` is the
  * lead start's test hook.
  */
-export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSessionOptions = {}): Promise<RouteResult> {
+export async function routeCard(
+  ctx: AppCtx,
+  input: RouteInput & { auto?: boolean },
+  launch: LaunchSessionOptions = {},
+): Promise<RouteResult> {
   const chat = threadRow(ctx, input.threadId)
   if (chat.kind !== 'project' || !chat.projectId) throw new GateError('only a New chat routes work.')
   const card = threadView(ctx, chat.id).routing
@@ -193,11 +199,13 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
         throw e
       }
     }
+    const landing = routeLanding(routed, becomes ? chat.id : null)
     appendThreadEvent(chat.id, {
       type: 'routing_done',
       routingId: card.routingId,
       routed,
       ...(becomes ? { becameEpic: true } : {}),
+      ...(input.auto ? { auto: { landing, notes: card.notes } } : {}),
     })
     if (quick.length) hideChat(ctx, chat, 'kept')
     else if (!becomes) {
@@ -205,7 +213,7 @@ export async function routeCard(ctx: AppCtx, input: RouteInput, launch: LaunchSe
       await agentHost(ctx).stop(chat.id, 'archived')
     }
     launchLeads(ctx, leads, launch)
-    return { landing: routeLanding(routed, becomes ? chat.id : null), routed, notes: card.notes }
+    return { landing, routed, notes: card.notes }
   }).finally(() => accepting.delete(card.routingId))
 }
 
@@ -332,4 +340,83 @@ function markNotes(
     return
   }
   triageNotes(ctx, noteIds, noteOutcome(home, outcome), outcome.featureId)
+}
+
+// ---- a one-piece routing starts without a click (a-one-piece-routing-starts-without-a-click) ----
+
+/**
+ * Whether a card starts by itself (decisions 1, 2, 4, 5, 7): never a notes
+ * card; every piece to one home (one piece, or all to the same open epic); and
+ * when that home is new work, the project's remembered branch still exists, so
+ * runcastle never picks a branch for the human (ADR-0026).
+ */
+export function startsByItself(project: Project, pieces: readonly RoutePiece[], notes: boolean): boolean {
+  if (notes || pieces.length === 0) return false
+  const homes = new Set(pieces.map((p) => (p.home.kind === 'epic' ? `epic:${p.home.chatId}` : p.home.kind)))
+  const [first] = pieces
+  if (homes.size !== 1 || !first) return false
+  if (first.home.kind === 'dismiss') return false
+  if (first.home.kind === 'epic') return true
+  // Two quick pieces are two features, two new epics two chats: more than one home.
+  if (pieces.length !== 1) return false
+  const stored = project.sessionBranch?.trim()
+  return !!stored && hasLocalBranch(project.repoPath, stored)
+}
+
+/** Whether the repo has `branch` as a local branch: a quick check, so `propose_routing` stays synchronous. */
+function hasLocalBranch(repoPath: string, branch: string): boolean {
+  try {
+    execFileSync('git', ['show-ref', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: repoPath, stdio: 'ignore', windowsHide: true })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The New chat's turn ended with a card that starts by itself open: accept it
+ * as the click would (decision 3: the human lands where the work went). A
+ * turn the human stopped, or an accept that fails, puts the same pieces back as
+ * an ordinary card, so nothing is lost and the click decides.
+ */
+export async function autoRouteAtTurnEnd(
+  ctx: AppCtx,
+  row: SessionRow,
+  cancelled: boolean,
+  launch: LaunchSessionOptions = {},
+): Promise<RouteResult | null> {
+  if (row.kind !== 'project') return null
+  const card = threadView(ctx, row.id).routing
+  if (!card?.auto) return null
+  if (!cancelled) {
+    try {
+      return await routeCard(ctx, { threadId: row.id, routingId: card.routingId, homes: {}, auto: true }, launch)
+    } catch (e) {
+      console.error(`routing: ${row.id}'s card did not start by itself`, e)
+    }
+  }
+  // routeCard puts what it could not route back as a fresh card itself; only a card still open and marked comes back unmarked.
+  const now = threadView(ctx, row.id).routing
+  if (now?.auto) {
+    appendThreadEvent(row.id, { type: 'routing_proposed', routingId: newId('route'), pieces: now.pieces, notes: now.notes })
+  }
+  return null
+}
+
+/**
+ * At boot: a card left marked to start by itself whose turn already ended (the
+ * last server stopped before it routed, or mid-turn) would read "Starting…"
+ * for good, so it comes back as an ordinary card that waits for the click.
+ */
+export function unmarkStrandedAutoCards(ctx: AppCtx): number {
+  const rows = ctx.db.select().from(sessions).where(eq(sessions.kind, 'project')).all()
+  let n = 0
+  for (const row of rows) {
+    if (row.hidden || !hasThreadLog(row.id)) continue
+    const card = threadView(ctx, row.id).routing
+    if (!card?.auto) continue
+    appendThreadEvent(row.id, { type: 'routing_proposed', routingId: newId('route'), pieces: card.pieces, notes: card.notes })
+    n++
+  }
+  return n
 }
