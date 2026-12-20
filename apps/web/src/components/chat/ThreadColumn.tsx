@@ -387,8 +387,9 @@ export function ThreadColumn({
           {...(head ? { head } : {})}
           footer={
             <div className="flex flex-col gap-1.5">
-              {children && <div className={cx(OVER_THREAD, 'mb-0.5 empty:hidden')}>{children}</div>}
-              {!docked && !closed && !sheetShown && composerStrip && <div className={OVER_THREAD}>{composerStrip}</div>}
+              {/* Each slot's ground reaches down over the gap to the next, so no line of the thread shows between them. */}
+              {children && <div className={cx(OVER_THREAD, '-mb-1.5 pb-2 empty:hidden')}>{children}</div>}
+              {!docked && !closed && !sheetShown && composerStrip && <div className={cx(OVER_THREAD, '-mb-1.5 pb-1.5')}>{composerStrip}</div>}
               {footer}
               {card && !ask && (
                 <span className="px-4 text-xs text-text-tertiary">
