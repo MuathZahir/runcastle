@@ -24,6 +24,15 @@
 export const RAISED =
   'rounded-lg bg-surface-raised shadow-popover'
 
+/**
+ * A slot above the message box. The box and everything over it float on the
+ * thread, which scrolls on underneath; a card or a bare line placed there
+ * would let its text show through. The slot gives the page's own ground, so
+ * what sits in it looks as it does on the page and stays solid
+ * (nothing-above-the-message-box-shows-the-chat-through-it).
+ */
+export const OVER_THREAD = 'rounded-lg bg-surface'
+
 /** Sits in the thread. */
 export const WELL =
   'rounded-lg bg-fill ring-1 ring-inset ring-border'
