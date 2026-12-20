@@ -9,13 +9,14 @@ import { useIsPhone } from '../../lib/use-phone'
 import { useMarkSeen } from '../../lib/use-mark-seen'
 import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
-import { Spinner } from '../../ui'
+import { Spinner, cx } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
 import { QuestionPill, QuestionSheet, QuestionsBar, QuestionsFooter, isOpenShortcut, questionKey, useQuestionSheet } from './thread/QuestionsDock'
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
 import { ContextMeter, ModelControls, PlanStrip, SubagentLine } from './thread/ComposerParts'
 import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
+import { OVER_THREAD } from './thread/surfaces'
 
 /** What a New chat needs to dock its routing card (new-work-finds-its-own-home decisions 11, 13). */
 export interface RoutingDockProps {
@@ -386,8 +387,9 @@ export function ThreadColumn({
           {...(head ? { head } : {})}
           footer={
             <div className="flex flex-col gap-1.5">
-              {children && <div className="mb-0.5 empty:hidden">{children}</div>}
-              {!docked && !closed && !sheetShown && composerStrip}
+              {/* Each slot's ground reaches down over the gap to the next, so no line of the thread shows between them. */}
+              {children && <div className={cx(OVER_THREAD, '-mb-1.5 pb-2 empty:hidden')}>{children}</div>}
+              {!docked && !closed && !sheetShown && composerStrip && <div className={cx(OVER_THREAD, '-mb-1.5 pb-1.5')}>{composerStrip}</div>}
               {footer}
               {card && !ask && (
                 <span className="px-4 text-xs text-text-tertiary">

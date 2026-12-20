@@ -7,6 +7,7 @@ import { Tooltip } from '../../../ui/tooltip'
 import { Markdown } from '../../Markdown'
 import { isMacLike } from '../../../lib/platform'
 import { DOCK_FRAME } from './AskDock'
+import { OVER_THREAD } from './surfaces'
 import { ShownFiles } from './ShownFiles'
 
 /**
@@ -139,7 +140,8 @@ export function QuestionsBar({ entries, onOpen }: { entries: Entry[]; onOpen: ()
 export function QuestionsFooter({ open, pill, sheet, box, wide = false }: { open: boolean; pill: ReactNode; sheet: ReactNode; box: ReactNode; wide?: boolean }) {
   return (
     <div className="flex flex-col">
-      {!open && pill && <div className={cx('flex justify-center', wide ? 'mb-2' : 'mb-3')}>{pill}</div>}
+      {/* The bar on a computer is full width and stands on the slot's solid ground, which reaches down to the box so no line shows between them; the phone's pill brings its own. */}
+      {!open && pill && <div className={cx('flex justify-center', wide ? cx(OVER_THREAD, 'pb-2') : 'mb-3')}>{pill}</div>}
       <div className={open ? 'hidden' : undefined}>{box}</div>
       {open && sheet}
     </div>
