@@ -14,6 +14,8 @@ Things that sit above the message box in a chat are see-through, so the chat's t
 - **Who sees it:** anyone reading a chat while something sits above the message box.
 - Their screenshot shows the collapsed questions bar reading "All 1 answered … Look again Ctrl ↑" with chat lines running straight through it, in a feature lead's chat while the agent is working. The "jump to the newest" chevron button above it looks solid there.
 
+- **The message box's own glass stays as it is** (70% + blur): only the bars above it change. The human chose "Leave it" over making the box more opaque.
+
 ## Understood
 
 - The earlier fix is `docs/features/indicators-never-show-the-chat-through-them/brief.md` (shipped 2026-12-08). It gave a solid ground to two things only: the floating "N questions for you" pill and the jump-to-newest button, each by a wrapper with `bg-surface-raised`. It had no review.
@@ -35,4 +37,3 @@ Starts now, from main. Nothing waits on it.
 - Shared cause: the message box and everything stacked above it float over the thread (`ChatThread`'s foot), and some things placed there wore grounds made for the page: the `card` style (a 4% tint) or bare text. Fixed where the slots live, not per element: `OVER_THREAD` (`surfaces.ts`, the page's own `bg-surface`) is the ground of the slots above the box in `ThreadColumn` (notice deck, composer strip) and of the questions bar's slot in `QuestionsFooter`. Each slot's ground reaches over the gap below it, so no line of the thread shows between bars.
 - Changed: the questions bar (every state, hover); the closed or archived epic line in the orchestrator chat; the phone's "Ready to test…" line above the notices.
 - Checked and left (already solid): the phone's questions pill, the jump-to-newest button, the notice cards, the routing card, the question/form/link docks, the open questions sheet, a worker's closed notes. The lines under the box ("Feature worktree · …", "Nothing moves until you accept") sit in the fade's solid bottom.
-- The message box is glass on purpose (70% + blur); a question to the human is open on whether to raise it.
