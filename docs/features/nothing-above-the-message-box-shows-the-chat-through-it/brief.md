@@ -37,3 +37,15 @@ Starts now, from main. Nothing waits on it.
 - Shared cause: the message box and everything stacked above it float over the thread (`ChatThread`'s foot), and some things placed there wore grounds made for the page: the `card` style (a 4% tint) or bare text. Fixed where the slots live, not per element: `OVER_THREAD` (`surfaces.ts`, the page's own `bg-surface`) is the ground of the slots above the box in `ThreadColumn` (notice deck, composer strip) and of the questions bar's slot in `QuestionsFooter`. Each slot's ground reaches over the gap below it, so no line of the thread shows between bars.
 - Changed: the questions bar (every state, hover); the closed or archived epic line in the orchestrator chat; the phone's "Ready to test…" line above the notices.
 - Checked and left (already solid): the phone's questions pill, the jump-to-newest button, the notice cards, the routing card, the question/form/link docks, the open questions sheet, a worker's closed notes. The lines under the box ("Feature worktree · …", "Nothing moves until you accept") sit in the fade's solid bottom.
+
+## Review summary
+
+- Shipped: 2026-12-20
+- 6 commits · 4 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **No automated check fails if a see-through bar returns above the message box** (observation, low) — open
+- **No scenario reaches an archived or closed epic chat, or a notice card above the box** (observation, low) — open
