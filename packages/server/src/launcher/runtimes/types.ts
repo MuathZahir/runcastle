@@ -1,5 +1,4 @@
-import type { AgentRuntime, SessionKind, SessionRow } from '@runcastle/core'
-import { envInt } from '../../util/env-int'
+import type { AgentRuntime, RuncastleConfig, SessionKind, SessionRow } from '@runcastle/core'
 import type { WriteArtifactsInput } from '../artifacts'
 
 /**
@@ -69,22 +68,25 @@ export function assertHeadlessKickoff(headless: boolean | undefined, line: strin
  * The context size at which a long-lived session's runtime compacts on its own
  * inside a long turn (lead-chats-stay-small decision 8): Claude Code's
  * `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, Codex's `model_auto_compact_token_limit`.
- * `RUNCASTLE_AUTOCOMPACT_WINDOW` moves it for the install; `0` leaves each
- * runtime's own. The quiet-moment compactions sit beside the idle stop in
- * `threads/host.ts`.
+ * Two settings set it by kind (chats-compact-later-by-kind): a feature lead's
+ * main chat and an orchestrator chat (agents-are-woken-only-when-it-matters
+ * decision 26) take `chatCompactTokens`; every worker, builders, Review and
+ * drive workers alike (workers-compact-like-leads), takes `workerCompactTokens`;
+ * nobody else compacts early. `0` leaves the runtime's own. Workers get only
+ * this ceiling, never the lead's quiet-moment compactions, which sit beside the
+ * idle stop in `threads/host.ts`.
  */
-export const AUTOCOMPACT_WINDOW_TOKENS = envInt('RUNCASTLE_AUTOCOMPACT_WINDOW', 200_000)
-
-/**
- * The auto-compact window a session launches with: a feature lead's (its main
- * chat), an orchestrator chat's (agents-are-woken-only-when-it-matters
- * decision 26) and every worker's, builders, Review and drive workers alike
- * (workers-compact-like-leads), and nobody else's. Workers get only this
- * ceiling, never the lead's quiet-moment compactions.
- */
-export function autoCompactWindow(session: Pick<SessionRow, 'kind' | 'featureId'>): number | undefined {
-  const compacts = (session.kind === 'chat' && !!session.featureId) || session.kind === 'project' || session.kind === 'worker'
-  return compacts && AUTOCOMPACT_WINDOW_TOKENS > 0 ? AUTOCOMPACT_WINDOW_TOKENS : undefined
+export function autoCompactWindow(
+  session: Pick<SessionRow, 'kind' | 'featureId'>,
+  config: Pick<RuncastleConfig, 'chatCompactTokens' | 'workerCompactTokens'>,
+): number | undefined {
+  const tokens =
+    (session.kind === 'chat' && !!session.featureId) || session.kind === 'project'
+      ? config.chatCompactTokens
+      : session.kind === 'worker'
+        ? config.workerCompactTokens
+        : 0
+  return tokens > 0 ? tokens : undefined
 }
 
 /** Keep comfortably below Windows' 32,767-character command-line ceiling. */

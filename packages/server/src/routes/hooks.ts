@@ -673,7 +673,7 @@ function sessionStartContext(ctx: AppCtx, feature: Feature, session: SessionRow 
     `[runcastle] ${feature.title} — ${feature.oneLiner}`,
     `status: ${featureStateLine(ctx, feature)}; branch: ${feature.branch}`,
     `docs: docs/features/${feature.slug}/ (brief.md: the human's words, decisions, build notes; older features also have decisions.md, spec.md)`,
-    'A repeat `get_feature_context` returns only what changed; `read_feature_doc` returns any doc in full.',
+    'A repeat `get_feature_context` resends the state but leaves out docs already sent and unchanged; `read_feature_doc` returns any doc in full.',
     ...toolLoadLine(ctx, session),
   ].join('\n')
 }

@@ -31,7 +31,11 @@ describe('loadConfig — numeric env overrides', () => {
   })
 
   /** Every numeric knob, with a value the schema accepts and its default. */
-  const KNOBS = [{ envVar: 'RUNCASTLE_SERVER_PORT', field: 'serverPort', set: '4600', fallback: 4512 }] as const
+  const KNOBS = [
+    { envVar: 'RUNCASTLE_SERVER_PORT', field: 'serverPort', set: '4600', fallback: 4512 },
+    { envVar: 'RUNCASTLE_CHAT_COMPACT_TOKENS', field: 'chatCompactTokens', set: '250000', fallback: 300_000 },
+    { envVar: 'RUNCASTLE_WORKER_COMPACT_TOKENS', field: 'workerCompactTokens', set: '0', fallback: 400_000 },
+  ] as const
 
   for (const { envVar, field, set, fallback } of KNOBS) {
     describe(envVar, () => {

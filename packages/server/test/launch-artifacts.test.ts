@@ -985,7 +985,7 @@ describe('claudeRuntime.writeArtifacts', () => {
       RUNCASTLE_SESSION_ID: 'sess_rt_chat',
       RUNCASTLE_SERVER_URL: 'http://localhost:4512',
       CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
-      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000',
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000',
     })
     // the marker that makes a nested CC skip writing its transcript, breaking --resume
     expect(spec.envScrub).toContain('CLAUDE_CODE_CHILD_SESSION')
@@ -1066,13 +1066,13 @@ describe('claudeRuntime.acpLaunch', () => {
       RUNCASTLE_SESSION_ID: 'sess_acp_chat',
       RUNCASTLE_SERVER_URL: 'http://localhost:4512',
       CLAUDE_CODE_DISABLE_AGENT_VIEW: '1',
-      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '200000',
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: '300000',
     })
     expect(spec.envScrub).toEqual([...CC_NESTING_ENV])
   })
 
-  it("sets the 200k auto-compact window for a feature's lead only (lead-chats-stay-small decision 8)", async () => {
-    expect((await acpSpec()).env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000')
+  it("sets the 300k auto-compact window for a feature's lead only (chats-compact-later-by-kind)", async () => {
+    expect((await acpSpec()).env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('300000')
     // Decision 16: the human's own `autoCompactEnabled: false` cannot switch it off.
     const settingsOf = (id: string) => JSON.parse(readFileSync(join(sessionDir(id), 'settings.json'), 'utf8'))
     expect(settingsOf('sess_acp_chat').autoCompactEnabled).toBe(true)
@@ -1093,7 +1093,7 @@ describe('claudeRuntime.acpLaunch', () => {
     }
   })
 
-  it('sets the same window and switch for a worker, over the human\'s own settings (workers-compact-like-leads)', async () => {
+  it('sets the worker window and the switch for a worker, over the human\'s own settings (chats-compact-later-by-kind)', async () => {
     const sess = session({ id: 'sess_acp_worker', kind: 'worker' })
     created.push(sess.id)
     const spec = await claudeRuntime.acpLaunch!({
@@ -1105,19 +1105,26 @@ describe('claudeRuntime.acpLaunch', () => {
       serverUrl: 'http://localhost:4512',
       model: 'claude-sonnet-5',
     })
-    expect(spec.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('200000')
+    expect(spec.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW).toBe('400000')
     expect(JSON.parse(readFileSync(join(sessionDir(sess.id), 'settings.json'), 'utf8')).autoCompactEnabled).toBe(true)
   })
 
   it('gives an orchestrator chat the same mid-turn compaction window as a lead (agents-are-woken-only-when-it-matters decision 26)', () => {
-    expect(autoCompactWindow({ kind: 'project', featureId: null })).toBe(200_000)
-    expect(autoCompactWindow({ kind: 'chat', featureId: 'feat' })).toBe(200_000)
-    expect(autoCompactWindow({ kind: 'side', featureId: 'feat' })).toBeUndefined()
-    expect(autoCompactWindow({ kind: 'qa', featureId: 'feat' })).toBeUndefined()
+    expect(autoCompactWindow({ kind: 'project', featureId: null }, config)).toBe(300_000)
+    expect(autoCompactWindow({ kind: 'chat', featureId: 'feat' }, config)).toBe(300_000)
+    expect(autoCompactWindow({ kind: 'side', featureId: 'feat' }, config)).toBeUndefined()
+    expect(autoCompactWindow({ kind: 'qa', featureId: 'feat' }, config)).toBeUndefined()
   })
 
-  it('gives every worker the same ceiling as a lead (workers-compact-like-leads)', () => {
-    expect(autoCompactWindow({ kind: 'worker', featureId: 'feat' })).toBe(200_000)
+  it('gives every worker its own, higher ceiling (chats-compact-later-by-kind)', () => {
+    expect(autoCompactWindow({ kind: 'worker', featureId: 'feat' }, config)).toBe(400_000)
+  })
+
+  it('follows the two settings, and 0 leaves the runtime its own (chats-compact-later-by-kind)', () => {
+    const set = { chatCompactTokens: 250_000, workerCompactTokens: 0 }
+    expect(autoCompactWindow({ kind: 'project', featureId: null }, set)).toBe(250_000)
+    expect(autoCompactWindow({ kind: 'chat', featureId: 'feat' }, set)).toBe(250_000)
+    expect(autoCompactWindow({ kind: 'worker', featureId: 'feat' }, set)).toBeUndefined()
   })
 
   it('carries the model, the permission mode, the briefing files, prompt suggestions, file checkpoints and the background task set in the session _meta', async () => {
@@ -1262,9 +1269,9 @@ describe('codexRuntime.writeArtifacts', () => {
         : 'sandbox_mode = "workspace-write"',
     )
     expect(toml).toContain('approval_policy = "never"')
-    // a feature lead compacts a long turn at 200k, as on Claude Code (lead-chats-stay-small decision 8)
+    // a feature lead compacts a long turn at 300k, as on Claude Code (chats-compact-later-by-kind)
     expect(toml).toContain(
-      'approval_policy = "never"\ncheck_for_update_on_startup = false\nmodel_auto_compact_token_limit = 200000\n\n[features]',
+      'approval_policy = "never"\ncheck_for_update_on_startup = false\nmodel_auto_compact_token_limit = 300000\n\n[features]',
     )
     // the first-run "do you trust this folder?" gate, answered up front
     expect(toml).toContain(`[projects.${JSON.stringify(worktree)}]`)
@@ -1277,8 +1284,8 @@ describe('codexRuntime.writeArtifacts', () => {
 
   it("gives a feature's lead and its workers the auto-compact limit, and not side or qa sessions", () => {
     const render = (kind: SessionKind) => renderCodexConfig({ session: session({ id: `sess_codex_${kind}`, kind }), config, model: 'gpt-5.6-sol', worktreePath: worktree })
-    expect(render('chat')).toContain('model_auto_compact_token_limit = 200000')
-    expect(render('worker')).toContain('model_auto_compact_token_limit = 200000')
+    expect(render('chat')).toContain('model_auto_compact_token_limit = 300000')
+    expect(render('worker')).toContain('model_auto_compact_token_limit = 400000')
     expect(render('side')).not.toContain('model_auto_compact_token_limit')
     expect(render('qa')).not.toContain('model_auto_compact_token_limit')
   })
