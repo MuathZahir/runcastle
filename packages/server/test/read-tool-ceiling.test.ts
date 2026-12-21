@@ -112,6 +112,8 @@ describe('read tools never outgrow the never-hidden ceiling', () => {
         'annotatedModels',
         'reviewEvidence',
         'reviewShots',
+        // The seeded project has no dev command, so a drive review is withheld.
+        'reviewDriveWithheld',
         'designs',
         'workers',
         'openDefects',

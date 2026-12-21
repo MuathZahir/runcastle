@@ -3718,11 +3718,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Start the Review worker',
         description:
-          'Start the feature’s one Review worker when the work is done. `drive` if the change reaches what a user meets: ' +
-          'a screen, a command’s output or options, an API’s responses, a library’s public functions. ' +
-          'For a project with no screen, driving is running the command or calling the API as its user would. ' +
-          'Else `gates` (read the diff). When get_feature_context has `reviewDriveWithheld`, drive cannot run here: pick `gates`. ' +
-          '`verify` only after a large fix set. Refused after Stop until a reply.',
+          'Start the feature’s one Review worker when the work is done. `drive` if the change reaches what a user meets ' +
+          '(a screen, a command, an API, a library’s public functions), used as its user would; not when ' +
+          'get_feature_context has `reviewDriveWithheld`. Else `gates` (read the diff). `verify` only after a large ' +
+          'fix set. Refused after Stop until a reply.',
         inputSchema: {
           mode: z.enum(['drive', 'gates']).describe('`drive`: use what the change reaches as its user would. `gates`: read the diff.'),
           verify: z
