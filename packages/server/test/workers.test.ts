@@ -1,5 +1,5 @@
-import { existsSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Feature } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
@@ -91,6 +91,7 @@ async function startHeader(kind: 'with-you' | 'on-its-own' = 'with-you', label =
 
 /** Commit `file` in a checkout, as an agent working there would. */
 function commitIn(folder: string, file: string, body: string, subject: string): void {
+  mkdirSync(dirname(join(folder, file)), { recursive: true })
   writeFileSync(join(folder, file), body)
   git(folder, 'add', file)
   git(folder, 'commit', '-q', '-m', subject)
@@ -250,6 +251,20 @@ describe("where a worker builds (workers-build-in-the-feature-s-folder)", () => 
     expect(handed.status).toBe('handed-back')
     expect(handed.handbackCommits).toEqual([expect.stringMatching(/^[0-9a-f]{7} feat: a$/), expect.stringMatching(/^[0-9a-f]{7} feat: b$/)])
     expect(handed.handbackFiles).toEqual(['a.txt', 'b.txt'])
+  })
+
+  it("never counts a docs-only or runcastle commit made during a feature-folder worker's turn as the worker's", async () => {
+    const id = await startHeader()
+    const folder = getWorker(ctx, id)!.folder!
+    commitIn(folder, 'a.txt', 'a\n', 'feat: a')
+    // The lead writes its docs in the shared folder while the worker's turn runs.
+    commitIn(folder, `docs/features/${feature.slug}/brief.md`, 'decisions\n', 'docs: decisions')
+    commitIn(folder, `docs/features/${feature.slug}/notes.md`, 'n\n', 'runcastle: checkpoint')
+    writeHostHandback(id, 'Built a.')
+    await workerTurnEnded(ctx, { id })
+    const handed = getWorker(ctx, id)!
+    expect(handed.handbackCommits).toEqual([expect.stringMatching(/^[0-9a-f]{7} feat: a$/)])
+    expect(handed.handbackFiles).toEqual(['a.txt'])
   })
 
   it("never counts the lead's commits between a feature-folder worker's turns as the worker's, even after a restart", async () => {

@@ -1,6 +1,6 @@
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { newId, parseDesignReport, type DesignApprover, type DesignEntry, type DesignReport, type DesignState } from '@runcastle/core'
+import { newId, parseDesignReport, showsDesigns, type DesignApprover, type DesignEntry, type DesignReport, type DesignState } from '@runcastle/core'
 import { designPicturesDir } from '@runcastle/core/paths'
 import { and, asc, eq } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
@@ -106,7 +106,8 @@ function designData(row: DesignRow): { designId: string; path: string; title: st
 /**
  * Record a design the agent showed: one entry per page, so showing a page again
  * updates it, sets it back to waiting and makes it new to the human again
- * (decision 18). `picture` is the stored copy, or none for this showing.
+ * (decision 18). At a level where the lead settles designs, it is recorded as
+ * the lead's approval instead. `picture` is the stored copy, or none for this showing.
  */
 export function recordDesign(
   ctx: AppCtx,
@@ -115,12 +116,15 @@ export function recordDesign(
 ): DesignEntry {
   const path = pagePath(input.path)
   const now = Date.now()
+  // At a level where the lead settles designs itself, nobody will approve one:
+  // it is the lead's own yes (small-defects-from-the-audit decision 5).
+  const leadSettles = !showsDesigns(getFeatureRow(ctx, featureId).involvement)
   const shown = {
     title: input.title.trim(),
     width: input.width ?? null,
     picture: input.picture ?? null,
-    state: 'waiting' as const,
-    approvedBy: null,
+    state: leadSettles ? ('approved' as const) : ('waiting' as const),
+    approvedBy: leadSettles ? ('lead' as const) : null,
     // A re-shown design is a new round: an earlier click's values no longer stand.
     approvedReport: null,
     shownAt: now,
@@ -140,7 +144,9 @@ export function recordDesign(
     .get()!
   emit(ctx, featureId, {
     type: 'design.shown',
-    message: `design shown: ${row.title}${known ? ' (again — waiting for the human)' : ''}`,
+    message: leadSettles
+      ? `design shown: ${row.title} (settled by the agent at this level)`
+      : `design shown: ${row.title}${known ? ' (again — waiting for the human)' : ''}`,
     data: designData(row),
   })
   return toEntry(row)

@@ -1461,6 +1461,36 @@ export async function branchChangesAhead(
   }
 }
 
+/** One commit with the files it touches. */
+export interface CommitWithFiles extends CommitSummary {
+  files: string[]
+}
+
+/**
+ * The commits `tip` carries over `base`, oldest first, each with the files it
+ * touches — so a caller can tell one author's commits from another's by what
+ * they changed. Empty on anything git cannot answer.
+ */
+export async function commitsWithFiles(repoPath: string, base: string, tip: string): Promise<CommitWithFiles[]> {
+  try {
+    const out = await git(repoPath).raw(['log', '--reverse', '--no-renames', '--format=%x00%H%x09%s', '--name-only', `${base}..${tip}`])
+    return out
+      .split('\0')
+      .filter((block) => block.trim().length > 0)
+      .map((block) => {
+        const [head = '', ...rest] = block.split('\n')
+        const tab = head.indexOf('\t')
+        return {
+          sha: head.slice(0, tab),
+          subject: head.slice(tab + 1),
+          files: rest.map((l) => l.trim()).filter(Boolean),
+        }
+      })
+  } catch {
+    return []
+  }
+}
+
 /**
  * How many commits the feature branch carries that its base does not, and which
  * base that is — the honest answer to "what is about to be merged", read from git
