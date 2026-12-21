@@ -80,7 +80,7 @@ describe('hooks route', () => {
     expect(json.hookSpecificOutput.hookEventName).toBe('SessionStart')
     expect(json.hookSpecificOutput.additionalContext).toContain('[runcastle] Demo feature')
     expect(json.hookSpecificOutput.additionalContext).toContain('status: Idle')
-    expect(json.hookSpecificOutput.additionalContext).toContain('returns only what changed')
+    expect(json.hookSpecificOutput.additionalContext).toContain('leaves out docs already sent and unchanged')
     // A Claude Code session ends with one line that loads every runcastle tool at once.
     const lastLine = json.hookSpecificOutput.additionalContext.split('\n').at(-1)
     expect(lastLine).toBe(

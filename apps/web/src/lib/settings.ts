@@ -38,6 +38,8 @@ export const FIELD_ENV_VAR: Record<string, string> = {
   sessionMcp: 'RUNCASTLE_SESSION_MCP',
   usageSignal: 'RUNCASTLE_USAGE_SIGNAL',
   carryOnAfterLimit: 'RUNCASTLE_CARRY_ON_AFTER_LIMIT',
+  chatCompactTokens: 'RUNCASTLE_CHAT_COMPACT_TOKENS',
+  workerCompactTokens: 'RUNCASTLE_WORKER_COMPACT_TOKENS',
   setupCommand: 'RUNCASTLE_SETUP_COMMAND',
   verifyCommands: 'RUNCASTLE_VERIFY_COMMANDS',
   knownFailures: 'RUNCASTLE_KNOWN_FAILURES',
@@ -246,6 +248,26 @@ const FIELD_META: Record<string, FieldMeta> = {
     group: 'sessions',
     switchValues: { on: 'on', off: 'off' },
     searchTerms: ['usage', 'limit', 'reset', 'continue', 'carry on', 'resume', 'weekly'],
+  },
+  chatCompactTokens: {
+    label: 'Epic and feature chats compact at',
+    tooltip:
+      'The context size, in tokens, at which an epic or feature chat compacts on its own in a long turn. Higher keeps more of the chat in view and spends more tokens. Reaches the next chat that starts. 0 leaves the runtime’s own.',
+    control: 'number',
+    page: 'general',
+    group: 'sessions',
+    unit: 'tokens',
+    searchTerms: ['compact', 'context', 'tokens', 'window', 'lead', 'epic', 'feature'],
+  },
+  workerCompactTokens: {
+    label: 'Workers compact at',
+    tooltip:
+      'The same ceiling for every worker, Review and drive workers included. Workers read a lot before they build, so theirs sits higher. Reaches the next worker that starts. 0 leaves the runtime’s own.',
+    control: 'number',
+    page: 'general',
+    group: 'sessions',
+    unit: 'tokens',
+    searchTerms: ['compact', 'context', 'tokens', 'window', 'worker'],
   },
   // The five keys with a global twin render ONCE, on "This project", where a
   // source chip says whether the value came from here or from the global

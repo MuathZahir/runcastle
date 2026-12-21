@@ -128,6 +128,24 @@ const DESCRIPTORS: FieldDescriptor[] = [
     valueSchema: z.enum(['on', 'off']),
     parseEnv: idEnv,
   },
+  // The two auto-compact ceilings (chats-compact-later-by-kind). Read at each
+  // launch, so a change reaches the next chat or worker that starts.
+  {
+    key: 'chatCompactTokens',
+    configKey: 'chatCompactTokens',
+    envVar: 'RUNCASTLE_CHAT_COMPACT_TOKENS',
+    restartRequired: false,
+    valueSchema: z.number().int().min(0),
+    parseEnv: (raw) => Number(raw),
+  },
+  {
+    key: 'workerCompactTokens',
+    configKey: 'workerCompactTokens',
+    envVar: 'RUNCASTLE_WORKER_COMPACT_TOKENS',
+    restartRequired: false,
+    valueSchema: z.number().int().min(0),
+    parseEnv: (raw) => Number(raw),
+  },
   // The three prepared burn fields. Each keeps its global config twin (an
   // operator who set one machine-wide keeps it as the inherited fallback) and
   // gains a per-project override, because every one of them describes a REPO,

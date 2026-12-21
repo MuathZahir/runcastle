@@ -3523,7 +3523,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       description:
         'This feature’s state: status, waiting reason, Stop and drive marks, dependencies, newest ' +
         'ready, workers, `annotatedModels`, `scenarios`, designs, open defects and findings, and its docs. Call it ' +
-        'first. A repeat call returns only what changed; `full: true` resends everything.',
+        'first. A repeat call resends the whole state but leaves out docs already sent and unchanged; `full: true` resends those too.',
     }
     const full = z.boolean().optional().describe('Return every doc in full.')
     if (projectReads) {

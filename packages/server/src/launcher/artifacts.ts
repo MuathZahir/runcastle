@@ -1171,7 +1171,7 @@ export async function writeSessionArtifacts(
     settingsPath,
     JSON.stringify(
       {
-        ...(autoCompactWindow(session) ? { autoCompactEnabled: true } : {}),
+        ...(autoCompactWindow(session, config) ? { autoCompactEnabled: true } : {}),
         ...renderSettings(
           hookClientPath(),
           session.kind,

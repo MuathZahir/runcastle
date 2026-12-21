@@ -270,6 +270,17 @@ export const RuncastleConfig = z.preprocess(
      */
     carryOnAfterLimit: z.enum(['on', 'off']).default('off'),
     /**
+     * The context size, in tokens, at which an orchestrator (epic) chat or a
+     * feature lead's chat compacts on its own inside a long turn
+     * (chats-compact-later-by-kind). `0` leaves the runtime's own ceiling.
+     */
+    chatCompactTokens: z.number().int().min(0).default(300_000),
+    /**
+     * The same ceiling for every worker: builders, Review and drive workers
+     * (chats-compact-later-by-kind). `0` leaves the runtime's own ceiling.
+     */
+    workerCompactTokens: z.number().int().min(0).default(400_000),
+    /**
      * Command run in a worker's own folder on the host before the agent
      * starts, overriding lockfile-based detection. Leave
      * unset to auto-detect from the target repo (`packageManager` field, then
