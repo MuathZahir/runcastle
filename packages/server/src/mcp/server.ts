@@ -18,7 +18,7 @@ import {
   workerPrompted,
   workerWaits,
 } from '../workers/service'
-import { isHostReview, reportReviewFinding, writeHostHandback } from '../workers/review'
+import { isHostReview, reportReviewFinding, reviewDriveWithheldCached, writeHostHandback } from '../workers/review'
 import { driveWorkerOf } from '../workers/drive'
 import { join, relative, resolve, sep } from 'node:path'
 import { StreamableHTTPTransport } from '@hono/mcp'
@@ -113,7 +113,7 @@ import {
   setUpNext,
   validateDependencies,
 } from '../services/dependencies'
-import { type DesignServerInfo, designServerStatus, rememberDesignPath, startDesignServer } from '../services/design'
+import { type DesignServerInfo, designFrameBlocker, designServerStatus, rememberDesignPath, startDesignServer } from '../services/design'
 import {
   type LeadDesign,
   copyDesignPicture,
@@ -428,6 +428,12 @@ export interface FeatureContext {
   /** The pictures reviews kept, newest pass first. Empty when none took any. */
   reviewShots: ReviewShots[]
   /**
+   * Why `start_review` would refuse `drive` on this machine (no dev command,
+   * browser or recorder), so the lead picks `gates` first time; absent when a
+   * drive review can run (small-defects-from-the-audit decision 2).
+   */
+  reviewDriveWithheld?: string
+  /**
    * The feature's recorded designs (`show_design`), each with its state, who
    * approved it, and whether the human opened it since it was last shown: where
    * the lead reads the human's quiet approvals (designs decisions 10, 25).
@@ -606,6 +612,7 @@ export function featureContext(
     ...(scenarios ? { scenarios } : {}),
     reviewEvidence: latestReviewWorker ? workerReviewEvidenceOf(latestReviewWorker) : null,
     reviewShots: reviewShots(ctx, feature.id),
+    ...reviewDriveWithheldOf(project),
     designs: leadDesigns(ctx, feature.id),
     workers: leadWorkers(ctx, feature.id),
   }
@@ -758,6 +765,12 @@ function toOpenDefect(defect: ReviewFinding): OpenDefect {
     detail: defect.detail,
     reproStep: defect.reproStep,
   }
+}
+
+/** The feature context's `reviewDriveWithheld`, when this machine cannot drive a review of `project`. */
+function reviewDriveWithheldOf(project: Project): { reviewDriveWithheld?: string } {
+  const withheld = reviewDriveWithheldCached(project)
+  return withheld ? { reviewDriveWithheld: withheld } : {}
 }
 
 export function toolGetFeatureContext(ctx: AppCtx, session: SessionRow): FeatureContext {
@@ -1034,11 +1047,11 @@ export function toolShowPanel(ctx: AppCtx, session: SessionRow, input: { view: P
  * watching, open the Design view on it. `picture` is copied into runcastle's own
  * store with `show_file`'s reach.
  */
-export function toolShowDesign(
+export async function toolShowDesign(
   ctx: AppCtx,
   session: SessionRow,
   input: { path: string; title?: string; width?: number; picture?: string; slug?: string },
-): { recorded: true; state: DesignState } {
+): Promise<{ recorded: true; state: DesignState }> {
   if (!session.featureId) return showRecordedDesign(ctx, session, { slug: input.slug ?? '', path: input.path })
   const featureId = requireChatFeatureId(session)
   const title = input.title?.trim()
@@ -1048,6 +1061,19 @@ export function toolShowDesign(
   const server = designServerStatus(ctx, featureId)
   if (!server.running && !server.hasRecordedCommand) {
     throw new GateError('no design server runs and none is recorded — call start_design_server with a command first')
+  }
+  // The Design tab shows the page in a frame: a page that refuses one would
+  // never appear, so say which header refuses it before the human waits on it
+  // (small-defects-from-the-audit decision 6).
+  if (server.running && server.url) {
+    const page = input.path.trim().startsWith('/') ? input.path.trim() : `/${input.path.trim()}`
+    const blocker = await designFrameBlocker(server.url, page)
+    if (blocker) {
+      throw new GateError(
+        `${page} refuses to be shown in a frame, so the Design tab could never show it: the server sends \`${blocker}\`. ` +
+          'Drop that header (or allow framing) on the design server in development, then show it again.',
+      )
+    }
   }
   const picture = input.picture
     ? copyDesignPicture(featureId, showableFile(ctx, session, input.picture, 'show_design').real)
@@ -1153,6 +1179,11 @@ export function toolResolveFinding(
   if (current && (current.status === 'fixed' || current.status === 'dismissed')) {
     return { ok: true, findingId, status: current.status, alreadyClosed: true }
   }
+  // An observation never counts as open, so closing one is a no-op, said in
+  // words rather than refused (small-defects-from-the-audit decision 1).
+  if (current?.kind === 'observation') {
+    return { ok: true, findingId, status: current.status, note: OBSERVATION_NEEDS_NO_CLOSING }
+  }
   const finding =
     disposition === 'addressed'
       ? closeAsAddressed(ctx, featureId, findingId, note ?? '')
@@ -1167,7 +1198,13 @@ export interface FindingReceipt {
   status: ReviewFinding['status']
   /** It had already closed before this call, which changed nothing. */
   alreadyClosed?: true
+  /** It is an observation: nothing waits on one, so there is nothing to close, and this call changed nothing. */
+  note?: string
 }
+
+/** What `resolve_finding` answers for an observation. */
+export const OBSERVATION_NEEDS_NO_CLOSING =
+  'this finding is an observation: observations never count as open, so it needs no closing and nothing changed'
 
 /**
  * The one tool both halves of the surface share, so it emits at whatever scope
@@ -3561,7 +3598,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Resolve a review finding',
         description:
           'Close an open review defect as `addressed` or `dismissed`, with a note. A finding that ' +
-          'already closed answers with its current status.',
+          'already closed answers with its current status; an observation needs no closing and answers so.',
         inputSchema: ResolveFindingShape,
       },
       async (args, extra) => {
@@ -3681,10 +3718,10 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Start the Review worker',
         description:
-          'Start the feature’s one Review worker when the work is done. `drive` if the change reaches what a user meets: ' +
-          'a screen, a command’s output or options, an API’s responses, a library’s public functions. ' +
-          'For a project with no screen, driving is running the command or calling the API as its user would. ' +
-          'Else `gates` (read the diff). `verify` only after a large fix set. Refused after Stop until a reply.',
+          'Start the feature’s one Review worker when the work is done. `drive` if the change reaches what a user meets ' +
+          '(a screen, a command, an API, a library’s public functions), used as its user would; not when ' +
+          'get_feature_context has `reviewDriveWithheld`. Else `gates` (read the diff). `verify` only after a large ' +
+          'fix set. Refused after Stop until a reply.',
         inputSchema: {
           mode: z.enum(['drive', 'gates']).describe('`drive`: use what the change reaches as its user would. `gates`: read the diff.'),
           verify: z
@@ -3961,7 +3998,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       async (args, extra) => {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
-        return ok(toolShowDesign(rs.ctx, rs.session, args))
+        return ok(await toolShowDesign(rs.ctx, rs.session, args))
       },
     )
   }

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { featureDocsRel } from '@runcastle/core/paths'
 import {
   type DriveWorkerKind,
   type Feature,
@@ -410,20 +411,39 @@ export async function recordDriveTurnCommits(ctx: AppCtx, w: WorkerRow): Promise
   await noteTurnBase(project, w)
   const tip = turnBases.get(w.id)
   if (!base || !tip || base === tip) return w
-  const changes = await git.branchChangesAhead(project.repoPath, base, tip)
-  if (!changes.commits.length) return w
+  const docsDir = w.featureId ? docsDirOf(ctx, w.featureId) : undefined
+  const own = (await git.commitsWithFiles(project.repoPath, base, tip)).filter((c) => !notTheWorkers(c, docsDir))
+  if (!own.length) return w
   const commits = [...(w.handbackCommits ?? [])]
-  for (const c of changes.commits) {
+  for (const c of own) {
     const line = `${c.sha.slice(0, 7)} ${c.subject}`
     if (!commits.includes(line)) commits.push(line)
   }
-  const files = [...new Set([...(w.handbackFiles ?? []), ...changes.files])]
+  const files = [...new Set([...(w.handbackFiles ?? []), ...own.flatMap((c) => c.files)])]
   const next = updateWorker(ctx, w.id, { handbackCommits: commits, handbackFiles: files })
-  emitWorker(ctx, next, 'worker.committed', `worker "${w.label}" committed ${changes.commits.length} on ${w.featureBranch}`, {
+  emitWorker(ctx, next, 'worker.committed', `worker "${w.label}" committed ${own.length} on ${w.featureBranch}`, {
     branch: w.featureBranch,
-    commits: changes.commits.length,
+    commits: own.length,
   })
   return next
+}
+
+/** The feature's docs folder in the repo, with a trailing slash; undefined for a feature that is gone. */
+function docsDirOf(ctx: AppCtx, featureId: string): string | undefined {
+  const feature = tryGetFeature(ctx, featureId)
+  return feature ? `${featureDocsRel(feature.slug)}/` : undefined
+}
+
+/**
+ * A commit made on the branch during a worker's turn that is not the worker's
+ * (small-defects-from-the-audit decision 3): runcastle's own docs commit, or
+ * one touching only the feature's docs folder, which is all the lead writes
+ * while a worker holds its folder. Lead and worker commit as one git user, so
+ * what a commit changed is the honest signal.
+ */
+function notTheWorkers(c: git.CommitWithFiles, docsDir: string | undefined): boolean {
+  if (c.subject.startsWith('runcastle:')) return true
+  return docsDir !== undefined && c.files.length > 0 && c.files.every((f) => f.startsWith(docsDir))
 }
 
 /** Forget a drive worker's turn start (tests: as a restarted server has none). */

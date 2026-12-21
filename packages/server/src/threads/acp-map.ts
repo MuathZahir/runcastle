@@ -92,7 +92,13 @@ function toolKind(kind: string): ToolKind {
 
 /** The file changes in a tool call's content. */
 export function toolDiffs(content: readonly acp.ToolCallContent[] | null | undefined): ToolDiff[] {
-  return (content ?? []).flatMap((c) => (c.type === 'diff' ? [{ path: c.path, lines: diffLines(c.oldText, c.newText) }] : []))
+  return (content ?? []).flatMap((c) => {
+    if (c.type !== 'diff') return []
+    const lines = diffLines(c.oldText, c.newText)
+    // An existing file whose lines all match: only line endings moved (small-defects-from-the-audit decision 4).
+    if (c.oldText != null && !lines.length) return []
+    return [{ path: c.path, lines }]
+  })
 }
 
 /** What a tool call printed: the text of its plain content blocks. */

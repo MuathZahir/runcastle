@@ -105,7 +105,11 @@ export async function worktreeChanges(snap: WorktreeSnapshot): Promise<ToolDiff[
     const after = readContent(snap.root, path)
     if (sameContent(before, after)) continue
     const textual = (before === null || 'text' in before) && (after === null || 'text' in after)
-    diffs.push({ path, lines: textual ? diffLines(before?.text ?? null, after?.text ?? '') : [] })
+    const lines = textual ? diffLines(before?.text ?? null, after?.text ?? '') : []
+    // Both sides text and no line differs: only line endings moved, which no
+    // one can read on the card (small-defects-from-the-audit decision 4).
+    if (textual && before !== null && after !== null && !lines.length) continue
+    diffs.push({ path, lines })
   }
   return diffs
 }
