@@ -48,3 +48,11 @@ Check first: 1, 3
 **Decision:** An epic's folder (`__epic-<name>`) keeps its name when the epic's name is 24 characters or less. A longer one is cut at a hyphen and gets 4 characters made from the full branch name, so two long epics never share a folder. An epic whose long folder already exists keeps it.
 **Why:** Epic folders have the same problem with long epic names, and the fix is a few lines next to the feature one. Epics have no row of their own to store a name on, so the name is worked out from the branch instead.
 **Decided without you.** Alternative: leave epic folders alone and make it a backlog feature.
+
+## Build notes
+
+A new nullable `folder` column on features holds the folder name, picked once in `createFeature`; null means the slug, so old rows need no backfill. Every place that built a folder from `feature.slug` now goes through one core helper (`featureWorktreeDir`), including the boot sweep, which matches folders by stored name so it never mistakes a short folder for an ownerless one, and the move scan, which reads `SELECT *` so an older database still scans.
+
+Epics have no row, so their folder name is computed from the branch: kept if 24 characters or less, else cut plus a 4-character hash of the branch. The function that finds an epic's folder (`epicFolder`) uses the old long name when that folder already exists on disk.
+
+Tests sit at the seams already used for folders: core path tests, and the real-git feature-worktrees tests (creation, `-2` past taken names and disk folders, legacy slug folders, the sweep, the epic fallback).
