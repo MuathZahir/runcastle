@@ -1,5 +1,7 @@
 import {
+  type AgentRuntime,
   type Feature,
+  isDriveWorkerKind,
   IN_PLAY_WORKER_STATUSES,
   projectQuiet,
   QUIET_ALERT_MS,
@@ -17,8 +19,10 @@ import { and, desc, eq, inArray, isNotNull, like, or } from 'drizzle-orm'
 import { features, readyDeclarations, sessions, workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { featureSessions, getSessionRow, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
-import { leadAnsweredHuman, threadBusy, threadNeed } from '../threads/read'
+import { leadAnsweredHuman, leadLastError, threadBusy, threadNeed } from '../threads/read'
 import { agentHost } from '../threads/types'
+import { accountHolds } from './account-holds'
+import { classifyAgentError, isLoginError } from './agent-errors'
 import { subscribeLive } from './bus'
 import { getEventRow } from './events'
 import { featureWorking, needOf } from './feature-need'
@@ -72,7 +76,7 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
 
   const workerRows = ids.length
     ? ctx.db
-        .select({ id: workers.id, featureId: workers.featureId, kind: workers.kind, status: workers.status })
+        .select({ id: workers.id, featureId: workers.featureId, kind: workers.kind, status: workers.status, runtime: workers.runtime })
         .from(workers)
         .where(and(inArray(workers.featureId, ids), inArray(workers.status, [...IN_PLAY_WORKER_STATUSES])))
         .all()
@@ -100,7 +104,10 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
   let featuresRetrying = true
   const quietFeatures: QuietFeature[] = open.map((feature) => {
     const own = workerRows.filter((w) => w.featureId === feature.id)
-    const queued = own.some((w) => w.status === 'queued')
+    // A worker waiting on its runtime's account hold is not running: it starts only once the human writes.
+    const holdOf = (w: (typeof own)[number]) =>
+      w.status === 'queued' && !isDriveWorkerKind(w.kind) ? accountHolds().holdOf(w.runtime) : undefined
+    const queued = own.some((w) => w.status === 'queued' && holdOf(w) === undefined)
     const running = queued || featureWorking(ctx, feature.id)
     if (running && (queued || hasActiveRun(ctx, feature.id) || !onlyHeld(featureSessions(ctx, feature.id, ['chat', 'worker'])))) {
       featuresRetrying = false
@@ -109,10 +116,13 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
       (w) => ASSIGNED_KINDS.includes(w.kind) && STILL_ASSIGNED.includes(w.status) && !host.isRunning(w.id),
     )
     const limitUntil = featureHolds.get(feature.id)
+    const account = accountStop(ctx, feature.id, own, holdOf)
     const stoppedByHuman = feature.stoppedAt !== null && !((feature.lastHumanMessageAt ?? 0) > feature.stoppedAt)
+    // A failed login is never the human's move, even in a reply to them: they may have walked away (decision 4).
     const yourMove =
-      stoppedByHuman || (limitUntil === undefined && !midAssignment.length && leadAnsweredHuman(ctx, feature.id))
-    return { title: feature.title, running, yourMove, reason: reasonOf(ctx, feature, limitUntil, midAssignment) }
+      stoppedByHuman ||
+      (limitUntil === undefined && account === undefined && !midAssignment.length && leadAnsweredHuman(ctx, feature.id))
+    return { title: feature.title, running, yourMove, reason: reasonOf(ctx, feature, limitUntil, account, midAssignment) }
   })
 
   const drive = activeDriveInfo(projectId) !== null
@@ -131,14 +141,36 @@ export function quietSnapshot(ctx: AppCtx, projectId: string): QuietRead {
   }
 }
 
+/**
+ * The feature stopped on an account error (the-quiet-alert-names-a-login-failure):
+ * a worker of it waits on its runtime's hold, or its lead's newest turn failed
+ * on one. Undefined when neither.
+ */
+function accountStop<W extends { runtime: AgentRuntime }>(
+  ctx: AppCtx,
+  featureId: string,
+  own: readonly W[],
+  holdOf: (w: W) => string | undefined,
+): Extract<QuietReason, { kind: 'account' }> | undefined {
+  for (const w of own) {
+    const error = holdOf(w)
+    if (error !== undefined) return { kind: 'account', login: isLoginError(error, w.runtime), runtime: w.runtime, error }
+  }
+  const lead = leadLastError(ctx, featureId)
+  if (!lead || classifyAgentError(lead.error, lead.runtime) !== 'account') return undefined
+  return { kind: 'account', login: isLoginError(lead.error, lead.runtime), runtime: lead.runtime, error: lead.error }
+}
+
 /** Why the feature stopped, first match wins (decision 8). */
 function reasonOf(
   ctx: AppCtx,
   feature: Feature,
   limitUntil: number | undefined,
+  account: QuietReason | undefined,
   midAssignment: readonly { status: string }[],
 ): QuietReason {
   if (limitUntil !== undefined) return { kind: 'limit', until: limitUntil }
+  if (account) return account
   if (midAssignment.length) {
     return midAssignment.some((w) => w.status === 'stalled') ? { kind: 'worker', stalled: true } : { kind: 'worker' }
   }

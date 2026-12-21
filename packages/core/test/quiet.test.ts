@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   lastTurnAnsweredHuman,
+  lastTurnError,
   projectQuiet,
   quietAlertDue,
   quietAlertLine,
@@ -65,6 +66,18 @@ describe('the quiet rule', () => {
 
   it.each<[Parameters<typeof quietReasonWords>[0], string]>([
     [{ kind: 'limit', until: 0 }, 'waiting for the usage limit, resumes 14:05'],
+    [
+      { kind: 'account', login: true, runtime: 'claude-code', error: 'Failed to authenticate' },
+      'the login failed; sign in again with "claude auth login", then write in its chat',
+    ],
+    [
+      { kind: 'account', login: true, runtime: 'codex', error: 'not logged in' },
+      'the login failed; sign in again with "codex login", then write in its chat',
+    ],
+    [
+      { kind: 'account', login: false, runtime: 'claude-code', error: 'Your credit balance is too low.\nmore' },
+      'stopped on an account error: Your credit balance is too low',
+    ],
     [{ kind: 'worker' }, 'a worker stopped mid-assignment'],
     [{ kind: 'worker', stalled: true }, 'a worker stalled'],
     [{ kind: 'merge' }, 'ready and waiting on a merge'],
@@ -107,6 +120,16 @@ describe('a worker the usage limit holds', () => {
     [{ status: 'working', limitUntil: null }, 'idle'],
   ])('%o shows %s', (w, shown) => {
     expect(shownWorkerStatus(w)).toBe(shown)
+  })
+})
+
+describe('the error the last turn ended on', () => {
+  const ev = (bodies: Record<string, unknown>[]) => bodies.map((b, i) => ({ ...b, i, at: i })) as unknown as ThreadEvent[]
+  it('is the newest turn’s error, and nothing once a later turn ended well', () => {
+    const failed = [{ type: 'prompt', id: 'p1', text: 'go', source: 'runcastle' }, { type: 'turn_started' }, { type: 'turn_ended', reason: 'error', error: 'Failed to authenticate' }]
+    expect(lastTurnError(ev(failed))).toBe('Failed to authenticate')
+    expect(lastTurnError(ev([...failed, { type: 'prompt', id: 'p2', text: 'go', source: 'human' }, { type: 'turn_started' }, { type: 'turn_ended', reason: 'end_turn' }]))).toBeUndefined()
+    expect(lastTurnError(ev([]))).toBeUndefined()
   })
 })
 
