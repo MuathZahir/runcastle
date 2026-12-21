@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { features, readyDeclarations, sessions, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { createSessionRow, setLimitHold } from '../src/launcher/sessions'
+import { accountHolds, resetAccountHoldsForTests } from '../src/services/account-holds'
 import { listByProject } from '../src/services/events'
 import { startQuietWatch, type QuietWatch } from '../src/services/quiet-watch'
 import { clearWait, markSeen, SESSION_WAIT_CLEARED, SESSION_WAITING, setWait, waitOf } from '../src/services/waits'
@@ -41,6 +42,7 @@ afterEach(() => {
   watch?.stop()
   watch = undefined
   setAgentHostForTests(undefined)
+  resetAccountHoldsForTests()
   restoreDataDir()
 })
 
@@ -294,5 +296,88 @@ describe('the quiet watcher', () => {
     after(0)
     expect(waitOf(ctx, epic)).toBeNull()
     expect(cleared().map((e) => (e.data as { cause: string }).cause)).toEqual(['resumed'])
+  })
+
+  describe('a login that failed (the-quiet-alert-names-a-login-failure)', () => {
+    const audit = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login … or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs'
+    const loginWords = 'the login failed; sign in again with "claude auth login", then write in its chat'
+    function queuedWorker(featureId: string, id = 'w1') {
+      const now = Date.now()
+      ctx.db
+        .insert(workers)
+        .values({ id, featureId, projectId, label: 'W', purpose: 'p', kind: 'on-its-own', model: 'm', runtime: 'claude-code', startedBy: 'lead', status: 'queued', engine: 'docker', featureBranch: 'b', createdAt: now, updatedAt: now })
+        .run()
+    }
+    /** The lead's newest turn failed with `error`, answering `source`. */
+    function leadFailed(lead: string, error: string, source: 'human' | 'runcastle' = 'runcastle') {
+      const bodies = [
+        { type: 'prompt', id: `p${n++}`, text: 'go', source: 'human' },
+        { type: 'turn_started' },
+        { type: 'turn_ended', reason: 'end_turn' },
+        { type: 'prompt', id: `p${n++}`, text: 'go', source },
+        { type: 'turn_started' },
+        { type: 'turn_ended', reason: 'error', error },
+      ]
+      seedThreadLog(lead, bodies.map((b, i) => ({ ...b, i, at: Date.now() })) as ThreadEvent[])
+    }
+
+    it('raises the alert for workers held after a failed login, and names the login', () => {
+      const epic = epicChat()
+      const { feature } = stoppedFeature('Targeted Ads', epic)
+      queuedWorker(feature.id)
+      start()
+      after(QUIET)
+      expect(waitOf(ctx, epic)?.why).toBeUndefined()
+      // The held worker stops counting as running: the quiet clock starts at the next look.
+      accountHolds().hold('claude-code', audit)
+      after(1)
+      after(QUIET - 1)
+      expect(waitOf(ctx, epic)).toBeNull()
+      after(1)
+      expect(waitOf(ctx, epic)?.why).toBe(`Nothing is running: 1 feature stopped. Targeted Ads: ${loginWords}.`)
+    })
+
+    it('names a lead whose last turn failed on the login, even one answering the human', () => {
+      const epic = epicChat()
+      const { lead } = stoppedFeature('Targeted Ads', epic)
+      leadFailed(lead, `API Error: 401 ${audit}`, 'human')
+      start()
+      after(QUIET)
+      expect(waitOf(ctx, epic)?.why).toBe(`Nothing is running: 1 feature stopped. Targeted Ads: ${loginWords}.`)
+    })
+
+    it('names another account error by its first words', () => {
+      const epic = epicChat()
+      const { lead } = stoppedFeature('Search', epic)
+      leadFailed(lead, 'Your credit balance is too low to access the Anthropic API.')
+      start()
+      after(QUIET)
+      expect(waitOf(ctx, epic)?.why).toBe(
+        'Nothing is running: 1 feature stopped. Search: stopped on an account error: Your credit balance is too low to access the Anthropic API.',
+      )
+    })
+
+    it('reads a queued worker as running again once the hold lifts, clearing the alert', () => {
+      const epic = epicChat()
+      const { feature } = stoppedFeature('Targeted Ads', epic)
+      queuedWorker(feature.id)
+      accountHolds().hold('claude-code', audit)
+      start()
+      after(QUIET)
+      expect(raised()).toHaveLength(1)
+      accountHolds().lift()
+      after(1)
+      expect(cleared()).toHaveLength(1)
+    })
+
+    it('puts the usage limit before a failed login', () => {
+      const epic = epicChat()
+      const { lead } = stoppedFeature('Search', epic)
+      leadFailed(lead, audit)
+      setLimitHold(ctx, lead, new Date(2026, 10, 21, 14, 5).getTime(), true)
+      start()
+      after(QUIET)
+      expect(waitOf(ctx, epic)?.why).toContain('Search: waiting for the usage limit')
+    })
   })
 })

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import type { SessionRow } from '@runcastle/core'
-import { worktreeDir } from '@runcastle/core/paths'
+import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { devPaneLive, spawnDevPane, stopDevPane } from '../pty/dev-pane'
@@ -122,7 +122,7 @@ export function configureDesignServers(opts: { now?: () => number; urlTimeoutMs?
 function talkWorktreeFor(ctx: AppCtx, featureId: string): string {
   const feature = getFeatureRow(ctx, featureId)
   const project = projectForFeature(ctx, feature)
-  const dir = worktreeDir(project.id, feature.slug)
+  const dir = featureWorktreeDir(project.id, feature)
   if (!existsSync(dir)) {
     throw new GateError(`feature ${feature.slug} has no talk worktree yet — open its chat first`)
   }
@@ -466,7 +466,7 @@ export function rememberDesignPath(featureId: string, path: string): void {
 export function designServerStatus(ctx: AppCtx, featureId: string): DesignServerStatus {
   const feature = getFeatureRow(ctx, featureId)
   const project = projectForFeature(ctx, feature)
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const hasRecordedCommand = recordedCommand(worktree) !== undefined
   const lastPath = lastPaths.get(featureId)
   const remembered = lastPath !== undefined ? { lastPath } : {}
@@ -526,4 +526,46 @@ function stopSweep(): void {
   if (!sweepTimer) return
   clearInterval(sweepTimer)
   sweepTimer = undefined
+}
+
+// --- whether a design page can be framed (small-defects-from-the-audit decision 6) ---
+
+/** A `frame-ancestors` source that lets runcastle's own page frame the design. */
+function allowsRuncastle(source: string): boolean {
+  const s = source.toLowerCase()
+  return s === '*' || s === 'http:' || s === 'https:' || /^(https?:\/\/)?(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(s)
+}
+
+/**
+ * Which response header stops a page from showing in the Design tab's frame,
+ * quoted as sent, or undefined when none does: any `X-Frame-Options` (runcastle
+ * is always another origin, so `SAMEORIGIN` blocks too), or a CSP
+ * `frame-ancestors` rule with no source that lets a localhost page frame it.
+ */
+export function frameBlocker(headers: Headers): string | undefined {
+  const xfo = headers.get('x-frame-options')
+  if (xfo?.trim()) return `X-Frame-Options: ${xfo.trim()}`
+  const csp = headers.get('content-security-policy')
+  if (!csp) return undefined
+  for (const directive of csp.split(/[;,]/)) {
+    const [name, ...sources] = directive.trim().split(/\s+/)
+    if (name?.toLowerCase() !== 'frame-ancestors') continue
+    if (!sources.some(allowsRuncastle)) return `Content-Security-Policy: ${directive.trim()}`
+  }
+  return undefined
+}
+
+/**
+ * Ask the design server for `path` and say which header stops it being framed,
+ * if one does. A server that does not answer within `timeoutMs` (or at all) says
+ * nothing: other checks own a server that is down.
+ */
+export async function designFrameBlocker(serverUrl: string, path: string, timeoutMs = 3_000): Promise<string | undefined> {
+  try {
+    const res = await fetch(new URL(path, serverUrl), { signal: AbortSignal.timeout(timeoutMs), redirect: 'follow' })
+    await res.body?.cancel().catch(() => undefined)
+    return frameBlocker(res.headers)
+  } catch {
+    return undefined
+  }
 }

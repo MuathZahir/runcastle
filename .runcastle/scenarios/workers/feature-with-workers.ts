@@ -25,7 +25,7 @@
 import type { Feature, WorkerKind, WorkerRow, WorkerStatus } from '../../../packages/core/src/schemas.ts'
 import type { PromptDisplay } from '../../../packages/core/src/thread.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
@@ -138,7 +138,7 @@ function seedWorker(ctx: AppCtx, feature: Feature, leadId: string, w: SeededWork
   const session = createSessionRow(ctx, {
     featureId: feature.id,
     kind: 'worker',
-    worktreePath: worktreeDir(feature.projectId, feature.slug),
+    worktreePath: featureWorktreeDir(feature.projectId, feature),
     model: MODEL,
     openedBeside: leadId,
   })
@@ -164,7 +164,7 @@ function seedWorker(ctx: AppCtx, feature: Feature, leadId: string, w: SeededWork
       startedBy: 'lead',
       status: w.status,
       failure: w.failure ?? null,
-      folder: worktreeDir(feature.projectId, feature.slug),
+      folder: featureWorktreeDir(feature.projectId, feature),
       featureBranch: feature.branch,
       handbackSummary: w.handback?.summary ?? null,
       handbackCommits: w.handback?.commits ?? null,
@@ -187,7 +187,7 @@ await runScenario('feature-with-workers', async (ctx) => {
     title: AT_WORK_ONLY ? `Workers at work ${run}` : `Workers feature ${run}`,
     oneLiner: AT_WORK_ONLY ? 'Seeded by the Lead replied, workers at work scenario.' : 'Seeded by the Feature with workers scenario.',
   })
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const now = Date.now()
 
   // The lead's chat: the plan the human said yes to, which started the workers.

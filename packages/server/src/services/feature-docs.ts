@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
-import { featureDocsRel, worktreeDir } from '@runcastle/core/paths'
+import { featureDocsRel, featureWorktreeDir } from '@runcastle/core/paths'
 
 /**
  * Single source of truth for *where* a feature's knowledge docs live on disk,
@@ -17,7 +17,7 @@ import { featureDocsRel, worktreeDir } from '@runcastle/core/paths'
 /** Absolute path to the directory holding this feature's docs. */
 export function featureDocsDir(project: Project, feature: Feature): string {
   const relSegments = featureDocsRel(feature.slug).split('/') // 'docs/features/<slug>'
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const base = existsSync(worktree) ? worktree : project.repoPath
   return join(base, ...relSegments)
 }

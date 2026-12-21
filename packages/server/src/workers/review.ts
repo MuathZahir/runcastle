@@ -26,6 +26,7 @@ import { listByFeature as listFindings, reportFinding } from '../services/review
 import { startSaw } from '../services/review-saw'
 import { listFeatureScenarios } from '../services/scenarios'
 import { buildDriveInstructions, buildScenarioBlock, driveWithheldReason, probeDriveHost } from '../services/drive-host'
+import { hostProbe } from '../services/drive-prerequisites'
 import type { HandbackNote } from './worker'
 import { maskCommand } from '../util/mask-secrets'
 
@@ -106,6 +107,17 @@ export function driveReviewOf(ctx: AppCtx, featureId: string): { id: string; lab
 }
 
 let host: ReviewDriveHost = machine
+
+/**
+ * Why a drive review cannot run here, for a read that must not block (the
+ * feature context): the human's machine answers from the cached host probe,
+ * so no `agent-browser` spawn runs per read. A test's fake host answers itself.
+ */
+export function reviewDriveWithheldCached(project: Project): string | undefined {
+  if (host !== machine) return host.withheld(project)
+  const probe = hostProbe()
+  return driveWithheldReason(probe.browserPath, project.devCommand, probe.browserFailure, probe.ffmpegPath)
+}
 
 /** Put a fake host behind drive reviews (`undefined` restores the human's machine). */
 export function setReviewDriveHostForTests(fake: ReviewDriveHost | undefined): void {

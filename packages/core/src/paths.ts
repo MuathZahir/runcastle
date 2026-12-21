@@ -304,9 +304,55 @@ export function projectWorktreesDir(projectId: string): string {
   return join(worktreesRoot(), projectId)
 }
 
-/** Talk worktree for a feature: `~/.runcastle/worktrees/<projectId>/<slug>/`. */
-export function worktreeDir(projectId: string, slug: string): string {
-  return join(projectWorktreesDir(projectId), slug)
+/**
+ * A folder by name under a project's worktrees:
+ * `~/.runcastle/worktrees/<projectId>/<name>/`. For a feature's own folder use
+ * {@link featureWorktreeDir}: a feature's folder name is not always its slug.
+ */
+export function worktreeDir(projectId: string, name: string): string {
+  return join(projectWorktreesDir(projectId), name)
+}
+
+/**
+ * The name of a feature's folder: the one it stored at creation, or its slug
+ * for a feature older than short names (shorter-feature-folder-paths decision 2).
+ */
+export function featureFolderName(feature: { slug: string; folder?: string | null }): string {
+  return feature.folder ?? feature.slug
+}
+
+/** A feature's own folder: `~/.runcastle/worktrees/<projectId>/<folder>/`. */
+export function featureWorktreeDir(projectId: string, feature: { slug: string; folder?: string | null }): string {
+  return worktreeDir(projectId, featureFolderName(feature))
+}
+
+/**
+ * The longest a runcastle-picked folder name gets before a `-2` or a hash
+ * (shorter-feature-folder-paths decisions 1, 3): long slugs pushed deep project
+ * paths past what Windows test runners accept.
+ */
+export const SHORT_FOLDER_MAX = 24
+
+/** `name` cut at its last hyphen within {@link SHORT_FOLDER_MAX} characters (a hard cut when that leaves too little), no trailing hyphen. */
+export function cutFolderName(name: string, max: number = SHORT_FOLDER_MAX): string {
+  if (name.length <= max) return name
+  const head = name.slice(0, max)
+  const lastHyphen = head.lastIndexOf('-')
+  const cut = lastHyphen >= Math.floor(max / 2) ? head.slice(0, lastHyphen) : head
+  return cut.replace(/-+$/, '')
+}
+
+/**
+ * A new feature's folder name (shorter-feature-folder-paths decision 1): its
+ * slug cut short, then `-2`, `-3`… past any name `isTaken` says is in use.
+ * Never starts with `_`, so it cannot meet the `__project`/`__new`/`__epic-*` folders.
+ */
+export function shortFeatureFolder(slug: string, isTaken: (name: string) => boolean): string {
+  const base = cutFolderName(slug)
+  if (!isTaken(base)) return base
+  let n = 2
+  while (isTaken(`${base}-${n}`)) n += 1
+  return `${base}-${n}`
 }
 
 /**
@@ -326,9 +372,35 @@ export const PROJECT_WORKTREE_SLUG = '__project'
  */
 export const NEW_CHAT_WORKTREE_SLUG = '__new'
 
-/** The folder slug of the epic on `branch` (`epic/<slug>` → `__epic-<slug>`): one per epic branch, never a feature's. */
-export function epicWorktreeSlug(branch: string): string {
+/**
+ * The folder name the epic on `branch` had before short names
+ * (`epic/<slug>` → `__epic-<slug>`), at any length. An epic whose folder
+ * already has this name keeps it (shorter-feature-folder-paths decision 3).
+ */
+export function legacyEpicWorktreeSlug(branch: string): string {
   return `__epic-${branch.replace(/^epic\//, '').replace(/[^a-zA-Z0-9-]+/g, '-')}`
+}
+
+/**
+ * The folder name of the epic on `branch`: `__epic-<name>`, one per epic
+ * branch, never a feature's. A name over {@link SHORT_FOLDER_MAX} is cut and
+ * gets 4 characters hashed from the whole branch, so two long epics sharing a
+ * start never share a folder (shorter-feature-folder-paths decision 3).
+ */
+export function epicWorktreeSlug(branch: string): string {
+  const name = legacyEpicWorktreeSlug(branch).slice('__epic-'.length)
+  if (name.length <= SHORT_FOLDER_MAX) return `__epic-${name}`
+  return `__epic-${cutFolderName(name, SHORT_FOLDER_MAX - 5)}-${shortHash(branch)}`
+}
+
+/** 4 base-36 characters from `text` (FNV-1a): a pure, stable tag, not a security hash. */
+function shortHash(text: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193) >>> 0
+  }
+  return (h % 36 ** 4).toString(36).padStart(4, '0')
 }
 
 /** Feature docs location relative to the TARGET repo (forward slashes). */

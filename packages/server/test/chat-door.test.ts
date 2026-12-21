@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Phase } from '@runcastle/core'
-import { featureDocsRel, sessionDir, worktreeDir } from '@runcastle/core/paths'
+import { featureDocsRel, sessionDir, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppCtx } from '../src/db/types'
@@ -160,7 +160,7 @@ describe('the Chat door on an open chat', () => {
     const driveFix = createSessionRow(ctx, {
       featureId: feature.id,
       kind: 'drive-fix',
-      worktreePath: worktreeDir(projectId, feature.slug),
+      worktreePath: featureWorktreeDir(projectId, feature),
     })
     markSessionLive(ctx, driveFix.id, { ccSessionId: 'cc-drive-fix' })
 

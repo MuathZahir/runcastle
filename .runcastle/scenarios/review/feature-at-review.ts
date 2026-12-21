@@ -22,7 +22,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import type { ReviewFindingInput } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { reviewSawDir, reviewShotPath, worktreeDir } from '../../../packages/core/src/paths.ts'
+import { reviewSawDir, reviewShotPath, featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature, declareReady } from '../../../packages/server/src/services/features.ts'
 import { reportFinding } from '../../../packages/server/src/services/review-findings.ts'
@@ -74,7 +74,7 @@ await runScenario('feature-at-review', async (ctx) => {
   const lead = createSessionRow(ctx, {
     featureId: feature.id,
     kind: 'chat',
-    worktreePath: worktreeDir(project.id, feature.slug),
+    worktreePath: featureWorktreeDir(project.id, feature),
     model: MODEL,
   })
   markSessionEnded(ctx, lead.id)
@@ -105,7 +105,7 @@ await runScenario('feature-at-review', async (ctx) => {
       runtime: 'claude-code',
       startedBy: 'lead',
       status: 'handed-back',
-      folder: worktreeDir(feature.projectId, feature.slug),
+      folder: featureWorktreeDir(feature.projectId, feature),
       featureBranch: feature.branch,
       handbackSummary: ACCOUNT,
       handbackCommits: [],

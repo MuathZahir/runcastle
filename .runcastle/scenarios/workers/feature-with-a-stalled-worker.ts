@@ -17,7 +17,7 @@
  */
 import type { Feature, WorkerRow } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
@@ -47,7 +47,7 @@ function seedStalledWorker(ctx: AppCtx, feature: Feature, leadId: string, now: n
   const session = createSessionRow(ctx, {
     featureId: feature.id,
     kind: 'worker',
-    worktreePath: worktreeDir(feature.projectId, feature.slug),
+    worktreePath: featureWorktreeDir(feature.projectId, feature),
     model: MODEL,
     openedBeside: leadId,
   })
@@ -77,7 +77,7 @@ function seedStalledWorker(ctx: AppCtx, feature: Feature, leadId: string, now: n
       startedBy: 'lead',
       status: 'stalled',
       failure: null,
-      folder: worktreeDir(feature.projectId, feature.slug),
+      folder: featureWorktreeDir(feature.projectId, feature),
       featureBranch: feature.branch,
       handbackSummary: null,
       handbackCommits: null,
@@ -100,7 +100,7 @@ await runScenario('feature-with-a-stalled-worker', async (ctx) => {
     title: `Stalled worker ${run}`,
     oneLiner: 'Seeded by the Feature with a stalled worker scenario.',
   })
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const now = Date.now()
 
   // The lead's chat: the turn that started the worker, then runcastle's stalled notice.

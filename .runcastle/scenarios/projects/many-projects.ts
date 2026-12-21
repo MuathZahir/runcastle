@@ -28,7 +28,7 @@ import { cpSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createFeature, list as listFeatures } from '../../../packages/server/src/services/features.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
@@ -141,7 +141,7 @@ await runScenario('many-projects', async (ctx, dataDir) => {
         startedBy: 'lead',
         status: 'working',
         failure: null,
-        folder: worktreeDir(wait.id, feature.slug),
+        folder: featureWorktreeDir(wait.id, feature),
         featureBranch: feature.branch,
         createdAt: now - 20 * MINUTE,
         updatedAt: now - MINUTE,

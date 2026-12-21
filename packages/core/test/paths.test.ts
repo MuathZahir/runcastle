@@ -12,6 +12,10 @@ import {
   projectWorktreesDir,
   sameDataDir,
   worktreeDir,
+  cutFolderName,
+  epicWorktreeSlug,
+  featureWorktreeDir,
+  shortFeatureFolder,
 } from '../src/paths'
 
 /**
@@ -123,5 +127,35 @@ describe('sameDataDir', () => {
 
   it.runIf(process.platform !== 'win32')('stays case-sensitive on POSIX', () => {
     expect(sameDataDir('/home/x/.runcastle', '/home/x/.RUNCASTLE')).toBe(false)
+  })
+})
+
+describe('short folder names (shorter-feature-folder-paths)', () => {
+  it('cuts a long name at its last hyphen within 24 characters', () => {
+    expect(cutFolderName('shorter-feature-folder-paths')).toBe('shorter-feature-folder')
+    expect(cutFolderName('export-csv')).toBe('export-csv')
+    expect(cutFolderName('a'.repeat(40))).toBe('a'.repeat(24))
+    expect(cutFolderName('abcdefghijklmnopqrstu-vwxyz-more')).toBe('abcdefghijklmnopqrstu')
+  })
+
+  it('steps past taken names with -2, -3', () => {
+    const taken = new Set(['shorter-feature-folder', 'shorter-feature-folder-2'])
+    expect(shortFeatureFolder('shorter-feature-folder-paths', (n) => taken.has(n))).toBe('shorter-feature-folder-3')
+    expect(shortFeatureFolder('export-csv', () => false)).toBe('export-csv')
+  })
+
+  it("a feature's folder is its stored name, else its slug", () => {
+    expect(featureWorktreeDir('p1', { slug: 'long-slug', folder: 'short' })).toBe(worktreeDir('p1', 'short'))
+    expect(featureWorktreeDir('p1', { slug: 'long-slug', folder: null })).toBe(worktreeDir('p1', 'long-slug'))
+  })
+
+  it('an epic folder keeps a short name, and cuts a long one with a stable tag per branch', () => {
+    expect(epicWorktreeSlug('epic/faster-epics')).toBe('__epic-faster-epics')
+    const a = epicWorktreeSlug('epic/a-very-long-epic-name-that-goes-on-one')
+    const b = epicWorktreeSlug('epic/a-very-long-epic-name-that-goes-on-two')
+    expect(a).not.toBe(b)
+    expect(a).toBe(epicWorktreeSlug('epic/a-very-long-epic-name-that-goes-on-one'))
+    expect(a).toMatch(/^__epic-a-very-long-epic-[0-9a-z]{4}$/)
+    expect(a.length).toBeLessThanOrEqual('__epic-'.length + 24)
   })
 })

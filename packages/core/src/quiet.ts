@@ -1,3 +1,4 @@
+import type { AgentRuntime } from './config'
 import { liveEvents, outsideCompactions, type ThreadEvent } from './thread'
 
 /**
@@ -17,6 +18,12 @@ export const QUIET_ALERT_OPENING = 'Nothing is running:'
 export type QuietReason =
   /** A chat of the feature is held for the usage limit until `until` (ms). */
   | { kind: 'limit'; until: number }
+  /**
+   * Work stopped on an account error: a worker waits on its runtime's hold, or
+   * the lead's last turn failed on one. `login` when it was the sign-in that
+   * failed; `error` is the error's first line, said for any other account error.
+   */
+  | { kind: 'account'; login: boolean; runtime: AgentRuntime; error: string }
   /** A worker given an assignment has no turn running and has not handed back. */
   | { kind: 'worker'; stalled?: boolean }
   /** Its last turn declared it ready, and nobody merged it. */
@@ -107,11 +114,39 @@ export function usageLimitResumes(until: number | null | undefined, now: number 
   return until === null || until === undefined || until <= now ? undefined : `resumes ${resumeTime(until, now)}`
 }
 
+/** The command that signs a runtime's CLI in again, as the alert names it. */
+export const LOGIN_COMMAND: Record<AgentRuntime, string> = {
+  'claude-code': 'claude auth login',
+  codex: 'codex login',
+}
+
+/** An account error's first line, cut to fit in the alert's one line. */
+function shortError(error: string): string {
+  const line = (error.trim().split(/\r?\n/)[0] ?? '').replace(/[.\s]+$/, '')
+  return line.length > 80 ? `${line.slice(0, 79)}…` : line || 'the account refused it'
+}
+
+/**
+ * The error the thread's newest turn ended on, or undefined when it ended
+ * otherwise (or none has ended). A compaction's turn is not the agent's.
+ */
+export function lastTurnError(events: readonly ThreadEvent[]): string | undefined {
+  let error: string | undefined
+  for (const e of outsideCompactions(liveEvents(events))) {
+    if (e.type === 'turn_ended') error = e.reason === 'error' ? (e.error ?? '') : undefined
+  }
+  return error
+}
+
 /** A reason in the alert's words (decision 8). */
 export function quietReasonWords(reason: QuietReason, time: (at: number) => string = (at) => resumeTime(at)): string {
   switch (reason.kind) {
     case 'limit':
       return `waiting for the usage limit, resumes ${time(reason.until)}`
+    case 'account':
+      return reason.login
+        ? `the login failed; sign in again with "${LOGIN_COMMAND[reason.runtime]}", then write in its chat`
+        : `stopped on an account error: ${shortError(reason.error)}`
     case 'worker':
       return reason.stalled ? 'a worker stalled' : 'a worker stopped mid-assignment'
     case 'merge':

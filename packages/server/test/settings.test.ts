@@ -138,6 +138,19 @@ describe('settings service (#46)', () => {
     expect(carryOn.source).toBe('default')
   })
 
+  it('reads the two compact ceilings, writes one to the file, and lets an env var lock one (chats-compact-later-by-kind)', () => {
+    const view = getSettings(ctx, undefined, io())
+    expect(field(view, 'chatCompactTokens')).toMatchObject({ value: 300_000, source: 'default', restartRequired: false })
+    expect(field(view, 'workerCompactTokens')).toMatchObject({ value: 400_000, source: 'default', restartRequired: false })
+
+    updateSettings(ctx, { key: 'workerCompactTokens', value: 500_000 }, io())
+    expect(JSON.parse(readFileSync(configFile, 'utf8')).workerCompactTokens).toBe(500_000)
+    expect(ctx.config.workerCompactTokens).toBe(500_000)
+
+    const locked = field(getSettings(ctx, undefined, io({ RUNCASTLE_CHAT_COMPACT_TOKENS: '250000' })), 'chatCompactTokens')
+    expect(locked).toMatchObject({ value: 250_000, source: 'env', editable: false })
+  })
+
   it('globals: a value present in the config file reports source file', () => {
     writeFileSync(configFile, JSON.stringify({ model: 'claude-sonnet-5' }))
     const model = field(getSettings(ctx, undefined, io()), 'model')

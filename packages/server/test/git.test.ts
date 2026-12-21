@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
 import { newId } from '@runcastle/core'
-import { projectWorktreesDir, worktreeDir } from '@runcastle/core/paths'
+import { projectWorktreesDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -439,7 +439,7 @@ describe('ensureTalkWorktree', () => {
 
   it('creates a worktree checked out to the feature branch', async () => {
     const wt = await ensureTalkWorktree(project, feature)
-    expect(wt).toBe(worktreeDir(project.id, feature.slug))
+    expect(wt).toBe(featureWorktreeDir(project.id, feature))
     expect(existsSync(wt)).toBe(true)
     expect(await currentBranch(simpleGit(wt))).toBe('feature/wt')
   })
@@ -691,7 +691,7 @@ describe('testDrive with a live talk worktree', () => {
 
   it('start switches the main checkout onto the feature branch despite the talk worktree; stop restores + reattaches', async () => {
     const g = simpleGit(project.repoPath)
-    const wt = worktreeDir(project.id, feature.slug)
+    const wt = featureWorktreeDir(project.id, feature)
     expect(await currentBranch(g)).toBe('main')
 
     const start = await testDrive(ctx, project, feature, 'start')

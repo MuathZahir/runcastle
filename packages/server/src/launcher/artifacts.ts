@@ -12,10 +12,11 @@ import type {
   SessionPurpose,
   SessionRow,
 } from '@runcastle/core'
-import { DEFAULT_RUNTIME } from '@runcastle/core'
+import { DEFAULT_RUNTIME, resolvePreparedSettings } from '@runcastle/core'
 import { designCropsDir, featureDocsRel, sessionDir } from '@runcastle/core/paths'
 import { type DriveHookFailure, driveHookSubject } from '../services/drive-hooks'
 import { maskCommand } from '../util/mask-secrets'
+import { type PreparedChecks, projectChecksSection } from '../workers/project-checks'
 import type { BranchDelta } from '../services/git'
 import { ASSET_ENV, resolveAsset } from './asset-paths'
 import { PRE_TOOL_MATCHER } from './install-guard'
@@ -178,6 +179,7 @@ export function renderSystemPrompt(
   purpose?: SessionPurpose,
   runtime: AgentRuntime = DEFAULT_RUNTIME,
   headless = false,
+  checks: PreparedChecks = {},
 ): string {
   const docs = featureDocsRel(feature.slug) // docs/features/<slug>
   const errand = purposeLine(purpose, runtime)
@@ -204,6 +206,7 @@ export function renderSystemPrompt(
     otherEntrySkillsRule(),
     '',
     ...(unattended ? [headlessRule(), ''] : []),
+    ...projectChecksSection(checks, 'lead'),
     '## Your task',
     ...(errand ? [errand] : []),
     unattended
@@ -1144,7 +1147,7 @@ function renderBrief(input: WriteArtifactsInput): string {
   } = input
   if (hostWorker) return hostWorker.briefing
   if (feature) {
-    return renderSystemPrompt(feature, session.kind, purpose, runtime, session.headless)
+    return renderSystemPrompt(feature, session.kind, purpose, runtime, session.headless, resolvePreparedSettings(input.config, input.project))
   }
   if (projectBrief) return renderProjectPrompt(projectBrief, runtime)
   throw new Error(`session ${session.id} has no feature and no project-session brief`)
@@ -1168,7 +1171,7 @@ export async function writeSessionArtifacts(
     settingsPath,
     JSON.stringify(
       {
-        ...(autoCompactWindow(session) ? { autoCompactEnabled: true } : {}),
+        ...(autoCompactWindow(session, config) ? { autoCompactEnabled: true } : {}),
         ...renderSettings(
           hookClientPath(),
           session.kind,

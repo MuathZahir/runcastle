@@ -30,7 +30,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { recordDesign } from '../../../packages/server/src/services/designs.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
@@ -171,7 +171,7 @@ await runScenario('feature-with-designs-waiting', async (ctx) => {
   })
 
   // What a lead leaves in its worktree: the pages and the recorded server command.
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   for (const page of PAGES) {
     const file = join(worktree, 'preview', page.file)
     mkdirSync(dirname(file), { recursive: true })

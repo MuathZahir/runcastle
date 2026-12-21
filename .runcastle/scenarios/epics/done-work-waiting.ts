@@ -21,7 +21,7 @@
  */
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
 import { readyToTestWhy } from '../../../packages/core/src/feature-need.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, projectSessions } from '../../../packages/server/src/launcher/sessions.ts'
@@ -35,7 +35,7 @@ import { demoProject, exec, HOUR, MINUTE, MODEL, runScenario, seedEpic, timedLog
 async function waitingFeature(ctx: AppCtx, project: Project, epicId: string | null, title: string, asks: string | null, now: number): Promise<void> {
   const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: 'Seeded by the Done work waiting scenario.' })
   exec(ctx, 'UPDATE features SET chat_id = ?, created_at = ? WHERE id = ?', epicId, now - 2 * HOUR, feature.id)
-  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
   markSessionEnded(ctx, lead.id)
   const said = asks ? `Planned. One question first: ${asks}` : 'Built and checked. Ready for your test drive.'
   seedThreadLog(

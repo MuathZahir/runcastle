@@ -76,6 +76,18 @@ const REFUSED_CREDENTIAL_STATUS = refusalNamingCredential(String.raw`(?:${REFUSA
 export const CLI_TOO_OLD = /(?:Claude Code\s+(\S+)\s+)?does not support this model[^\n]*?version\s+(\S+?)\s+or newer is required/i
 
 /**
+ * A login that no longer works, in Claude Code's own words: "Failed to
+ * authenticate: this login reached its time limit and cannot be renewed."
+ */
+const LOGIN_FAILED = /failed to authenticate|login (?:has )?(?:expired|reached its time limit)/i
+
+/**
+ * Account errors that are not the sign-in: money, and a CLI too old for the
+ * model. Every other account error is a login that failed.
+ */
+const NOT_LOGIN_PATTERNS: RegExp[] = [/credit balance|billing/i, /insufficient_quota|exceeded your current quota/i, CLI_TOO_OLD]
+
+/**
  * Account-level errors for every runtime: bad or lapsed credentials and an
  * exhausted balance. The runtime-specific lists are tagged rather than merged
  * so it stays visible which provider a pattern was written for — an OpenAI
@@ -88,6 +100,7 @@ const ACCOUNT_ERROR_PATTERNS: RegExp[] = [
   ACCOUNT_PERMISSION_DENIED,
   /credit balance|billing/i,
   /oauth token|setup-token/i,
+  LOGIN_FAILED,
 ]
 
 /**
@@ -188,4 +201,12 @@ export function classifyAgentError(text: string, runtime?: AgentRuntime): AgentE
 /** Backoff before retry attempt `attempt + 1`: 5s, 10s, 20s, capped at 30s. */
 export function retryDelayMs(attempt: number): number {
   return Math.min(30_000, 5_000 * 2 ** (attempt - 1))
+}
+
+/**
+ * Whether an error is a failed sign-in: an account error that is neither money
+ * nor a CLI too old. What the quiet alert tells the human to fix.
+ */
+export function isLoginError(text: string, runtime?: AgentRuntime): boolean {
+  return classifyAgentError(text, runtime) === 'account' && !NOT_LOGIN_PATTERNS.some((p) => p.test(text))
 }

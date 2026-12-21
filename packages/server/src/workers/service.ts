@@ -1005,7 +1005,8 @@ function handbackText(w: WorkerRow, commits: string[], files: string[]): string 
       ...(commits.length ? commits.map((c) => `- ${c}`) : ['- none']),
       ...(files.length ? ['', `Files: ${files.join(', ')}`] : []),
       '',
-      `Before you land it, run the project's checks in ${w.folder} and skim \`git diff ${w.featureBranch}...${w.branch}\`.`,
+      `Before you land it, run the typecheck and the tests for what it changed in ${w.folder}, and skim \`git diff ${w.featureBranch}...${w.branch}\`. ` +
+        'The full checks run once, before the review.',
       `Next: land_worker({ workerId: "${w.id}" }) to merge it into ${w.featureBranch} (its folder and branch go), ` +
         `send_back_worker({ workerId: "${w.id}", note }) to send it back with what to change, ` +
         `or drop_worker({ workerId: "${w.id}" }) to throw it away.`,

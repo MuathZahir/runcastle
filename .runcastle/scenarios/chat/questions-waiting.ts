@@ -21,7 +21,7 @@
 import { randomBytes } from 'node:crypto'
 import { basename, resolve } from 'node:path'
 import type { ThreadEvent, ThreadEventBody, ToolCall } from '../../../packages/core/src/thread.ts'
-import { dbPath, worktreeDir } from '../../../packages/core/src/paths.ts'
+import { dbPath, featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { loadConfig } from '../../../packages/core/src/config-load.ts'
 import { createDb } from '../../../packages/server/src/db/client.ts'
 import { runMigrations } from '../../../packages/server/src/db/migrate.ts'
@@ -135,7 +135,7 @@ async function main(): Promise<void> {
     const chat = createSessionRow(ctx, {
       featureId: feature.id,
       kind: 'chat',
-      worktreePath: worktreeDir(project.id, feature.slug),
+      worktreePath: featureWorktreeDir(project.id, feature),
       model: { id: MODEL.id, runtime: 'claude-code' },
     })
     markSessionEnded(ctx, chat.id)

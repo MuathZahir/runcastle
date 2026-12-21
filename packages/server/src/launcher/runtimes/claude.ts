@@ -32,12 +32,12 @@ import {
 /**
  * The auto-compact window of a feature lead (lead-chats-stay-small decision 8),
  * an orchestrator chat or a worker (workers-compact-like-leads):
- * Claude Code compacts a long turn at 200k rather than running on to its
+ * Claude Code compacts a long turn at its kind's ceiling rather than running on to its
  * model's whole window. The env var outranks every settings file, and reaches
  * only the processes runcastle spawns.
  */
 function leadCompactEnv(input: RuntimeLaunchInput): Record<string, string> {
-  const window = autoCompactWindow(input.session)
+  const window = autoCompactWindow(input.session, input.config)
   return window ? { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(window) } : {}
 }
 
