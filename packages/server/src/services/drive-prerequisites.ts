@@ -44,7 +44,8 @@ export interface DrivePrerequisiteDeps {
 
 let cached: { at: number; probe: DriveHostProbe } | undefined
 
-function hostProbe(deps: DrivePrerequisiteDeps): DriveHostProbe {
+/** This host's drive probe, run at most once per {@link HOST_PROBE_TTL_MS}. */
+export function hostProbe(deps: DrivePrerequisiteDeps = {}): DriveHostProbe {
   const now = (deps.now ?? Date.now)()
   if (!cached || now - cached.at >= HOST_PROBE_TTL_MS) {
     cached = { at: now, probe: (deps.probe ?? probeDriveHost)() }

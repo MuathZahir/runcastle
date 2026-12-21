@@ -18,7 +18,7 @@ import {
   workerPrompted,
   workerWaits,
 } from '../workers/service'
-import { isHostReview, reportReviewFinding, reviewDriveHost, writeHostHandback } from '../workers/review'
+import { isHostReview, reportReviewFinding, reviewDriveWithheldCached, writeHostHandback } from '../workers/review'
 import { driveWorkerOf } from '../workers/drive'
 import { join, relative, resolve, sep } from 'node:path'
 import { StreamableHTTPTransport } from '@hono/mcp'
@@ -769,7 +769,7 @@ function toOpenDefect(defect: ReviewFinding): OpenDefect {
 
 /** The feature context's `reviewDriveWithheld`, when this machine cannot drive a review of `project`. */
 function reviewDriveWithheldOf(project: Project): { reviewDriveWithheld?: string } {
-  const withheld = reviewDriveHost().withheld(project)
+  const withheld = reviewDriveWithheldCached(project)
   return withheld ? { reviewDriveWithheld: withheld } : {}
 }
 
