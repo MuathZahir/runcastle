@@ -35,3 +35,42 @@ The human agreed the cut that lists these six, in these words of mine:
 Waits on nothing; nothing waits on it. The sibling "Leads and the orchestrator work in parallel" also edits tool descriptions in `packages/server/src/mcp/server.ts`, at other tools; expect at most a small merge conflict.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 1, 6
+
+### 1. Closing an observation answers "nothing to close"
+**Decision:** `resolve_finding` on an observation succeeds and changes nothing: it answers with the observation's id and a line saying observations need no closing. Its description says so too.
+**Why:** No call fails, and observations keep meaning what they mean now (never counted open). Chosen over letting a lead mark an observation dismissed or addressed, which would add a status to something nothing waits on.
+**Decided without you.**
+
+### 2. The lead learns a drive review is unavailable from its feature context
+**Decision:** When this machine cannot drive the project (no dev command, no browser, no recorder), `get_feature_context` carries a `reviewDriveWithheld` line saying why, and `start_review`'s description tells the lead to look there before picking `drive`.
+**Why:** The lead reads its context before it reviews, so it picks `gates` on the first try. Chosen over a tool description that changes per project, which the tool list cannot do per call.
+**Decided without you.**
+
+### 3. Commits that touch only the feature's docs folder are not the worker's
+**Decision:** When a worker builds in the lead's folder (or a drive worker commits onto the driven branch), a commit made during its turn that changes only files in `docs/features/<slug>/`, or whose subject starts `runcastle:`, is not counted as the worker's.
+**Why:** Both workers and the lead commit as the same git user, so the files are the only honest signal: while a worker holds the folder, the lead writes only its docs. Chosen over tracking each session's own commit calls, a much larger change.
+**Worth knowing:** A worker that commits only a change to the feature's docs folder would not see that commit counted as its own.
+**Decided without you.**
+
+### 4. A file whose only change is line endings is left off the changes card
+**Decision:** A file whose text is the same once line endings are ignored is dropped from the changes card and the edit's diff, so "71 changed files +0 −0" no longer appears. A new empty file and a binary file still show.
+**Why:** The card is for changes a person can read; nothing on it would show what changed. Chosen over a "line endings only" label, which adds a new piece of UI for noise.
+**Decided without you.**
+
+### 5. At "Result only" and "Nothing" a shown design is recorded as approved by the lead
+**Decision:** `show_design` at those two levels stores the design as approved by the lead, not waiting, and its event says so. At "Everything" and "Designs and result" nothing changes.
+**Why:** The lead settles designs itself at those levels, so nothing waits on the human. A design shown while the level was higher keeps its state if the level later drops; the lead can mark it with `set_design_state`.
+**Decided without you.**
+
+### 6. `show_design` refuses a page that cannot be framed
+**Decision:** Before recording a design, `show_design` asks the running design server for the page. If it sends `X-Frame-Options`, or a `Content-Security-Policy` `frame-ancestors` rule that does not allow any origin or localhost, the call is refused with the header's text and how to drop it in development. If the server does not answer within a few seconds, the design is recorded as now.
+**Why:** A design the human can never see should not be recorded as waiting on them. Chosen over recording it with a warning, which leads skim past.
+**Decided without you.**
+
+## Build notes
+
+All six are small server changes, built by the lead alone, each tested at the seam its existing tests already use: the resolve-finding tool, the feature context, the drive-turn commit tally, the worktree diff, `recordDesign`, and `toolShowDesign` against a tiny local HTTP server sending the headers. No screen changes: the changes card simply receives fewer files. One gates review at the end, since nothing a person meets on screen changes beyond that card.
