@@ -18,9 +18,9 @@ import type {
 import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
 import type { Busy, PullRequestView } from '@runcastle/core'
 import { requestViewFor } from './pull-request-rows'
-import { scenarioDataDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
+import { scenarioDataDir, sessionDir, featureWorktreeDir, featureFolderName, shortFeatureFolder, worktreeDir } from '@runcastle/core/paths'
 import { asc, desc, eq, or, sql } from 'drizzle-orm'
-import { rmSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import type { AppCtx } from '../db/types'
 import {
   events,
@@ -245,6 +245,7 @@ export async function createFeature(
   const project = requireProjectById(ctx, input.projectId)
   const slug = uniqueSlug(ctx, project.id, input.title)
   const branch = `feature/${slug}`
+  const folder = uniqueFolder(ctx, project.id, slug)
 
   // An epic's feature is cut from the epic's own branch (an-epic-has-its-own-branch decision 2); a lone one keeps its base.
   const epicBase = input.draft ? undefined : await epicBaseFor(ctx, project, input.chat?.threadId ?? input.epicId)
@@ -270,6 +271,7 @@ export async function createFeature(
     model: input.model ?? null,
     effort: input.effort ?? null,
     startedInThreadId: input.startedInThreadId ?? null,
+    folder,
   }
   const inserted = ctx.db.insert(features).values(row).returning().get()
   const feature = rowToFeature(inserted)
@@ -1093,7 +1095,7 @@ export async function deleteFeature(
 
   // (4) Remove the talk worktree — throws on a locked/failed removal so DB rows
   // stay put below and the delete is retryable rather than half-applied.
-  await git.removeTalkWorktree(project.repoPath, worktreeDir(project.id, feature.slug))
+  await git.removeTalkWorktree(project.repoPath, featureWorktreeDir(project.id, feature))
 
   // (5) Delete feature/<slug> + matching runcastle temp branches (best-effort;
   // an orphaned branch never fails the delete).
@@ -1176,6 +1178,24 @@ function uniqueSlug(ctx: AppCtx, projectId: string, title: string): string {
   let n = 2
   while (existing.has(`${base}-${n}`)) n += 1
   return `${base}-${n}`
+}
+
+/**
+ * A new feature's folder name (shorter-feature-folder-paths decisions 1, 2):
+ * its slug cut short, past every folder name another feature of the project
+ * holds and every folder already on disk (a deleted feature's leftover, an old
+ * feature's long name).
+ */
+function uniqueFolder(ctx: AppCtx, projectId: string, slug: string): string {
+  const held = new Set(
+    ctx.db
+      .select({ slug: features.slug, folder: features.folder })
+      .from(features)
+      .where(eq(features.projectId, projectId))
+      .all()
+      .map(featureFolderName),
+  )
+  return shortFeatureFolder(slug, (name) => held.has(name) || existsSync(worktreeDir(projectId, name)))
 }
 
 /** lowercase, non-alphanumeric runs → single hyphen, trimmed. */

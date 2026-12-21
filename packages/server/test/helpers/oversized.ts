@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Feature, Project, TicketInput } from '@runcastle/core'
-import { worktreeDir } from '@runcastle/core/paths'
+import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../../src/db/types'
 import { emit } from '../../src/services/events'
 import {
@@ -129,7 +129,7 @@ export function seedOversizedFeature(
       },
     })
   }
-  const docsDir = join(worktreeDir(project.id, feature.slug), 'docs', 'features', feature.slug)
+  const docsDir = join(featureWorktreeDir(project.id, feature), 'docs', 'features', feature.slug)
   mkdirSync(docsDir, { recursive: true })
   for (const [name, size] of Object.entries(OVERSIZED.docs)) {
     writeFileSync(join(docsDir, name), `# ${name}\n\n${prose(name, size)}`, 'utf8')

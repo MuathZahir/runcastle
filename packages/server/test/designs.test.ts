@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Feature } from '@runcastle/core'
-import { worktreeDir } from '@runcastle/core/paths'
+import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../src/db/types'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
@@ -54,7 +54,7 @@ const caller = () => createCallerFactory(appRouter)(ctx)
 
 /** The feature's talk worktree with a recorded design-server command, so show_design has a server to open from. */
 function recordDesignCommand(): void {
-  const dir = join(worktreeDir(feature.projectId, feature.slug), '.runcastle')
+  const dir = join(featureWorktreeDir(feature.projectId, feature), '.runcastle')
   mkdirSync(dir, { recursive: true })
   writeFileSync(join(dir, 'design.json'), JSON.stringify({ command: 'bunx vite --port $RUNCASTLE_DESIGN_PORT --strictPort' }))
 }
@@ -86,7 +86,7 @@ describe('show_design', () => {
   beforeEach(recordDesignCommand)
 
   it('refuses with no design server running and none recorded, and records nothing', async () => {
-    rmSync(join(worktreeDir(feature.projectId, feature.slug), '.runcastle'), { recursive: true, force: true })
+    rmSync(join(featureWorktreeDir(feature.projectId, feature), '.runcastle'), { recursive: true, force: true })
     const out = await call(session(), 'show_design', { path: '/preview/cart.html', title: 'Cart' })
     expect(out.isError).toBe(true)
     expect(out.text).toMatch(/start_design_server/)

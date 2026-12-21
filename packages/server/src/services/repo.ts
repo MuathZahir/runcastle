@@ -48,6 +48,7 @@ export function rowToFeature(row: FeatureSelect): Feature {
     model: row.model,
     effort: row.effort,
     startedInThreadId: row.startedInThreadId,
+    folder: row.folder,
   })
 }
 

@@ -43,7 +43,7 @@
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
@@ -282,7 +282,7 @@ async function seedEpic(ctx: AppCtx, project: Project, epic: EpicSeed, now: numb
       feature.id,
     )
     if (seed.as !== 'active' || !seed.waiting) continue
-    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+    const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
     markSessionEnded(ctx, lead.id)
     if (seed.waiting) setWait(ctx, lead.id, seed.waiting)
   }

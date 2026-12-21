@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { rmSync } from 'node:fs'
 import { PREPARED_KEYS } from '@runcastle/core'
-import { projectWorktreesDir, sessionDir, worktreeDir } from '@runcastle/core/paths'
+import { projectWorktreesDir, sessionDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { and, eq, inArray } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import {
@@ -99,7 +99,7 @@ export async function removeFeature(
   const notes: Note[] = []
 
   try {
-    await git.removeTalkWorktree(project.repoPath, worktreeDir(project.id, feature.slug))
+    await git.removeTalkWorktree(project.repoPath, featureWorktreeDir(project.id, feature))
   } catch (e) {
     // A locked or already-gone worktree must not strand the rest of the delete;
     // `pruneWorktrees` clears the registration either way.

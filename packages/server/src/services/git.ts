@@ -22,7 +22,7 @@ import type {
   ScenarioFailure,
 } from '@runcastle/core'
 import { DEFAULT_DOCS_COMMIT_PREFIX, DRIVE_LOOP_KEYS, driveDenialOf, newId } from '@runcastle/core'
-import { NEW_CHAT_WORKTREE_SLUG, epicWorktreeSlug, scenarioDataDir, worktreeDir } from '@runcastle/core/paths'
+import { NEW_CHAT_WORKTREE_SLUG, epicWorktreeSlug, legacyEpicWorktreeSlug, scenarioDataDir, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
 import type { AppCtx } from '../db/types'
@@ -695,7 +695,7 @@ export async function resolveBaseBranch(
 // --- talk worktree ----------------------------------------------------------
 
 /**
- * Ensure the feature's talk worktree exists at `worktreeDir(projectId, slug)`
+ * Ensure the feature's talk worktree exists at `featureWorktreeDir(projectId, feature)`
  * checked out to `feature/<slug>`. Reuses a valid existing worktree; on a
  * stale/corrupt state (dir gone but still registered, etc.) prunes the worktree
  * registry and retries once, erroring clearly if that also fails.
@@ -705,7 +705,7 @@ export async function ensureTalkWorktree(
   feature: Feature,
   onHealed?: HeadHealedReporter,
 ): Promise<string> {
-  const worktreePath = worktreeDir(project.id, feature.slug)
+  const worktreePath = featureWorktreeDir(project.id, feature)
   const branch = featureBranch(feature.slug)
   const g = git(project.repoPath)
   await healUnbornHead(project.repoPath, onHealed)
@@ -753,7 +753,7 @@ export async function ensureDetachedTalkWorktree(
   project: Project,
   feature: Feature,
 ): Promise<{ worktreePath: string; added: boolean }> {
-  const worktreePath = worktreeDir(project.id, feature.slug)
+  const worktreePath = featureWorktreeDir(project.id, feature)
   const g = git(project.repoPath)
   if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
     return { worktreePath, added: false }
@@ -991,9 +991,15 @@ export async function createBranchAt(repoPath: string, branch: string, from: str
   await ensureBranchExists(git(repoPath), branch, from)
 }
 
-/** The epic's own folder: one worktree per epic branch, under the project's worktrees. */
+/**
+ * The epic's own folder: one worktree per epic branch, under the project's
+ * worktrees. An epic whose folder already has its old, uncut name keeps it
+ * (shorter-feature-folder-paths decision 3).
+ */
 export function epicFolder(projectId: string, branch: string): string {
-  return worktreeDir(projectId, epicWorktreeSlug(branch))
+  const legacy = worktreeDir(projectId, legacyEpicWorktreeSlug(branch))
+  const short = worktreeDir(projectId, epicWorktreeSlug(branch))
+  return short !== legacy && existsSync(legacy) ? legacy : short
 }
 
 /**
@@ -2684,7 +2690,7 @@ export async function testDrive(
   // checkout, which pins the branch after any burn. We remember only the talk
   // worktree to reattach on stop; the burner's is left detached (its files stay on
   // disk and it re-checks-out the branch itself on the next run).
-  const talkWorktree = worktreeDir(project.id, feature.slug)
+  const talkWorktree = featureWorktreeDir(project.id, feature)
   let detachedWorktree: string | undefined
   for (const holder of await worktreesOnBranch(g, branch, project.repoPath)) {
     const didDetach = await detachWorktree(holder)

@@ -1,7 +1,7 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Feature, FeatureStatus, Project } from '@runcastle/core'
-import { worktreeDir, worktreesRoot } from '@runcastle/core/paths'
+import { worktreeDir, featureWorktreeDir, featureFolderName, worktreesRoot } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { features } from '../db/schema'
 import { activeSessionsForFeature } from '../launcher/sessions'
@@ -56,7 +56,7 @@ async function retireWorktree(
   feature: Feature,
   opts: { requireClean: boolean },
 ): Promise<void> {
-  const path = worktreeDir(project.id, feature.slug)
+  const path = featureWorktreeDir(project.id, feature)
   const state = await git.worktreeState(path)
   if (state === 'missing') return
 
@@ -116,7 +116,7 @@ export interface WorktreeSweep {
  *
  * - A `<projectId>/` dir with no project row goes whole, with no git per slug —
  *   test runs leaked thousands of these, so this path has to be cheap.
- * - A `<slug>/` dir goes when its feature is shipped (in any state — the branch
+ * - A feature's folder (its stored `folder`, else its slug) goes when its feature is shipped (in any state — the branch
  *   is merged, so ship would have force-removed it too), or when its feature is
  *   archived or no feature row matches and it is clean or not a git checkout.
  * - `_`-prefixed slugs (the orchestrator's `__project`) and features that
@@ -130,12 +130,13 @@ export async function sweepFeatureWorktrees(ctx: AppCtx): Promise<WorktreeSweep>
   const sweep: WorktreeSweep = { removed: 0, kept: 0, failed: 0, orphanProjects: 0 }
   const root = worktreesRoot()
   const projectsById = new Map(allProjects(ctx).map((p) => [p.id, p]))
-  const statusBySlug = new Map(
+  // Keyed by folder name, not slug: a newer feature's folder is its slug cut short (shorter-feature-folder-paths decision 2).
+  const statusByFolder = new Map(
     ctx.db
-      .select({ projectId: features.projectId, slug: features.slug, status: features.status })
+      .select({ projectId: features.projectId, slug: features.slug, folder: features.folder, status: features.status })
       .from(features)
       .all()
-      .map((f) => [`${f.projectId}/${f.slug}`, f.status]),
+      .map((f) => [`${f.projectId}/${featureFolderName(f)}`, f.status]),
   )
 
   for (const projectId of subdirs(root)) {
@@ -149,12 +150,12 @@ export async function sweepFeatureWorktrees(ctx: AppCtx): Promise<WorktreeSweep>
       }
       continue
     }
-    for (const slug of subdirs(join(root, projectId))) {
-      if (slug.startsWith('_')) continue
-      const status = statusBySlug.get(`${projectId}/${slug}`)
+    for (const name of subdirs(join(root, projectId))) {
+      if (name.startsWith('_')) continue
+      const status = statusByFolder.get(`${projectId}/${name}`)
       if (status === 'active' || status === 'draft') continue
 
-      const path = worktreeDir(projectId, slug)
+      const path = worktreeDir(projectId, name)
       const state = await git.worktreeState(path)
       if (!sweepable(status, state)) {
         sweep.kept++

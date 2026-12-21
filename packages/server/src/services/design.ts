@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import type { SessionRow } from '@runcastle/core'
-import { worktreeDir } from '@runcastle/core/paths'
+import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { devPaneLive, spawnDevPane, stopDevPane } from '../pty/dev-pane'
@@ -122,7 +122,7 @@ export function configureDesignServers(opts: { now?: () => number; urlTimeoutMs?
 function talkWorktreeFor(ctx: AppCtx, featureId: string): string {
   const feature = getFeatureRow(ctx, featureId)
   const project = projectForFeature(ctx, feature)
-  const dir = worktreeDir(project.id, feature.slug)
+  const dir = featureWorktreeDir(project.id, feature)
   if (!existsSync(dir)) {
     throw new GateError(`feature ${feature.slug} has no talk worktree yet — open its chat first`)
   }
@@ -466,7 +466,7 @@ export function rememberDesignPath(featureId: string, path: string): void {
 export function designServerStatus(ctx: AppCtx, featureId: string): DesignServerStatus {
   const feature = getFeatureRow(ctx, featureId)
   const project = projectForFeature(ctx, feature)
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const hasRecordedCommand = recordedCommand(worktree) !== undefined
   const lastPath = lastPaths.get(featureId)
   const remembered = lastPath !== undefined ? { lastPath } : {}

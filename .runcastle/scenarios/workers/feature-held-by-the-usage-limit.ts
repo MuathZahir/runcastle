@@ -14,7 +14,7 @@
  */
 import type { Feature, WorkerRow } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setLimitHold, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
@@ -36,7 +36,7 @@ function seedHeldWorker(ctx: AppCtx, feature: Feature, leadId: string, now: numb
   const session = createSessionRow(ctx, {
     featureId: feature.id,
     kind: 'worker',
-    worktreePath: worktreeDir(feature.projectId, feature.slug),
+    worktreePath: featureWorktreeDir(feature.projectId, feature),
     model: MODEL,
     openedBeside: leadId,
   })
@@ -66,7 +66,7 @@ function seedHeldWorker(ctx: AppCtx, feature: Feature, leadId: string, now: numb
       startedBy: 'lead',
       status: 'working',
       failure: null,
-      folder: worktreeDir(feature.projectId, feature.slug),
+      folder: featureWorktreeDir(feature.projectId, feature),
       featureBranch: feature.branch,
       handbackSummary: null,
       handbackCommits: null,
@@ -89,7 +89,7 @@ await runScenario('feature-held-by-the-usage-limit', async (ctx) => {
     title: `Held by the limit ${run}`,
     oneLiner: 'Seeded by the Feature held by the usage limit scenario.',
   })
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const now = Date.now()
 
   // The lead's chat: the turn that started the worker, then its own hold.

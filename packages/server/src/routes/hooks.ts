@@ -10,7 +10,7 @@ import {
   type SessionRow,
   workerPlacement,
 } from '@runcastle/core'
-import { PROJECT_WORKTREE_SLUG, dataDir, projectWorktreesDir, scenarioDataDir, worktreeDir } from '@runcastle/core/paths'
+import { PROJECT_WORKTREE_SLUG, dataDir, projectWorktreesDir, scenarioDataDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { workers } from '../db/schema'
@@ -584,7 +584,7 @@ async function handlePreToolUse(
       command,
       talkWorktreePath:
         feature && feature.slug !== PROJECT_WORKTREE_SLUG
-          ? worktreeDir(feature.projectId, feature.slug)
+          ? featureWorktreeDir(feature.projectId, feature)
           : undefined,
       ...(hostWorker ? { hostWorker } : {}),
     }) ??

@@ -599,6 +599,8 @@ export const Feature = z.object({
   effort: EffortLevel.nullable().default(null),
   /** Where a feature with no epic came from ("Where this started"): a hidden New chat, or the epic it remembers — see the db schema. */
   startedInThreadId: z.string().nullable().default(null),
+  /** The feature's folder name under its project's worktrees; null for a feature older than short names, whose folder is its slug. Use `featureWorktreeDir`. */
+  folder: z.string().nullable().default(null),
 })
 export type Feature = z.infer<typeof Feature>
 

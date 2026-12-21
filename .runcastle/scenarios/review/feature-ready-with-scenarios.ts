@@ -24,7 +24,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import { workers } from '../../../packages/core/src/db-schema.ts'
-import { reviewSawDir, reviewShotPath, worktreeDir } from '../../../packages/core/src/paths.ts'
+import { reviewSawDir, reviewShotPath, featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
 import { createFeature, declareReady } from '../../../packages/server/src/services/features.ts'
@@ -134,7 +134,7 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
   })
   const now = Date.now()
 
-  const folder = worktreeDir(project.id, feature.slug)
+  const folder = featureWorktreeDir(project.id, feature)
   // The branch: the scenarios and the change (what the review saw), then one more commit after it.
   const reviewed = commitIn(folder, 'feat: the notes page says when there are none, with scenarios', (dir) => {
     const docs = join(dir, 'docs', 'features', feature.slug)
@@ -165,7 +165,7 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
   const lead = createSessionRow(ctx, {
     featureId: feature.id,
     kind: 'chat',
-    worktreePath: worktreeDir(project.id, feature.slug),
+    worktreePath: featureWorktreeDir(project.id, feature),
     model: MODEL,
   })
   markSessionEnded(ctx, lead.id)
@@ -196,7 +196,7 @@ await runScenario('feature-ready-with-scenarios', async (ctx, dataDir) => {
       runtime: 'claude-code',
       startedBy: 'lead',
       status: 'handed-back',
-      folder: worktreeDir(feature.projectId, feature.slug),
+      folder: featureWorktreeDir(feature.projectId, feature),
       featureBranch: feature.branch,
       handbackSummary: ACCOUNT,
       handbackCommits: [],
