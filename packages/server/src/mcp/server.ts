@@ -3746,7 +3746,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Land a worker’s handback',
         description:
           'Accept a handed-back worker. One in your folder: its commits are already on the branch, so this only settles it. ' +
-          'One in its own folder: run the project’s checks there first; this merges its branch through the landing queue ' +
+          'One in its own folder: run the typecheck and the tests for what it changed there first (the full checks run once, before the review); this merges its branch through the landing queue ' +
           'and removes its folder. On a conflict nothing lands: resolve it and call this again.',
         inputSchema: { workerId: z.string().min(1).describe('The worker’s id.') },
       },

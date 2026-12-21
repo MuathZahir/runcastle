@@ -37,8 +37,10 @@ their numbers in the `Check first:` line under `## Decisions`, and in the plan p
 **Plan, then build only when nothing is the human's.** Write the feature
 file's decisions and build notes (and `preview.html` only when a picture
 helps: `./preview.md`) and, where the feature reshapes screens, design them (below).
-While any decision is marked `**Assumed.**` or any design waits, write no other
-code and call neither `start_worker` nor `start_review`.
+While any decision is marked `**Assumed.**`, write no other code and call
+neither `start_worker` nor `start_review`. A waiting design holds only the
+screens it could change: build what no design can change (database, backend,
+tests) meanwhile, and no review until every design is settled.
 
 **Tools.** A refused tool is no wait: decide without it and put that decision
 in check first. A timeout may have landed: check, retry once, and if it times
@@ -80,10 +82,10 @@ notes and your closing message instead. Never design a screen whose what, where 
 1. Write the build notes, choose the workers you would start (label, purpose, kind;
    for a small feature, usually you alone), and commit the docs. If you drew a
    plan page, run its self-check (`./preview.md`) and show it with `show_file`.
-2. **With nothing of the human's open** (no `**Assumed.**` decision, no design
-   waiting): write in a few lines what you will build and who builds what
-   before any edit, install or worker, then build in this same run, as
-   SKILL.md says.
+2. **With no `**Assumed.**` decision:** write in a few lines what you will
+   build and who builds what before any edit, install or worker, then build in
+   this same run, as SKILL.md says. With a design waiting, build only what it
+   cannot change, then close as below on the design alone.
 3. **Otherwise** one closing message: that you planned without the human, then
    the decisions you made for them, check-first ones first, each by number,
    title and its main alternative, and any design waiting (each screen, its

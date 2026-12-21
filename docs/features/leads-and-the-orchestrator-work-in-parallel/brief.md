@@ -36,3 +36,40 @@ An audit of a real epic (the "Targeted Ads" epic in the qisuite project, 2026-12
 Waits on nothing; nothing waits on it. The sibling "Small defects from the audit" also edits tool descriptions in `packages/server/src/mcp/server.ts`, at other tools; expect at most a small merge conflict.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. Building while a design waits: "Only the screens wait."
+**Decision:** The lead builds what no design can change (database, backend, tests) and holds every waiting screen, judging what a design could change.
+**Why:** In the audit a feature waited 82 minutes with nothing built.
+
+### 2. Workers side by side: "One per independent piece."
+**Decision:** When pieces touch different files and neither needs the other's result, the lead starts their workers together. Project setup teaches that the setup command copies local env files, so a second worker's folder is ready to run.
+**Why:** Workers ran one after another when they could overlap.
+
+### 3. Order and size of a cut: "The four guidance lines"
+**Decision:** The orchestrator makes a feature wait only for a stated code reason (colliding migration numbers settle at merge), names the longest chain when it proposes a cut, starts every feature of an agreed cut that waits on nothing unless told to park it, and puts a small fix found while building into the feature that found it. The lead's skill gets the matching small-fix line.
+**Why:** Guidance only, with no new machinery.
+
+### 4. Project knowledge: "Show settings, one guidance line."
+**Decision:** Leads and build workers see the project's test commands and known failures. A lasting lesson about the project's environment goes in the project's own `CLAUDE.md`, on the feature's branch.
+**Why:** Only the Review worker saw them; nobody should hunt for the commands or chase a known failure.
+
+### 5. The two settings show in the opening briefing
+**Decision:** A section "This project's checks" in the lead's and each build worker's opening briefing lists the test commands (secrets masked) and the known failures. It is left out when the project records neither. The worker's version says the lead runs the commands whole.
+**Why:** The briefing is read once at the start and costs no tool call; the feature's context answer is re-read on every call and would repeat it.
+**Decided without you.** Alternative: show them in `get_feature_context`.
+
+### 6. Exact wording, fitted into the skills' size limits
+**Decision:** Each line is worded as short as the skill pages' size limits allow. To make room in the orchestrator's skill, a few lines lost detail: the example of how to send reading to a cheaper subagent (Claude Code's `model: "sonnet"`, Codex's `spawn_agent`), "Say what a thing does for them, not its name" (the briefing's "How to write" already says it), and "Watch for features that collide". In the lead's skill, "who has not read what you read" went.
+**Why:** Both pages sit at their tested size limits; the charter says sharpen rules, not add paragraphs.
+**Decided without you.** Alternative: raise the size limits.
+**Worth knowing:** the orchestrator no longer carries the per-runtime example of sending reading to a cheaper subagent.
+
+## Build notes
+
+Skill text: the lead's main page (rule 10 now keeps small fixes and points lasting environment lessons at `CLAUDE.md`), its workers page (one worker per independent piece, assignments point at sections, setup-prepared folders), its planning-alone page (only screens wait), the orchestrator's main page (rules 7 and 14) and its preparation page (the setup command copies local env files).
+
+Server: one helper builds the checks section, used by the lead's briefing and the build worker's briefing; the worker's own-folder line says the setup command prepared it when one is set. The land-a-worker message and the `land_worker` tool text now say the typecheck and the tests for what it changed, with the full checks once before the review. Tested in a new briefing test plus the existing skill-size and launch tests.
+
+The "usually one" line came from removing the worker limit; its stated risk (memory on a small machine) still stands, and a limit returns only with evidence.

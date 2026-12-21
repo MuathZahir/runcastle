@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm'
-import { DEFAULT_RUNTIME, type ModelPick, type ModelRun, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
+import { DEFAULT_RUNTIME, resolvePreparedSettings, type ModelPick, type ModelRun, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
 import { sessions } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
@@ -183,7 +183,11 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
         const briefing =
           w.kind === 'review'
             ? hostGatesReviewBriefing(w, folder)
-            : hostWorkerBriefing({ label: w.label, kind: w.kind as 'with-you' | 'on-its-own' | 'unassigned', goal: w.goal, doneWhen: w.doneWhen }, place!)
+            : hostWorkerBriefing(
+                { label: w.label, kind: w.kind as 'with-you' | 'on-its-own' | 'unassigned', goal: w.goal, doneWhen: w.doneWhen },
+                place!,
+                resolvePreparedSettings(ctx.config, project),
+              )
         return { ...base, worktreePath: folder, feature, hostWorker: { briefing, env: {} }, ...hostSidePosture(runtime) }
       }
       // A worker from before workers built on the host ran in a container, which runcastle no longer has: its conversation stays readable, nothing runs it.
