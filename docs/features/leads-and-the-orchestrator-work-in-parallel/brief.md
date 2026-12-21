@@ -73,3 +73,14 @@ Skill text: the lead's main page (rule 10 now keeps small fixes and points lasti
 Server: one helper builds the checks section, used by the lead's briefing and the build worker's briefing; the worker's own-folder line says the setup command prepared it when one is set. The land-a-worker message and the `land_worker` tool text now say the typecheck and the tests for what it changed, with the full checks once before the review. Tested in a new briefing test plus the existing skill-size and launch tests.
 
 The "usually one" line came from removing the worker limit; its stated risk (memory on a small machine) still stands, and a limit returns only with evidence.
+
+## Review summary
+
+- Shipped: 2026-12-21
+- 2 commits · 13 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Skill rules 3, 4, 9, 11 reworded beyond the four decisions** (observation, low) — open
