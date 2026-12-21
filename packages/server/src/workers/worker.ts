@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { DriveWorkerKind, WorkerKind } from '@runcastle/core'
 import { dataDir } from '@runcastle/core/paths'
 import { LINK_WHAT_YOU_NAME } from './link-rule'
+import { type PreparedChecks, projectChecksSection } from './project-checks'
 import { WAIT_RULE } from './wait-rule'
 
 /** A build worker's briefing and the shapes the worker service shares: what it is told, what it hands back, where its data lives. */
@@ -105,7 +106,11 @@ function hostWorkerLimits(place: HostWorkerPlace): string {
  * A build worker's briefing on the host (decisions 2, 3, 10): its assignment,
  * where it builds, what it may not do, and runcastle's tools.
  */
-export function hostWorkerBriefing(brief: WorkerBrief & { kind: Exclude<WorkerKind, 'review' | DriveWorkerKind> }, place: HostWorkerPlace): string {
+export function hostWorkerBriefing(
+  brief: WorkerBrief & { kind: Exclude<WorkerKind, 'review' | DriveWorkerKind> },
+  place: HostWorkerPlace,
+  prepared: PreparedChecks & { setupCommand?: string } = {},
+): string {
   return [
     `# You are a runcastle worker: ${brief.label}`,
     '',
@@ -115,6 +120,7 @@ export function hostWorkerBriefing(brief: WorkerBrief & { kind: Exclude<WorkerKi
     '',
     ...(brief.goal ? [`## Goal\n${brief.goal}`, ''] : []),
     ...(brief.doneWhen ? [`## Done when\n${brief.doneWhen}`, ''] : []),
+    ...projectChecksSection(prepared, 'worker'),
     '## Ask before you guess',
     NEVER_GUESS,
     '',
@@ -124,7 +130,11 @@ export function hostWorkerBriefing(brief: WorkerBrief & { kind: Exclude<WorkerKi
     hostWorkerLimits(place),
     '- Commit as you go with conventional messages. Uncommitted work is not handed back.',
     ...(place.placement === 'own-folder'
-      ? ['- A new folder has no installed packages or local env files: install what your work needs before you run anything.']
+      ? [
+          prepared.setupCommand
+            ? "- The project's setup command prepared this folder before you started; if something is still missing, install it before you run anything."
+            : '- A new folder has no installed packages or local env files: install what your work needs before you run anything.',
+        ]
       : []),
     ...(place.port !== null && place.previewUrl
       ? [`- To show the human a screen, run the app's dev server on port ${place.port} and tell them; they open it at ${place.previewUrl}. Use no other port: other agents run beside you on this machine.`]

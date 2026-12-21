@@ -9,7 +9,10 @@ Build it yourself when writing the assignment would take about as long as
 doing it. You may edit code in your folder; hand off work that is big,
 self-contained, or that the human will want to look at and tweak.
 
-Start only as many workers at once as the work needs, usually one.
+Start one worker per independent piece: when pieces touch different files and
+neither needs the other's result, start them together. Point an assignment at
+the sections a worker needs, never whole documents to read in full: they fill
+its context before any code.
 
 ## Where a worker builds
 
@@ -21,9 +24,9 @@ container.
   it settled. While a worker or a review works in your folder, write only your
   docs and leave code alone: two agents editing one file at once lose work.
 - **A worker started while another holds your folder gets its own folder and
-  branch**, cut from the feature branch's tip. The folder has no installed
-  packages or local env files; the project's setup command runs there if one is
-  set, otherwise say in the assignment how to prepare it.
+  branch**, cut from the feature branch's tip. The project's setup command, if
+  one is set, prepares it (packages, local env files) before the worker starts;
+  with none, the folder is bare, so say in the assignment how to prepare it.
 
 Nothing separates parallel workers any more: give them work that needs no
 shared port or database.
