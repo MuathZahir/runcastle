@@ -31,3 +31,32 @@ The human answered "Keep as is" on login expiry, then "Fix the gap" on this one 
 Waits on nothing; nothing waits on it. It changes server machinery, so live chats only get it after the next publish and reinstall.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. Fix the gap
+**Decision:** Held workers no longer count as running, so the existing alert fires after ten minutes and says the login failed. Nothing else changes.
+**Why:** The human's answer, "Fix the gap".
+
+### 2. The alert's words for a login failure
+**Decision:** The feature's part of the alert reads `the login failed; sign in again with "claude auth login", then write in its chat` (`"codex login"` for a Codex chat). A whole alert: "Nothing is running: 1 feature stopped. Targeted Ads: the login failed; sign in again with "claude auth login", then write in its chat."
+**Why:** It says what stopped and the two moves that restart it: the sign-in, and the message that lifts the hold and wakes the lead. Chosen over quoting the CLI's own error, which also pushes `setup-token` and the long-lived token the human said no to.
+**Decided without you.**
+
+### 3. Other account errors get named too
+**Decision:** A hold for an account error that is not a login (no credit, a CLI too old for the model) also stops counting as running, and the alert reads `stopped on an account error: <the error's first words>`.
+**Why:** Decision 1 makes every held worker not running, so these stops raise the alert too; saying "stopped after its last turn" for them would hide the cause. Chosen over keeping only login holds out of "running", which would leave the same silent gap for the other account errors.
+**Decided without you.**
+
+### 4. A login failure is never "your move"
+**Decision:** A lead whose last turn failed on the login raises the alert even when that turn answered the human's own message.
+**Why:** The human may have written and walked away, and the failed reply is not something they will see. Chosen over the usual rule that a reply to the human leaves the next move with them; the usage-limit stop already works this way.
+**Decided without you.**
+
+## Build notes
+
+The alert's rule (`packages/core/src/quiet.ts`) gains one reason, an account stop, that carries whether it was a login and which runtime. The watcher (`quiet-watch.ts`) stops counting a queued worker as running when its runtime is on hold. It gives the feature the account reason when a held worker of it waits, or when the lead's newest turn ended in an error the classifier calls account. The classifier learns the "Failed to authenticate … login reached its time limit" wording, and a small helper tells a login error from the other account errors. The usage-limit reason still comes first.
+
+Tests sit at the existing seams: the classifier's table test, the core rule's wording test, and the watcher test, which gains a worker held after a login failure and a lead whose turn failed on one, each raising the alert after the quiet spell. No screen changes, so no design and no scenario: the alert is a "needs you" line on the orchestrator chat, which a drive would need a real expired login to reach.
+
+Built by the lead alone; one gates review at the end.
