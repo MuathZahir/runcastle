@@ -60,3 +60,14 @@ The alert's rule (`packages/core/src/quiet.ts`) gains one reason, an account sto
 Tests sit at the existing seams: the classifier's table test, the core rule's wording test, and the watcher test, which gains a worker held after a login failure and a lead whose turn failed on one, each raising the alert after the quiet spell. No screen changes, so no design and no scenario: the alert is a "needs you" line on the orchestrator chat, which a drive would need a real expired login to reach.
 
 Built by the lead alone; one gates review at the end.
+
+## Review summary
+
+- Shipped: 2026-12-21
+- 3 commits · 8 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- No findings
