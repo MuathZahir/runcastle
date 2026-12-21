@@ -56,3 +56,14 @@ A new nullable `folder` column on features holds the folder name, picked once in
 Epics have no row, so their folder name is computed from the branch: kept if 24 characters or less, else cut plus a 4-character hash of the branch. The function that finds an epic's folder (`epicFolder`) uses the old long name when that folder already exists on disk.
 
 Tests sit at the seams already used for folders: core path tests, and the real-git feature-worktrees tests (creation, `-2` past taken names and disk folders, legacy slug folders, the sweep, the epic fallback).
+
+## Review summary
+
+- Shipped: 2026-12-21
+- 4 commits · 46 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- No findings
