@@ -1,10 +1,12 @@
 import { statSync } from 'node:fs'
 import {
+  type AgentRuntime,
   DEFAULT_RUNTIME,
   type DiffLine,
   foldThread,
   lastHumanAt,
   lastTurnAnsweredHuman,
+  lastTurnError,
   newestNeed,
   type Need,
   openQuestions,
@@ -340,6 +342,24 @@ export function leadAnsweredHuman(ctx: AppCtx, featureId: string): boolean {
     newest = { at, answered: lastTurnAnsweredHuman(events) }
   }
   return newest?.answered ?? false
+}
+
+/**
+ * The error the lead's newest turn ended on, with the runtime its chat runs on,
+ * or undefined when that turn ended otherwise. The newest lead chat is read, as
+ * {@link leadAnsweredHuman} reads it.
+ */
+export function leadLastError(ctx: AppCtx, featureId: string): { error: string; runtime: AgentRuntime } | undefined {
+  let newest: { at: number; found: { error: string; runtime: AgentRuntime } | undefined } | null = null
+  for (const row of featureSessions(ctx, featureId, ['chat'])) {
+    if (!hasThreadLog(row.id)) continue
+    const { events } = foldedLog(row.id)
+    const at = outsideCompactions(events).at(-1)?.at ?? row.createdAt ?? 0
+    if (newest && newest.at >= at) continue
+    const error = lastTurnError(events)
+    newest = { at, found: error === undefined ? undefined : { error, runtime: row.runtime ?? DEFAULT_RUNTIME } }
+  }
+  return newest?.found
 }
 
 /**

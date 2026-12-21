@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyAgentError, retryDelayMs } from '../src/services/agent-errors'
+import { classifyAgentError, isLoginError, retryDelayMs } from '../src/services/agent-errors'
 
 /** What an agent's failed turn means for its retry (burns-become-workers decision 8). */
 describe('classifyAgentError', () => {
@@ -51,5 +51,24 @@ describe('classifyAgentError', () => {
 describe('retryDelayMs', () => {
   it('backs off 5s, 10s, 20s, capped at 30s', () => {
     expect([1, 2, 3, 4].map(retryDelayMs)).toEqual([5_000, 10_000, 20_000, 30_000])
+  })
+})
+
+/** The quiet alert names a login failure: which account errors are the sign-in. */
+describe('isLoginError', () => {
+  const audit = 'Failed to authenticate: this login reached its time limit and cannot be renewed. Run claude auth login … or use claude setup-token and set CLAUDE_CODE_OAUTH_TOKEN for unattended jobs'
+  it('reads Claude Code’s expired login as an account error and a login, with or without an API Error prefix', () => {
+    expect(classifyAgentError(audit, 'claude-code')).toBe('account')
+    expect(classifyAgentError(`API Error: 401 ${audit}`, 'claude-code')).toBe('account')
+    expect(isLoginError(audit, 'claude-code')).toBe(true)
+    expect(classifyAgentError('Failed to authenticate. API Error: 401', 'claude-code')).toBe('account')
+  })
+  it('reads money and a CLI too old as account errors that are not the login', () => {
+    expect(isLoginError('Your credit balance is too low to access the Anthropic API', 'claude-code')).toBe(false)
+    expect(isLoginError('API Error: 400 Claude Code 2.1.270 does not support this model; version 2.1.280 or newer is required.', 'claude-code')).toBe(false)
+    expect(isLoginError('insufficient_quota: You exceeded your current quota', 'codex')).toBe(false)
+  })
+  it('reads no transient error as a login', () => {
+    expect(isLoginError('read ECONNRESET', 'claude-code')).toBe(false)
   })
 })
