@@ -74,3 +74,14 @@ Check first: 1, 6
 ## Build notes
 
 All six are small server changes, built by the lead alone, each tested at the seam its existing tests already use: the resolve-finding tool, the feature context, the drive-turn commit tally, the worktree diff, `recordDesign`, and `toolShowDesign` against a tiny local HTTP server sending the headers. No screen changes: the changes card simply receives fewer files. One gates review at the end, since nothing a person meets on screen changes beyond that card.
+
+## Review summary
+
+- Shipped: 2026-12-21
+- 5 commits · 13 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Feature context runs a blocking agent-browser spawn on every build** (defect, medium) — fixed: 88b3250b: the feature context now reads the 5-minute cached drive-host probe (reviewDriveWithheldCached), so no agent-browser spawn runs per context build; start_review keeps its fresh probe.
