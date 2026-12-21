@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, Feature, Project } from '@runcastle/core'
-import { NEW_CHAT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
+import { NEW_CHAT_WORKTREE_SLUG, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -113,7 +113,7 @@ describe('the feature’s main chat keeps one row', () => {
 
   it('starts a new thread from the docs when the conversation on record cannot come back', async () => {
     const f = await feature()
-    const gone = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: worktreeDir(project.id, f.slug) })
+    const gone = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, f) })
     markSessionLive(ctx, gone.id, { ccSessionId: 'cc-gone', transcriptPath: join(repoPath, 'gone', 'cc-gone.jsonl') })
     markSessionEnded(ctx, gone.id)
 
@@ -173,7 +173,7 @@ describe('each conversation kind’s ACP launch', () => {
   // interactive-workers decisions 7, 23: an old side chat is a read-only transcript.
   it('starts no agent in an old side chat', async () => {
     const f = await feature()
-    const side = createSessionRow(ctx, { kind: 'side', featureId: f.id, worktreePath: worktreeDir(project.id, f.slug) })
+    const side = createSessionRow(ctx, { kind: 'side', featureId: f.id, worktreePath: featureWorktreeDir(project.id, f) })
     await expect(acpLaunchInput(ctx, side)).rejects.toThrow(/old side chat/)
   })
 
@@ -273,7 +273,7 @@ describe('thread.new', () => {
   it('takes no message in an old side chat, and logs none', async () => {
     fakeHost()
     const f = await feature()
-    const side = createSessionRow(ctx, { kind: 'side', featureId: f.id, worktreePath: worktreeDir(project.id, f.slug) }).id
+    const side = createSessionRow(ctx, { kind: 'side', featureId: f.id, worktreePath: featureWorktreeDir(project.id, f) }).id
 
     await expect(caller().thread.send({ threadId: side, text: 'still there?' })).rejects.toThrow(/read-only transcript/)
     expect(promptsOf(side)).toEqual([])
@@ -430,7 +430,7 @@ describe('permission posture by kind and runtime', () => {
     const row = createSessionRow(ctx, {
       kind,
       featureId: f.id,
-      worktreePath: worktreeDir(project.id, f.slug),
+      worktreePath: featureWorktreeDir(project.id, f),
       model: { id, runtime },
     })
     return (await acpLaunchInput(ctx, row)).permissionMode

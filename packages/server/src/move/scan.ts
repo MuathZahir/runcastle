@@ -101,6 +101,8 @@ interface FeatureRow {
   title: string
   branch: string
   status: string
+  /** Absent on a database from before short folder names; null for a feature whose folder is its slug. */
+  folder?: string | null
 }
 
 interface RunRow {
@@ -499,7 +501,7 @@ function scanTalkWorktrees(
     return { wips, stopped }
   }
   for (const name of names) {
-    const status = features.find((f) => f.project_id === project.id && f.slug === name)?.status
+    const status = features.find((f) => f.project_id === project.id && (f.folder ?? f.slug) === name)?.status
     if (status === 'shipped') continue
     const path = join(root, name)
     if (!git(path, ['rev-parse', '--git-dir']).ok) continue
@@ -518,7 +520,8 @@ export function scanMove(env: MoveEnv, sql: MoveSql, options: MoveOptions): Move
     'SELECT project_id, feature_id, status, worktree_path, cc_session_id, runtime FROM sessions',
   )
   const featureRows = sql.all<FeatureRow>(
-    'SELECT id, project_id, slug, title, branch, status FROM features',
+    // `*`, not a column list: a database from before short folder names has no `folder`.
+    'SELECT * FROM features',
   )
   const running = sql.all<RunRow>("SELECT feature_id FROM runs WHERE status = 'running'")
 

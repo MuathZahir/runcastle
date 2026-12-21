@@ -3,15 +3,15 @@ import { allCleanupsDone } from '../src/services/busy'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Feature, Project } from '@runcastle/core'
-import { PROJECT_WORKTREE_SLUG, projectWorktreesDir, worktreeDir, worktreesRoot } from '@runcastle/core/paths'
+import { PROJECT_WORKTREE_SLUG, epicWorktreeSlug, legacyEpicWorktreeSlug, projectWorktreesDir, worktreeDir, featureWorktreeDir, worktreesRoot } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
 import { listAfter } from '../src/services/events'
 import { sweepFeatureWorktrees } from '../src/services/feature-worktrees'
-import { archiveFeature, unarchiveFeature } from '../src/services/features'
-import { __resetTestDriveState, createFeatureBranch, ensureTalkWorktree } from '../src/services/git'
+import { archiveFeature, createFeature, unarchiveFeature } from '../src/services/features'
+import { __resetTestDriveState, createFeatureBranch, ensureEpicWorktree, epicFolder, ensureTalkWorktree } from '../src/services/git'
 import { getFeatureRow } from '../src/services/repo'
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
@@ -210,12 +210,12 @@ describe('boot sweep', () => {
     writeFileSync(join(shippedDirty.worktree, 'shot.png'), 'x')
     // A half-failed rmSync fallback leaves a dir with no `.git`.
     const husk = seedFeature(ctx, project.id, { slug: 'shipped-husk', status: 'shipped' })
-    const huskDir = worktreeDir(project.id, husk.slug)
+    const huskDir = featureWorktreeDir(project.id, husk)
     mkdirSync(huskDir, { recursive: true })
     writeFileSync(join(huskDir, 'leftover.txt'), 'x\n')
     // An archived one without `.git` holds nothing git could lose either.
     const archivedHusk = seedFeature(ctx, project.id, { slug: 'archived-husk', status: 'archived' })
-    const archivedHuskDir = worktreeDir(project.id, archivedHusk.slug)
+    const archivedHuskDir = featureWorktreeDir(project.id, archivedHusk)
     mkdirSync(archivedHuskDir, { recursive: true })
     writeFileSync(join(archivedHuskDir, 'leftover.txt'), 'x\n')
 
@@ -236,4 +236,61 @@ describe('boot sweep', () => {
       orphanProjects: 0,
     })
   })
+})
+
+describe('short folder names (shorter-feature-folder-paths)', () => {
+  const longTitle = 'A feature whose title runs on for far longer than any folder should'
+
+  it('a new feature gets its slug cut short as its folder, and the folder lands there', async () => {
+    const feature = await createFeature(ctx, { projectId: project.id, title: longTitle, oneLiner: 'long' })
+    expect(feature.slug).toBe('a-feature-whose-title-runs-on-for-far-longer-than-any-folder-should')
+    expect(feature.folder).toBe('a-feature-whose-title')
+    expect(feature.branch).toBe(`feature/${feature.slug}`)
+    expect(existsSync(worktreeDir(project.id, 'a-feature-whose-title'))).toBe(true)
+    expect(existsSync(worktreeDir(project.id, feature.slug))).toBe(false)
+  }, 20_000)
+
+  it('a short slug is its own folder', async () => {
+    const feature = await createFeature(ctx, { projectId: project.id, title: 'Export CSV', oneLiner: 'csv' })
+    expect(feature.folder).toBe('export-csv')
+  }, 20_000)
+
+  it('a taken name, by a feature or by a folder on disk, gets -2, -3', async () => {
+    const first = await createFeature(ctx, { projectId: project.id, title: longTitle, oneLiner: 'one' })
+    mkdirSync(worktreeDir(project.id, 'a-feature-whose-title-3'), { recursive: true })
+    const second = await createFeature(ctx, { projectId: project.id, title: longTitle, oneLiner: 'two' })
+    const third = await createFeature(ctx, { projectId: project.id, title: longTitle, oneLiner: 'three' })
+    expect([first.folder, second.folder, third.folder]).toEqual(['a-feature-whose-title', 'a-feature-whose-title-2', 'a-feature-whose-title-4'])
+  }, 30_000)
+
+  it('a feature from before short names keeps its slug as its folder', async () => {
+    const old = await featureWithWorktree({ slug: 'an-old-feature-with-a-really-long-slug-indeed' })
+    expect(old.feature.folder).toBeNull()
+    expect(old.worktree).toBe(worktreeDir(project.id, 'an-old-feature-with-a-really-long-slug-indeed'))
+    expect(featureWorktreeDir(project.id, old.feature)).toBe(old.worktree)
+  })
+
+  it('the boot sweep finds a feature by its short folder: active kept, shipped removed', async () => {
+    const active = await featureWithWorktree({ slug: 'an-active-feature-with-a-long-slug', folder: 'an-active-feature' })
+    const shipped = await featureWithWorktree({ slug: 'a-shipped-feature-with-a-long-slug', folder: 'a-shipped-feature', status: 'shipped' })
+    expect(active.worktree).toBe(worktreeDir(project.id, 'an-active-feature'))
+
+    const sweep = await sweepFeatureWorktrees(ctx)
+
+    expect(existsSync(active.worktree)).toBe(true)
+    expect(existsSync(shipped.worktree)).toBe(false)
+    expect(sweep.removed).toBe(1)
+  }, 20_000)
+
+  it('an epic with a long name gets a short folder; one whose long folder exists keeps it', async () => {
+    const long = 'epic/an-epic-with-a-name-far-too-long-for-a-folder'
+    expect(epicFolder(project.id, long)).toBe(worktreeDir(project.id, epicWorktreeSlug(long)))
+    expect(epicWorktreeSlug(long).length).toBeLessThanOrEqual('__epic-'.length + 24)
+
+    const older = 'epic/an-older-epic-whose-folder-was-already-long'
+    await g.branch([older])
+    const legacy = worktreeDir(project.id, legacyEpicWorktreeSlug(older))
+    await g.raw(['worktree', 'add', legacy, older])
+    expect(await ensureEpicWorktree(project, older, 'main')).toBe(legacy)
+  }, 20_000)
 })

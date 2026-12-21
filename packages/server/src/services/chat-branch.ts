@@ -1,6 +1,6 @@
 import type { Feature, Project } from '@runcastle/core'
 import { newId } from '@runcastle/core'
-import { featureDocsRel, worktreeDir } from '@runcastle/core/paths'
+import { featureDocsRel, featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { emit } from './events'
 import type { CommitSummary, TempBranchMergeResult } from './git'
@@ -48,7 +48,7 @@ function nextChatBranch(slug: string): string {
 
 /** The feature's talk worktree — the one directory all of this happens in. */
 function talkWorktree(project: Project, feature: Feature): string {
-  return worktreeDir(project.id, feature.slug)
+  return featureWorktreeDir(project.id, feature)
 }
 
 /**

@@ -22,7 +22,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { recordDesign } from '../../../packages/server/src/services/designs.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
@@ -99,7 +99,7 @@ await runScenario('slow-design-server', async (ctx) => {
     brief: BRIEF,
   })
 
-  const worktree = worktreeDir(project.id, feature.slug)
+  const worktree = featureWorktreeDir(project.id, feature)
   const write = (rel: string, text: string): void => {
     const file = join(worktree, rel)
     mkdirSync(dirname(file), { recursive: true })

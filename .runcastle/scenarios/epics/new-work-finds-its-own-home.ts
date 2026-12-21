@@ -29,7 +29,7 @@
  * the draft, and seeds the two New chats again once neither is left open (both
  * accepted), so the cards can be tried again on the same drive.
  */
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { RoutePiece, ThreadEventBody } from '../../../packages/core/src/thread.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
@@ -50,7 +50,7 @@ async function leadParksADraft(ctx: AppCtx, project: Project, epicId: string): P
     oneLiner: 'When two devices edit one note, keep both edits.',
     epicId,
   })
-  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
   markSessionEnded(ctx, lead.id)
   appendThreadEvent(lead.id, { type: 'prompt', id: 'p_1', text: 'The plan looks right. Go.', source: 'human' })
   appendThreadEvent(lead.id, { type: 'turn_started' })

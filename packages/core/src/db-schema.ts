@@ -205,6 +205,13 @@ export const features = sqliteTable('features', {
    * membership: that is `chatId`. Null when neither is known.
    */
   startedInThreadId: text('started_in_thread_id'),
+  /**
+   * The name of the feature's folder under `worktrees/<projectId>/`, picked
+   * once at creation (shorter-feature-folder-paths decisions 1, 2): the slug
+   * cut short. Null for features created before it, whose folder is the slug.
+   * Read it through `featureWorktreeDir`, never `slug` alone.
+   */
+  folder: text('folder'),
 })
 
 /**

@@ -89,7 +89,7 @@ export interface InstallGuardInput {
   /** The session's working directory. */
   worktreePath: string
   /**
-   * The feature's talk worktree (`worktreeDir(projectId, slug)`); absent when the
+   * The feature's talk worktree (`featureWorktreeDir(projectId, feature)`); absent when the
    * session has no feature, which is never guarded.
    */
   talkWorktreePath?: string

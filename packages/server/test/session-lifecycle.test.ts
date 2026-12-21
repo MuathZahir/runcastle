@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { sessionDir, worktreeDir } from '@runcastle/core/paths'
+import { sessionDir, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
 import type { SessionKind } from '@runcastle/core'
 import { newId } from '@runcastle/core'
 import { simpleGit } from 'simple-git'
@@ -166,7 +166,7 @@ describe('a conversation that will not load keeps its thread', () => {
   it('says why on the thread, ends the row, and keeps the conversation the one to resume', async () => {
     const f = seedFeature(ctx, projectId, { slug: 'preserve' })
     await createFeatureBranch({ id: projectId, name: 't', repoPath }, f.slug, 'main')
-    cleanup.push(worktreeDir(projectId, f.slug))
+    cleanup.push(featureWorktreeDir(projectId, f))
     const { sessionId } = await launchSession(ctx, { featureId: f.id, kind: 'chat' }, { spawn: false })
     cleanup.push(sessionDir(sessionId))
     markSessionLive(ctx, sessionId, { ccSessionId: 'cc-good' })
@@ -311,9 +311,9 @@ describe('relaunching a chat reopens its own thread', () => {
 
   it('reopens the newest chat thread', async () => {
     const f = await feature('newest')
-    const older = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: worktreeDir(projectId, f.slug) })
+    const older = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: featureWorktreeDir(projectId, f) })
     markSessionLive(ctx, older.id, { ccSessionId: 'cc-older' })
-    const newer = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: worktreeDir(projectId, f.slug) })
+    const newer = createSessionRow(ctx, { featureId: f.id, kind: 'chat', worktreePath: featureWorktreeDir(projectId, f) })
     markSessionLive(ctx, newer.id, { ccSessionId: 'cc-newer' })
     reconcileStaleSessions(ctx)
 

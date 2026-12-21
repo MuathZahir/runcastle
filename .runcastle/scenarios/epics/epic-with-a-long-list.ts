@@ -19,7 +19,7 @@
  * Run like epics-in-all-states.ts (see it for the drive, the env and what
  * `ENTRY_URL=` means). A second run reuses the project and seeds nothing twice.
  */
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, projectSessions, setLimitHold } from '../../../packages/server/src/launcher/sessions.ts'
@@ -106,7 +106,7 @@ async function seedFeatures(ctx: AppCtx, project: Project, epicId: string, seeds
       feature.id,
     )
     if (seed.waiting || seed.heldFor !== undefined) {
-      const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+      const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
       markSessionEnded(ctx, lead.id)
       if (seed.waiting) setWait(ctx, lead.id, seed.waiting)
       if (seed.heldFor !== undefined) setLimitHold(ctx, lead.id, now + seed.heldFor, false)

@@ -22,7 +22,7 @@
  * project is a copy of the tiny-notes fixture under `home-demo/` in the drive's
  * data dir. A second run reuses the seeded project and seeds nothing twice.
  */
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { readyToTestWhy } from '../../../packages/core/src/feature-need.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createSessionRow, markSessionEnded, projectSessions } from '../../../packages/server/src/launcher/sessions.ts'
@@ -42,7 +42,7 @@ const NOTES = [
 /** A feature of `epicId` whose lead waits on `why`. */
 async function waitingFeature(ctx: AppCtx, project: Project, epicId: string, title: string, why: string): Promise<void> {
   const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: 'Seeded by the Project home scenario.', epicId })
-  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
   markSessionEnded(ctx, lead.id)
   setWait(ctx, lead.id, why)
 }

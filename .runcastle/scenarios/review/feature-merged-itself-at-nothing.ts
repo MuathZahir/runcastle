@@ -17,7 +17,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import { createSessionRow, markSessionEnded } from '../../../packages/server/src/launcher/sessions.ts'
 import { cleanupDone } from '../../../packages/server/src/services/busy.ts'
 import { createFeature, declareReady } from '../../../packages/server/src/services/features.ts'
@@ -61,7 +61,7 @@ await runScenario('feature-merged-itself-at-nothing', async (ctx, dataDir) => {
   })
 
   // The branch: the brief with its decisions, and the change.
-  const folder = worktreeDir(project.id, feature.slug)
+  const folder = featureWorktreeDir(project.id, feature)
   const docs = join(folder, 'docs', 'features', feature.slug)
   mkdirSync(docs, { recursive: true })
   writeFileSync(join(docs, 'brief.md'), brief(feature.title))

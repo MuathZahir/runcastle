@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { Feature, Project, SessionRow } from '@runcastle/core'
-import { reviewShotPath, reviewWalkthroughPath, worktreeDir } from '@runcastle/core/paths'
+import { reviewShotPath, reviewWalkthroughPath, featureWorktreeDir } from '@runcastle/core/paths'
 import { eq } from 'drizzle-orm'
 import { simpleGit, type SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -188,13 +188,13 @@ async function commitIn(path: string, file: string, body: string): Promise<void>
 /** A feature with no epic and one commit of work. */
 async function loneFeature(title = 'Export CSV'): Promise<Feature> {
   const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: `${title} for everyone` })
-  await commitIn(worktreeDir(project.id, feature.slug), 'export.txt', `${title}\n`)
+  await commitIn(featureWorktreeDir(project.id, feature), 'export.txt', `${title}\n`)
   return feature
 }
 
 /** A finished review of the feature that kept two pictures and a walkthrough. */
 function reviewed(feature: Feature): string {
-  const session = seedHostReview(ctx, feature, worktreeDir(project.id, feature.slug), 'handed-back')
+  const session = seedHostReview(ctx, feature, featureWorktreeDir(project.id, feature), 'handed-back')
   ctx.db.update(workers).set({ handbackSummary: 'All good.' }).where(eq(workers.id, session.id)).run()
   appendSaw(session.id, { kind: 'shot', at: 1, caption: 'The export button', image: 'shot-1.png' })
   appendSaw(session.id, { kind: 'shot', at: 2, caption: 'The file it made', image: 'shot-2.png' })
@@ -215,7 +215,7 @@ async function epicWithFolder(name: string): Promise<{ e: SessionRow; branch: st
 /** A feature of the epic, built and merged into the epic's branch on this machine. */
 async function epicFeature(e: SessionRow, title: string, file: string): Promise<Feature> {
   const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: title, chat: { threadId: e.id } })
-  await commitIn(worktreeDir(project.id, feature.slug), file, `${title}\n`)
+  await commitIn(featureWorktreeDir(project.id, feature), file, `${title}\n`)
   await mergeFeatureFlow(ctx, feature.id)
   await allCleanupsDone()
   return feature
@@ -393,7 +393,7 @@ posix('a feature with no epic', () => {
   it('counts the commits not pushed yet, and pushes them on Update', async () => {
     const feature = await loneFeature()
     const view = await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: 'Export CSV', body: 'b', media: false, credit: true })
-    const folder = worktreeDir(project.id, feature.slug)
+    const folder = featureWorktreeDir(project.id, feature)
     await commitIn(folder, 'more.txt', 'more\n')
     await commitIn(folder, 'again.txt', 'again\n')
 
@@ -428,13 +428,13 @@ posix('a feature with no epic', () => {
     expect(full.pullRequest).toMatchObject({ number: 7, state: 'merged' })
     expect(eventsOf('feature.shipped').map((e) => e.data)).toMatchObject([{ base: 'main', sha: merged, pullRequest: { number: 7 } }])
     expect(eventsOf(PULL_REQUEST_MERGED)).toHaveLength(1)
-    expect(existsSync(worktreeDir(project.id, feature.slug))).toBe(false)
+    expect(existsSync(featureWorktreeDir(project.id, feature))).toBe(false)
   }, 20_000)
 
   it('carries the review summary inside the request, so main here ends exactly at origin after a merge or a squash', async () => {
     for (const how of ['merge', 'squash'] as const) {
       const feature = await loneFeature(how === 'merge' ? 'Export CSV' : 'Import CSV')
-      const folder = worktreeDir(project.id, feature.slug)
+      const folder = featureWorktreeDir(project.id, feature)
       const brief = `docs/features/${feature.slug}/brief.md`
       // The human's uncommitted edit to another file stays as it is.
       writeFileSync(join(folder, 'draft.txt'), 'mine\n')
@@ -464,7 +464,7 @@ posix('a feature with no epic', () => {
 
   it('pushes the summary again with newer commits on Update', async () => {
     const feature = await loneFeature()
-    const folder = worktreeDir(project.id, feature.slug)
+    const folder = featureWorktreeDir(project.id, feature)
     const view = await caller().pullRequest.open({ target: { kind: 'feature', featureId: feature.id }, title: 'Export CSV', body: 'b', media: false, credit: true })
     await commitIn(folder, 'more.txt', 'more\n')
     await caller().pullRequest.update({ id: view.id })

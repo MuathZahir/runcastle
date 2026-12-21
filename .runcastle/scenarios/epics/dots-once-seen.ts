@@ -25,7 +25,7 @@
  * the `.runcastle/drive.env` overlay. A second run finds both projects seeded
  * and seeds nothing twice.
  */
-import { worktreeDir } from '../../../packages/core/src/paths.ts'
+import { featureWorktreeDir } from '../../../packages/core/src/paths.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
 import { createFeature } from '../../../packages/server/src/services/features.ts'
 import { setWait } from '../../../packages/server/src/services/waits.ts'
@@ -45,7 +45,7 @@ interface Waiting {
 async function waitingFeature(ctx: AppCtx, project: Project, epicId: string | null, seed: Waiting, now: number): Promise<void> {
   const feature = await createFeature(ctx, { projectId: project.id, title: seed.title, oneLiner: 'Seeded by the Dots once seen scenario.' })
   exec(ctx, 'UPDATE features SET chat_id = ?, created_at = ? WHERE id = ?', epicId, now - 2 * HOUR, feature.id)
-  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktreeDir(project.id, feature.slug), model: MODEL })
+  const lead = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: featureWorktreeDir(project.id, feature), model: MODEL })
   markSessionEnded(ctx, lead.id)
   seedThreadLog(
     lead.id,

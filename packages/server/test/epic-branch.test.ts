@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { allCleanupsDone } from '../src/services/busy'
 import { join } from 'node:path'
 import type { Project, SessionRow } from '@runcastle/core'
-import { PROJECT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
+import { PROJECT_WORKTREE_SLUG, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
 import { eq } from 'drizzle-orm'
 import { simpleGit, type SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -119,7 +119,7 @@ async function commitIn(path: string, file: string, body: string, message = `add
 /** A feature of the epic, cut by the real create path, with one commit of work in its talk worktree. */
 async function epicFeature(e: SessionRow, title: string, file: string): Promise<string> {
   const feature = await createFeature(ctx, { projectId: project.id, title, oneLiner: title, chat: { threadId: e.id } })
-  await commitIn(worktreeDir(project.id, feature.slug), file, `${title}\n`)
+  await commitIn(featureWorktreeDir(project.id, feature), file, `${title}\n`)
   return feature.id
 }
 
