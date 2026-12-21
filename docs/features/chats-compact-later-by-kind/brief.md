@@ -66,3 +66,14 @@ Check first: 4, 5
 The two ceilings join the global config schema with defaults 300,000 and 400,000, the settings service as two global number fields with their env variables, and the web settings rows. The function that picks a session's ceiling (`autoCompactWindow()`) takes the config and picks by session kind: an orchestrator chat or a feature lead's chat gets the chat ceiling, a worker gets the worker ceiling, side and Q&A chats get none, as today. Claude Code's env, Codex's config line and the `autoCompactEnabled` setting all read it, so both runtimes follow.
 
 Tests: the existing launch-artifact tests move to the new numbers and add a changed-setting case; the settings and config tests cover the new fields. Live chats get this only after a publish and reinstall.
+
+## Review summary
+
+- Shipped: 2026-12-21
+- 3 commits · 15 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- No findings
