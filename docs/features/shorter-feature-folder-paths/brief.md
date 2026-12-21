@@ -29,3 +29,22 @@ A feature's folder is `~/.runcastle/worktrees/<projectId>/<slug>`, and a slug ha
 Waits on nothing; nothing waits on it. It changes where the server places folders, so it only applies to features created after the next publish and reinstall.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 1, 3
+
+### 1. The short name is the slug cut to 24 characters
+**Decision:** A new feature's folder is its slug when the slug is 24 characters or less. A longer slug is cut at the last hyphen within 24 characters (`shorter-feature-folder-paths` becomes `shorter-feature-folder`). If that name is already taken in the project, it gets `-2`, `-3` and so on.
+**Why:** You can still tell the feature from its folder at a glance, and the longest slugs here (96 to 97 characters) lose over 70 characters of path. Chosen over a slug prefix plus a few characters of the feature's id, which is shorter to guarantee unique but reads as noise.
+**Decided without you.** Alternative: a 12-character slug prefix plus 4 characters of the feature's id.
+
+### 2. Each feature remembers its folder name
+**Decision:** The folder name is stored on the feature when it is created and never recomputed. Features created before this change have none stored and keep using their slug as the folder.
+**Why:** It is the only way to keep a name stable for the feature's life and leave old folders exactly where they are. Chosen over working the name out from the slug each time, which cannot tell an old feature from a new one.
+**Decided without you.** Alternative: compute the name from the slug and look on disk for an old long folder first.
+
+### 3. Epic folders get the same cut
+**Decision:** An epic's folder (`__epic-<name>`) keeps its name when the epic's name is 24 characters or less. A longer one is cut at a hyphen and gets 4 characters made from the full branch name, so two long epics never share a folder. An epic whose long folder already exists keeps it.
+**Why:** Epic folders have the same problem with long epic names, and the fix is a few lines next to the feature one. Epics have no row of their own to store a name on, so the name is worked out from the branch instead.
+**Decided without you.** Alternative: leave epic folders alone and make it a backlog feature.
