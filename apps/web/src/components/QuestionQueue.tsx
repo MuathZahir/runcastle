@@ -4,6 +4,7 @@ import { trpc } from '../trpc'
 import type { RouterOutputs } from '../lib/api'
 import { useToast } from '../lib/toast'
 import { useIsPhone } from '../lib/use-phone'
+import { useReadyAgent } from '../lib/use-ready-agent'
 import { useLivePoll } from '../lib/live'
 import { isTyping } from '../lib/stage-expand'
 import { relTimeAgo } from '../lib/format'
@@ -166,6 +167,7 @@ export function QueuePage({
   onOpenChat: (q: WaitingQuestion) => void
 }) {
   const phone = useIsPhone()
+  const ready = useReadyAgent()
   const { entries, at, clear } = queue
   // The page has no field to hold the keys once the queue is clear: Esc still leaves.
   useEffect(() => {
@@ -186,6 +188,7 @@ export function QueuePage({
       onAt={queue.setAt}
       onAnswer={queue.answer}
       onClose={onClose}
+      onType={(e, text) => ready((e.q as WaitingQuestion).threadId, text)}
       phone={phone}
       frame={cx('relative flex min-h-0 flex-col', phone ? 'flex-1' : '-mx-6 [&_h3]:text-xl [&_h3+*]:mt-3')}
       bodyClass={phone ? undefined : 'pt-8 pb-4'}

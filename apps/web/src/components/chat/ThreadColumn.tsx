@@ -7,6 +7,7 @@ import { useToast } from '../../lib/toast'
 import { subscribeInbox, takeFromInbox } from '../../lib/composer-inbox'
 import { useIsPhone } from '../../lib/use-phone'
 import { useMarkSeen } from '../../lib/use-mark-seen'
+import { useReadyAgent } from '../../lib/use-ready-agent'
 import { useDraft, writeDraft } from '../../lib/drafts'
 import { promptIdFor, useCommands, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner, cx } from '../../ui'
@@ -203,6 +204,7 @@ export function ThreadColumn({
   // a sheet in the message box's place, or a pill over it. An ask, a routing card
   // or a closed chat comes first.
   const messageBox = () => root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
+  const ready = useReadyAgent()
   const asked = useQuestionSheet({
     threadId,
     ready: !t.loading,
@@ -340,6 +342,7 @@ export function ThreadColumn({
             onClose={asked.close}
             phone={phone}
             keyOf={(e) => questionKey(threadId, e.q.id)}
+            onType={(_, text) => ready(threadId, text)}
           />
         }
         box={box}
@@ -478,7 +481,8 @@ function RoutingDock({
 /**
  * The composer over the draft it keeps under `draftAt`: the words live here, so
  * a key redraws this alone, not the column and its transcript. The `@` file
- * lookup and the `/` list follow the words, so they live here too.
+ * lookup and the `/` list follow the words, so they live here too. Typing also
+ * gets the chat's stopped agent started, ahead of the message.
  */
 function DraftComposer({
   draftAt,
@@ -491,5 +495,10 @@ function DraftComposer({
   const files = useFileLookup(threadId, text)
   // A list that came with the chat needs no read.
   const read = useCommands(threadId, commands.length ? undefined : commandsAt, text)
-  return <Composer value={text} onChange={setText} files={files} commands={commands.length ? commands : read} {...rest} />
+  const ready = useReadyAgent()
+  const onChange = (words: string) => {
+    setText(words)
+    ready(threadId, words)
+  }
+  return <Composer value={text} onChange={onChange} files={files} commands={commands.length ? commands : read} {...rest} />
 }

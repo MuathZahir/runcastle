@@ -306,6 +306,19 @@ describe('a chat loaded before it is opened', () => {
     expect(await screen.findByText('Answer 0')).toBeTruthy()
   })
 
+  it('starts no agent as it loads or opens; only typing in it does', async () => {
+    const api = server(log(...QUESTION, ...ANSWER), { 'thread.ready': () => ({ ok: true }) })
+    const view = render(page(false), { wrapper: api.Wrapper })
+    fireEvent.pointerEnter(screen.getByText('row th1'))
+    await rest()
+    view.rerender(page(true))
+    fireEvent.focus(screen.getByRole('textbox'))
+    await rest()
+    expect(api.inputs('thread.ready')).toEqual([])
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'h' } })
+    await waitFor(() => expect(api.inputs('thread.ready')).toEqual([{ threadId: 'th1' }]))
+  })
+
   it('leaves a chat on screen alone', async () => {
     const api = server(log(...QUESTION, ...ANSWER))
     render(page(true), { wrapper: api.Wrapper })

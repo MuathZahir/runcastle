@@ -8,11 +8,14 @@ import { simpleGit } from 'simple-git'
 import type { SimpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
+import { createSessionRow, markSessionEnded } from '../src/launcher/sessions'
 import { listAfter } from '../src/services/events'
 import { sweepFeatureWorktrees } from '../src/services/feature-worktrees'
 import { archiveFeature, createFeature, unarchiveFeature } from '../src/services/features'
 import { __resetTestDriveState, createFeatureBranch, ensureEpicWorktree, epicFolder, ensureTalkWorktree } from '../src/services/git'
 import { getFeatureRow } from '../src/services/repo'
+import { setAgentHostForTests } from '../src/threads/host'
+import type { AgentHost } from '../src/threads/types'
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
 import { useDataDir } from './helpers/data-dir'
@@ -152,6 +155,26 @@ describe('archive', () => {
     unarchiveFeature(ctx, feature.id)
     await ensureTalkWorktree(project, getFeatureRow(ctx, feature.id))
     expect(existsSync(join(worktree, 'README.md'))).toBe(true)
+  })
+
+  it('stops an agent started as the human typed before the folder goes', async () => {
+    const { feature, worktree } = await featureWithWorktree({ slug: 'typed-in' })
+    const early = createSessionRow(ctx, { featureId: feature.id, kind: 'chat', worktreePath: worktree }).id
+    markSessionEnded(ctx, early)
+    const stopped: { id: string; folder: boolean }[] = []
+    setAgentHostForTests({
+      isRunning: () => false,
+      startedEarly: (id: string) => id === early,
+      stop: async (id: string) => void stopped.push({ id, folder: existsSync(worktree) }),
+    } as unknown as AgentHost)
+    try {
+      await archiveFeature(ctx, feature.id)
+      await allCleanupsDone()
+    } finally {
+      setAgentHostForTests(undefined)
+    }
+    expect(stopped).toEqual([{ id: early, folder: true }])
+    expect(existsSync(worktree)).toBe(false)
   })
 
   it('keeps a dirty worktree and emits why', async () => {

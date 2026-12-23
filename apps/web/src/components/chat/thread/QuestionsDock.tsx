@@ -168,6 +168,7 @@ export function QuestionSheet({
   onAt,
   onAnswer,
   onClose,
+  onType,
   phone,
   head,
   frame,
@@ -181,6 +182,8 @@ export function QuestionSheet({
   onAt: (i: number) => void
   onAnswer: (i: number, a: QuestionAnswer) => void
   onClose: () => void
+  /** The human typed an answer in their own words: what the box holds now. */
+  onType: (e: Entry, text: string) => void
   phone: boolean
   /** A line over the question, such as where it was asked (the one queue's). */
   head?: ((e: Entry) => ReactNode) | undefined
@@ -383,6 +386,7 @@ export function QuestionSheet({
           onChange={(e) => {
             if (!e.target.value && text) clearedAt.current = performance.now()
             setText(e.target.value)
+            onType(entry, e.target.value)
           }}
           onKeyDown={onKeyDown}
           aria-label="Your answer"
