@@ -51,11 +51,11 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 7, 8, 11
+Check first: 7, 8, 12
 
-### 1. Real logos, letters otherwise
-**Decision:** Each project shows its own real logo in its own colours. One with no logo keeps its letters until the human chooses an image or asks an agent to make one. Never a generic icon.
-**Why:** The human's choice, over an agent giving every project an icon automatically.
+### 1. A simple one-colour icon, drawn from the logo
+**Decision:** Each project shows a small icon an agent draws from its logo, in the letters' colour on the letters' tile. A project with no logo keeps its letters. Never a generic icon.
+**Why:** The human found full-colour logos "a little cluttered", with "so many colors, shapes", and asked for an icon the agent setting up the project draws: "This way everything is uniform and simple." They approved it on the strip, the phone row and All projects. It replaces the full-colour logos.
 
 ### 2. A spinner in the corner while something works
 **Decision:** A small, quiet spinner sits in the tile's corner while something is working in that project. When the project needs the human, the dot shows there instead.
@@ -69,21 +69,21 @@ Check first: 7, 8, 11
 **Decision:** The left strip, the phone's project row and the All projects page, for every runcastle user and any repo.
 **Why:** The human's choice.
 
-### 5. Runcastle finds the logo by file name, with no agent
-**Decision:** Runcastle looks through the files git tracks for the usual logo names (app icon, logo, favicon) in the usual folders, and takes the best match. It skips wide wordmarks, which cannot be read in a small square, and anything in test, docs or example folders. No match means letters.
-**Why:** It is instant, free and gives the same answer each time. Asking an agent to pick would cost a run per project.
+### 5. The agent finds the logo while setting up the project
+**Decision:** The agent looks for the logo itself and draws the icon once. Runcastle has no file-name search of its own.
+**Why:** Follows from the human's choice of an agent-drawn icon. An agent can also read files a browser cannot show.
 **Decided without you.**
 
-### 6. A changed logo shows by itself
-**Decision:** When the logo file changes in the project's folder, the tile follows within about a minute, with no restart. An image the human or an agent chose is runcastle's own copy, so it stays until it is changed.
-**Why:** Chosen over a "refresh" button nobody would remember.
+### 6. The icon stays until someone asks for a new one
+**Decision:** A changed logo in the repo does not change the icon. Runcastle keeps its own copy on this machine and shows the letters if the file is broken.
+**Why:** Redrawing by itself would spend usage on a change that may not show at this size.
 **Decided without you.**
 
-### 7. Changing a logo lives in the project's settings, or in a request to an agent
-**Decision:** Settings → This project gets a Logo row: choose an image, use letters, or go back to the repo's logo. A project chat can also set the logo when asked, from a file in the repo or one it drew. An agent never changes it unasked.
+### 7. Changing the icon lives in the project's settings, or in a request to an agent
+**Decision:** Settings → This project gets an Icon row: use letters, use the icon, or open a project chat with the request to draw it written and ready to send. The human first approved a Logo row with "Choose image…"; a full-colour image does not fit one-colour icons, so the row was redrawn and waits for their yes.
 **Why:** One place to look, over a second menu on every tile.
 **Decided without you.**
-**Worth knowing:** A chosen logo is kept by runcastle on this machine and is never written into the repo, so a teammate does not see it.
+**Worth knowing:** The icon is kept by runcastle on this machine and is never written into the repo, so a teammate does not see it.
 
 ### 8. The project in front shows its spinner too
 **Decision:** The spinner shows on every project where an agent is working, including the open one. The dot still never shows on the open one, as today.
@@ -95,26 +95,26 @@ Check first: 7, 8, 11
 **Why:** The strip and the sidebar can then never disagree.
 **Decided without you.**
 
-### 10. pocket-secretary keeps its letters
-**Decision:** Its only logo is an Android drawing file that a browser cannot show, so runcastle does not convert it. The human can choose an image or ask an agent to make one from it.
-**Why:** A converter for one file format is machinery that few projects would use.
+### 10. pocket-secretary gets an icon too
+**Decision:** The agent draws it from the Android drawing file.
+**Why:** No converter is needed when an agent reads the file.
 **Decided without you.**
 
-### 11. A logo with no background stands on its own
-**Decision:** A logo that fills its square fills the tile. A see-through one is drawn at full size straight on the strip, with no square behind it. Only when it would vanish (a dark logo in the dark theme, a white one in the light theme) does it get a solid white or black tile, like an app icon.
-**Why:** The human despises "icons with a squarish background". The alternative is a white tile behind every see-through logo.
-**Decided without you.**
+### 11. No see-through logo rule
+**Decision:** Dropped. Every icon is the same colour on the same tile, so none can vanish.
+**Why:** Follows from the human's choice of simple icons.
+
+### 12. Projects already set up
+**Decision:** Open, asked. Recommended: the project's agent draws the icon the next time the human messages it in a project chat, without asking. The alternative is that the human asks for each one.
 
 ## Build notes
 
-**Finding.** A server service lists the project's tracked files (`git ls-files`), scores exact file names (`apple-touch-icon`, `icon-<size>`, `icon`, `app-icon`, `logo`, `favicon`, iOS `AppIcon` and Android `ic_launcher` pictures) in the usual asset folders, prefers an app icon over a logo over a favicon, then the shallowest path. It skips test, docs, example and dependency folders, pictures wider than about 5:4, and files over 5 MB. PNG, SVG, WebP, JPEG and ICO only. The pick is cached per project and checked again at most once a minute, against the file's time and size.
+**Drawing.** The setup page of the project skill (`preparation.md`) tells the agent to find the logo and draw one shape on a 24 by 24 square, readable at 20px, then save it with one new project-chat tool, which takes the SVG text and the file it was drawn from, or goes back to letters.
 
-**Choosing.** The projects table records the source (repo, chosen by the human or an agent, or letters). A chosen image is copied into runcastle's data folder. The Settings row uploads one; a project chat gets one new tool that takes a file path or SVG text, or goes back to the repo's logo or to letters. Every change emits an event.
+**Checking.** The server parses the SVG, and refuses one that is broken, empty, too big, or holds script, links or outside files, telling the agent why. (Two hand-drawn samples went wrong this way: a repeated attribute left an empty tile.)
 
-**Serving.** One image route per project with a version in the address, so a changed file shows at once. An SVG goes out with `nosniff` and a sandbox policy, and the app only ever draws it in an `<img>`, so it cannot run script. The repo path is resolved and must stay inside the project.
+**Showing.** `ProjectIcon` uses the icon only as a mask over the letters' colour, so it cannot run script. The designed pieces are `ProjectIcon`, `WorkingFace`, the strip and phone tile, `ProjectTile` and the settings row; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains one "something works here" flag, from the feature rule plus the project's chats. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
 
-**Showing.** The designed pieces are `ProjectLogo`, `WorkingCorner`, the strip and phone tile, `ProjectTile` and `LogoSetting`; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains one "something works here" flag, from the feature rule plus the project's chats. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
+**Tests.** The SVG check, the tool, the overview flag, and the tile's icon, letters and dot-before-spinner rules. The `many-projects` scenario gets a few icons and a working project.
 
-**Tests.** The finder over file lists taken from real repos (every logo named in the brief, and pocket-secretary's "marker" screenshots as the trap), the image route (SVG headers, a link out of the repo, a missing file), the overview flag, `logoLook` over small pictures, and the tile's dot-before-spinner rule. The `many-projects` scenario gets a few logos and a working project.
-
-**Left out.** Converting Android drawing files. The small letter square in the questions list (`QuestionQueue.tsx`), which is outside the places the human named. The human's own logo files, used by the design pages from an ignored folder, are never committed, since this repo is public.
+**Left out.** The small letter square in the questions list (`QuestionQueue.tsx`), which is outside the places the human named. The human's own logos and the icons drawn from them, used by the design pages from ignored folders, are never committed, since this repo is public.
