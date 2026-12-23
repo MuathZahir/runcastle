@@ -169,23 +169,6 @@ export async function projectChatPlace(ctx: AppCtx, project: Project, row: Sessi
 }
 
 /**
- * Make the chat an epic now (its routing card accepted, decision 1): cut its
- * branch and give it its folder. A chat whose agent runs elsewhere is stopped
- * first, so the next message opens it in the epic's folder. `from` is the
- * branch the card named for it to start from. Returns the branch.
- */
-export async function becomeEpic(ctx: AppCtx, project: Project, id: string, stop: () => Promise<void>, from?: string): Promise<string> {
-  const branch = await claimEpicBranch(ctx, project, id, from)
-  const row = requireEpicRow(ctx, id)
-  const worktreePath = await git.ensureEpicWorktree(project, branch, await epicBaseOf(ctx, project, row))
-  if (row.worktreePath !== worktreePath) {
-    await stop()
-    moveChatFolder(ctx, requireEpicRow(ctx, id), worktreePath)
-  }
-  return branch
-}
-
-/**
  * Move the chat's row to `worktreePath`. Claude Code keeps a conversation under
  * its folder's encoded name and resumes it only from there, so one the chat
  * already holds is copied beside the new folder's name first (the copy left

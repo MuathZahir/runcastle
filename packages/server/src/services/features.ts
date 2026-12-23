@@ -41,7 +41,7 @@ import {
   describeBlocker,
   waitingOn,
 } from './dependencies'
-import { emit, emitProject, latestEventTs, latestTsByFeature, upNextProblems } from './events'
+import { emit, emitProject, latestEventTs, latestTsByFeature, startFailures, upNextProblems } from './events'
 import { retireArchivedWorktree } from './feature-worktrees'
 import { removeFeatureReviewCaptures } from './review-capture-expiry'
 import * as git from './git'
@@ -131,6 +131,10 @@ export interface FeatureListItem extends Omit<Feature, FeatureColumnsNotListed> 
   blocks: BlockRef[]
   /** Why an up-next draft did not start by itself (newest since the mark was set), else null. */
   upNextProblem: string | null
+  /** Its branch and folder are being made, after Accept answered (features-start-faster decision 1). */
+  starting: boolean
+  /** Why a backlog feature's last start after Accept failed, or null (features-start-faster decision 2). */
+  startFailed: string | null
   /** What it needs from the human, or null (`services/feature-need.ts`). */
   need: Need | null
   /**
@@ -174,6 +178,8 @@ export interface FeatureFull {
   blocks: BlockRef[]
   /** See {@link FeatureListItem.upNextProblem}. */
   upNextProblem: string | null
+  /** See {@link FeatureListItem.startFailed}; also why a started feature's agent never launched. */
+  startFailed: string | null
   /** See {@link FeatureListItem.working}: the header reads the sidebar's answer. */
   working: boolean
   /** See {@link FeatureListItem.need}: the header, the sidebar and the pings read one answer. */
@@ -355,19 +361,24 @@ export function requireNotDraft(feature: Feature): void {
  * column and auto-commit it, then flip the row to `active` with the resolved
  * base and emit `feature.started`.
  *
- * The git work happens BEFORE the db update on purpose: no rollback machinery
- * is needed because a branch-cut failure propagates with the draft untouched,
- * still parked and still startable once the human resolves the cause.
+ * The git work, branch and folder both, happens BEFORE the db update on
+ * purpose: no rollback machinery is needed because a failure propagates with
+ * the draft untouched, still parked and still startable once the human resolves
+ * the cause (a branch already cut is used again).
+ *
+ * A start already running after Accept (`routed` is that start's own call)
+ * refuses a second one.
  */
 export async function startDraft(
   ctx: AppCtx,
   featureId: string,
-  opts: { baseBranch?: string; autoStartedBy?: string } = {},
+  opts: { baseBranch?: string; autoStartedBy?: string; routed?: boolean } = {},
 ): Promise<Feature> {
   const feature = getFeatureRow(ctx, featureId)
   if (feature.status !== 'draft') {
     throw new GateError(`feature ${feature.slug} is not in the backlog — it has already been started`)
   }
+  if (!opts.routed) requireNotStarting(feature)
   // Merge-order dependencies (ADR-0013) gate exactly this click, before any git
   // work. No override: the way past an archived blocker is removing the edge.
   const blockers = waitingOn(ctx, featureId)
@@ -379,6 +390,11 @@ export async function startDraft(
   const base = (await epicBaseFor(ctx, project, feature.chatId)) ?? (await requestedBase(ctx, project, opts.baseBranch))
 
   const { branchReady, baseBranch } = await ensureFeatureBranch(ctx, project, feature.slug, base)
+  const folder = await git.ensureTalkWorktree(project, { ...feature, baseBranch })
+  // Archived, deleted or started by someone else while git worked: theirs stands.
+  if (getFeatureRow(ctx, featureId).status !== 'draft') {
+    throw new GateError(`feature ${feature.slug} is not in the backlog any more, so it was not started`)
+  }
 
   ctx.db
     .update(features)
@@ -406,7 +422,7 @@ export async function startDraft(
 
   // The brief parked in the column becomes the file, through the same verbatim
   // scaffold path create uses — and onto the feature branch, the same way.
-  await scaffoldDocsOnFeatureBranch(ctx, project, started, { brief: feature.brief })
+  await commitScaffold(ctx, project, started, folder, { brief: feature.brief })
 
   return started
 }
@@ -491,7 +507,17 @@ async function scaffoldDocsOnFeatureBranch(
     })
     return
   }
+  await commitScaffold(ctx, project, feature, worktreePath, opts)
+}
 
+/** Write the feature's docs in its folder and commit them on its branch; a commit that fails is skipped. */
+async function commitScaffold(
+  ctx: AppCtx,
+  project: Project,
+  feature: Feature,
+  worktreePath: string,
+  opts: ScaffoldOptions,
+): Promise<void> {
   scaffoldDocs(ctx, feature, opts)
   try {
     await git.commitDocs(
@@ -535,6 +561,7 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
   const feature = getFeatureRow(ctx, id)
   recountTokensSoon(ctx, id)
   const lead = leadState(ctx, id)
+  const busy = busyOf({ featureId: id })
   return {
     feature,
     tickets: listByFeature(ctx, id),
@@ -551,12 +578,19 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
     upNextProblem: feature.upNext && feature.status === 'draft'
       ? (upNextProblems(ctx, feature.projectId).get(id) ?? null)
       : null,
+    startFailed: startFailedOf(feature, busy, () => startFailures(ctx, { featureId: id })),
     working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
     need: needOf(ctx, feature),
     limitUntil: feature.status === 'active' ? (limitHoldsByFeature(ctx, [id]).get(id) ?? null) : null,
-    busy: busyOf({ featureId: id }),
+    busy,
     pullRequest: featureRequest(ctx, feature),
   }
+}
+
+/** Why the feature's last start failed; null while one runs, and once it has started and launched, or shipped. */
+function startFailedOf(feature: Pick<Feature, 'id' | 'status'>, busy: Busy | null, failures: () => Map<string, string>): string | null {
+  if (busy?.kind === 'starting' || (feature.status !== 'draft' && feature.status !== 'active')) return null
+  return failures().get(feature.id) ?? null
 }
 
 /** The newest pull request opened for the feature, as its page reads it; null when none ever was. */
@@ -593,6 +627,7 @@ export function list(
   // Blocks and satisfied marks read every feature of the project, not only the listed ones.
   const deps = dependencyMaps(ctx, projectId, projectFeatures)
   const problems = upNextProblems(ctx, projectId)
+  const failures = listed.some((f) => f.status === 'draft') ? startFailures(ctx, { projectId }) : new Map<string, string>()
   const ticketStatuses = ticketStatusCounts(ctx, projectId)
   const workerShares = workerProgressByFeature(ctx, projectId)
   const active = listed.filter((f) => f.status === 'active').map((f) => f.id)
@@ -611,6 +646,7 @@ export function list(
       cancelled: byStatus?.get('cancelled') ?? 0,
     }
     const inFlight = feature.status === 'active'
+    const busy = feature.status === 'draft' ? busyOf({ featureId: feature.id }) : null
     // Only a feature in flight has a lead, a need or work running: nothing
     // reads these of the others, and asking would read the log of every
     // feature ever shipped.
@@ -623,6 +659,8 @@ export function list(
       dependsOn: deps.dependsOn.get(feature.id) ?? [],
       blocks: deps.blocks.get(feature.id) ?? [],
       upNextProblem: feature.upNext && feature.status === 'draft' ? (problems.get(feature.id) ?? null) : null,
+      starting: busy?.kind === 'starting',
+      startFailed: feature.status === 'draft' ? startFailedOf(feature, busy, () => failures) : null,
       need: inFlight ? needOf(ctx, full, waits.get(feature.id) ?? []) : null,
       limitUntil: holds.get(feature.id) ?? null,
     }
@@ -935,6 +973,13 @@ function refuseWhileWorkersOpen(ctx: AppCtx, featureId: string): void {
 
 
 
+/** Refuse while a start after Accept is making the feature's branch and folder, which would be left behind. */
+function requireNotStarting(feature: Feature): void {
+  if (busyOf({ featureId: feature.id })?.kind === 'starting') {
+    throw new GateError(`\`${feature.slug}\` is already starting. Try again in a moment.`)
+  }
+}
+
 /**
  * Archive a feature (decision #8): allowed from any status except an
  * already-archived one. A draft has nothing on disk, so only its row changes,
@@ -959,6 +1004,7 @@ export async function archiveFeature(ctx: AppCtx, featureId: string): Promise<Fe
   if (feature.status === 'archived') {
     throw new GateError(`feature ${feature.slug} is already archived`)
   }
+  requireNotStarting(feature)
 
   // End any live session — an archived feature must not keep a terminal alive.
   endLiveSessions(ctx, featureId)
@@ -1077,6 +1123,7 @@ export async function deleteFeature(
       `feature ${feature.slug} is shipped — archive it instead (delete is for non-shipped features)`,
     )
   }
+  requireNotStarting(feature)
   const project = projectForFeature(ctx, feature)
 
   // (1) Nothing is in flight outside the workers (removed in step 2): rounds are frozen history.

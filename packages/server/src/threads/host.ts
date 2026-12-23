@@ -731,7 +731,7 @@ function readsAsSentence(line: string): boolean {
 function readableReason(text: string): string | undefined {
   const said = text
     .split(/\r?\n/)
-    .map((line) => line.trim())
+    .map((line) => line.trim().replace(/^fatal:\s*/, ''))
     .filter(readsAsSentence)
     .at(-1)
   if (!said) return undefined
@@ -840,7 +840,11 @@ class Host implements AgentHost {
     const pending = readPendingFork(threadId)
     const claimed = this.claimedHeld.get(threadId) ?? new Set<string>()
     const carried = (pending.held ?? []).filter((h) => !claimed.has(h.id))
-    const ahead = [...(pending.preface !== undefined ? [pending.preface] : []), ...carried.map((h) => h.text)]
+    const ahead = [
+      ...(pending.preface !== undefined ? [pending.preface] : []),
+      // The same words said again (Start pressed after a start that failed) are said once.
+      ...carried.map((h) => h.text).filter((text) => text !== input.text),
+    ]
     if (pending.preface !== undefined) writePendingFork(threadId, { ...pending, preface: undefined })
     if (carried.length > 0) this.claimedHeld.set(threadId, new Set([...claimed, ...carried.map((h) => h.id)]))
     const item: Queued = {
@@ -1666,6 +1670,7 @@ class Host implements AgentHost {
   private async failStart(t: Thread, err: unknown): Promise<void> {
     if (t.state === 'stopped') return
     this.detach(t)
+    this.keepUndelivered(t)
     await this.endProcess(t)
     this.ended(t, 'crashed', failedStartText(err))
   }
@@ -1804,6 +1809,20 @@ class Host implements AgentHost {
     const held = pending.held ?? []
     const entry = { id: newId('held'), text }
     writePendingFork(threadId, { ...pending, held: first ? [entry, ...held] : [...held, entry] })
+  }
+
+  /**
+   * A start that failed sent nothing: what was queued for the agent rides ahead
+   * of the next message, in order (features-start-faster decision 3), with
+   * whatever each was already carrying.
+   */
+  private keepUndelivered(t: Thread): void {
+    for (const item of t.queue.splice(0)) {
+      if (item.hidden || item.compaction) continue
+      this.takeHeld(t.id, item)
+      const first = item.blocks[0]
+      this.keepHeld(t.id, first?.type === 'text' ? first.text : item.text)
+    }
   }
 
   /** The prompt is going to the agent: what it carries is said, so it leaves the disk. */

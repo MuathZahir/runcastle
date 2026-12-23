@@ -450,8 +450,16 @@ export interface ProjectLaunchInput {
  * checkout. It moves to an epic folder of its own once it becomes an epic.
  */
 export async function createProjectThread(ctx: AppCtx, project: Project): Promise<SessionRow> {
+  return newProjectThread(ctx, project, await git.ensureNewChatWorktree(project, await epicMain(ctx, project)))
+}
+
+/**
+ * The row alone, with no git work: for a chat that is an epic from its first
+ * moment, whose launch makes its own folder (features-start-faster decision 3).
+ * `worktreePath` is where it stands until then.
+ */
+export function newProjectThread(ctx: AppCtx, project: Project, worktreePath: string): SessionRow {
   const model = modelRunFor(ctx, 'project', project)
-  const worktreePath = await git.ensureNewChatWorktree(project, await epicMain(ctx, project))
   // Its epic colour is stamped as it is first saved (epics-that-look-alive decision 2).
   const row = assignEpicColor(ctx, createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath, model }))
   emitProject(ctx, project.id, {

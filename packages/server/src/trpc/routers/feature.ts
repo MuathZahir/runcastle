@@ -11,6 +11,7 @@ import { setEpicInvolvement, setInvolvement } from '../../services/involvement'
 import { mergeFeatureFlow } from '../../services/merge'
 import { getFeatureRow, projectForFeature, tryGetFeature } from '../../services/repo'
 import { reconcileStandingConflict } from '../../services/resolved-merge'
+import { routedStartDone } from '../../services/routing'
 import { listRounds } from '../../services/runs'
 import { startDriveWorker } from '../../workers/drive'
 import { publicProcedure, router } from '../context'
@@ -124,7 +125,9 @@ export const featureRouter = router({
         fast: z.boolean().optional(),
       }),
     )
-    .mutation(({ ctx, input: { holdOpening, model, effort, fast, ...input } }) => {
+    .mutation(async ({ ctx, input: { holdOpening, model, effort, fast, ...input } }) => {
+      // A message sent while the feature is still starting after Accept joins the chat that start opens.
+      await routedStartDone(input.featureId)
       const pick = model || effort || fast !== undefined ? { model, effort, fast } : undefined
       return launchSession(ctx, { ...input, ...(pick ? { pick } : {}) }, { holdOpening })
     }),

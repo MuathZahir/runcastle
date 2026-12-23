@@ -41,6 +41,18 @@ export function resolveDraft({ full, ctx }: ResolverInput): NextStep {
   const start: NextAction = { label: 'Start', kind: 'startDraft', ...disabled }
   const open = blockers(full.dependsOn)
 
+  // Its start after Accept failed (features-start-faster decision 2): the reason, and Start to try again.
+  if (full.startFailed)
+    return {
+      alert: true,
+      kick: 'NEXT STEP',
+      title: "Couldn't start",
+      desc: asSentence(full.startFailed, full.dependsOn),
+      primary: start,
+      secondary: [],
+      busy: false,
+    }
+
   switch (unstartedState(full.feature, full.dependsOn)) {
     // Waiting is not backlog (decision 8): the human can say "yes, as soon as
     // it ships" right beside the Start that cannot fire yet.

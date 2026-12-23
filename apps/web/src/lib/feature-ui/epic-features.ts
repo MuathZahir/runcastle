@@ -1,7 +1,7 @@
 import type { FeatureListItem } from '../api'
 import type { ThreadEntry } from '../chat-thread'
 import { backlogEpics, inEpic, isParked, orderInEpic } from './epics'
-import { needsMe, rowChip, upNextProblem } from './sidebar'
+import { needsMe, rowChip, startProblem } from './sidebar'
 import { relTimeAgo } from '../format'
 import { isReadyToTestWhy } from '@runcastle/core'
 
@@ -55,7 +55,7 @@ export function epicFeatureGroups(
 export function epicRowNote(f: FeatureListItem): string | null {
   const need = needsMe(f)
   if (need) return isReadyToTestWhy(need.why) ? 'Ready to test' : need.why
-  const problem = upNextProblem(f)
+  const problem = startProblem(f)
   // One narrow line: what went, by its title. What to do about it is on the
   // feature's own page, and in the row's hover.
   const gone = problem && !f.upNextProblem && f.dependsOn.find((d) => !d.satisfied && d.status === 'archived')

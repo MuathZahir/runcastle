@@ -28,6 +28,10 @@ export const AUTOSTART_FAILED = 'feature.autostart.failed'
 /** On the shipped dependency's timeline: it started a feature that was waiting. */
 export const UPNEXT_STARTED = 'feature.upnext.started'
 
+/** Timeline event types of a start that runs after Accept answered (`features-start-faster` decisions 1, 2). */
+export const FEATURE_STARTING = 'feature.starting'
+export const START_FAILED = 'feature.start_failed'
+
 /** Where an unstarted feature sits, derived from its mark and dependencies. */
 export type UnstartedState = 'upNext' | 'stuck' | 'blocked' | 'readyToStart' | 'backlog'
 

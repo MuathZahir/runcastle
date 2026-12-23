@@ -14,16 +14,17 @@ import { createSessionRow, getSessionRow, markSessionLive } from '../src/launche
 import { buildMcpServer, toolCreateFeature, toolGetProjectContext, toolsForAudience } from '../src/mcp/server'
 import { epicParked } from '../src/services/epic-siblings'
 import { mayAct } from '../src/services/epic-acts'
-import { getFeatureFull } from '../src/services/features'
+import { deleteFeature, getFeatureFull, list, startDraft } from '../src/services/features'
 import { addNote, getNote } from '../src/services/project-notes'
 import { openProject } from '../src/services/projects'
+import { emit } from '../src/services/events'
+import * as git from '../src/services/git'
 import { getFeatureRow, requireProjectById } from '../src/services/repo'
 import { updateSettings } from '../src/services/settings'
-import { mergeEpicToMain } from '../src/services/epic-branch'
+import { mergeEpicToMain, projectChatPlace } from '../src/services/epic-branch'
 import { ROUTING_SHOWN, ROUTING_STARTS, toolProposeRouting } from '../src/mcp/routing-tool'
-import { autoRouteAtTurnEnd, routeCard, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
+import { autoRouteAtTurnEnd, routeCard, routedStartDone, routedStartsDone, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
-import { __resetTestDriveState, epicFolder } from '../src/services/git'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
 import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
@@ -59,8 +60,9 @@ vi.mock('../src/services/lead-start', async (importOriginal) => {
     }),
   }
 })
-/** Wait for every lead launch an accept started (they run after its answer). */
+/** Wait for everything an accept left running after its answer: branches, folders and lead launches. */
 const leadsLaunched = async () => {
+  await routedStartsDone()
   while (leads.pending.length) await Promise.all(leads.pending.splice(0))
 }
 
@@ -94,7 +96,7 @@ afterEach(async () => {
   vi.mocked(launchLeadByLevel).mockClear()
   await host.stopAll('shutdown')
   setAgentHostForTests(undefined)
-  __resetTestDriveState()
+  git.__resetTestDriveState()
   restoreDataDir()
   rmTemp(repoPath)
 })
@@ -205,6 +207,20 @@ describe('an open routing card waits on the human', () => {
   })
 })
 
+/** Accept the chat's open card as proposed. */
+const accept = (chat: SessionRow, branch?: string) =>
+  routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {}, ...(branch ? { branch } : {}) }, { spawn: false })
+const listed = (featureId: string) => list(ctx, project.id).find((f) => f.id === featureId)
+
+/** Hold every feature branch cut until released. */
+function holdCuts(): { release: () => void } {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  const real = git.cutFeatureBranch
+  vi.spyOn(git, 'cutFeatureBranch').mockImplementation((...args) => held.then(() => real(...args)))
+  return { release }
+}
+
 describe('thread.route', () => {
   it('refuses a card that is not the open one', async () => {
     const chat = projectChat()
@@ -224,6 +240,17 @@ describe('thread.route', () => {
     await expect(routeCard(ctx, input, { spawn: false })).rejects.toThrow(/already being accepted/)
     await first
     expect(promptsOf(epic.id).filter((p) => p.text === "the human's words for p1")).toHaveLength(1)
+  })
+
+  it('refuses the second of two accepts of new work, which reads the branches first', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' })] })
+    const input = { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }
+
+    const first = routeCard(ctx, input, { spawn: false })
+    await expect(routeCard(ctx, input, { spawn: false })).rejects.toThrow(/already being accepted/)
+    await first
+    expect(list(ctx, project.id)).toHaveLength(1)
   })
 
   it("epic: sends the human's words to that epic as their message, lands there, and throws the New chat away", async () => {
@@ -253,6 +280,7 @@ describe('thread.route', () => {
 
     const featureId = out.routed[0]?.featureId as string
     expect(out.landing).toEqual({ kind: 'feature', featureId })
+    await leadsLaunched()
     const feature = getFeatureRow(ctx, featureId)
     expect(feature).toMatchObject({
       title: 'Export CSV',
@@ -264,7 +292,6 @@ describe('thread.route', () => {
       effort: 'medium',
     })
     expect(getFeatureFull(ctx, featureId).feature.startedInThreadId).toBe(chat.id)
-    await leadsLaunched()
     expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(listedIds()).not.toContain(chat.id)
@@ -273,38 +300,87 @@ describe('thread.route', () => {
     expect(projectThreadEntry(ctx, 'proj_other', chat.id)).toBeNull()
   })
 
-  it('quick: answers Accept once the feature exists, before its lead has launched', async () => {
+  it('quick: answers Accept once the feature is saved, before any git work, reading as starting until its lead is up', async () => {
     const chat = projectChat()
     toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV' })] })
-    let release = () => {}
-    leads.hold = new Promise<void>((resolve) => (release = resolve))
+    const cut = holdCuts()
 
-    const out = await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+    const out = await accept(chat)
 
     const featureId = out.routed[0]?.featureId as string
     expect(out.landing).toEqual({ kind: 'feature', featureId })
-    expect(getFeatureRow(ctx, featureId).status).toBe('active')
-    // The launch is under way, held, with the test hook passed through; no lead yet.
-    expect(vi.mocked(launchLeadByLevel)).toHaveBeenCalledWith(ctx, expect.objectContaining({ id: featureId }), { spawn: false })
-    expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(false)
+    expect(getFeatureRow(ctx, featureId)).toMatchObject({ status: 'draft', brief: '# Piece p1\n\nWhat it does.', startedInThreadId: chat.id })
+    expect(getFeatureFull(ctx, featureId)).toMatchObject({ busy: { kind: 'starting' }, startFailed: null })
+    expect(listed(featureId)).toMatchObject({ starting: true, startFailed: null })
+    // Pressing Start meanwhile starts nothing twice.
+    await expect(startDraft(ctx, featureId)).rejects.toThrow(/already starting/)
+    await expect(deleteFeature(ctx, featureId)).rejects.toThrow(/already starting/)
+    // A message sent meanwhile waits for the start, which `routedStartDone` tells it.
+    let done = false
+    const waited = routedStartDone(featureId).then(() => (done = true))
+    await Promise.resolve()
+    expect(done).toBe(false)
 
-    release()
+    cut.release()
     await leadsLaunched()
-    expect(getFeatureFull(ctx, featureId).sessions.some((s) => s.kind === 'chat')).toBe(true)
+    await waited
+    const full = getFeatureFull(ctx, featureId)
+    expect(full).toMatchObject({ feature: { status: 'active', baseBranch: 'main' }, busy: null, startFailed: null })
+    expect(full.sessions.some((s) => s.kind === 'chat')).toBe(true)
+    expect(launchLeadByLevel).toHaveBeenCalledTimes(1)
   })
 
-  it('quick: a lead that does not launch after the answer is logged', async () => {
+  it('quick: a branch that cannot be made leaves a backlog feature that says why, and Start works later', async () => {
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, {
+      pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV' }), piece('p2', { kind: 'quick' }, { title: 'Fix button' })],
+    })
+    vi.spyOn(git, 'cutFeatureBranch').mockRejectedValueOnce(new Error("fatal: cannot lock ref 'refs/heads/feature/export-csv'"))
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+    const out = await accept(chat)
+    await leadsLaunched()
+    logged.mockRestore()
+
+    const [failed, other] = out.routed.map((r) => r.featureId as string) as [string, string]
+    const reason = "cannot lock ref 'refs/heads/feature/export-csv'"
+    expect(getFeatureFull(ctx, failed)).toMatchObject({
+      feature: { status: 'draft', brief: '# Piece p1\n\nWhat it does.' },
+      busy: null,
+      startFailed: reason,
+    })
+    expect(listed(failed)).toMatchObject({ starting: false, startFailed: reason })
+    // The card's other piece started all the same, and the card is not back.
+    expect(getFeatureRow(ctx, other).status).toBe('active')
+    expect(cardOf(chat.id)).toBeUndefined()
+
+    await startDraft(ctx, failed)
+    expect(getFeatureFull(ctx, failed)).toMatchObject({ feature: { status: 'active' }, startFailed: null })
+  })
+
+  it('quick: a lead that does not launch after the branch is made is said on the feature', async () => {
     const chat = projectChat()
     toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'quick' }, { title: 'Export CSV' })] })
     leads.hold = Promise.reject(new Error('no runtime'))
     leads.hold.catch(() => undefined)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
 
-    await routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {} }, { spawn: false })
+    const out = await accept(chat)
     await leadsLaunched()
 
-    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/lead did not launch/), expect.any(Error))
+    expect(getFeatureFull(ctx, out.routed[0]?.featureId as string)).toMatchObject({
+      feature: { status: 'active' },
+      busy: null,
+      startFailed: 'no runtime',
+    })
+    expect(logged).toHaveBeenCalledWith(expect.stringMatching(/did not start/), expect.any(Error))
     logged.mockRestore()
+  })
+
+  it('a start that a stopped runcastle cut off says so on the backlog feature', () => {
+    const feature = seedFeature(ctx, project.id, { status: 'draft' })
+    emit(ctx, feature.id, { type: 'feature.starting', message: 'making its branch and folder' })
+    expect(getFeatureFull(ctx, feature.id).startFailed).toBe('runcastle stopped before it was ready')
   })
 
   it('new, alone: this chat becomes the epic, carries on, and lands on itself', async () => {
@@ -323,8 +399,10 @@ describe('thread.route', () => {
     expect(promptsOf(chat.id).at(-1)?.text).toContain('this chat is now the epic "Data Export"')
     expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
     expect(listThreads(ctx, { projectId: project.id }).find((t) => t.id === chat.id)).toMatchObject({ title: 'Data Export', epicNamed: true })
-    // Its own branch, cut from main, and a folder on it (an-epic-has-its-own-branch decision 1).
-    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', worktreePath: epicFolder(project.id, 'epic/data-export') })
+    // Its own branch, cut from main, and a folder on it for its agent (an-epic-has-its-own-branch decision 1).
+    await routedStartsDone()
+    await projectChatPlace(ctx, project, getSessionRow(ctx, chat.id) as SessionRow)
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', worktreePath: git.epicFolder(project.id, 'epic/data-export') })
     // Now an epic, it routes nothing more.
     expect(() => toolProposeRouting(ctx, chat, { pieces: [piece('p2', { kind: 'quick' })] })).toThrow(GateError)
   })
@@ -346,6 +424,7 @@ describe('thread.route', () => {
     expect(prompts.at(-2)).toMatchObject({ source: 'runcastle' })
     expect(prompts.at(-2)?.text).toContain('This chat is the epic "Data Export"')
     expect(prompts.at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
+    await routedStartsDone()
     expect(getSessionRow(ctx, made)?.epicBranch).toBe('epic/data-export')
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(getSessionRow(ctx, chat.id)?.epicBranch).toBeUndefined()
@@ -396,8 +475,6 @@ describe('thread.route', () => {
 
 describe('the branch new work starts from (you-choose-the-branch-when-work-starts)', () => {
   const stored = () => requireProjectById(ctx, project.id).sessionBranch
-  const accept = (chat: SessionRow, branch?: string) =>
-    routeCard(ctx, { threadId: chat.id, routingId: routingIdOf(chat.id), homes: {}, ...(branch ? { branch } : {}) }, { spawn: false })
 
   it('one candidate: starts from it with no pick, and accepting remembers it', async () => {
     const chat = projectChat()
@@ -405,6 +482,7 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     expect(stored()).toBeUndefined()
 
     await accept(chat)
+    await routedStartsDone()
 
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', epicBase: 'main' })
     expect(stored()).toBe('main')
@@ -427,6 +505,7 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     await expect(accept(chat, 'nope')).rejects.toThrow(InvalidInputError)
 
     const out = await accept(chat, 'dev')
+    await routedStartsDone()
 
     const epicId = out.routed.find((r) => r.pieceId === 'p1')?.chatId as string
     const epic = getSessionRow(ctx, epicId)
@@ -759,6 +838,7 @@ describe('a one-piece routing starts without a click (a-one-piece-routing-starts
     toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
 
     const out = await turnEnds(getSessionRow(ctx, chat.id) as SessionRow)
+    await routedStartsDone()
 
     expect(out?.landing).toEqual({ kind: 'chat', chatId: chat.id })
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export' })

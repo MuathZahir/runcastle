@@ -540,6 +540,29 @@ describe('a turn', () => {
     const events = await logUntil(id, (e) => e.some((x) => x.type === 'process' && x.state === 'stopped'))
     expect(events.at(-1)).toMatchObject({ type: 'process', state: 'stopped', error: 'The agent could not start. Your next message tries again.' })
   })
+
+  it('a start that fails keeps what was queued for the next message, in order, and says git’s reason', async () => {
+    let fails = true
+    setup({}, {
+      launch: async (...args) => {
+        if (fails) throw new Error("fatal: cannot lock ref 'refs/heads/epic/data-export'")
+        return FAKE_LAUNCH(...args)
+      },
+    })
+    const id = thread()
+    await host.prompt(id, { text: 'This chat is now the epic "Data Export".' }, { source: 'runcastle' })
+    await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+    const events = await logUntil(id, (e) => e.some((x) => x.type === 'process' && x.state === 'stopped'))
+    expect(events.at(-1)).toMatchObject({ error: "The agent could not start: cannot lock ref 'refs/heads/epic/data-export'." })
+
+    fails = false
+    await host.prompt(id, { text: 'Try again' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    const said = texts().join('\n\n')
+    const at = ['This chat is now the epic', 'Add CSV export', 'Try again'].map((text) => said.indexOf(text))
+    expect(at.every((i) => i >= 0)).toBe(true)
+    expect(at).toEqual([...at].sort((x, y) => x - y))
+  })
 })
 
 describe('idle stop', () => {

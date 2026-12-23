@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SessionRow } from '@runcastle/core'
-import { AUTOSTART_FAILED, AUTOSTART_SKIPPED, EventRow, FEATURE_NEEDS_YOU, UPNEXT_CHANGED } from '@runcastle/core'
+import { AUTOSTART_FAILED, AUTOSTART_SKIPPED, EventRow, FEATURE_NEEDS_YOU, FEATURE_STARTING, START_FAILED, UPNEXT_CHANGED } from '@runcastle/core'
 import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { events, features } from '../db/schema'
@@ -262,6 +262,39 @@ export function upNextProblems(ctx: AppCtx, projectId: string): Map<string, stri
     if (row.featureId === null) continue
     if (row.type === UPNEXT_CHANGED) out.delete(row.featureId)
     else out.set(row.featureId, row.message)
+  }
+  return out
+}
+
+/** Why a start that a stopped runcastle cut off did not finish. */
+export const START_CUT_OFF = 'runcastle stopped before it was ready'
+
+/**
+ * Why each feature's last start after a routing card failed, keyed by feature
+ * id (features-start-faster decision 2): the reason of its newest failed start,
+ * or that the start was cut off, unless it has started, or its agent launched,
+ * since. A start still running reads as cut off here; the caller knows better
+ * (`busyOf`). One query for the whole project, or for just one feature.
+ */
+export function startFailures(ctx: AppCtx, scope: { projectId: string } | { featureId: string }): Map<string, string> {
+  const rows = ctx.db
+    .select({ featureId: events.featureId, type: events.type, data: events.data })
+    .from(events)
+    .where(
+      and(
+        'featureId' in scope ? eq(events.featureId, scope.featureId) : eq(events.projectId, scope.projectId),
+        inArray(events.type, [FEATURE_STARTING, START_FAILED, 'feature.started', 'session.launching']),
+      ),
+    )
+    .orderBy(asc(events.id))
+    .all()
+
+  const out = new Map<string, string>()
+  for (const { featureId, type, data } of rows) {
+    if (featureId === null) continue
+    if (type === FEATURE_STARTING) out.set(featureId, START_CUT_OFF)
+    else if (type === START_FAILED) out.set(featureId, String((data as { error?: unknown } | null)?.error ?? 'the start failed'))
+    else out.delete(featureId)
   }
   return out
 }
