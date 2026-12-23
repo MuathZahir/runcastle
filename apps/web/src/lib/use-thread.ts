@@ -263,7 +263,9 @@ export function useThread({
   // ---- the part before the one held (chats-open-fast decision 4) ----
   const [olderFor, setOlderFor] = useState<string | null>(null)
   const loadingOlder = olderFor === threadId && !!threadId
-  const hasOlder = !!heldLog?.seed
+  // Said only once the thread is drawn: an empty column sits at its top, which
+  // would ask for the part before a chat nobody has scrolled yet.
+  const hasOlder = enabled && readFor === threadId && !!heldLog?.seed
   const loadOlder = useCallback((): void => {
     if (!threadId || olderFor === threadId) return
     const before = heldLogOf(queryClient, threadId)?.seed?.from

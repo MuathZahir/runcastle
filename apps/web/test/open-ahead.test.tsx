@@ -184,6 +184,35 @@ describe('a chat loaded before it is opened', () => {
     expect(api.inputs('thread.page')).toHaveLength(1)
   })
 
+  it('does not ask for the part before the page as it opens, though the column is empty until it is drawn', async () => {
+    const turn = (n: number): ThreadEventBody[] => [
+      { type: 'prompt', id: `p${n}`, text: `Question ${n}`, source: 'human' },
+      { type: 'turn_started' },
+      { type: 'agent_text', messageId: `m${n}`, text: `Answer ${n}` },
+      { type: 'turn_ended', reason: 'end_turn' },
+    ]
+    const events = log(...Array.from({ length: 30 }, (_, n) => turn(n)).flat())
+    let release = () => undefined as void
+    const slow = new Promise<void>((r) => (release = r))
+    const api = server(events, {
+      'thread.page': ({ before }: { before?: number }) => threadPage(events, { before, size: 20 }),
+      'thread.events': async () => {
+        await slow
+        return { events: [] }
+      },
+    })
+    const view = render(page(false), { wrapper: api.Wrapper })
+    fireEvent.pointerEnter(screen.getByText('row th1'))
+    await rest()
+    stream.mark = '1:99'
+    view.rerender(page(true))
+    await rest()
+    expect(screen.queryByText('Answer 29')).toBeNull()
+    expect(api.inputs('thread.page')).toEqual([{ threadId: 'th1' }])
+    await act(async () => release())
+    expect(await screen.findByText('Answer 29')).toBeTruthy()
+  })
+
   it('opens the ordinary way when the read ahead failed', async () => {
     let fail = true
     const events = log(...QUESTION, ...ANSWER)
