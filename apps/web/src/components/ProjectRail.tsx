@@ -10,15 +10,16 @@ import { pushToast } from '../lib/toast'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { trpc } from '../trpc'
 import { cx, DoneDot, Tooltip } from '../ui'
+import { ProjectIcon, WorkingFace } from './ProjectIcon'
 
 /**
  * The project rail (docs/features/a-better-way-to-move-between-projects,
  * decisions 2–6; its look reworked by epics-that-look-alive decision 7): a
- * narrow column at the sidebar's left with a neutral tile per open project —
- * the card's fill and hairline, the project's letters. The project in front
+ * narrow column at the sidebar's left with a tile per open project — its
+ * own simple icon, or its letters, on the card's fill and hairline. The project in front
  * wears the strong fill and a firmer edge, and a short bar on the window's edge
- * marks it, gliding from tile to tile on a switch. The only colour is amber,
- * a dot on the corner of a project that needs the human. Hovering a tile names
+ * marks it, gliding from tile to tile on a switch. The only colour
+ * is amber, a dot on the corner of a project that needs the human. Hovering a tile names
  * the project and its Alt+digit in the app's own tooltip. The runcastle mark
  * sits on top, level with the sidebar's head, as the brand only; the "All
  * projects" grid tile sits just below it, and "Open a project", a dotted tile,
@@ -74,6 +75,7 @@ export function ProjectRailProvider({
   nav,
   lists,
   chatsNeedYou,
+  working,
   children,
 }: {
   nav: ProjectNavApi
@@ -81,11 +83,13 @@ export function ProjectRailProvider({
   lists: readonly (FeatureListItem[] | undefined)[]
   /** `nav.projects`' epic chats waiting on the human unseen, in the same order. */
   chatsNeedYou: readonly (number | undefined)[]
+  /** Whether something works in each of `nav.projects`, in the same order. */
+  working: readonly boolean[]
   children: ReactNode
 }) {
   const projects = nav.projects
   const currentId = nav.currentProjectId
-  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou), [projects, lists, currentId, chatsNeedYou])
+  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou, working), [projects, lists, currentId, chatsNeedYou, working])
 
   const queryClient = useOptimisticCache()
   // The drop in flight's change, to put back if the server refuses it.
@@ -164,8 +168,7 @@ const TILE_BUTTON = 'group/btn cursor-pointer rounded-lg select-none [-webkit-to
 const TILE_EASE = 'transition-[background-color,color,box-shadow,border-color] duration-(--dur-2) ease-app motion-reduce:transition-none'
 /**
  * A tile at rest (epics-that-look-alive decision 7): the card's faint fill and
- * hairline, its letters in the muted grey. Neutral on every project — no
- * colour per project on the rail.
+ * hairline, its letters in the muted grey.
  */
 const TILE_REST =
   'bg-fill text-text-tertiary shadow-[inset_0_0_0_1px_var(--color-border)] group-hover/btn:bg-fill-strong group-hover/btn:text-text-secondary'
@@ -176,21 +179,25 @@ const TILE_CURRENT =
   'bg-fill-strong text-text shadow-[inset_0_0_0_1px_var(--color-border)]'
 
 /**
- * A project's tile: its letters on the neutral tile. The amber dot sits on the
- * tile's corner, cut out of the rail's ground; the current project carries none.
+ * A project's tile: its own one-colour icon (projects-show-their-own-logo), or
+ * its letters, on the neutral tile. The amber dot sits on the tile's corner, cut out of the
+ * rail's ground; the current project carries none. While something works there
+ * and no dot shows, a small spinner takes the corner.
  */
 function RailTileFace({ tile, size, current, lit }: { tile: RailTile; size: keyof typeof SIZE; current: boolean; lit: boolean }) {
   return (
     <span
       className={cx(
         'relative inline-flex shrink-0 items-center justify-center font-medium tracking-tight select-none',
-        TILE_EASE,
         SIZE[size],
         FOCUS_ON_TILE,
-        current ? TILE_CURRENT : lit ? TILE_LIT : TILE_REST,
       )}
     >
-      {tile.initials}
+      <WorkingFace working={!!tile.working && (current || !tile.needsYou)}>
+        <span className={cx('absolute inset-0 inline-flex items-center justify-center rounded-[inherit]', TILE_EASE, current ? TILE_CURRENT : lit ? TILE_LIT : TILE_REST)}>
+          {tile.icon ? <ProjectIcon src={tile.icon} /> : tile.initials}
+        </span>
+      </WorkingFace>
       {!current && tile.needsYou &&
         (tile.done ? (
           <DoneDot label="Ready to test" className="absolute -top-0.5 -right-0.5 animate-fade-in ring-2 ring-canvas" />

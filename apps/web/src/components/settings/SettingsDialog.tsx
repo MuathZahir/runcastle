@@ -8,14 +8,14 @@ import {
   type SettingsLocation,
   type SettingsPage,
 } from '../../lib/settings'
-import type { SettingsView } from '../../lib/api'
+import type { Project, SettingsView } from '../../lib/api'
 import { Dialog, EmptyState, IconButton } from '../../ui'
 import { IconSearch, IconX } from '../../icons'
 import { SETTINGS_PAGES, SettingsRail } from './SettingsRail'
 import { GeneralPage, THEME_FIELD } from './GeneralPage'
 import { ModelsPage } from './ModelsPage'
 import { PHONE_LINK_SEARCH } from './PhoneLinkSection'
-import { ProjectPage } from './ProjectPage'
+import { ICON_SEARCH, ProjectPage } from './ProjectPage'
 import type { FilterState, SettingsPageProps } from './types'
 
 /**
@@ -44,14 +44,20 @@ const PAGE_BODY: Record<SettingsPage, (props: SettingsPageProps) => ReactNode> =
 export function SettingsDialog({
   projectId,
   projectName,
+  project,
   location,
   onClose,
+  onDrawIcon,
 }: {
   projectId: string
   projectName: string
+  /** The project itself, for its icon. */
+  project?: Project
   /** Where the opener wants to land: a page, and optionally a field on it. */
   location: SettingsLocation
   onClose: () => void
+  /** Close settings on a new project chat, the ask to draw the icon written in it. */
+  onDrawIcon?: () => void
 }) {
   const globals = trpc.settings.get.useQuery()
   const scoped = trpc.settings.get.useQuery({ projectId })
@@ -60,7 +66,7 @@ export function SettingsDialog({
   const filterRef = useRef<HTMLInputElement>(null)
 
   const found = useMemo(
-    () => filterSettings(query, searchableSettings(globals.data, scoped.data)),
+    () => filterSettings(query, searchableSettings(globals.data, scoped.data, project !== undefined)),
     [query, globals.data, scoped.data],
   )
   const filter: FilterState = { query, ...found }
@@ -120,6 +126,8 @@ export function SettingsDialog({
                 scoped={scoped}
                 projectId={projectId}
                 filter={filter}
+                project={project}
+                onDrawIcon={onDrawIcon}
                 // Only on the page the link named: nothing else asked to be found.
                 {...(page === location.page && location.field
                   ? { highlightField: location.field }
@@ -169,10 +177,11 @@ const THEME_SEARCH: SearchableSetting = {
 function searchableSettings(
   globals: SettingsView | undefined,
   scoped: SettingsView | undefined,
+  hasIcon: boolean,
 ): SearchableSetting[] {
   const rows = SETTINGS_PAGES.flatMap(({ page }) => {
     const view = page === 'project' ? scoped : globals
     return view ? pageSearchItems(view, page) : []
   })
-  return [THEME_SEARCH, PHONE_LINK_SEARCH, ...rows]
+  return [THEME_SEARCH, PHONE_LINK_SEARCH, ...(hasIcon ? [ICON_SEARCH] : []), ...rows]
 }

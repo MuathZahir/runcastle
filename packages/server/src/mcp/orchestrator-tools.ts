@@ -29,6 +29,7 @@ import { archiveFeature, type DraftEdit, editDraft, startDraft, unarchiveFeature
 import { setInvolvement, setOpenInvolvement } from '../services/involvement'
 import { launchLeadByLevel } from '../services/lead-start'
 import { type MergeFlowResult, mergeFeatureFlow } from '../services/merge'
+import { setProjectIcon } from '../services/project-icon'
 import { getFeatureRow, projectForFeature, rowToFeature } from '../services/repo'
 import { writeEpicIcon } from '../threads/epic-look'
 import { EPIC_NAME_MAX, writeEpicName } from '../threads/epic-name'
@@ -177,6 +178,23 @@ export function toolNameEpic(ctx: AppCtx, session: SessionRow, input: { name: st
       ? 'Named. The human picked this epic’s icon; keep it.'
       : 'Named, and the icon set.'
   return { name: named.named ? named.name : named.humanName, nameApplied: named.named, icon, iconApplied: iconed.applied, note }
+}
+
+/**
+ * Save the icon this project's agent drew from its logo, or note that the repo
+ * has no logo (projects-show-their-own-logo). The drawing is checked before it
+ * is stored; a refusal says what to fix.
+ */
+export function toolSetProjectIcon(
+  ctx: AppCtx,
+  session: SessionRow,
+  input: { svg?: string; drawnFrom?: string },
+): { note: string } {
+  requireOrchestratorSession(ctx, session)
+  if (!session.projectId) throw new GateError('This chat belongs to no project.')
+  const { icon } = setProjectIcon(ctx, session.projectId, input)
+  if (input.svg !== undefined) return { note: 'Saved. The project’s tile shows it now.' }
+  return { note: icon?.svg ? 'The project already has an icon; it was left alone.' : 'Noted: no logo. The tile keeps its letters.' }
 }
 
 /** What `offer_close_epic` did: when the card went up, and what the agent tells the human. */
@@ -504,6 +522,22 @@ export function registerOrchestratorTools(
       },
     },
     toolNameEpic,
+  )
+
+  acting(
+    'set_project_icon',
+    {
+      title: 'Set the project’s icon',
+      description:
+        'Save the small one-colour icon you drew from this project’s logo; its tile shows it at once. Read the ' +
+        'project skill’s `references/icon.md` first. A drawing that would not show is refused, with the reason. ' +
+        'Call it with no `svg` when the repo has no logo: the tile keeps its letters.',
+      inputSchema: {
+        svg: z.string().optional().describe('The SVG text: viewBox="0 0 24 24", painted only with currentColor or none.'),
+        drawnFrom: z.string().optional().describe('The logo’s path in the repo.'),
+      },
+    },
+    toolSetProjectIcon,
   )
 
   acting(

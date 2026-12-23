@@ -102,6 +102,21 @@ describe('PortfolioHome', () => {
     expect(document.body.textContent).toContain('1needs you')
   })
 
+  it('draws each project’s own icon, letters where there is none, and a spinner where something works', () => {
+    stub.features = [[running('Faster start')], [], [], []]
+    const icon = { svg: '<svg/>', drawnFrom: null, letters: false }
+    render(
+      <ToastProvider>
+        <PortfolioHome nav={{ ...nav, projects: [projects[0]!, { ...projects[1]!, icon }, ...projects.slice(2)] }} />
+      </ToastProvider>,
+    )
+    expect(within(busy()).getAllByLabelText('Working')).toHaveLength(1)
+    expect(within(quiet()).queryByLabelText('Working')).toBeNull()
+    expect(quiet().querySelectorAll('[style*="data:image/svg+xml"]')).toHaveLength(1)
+    expect(within(quiet()).getByText('H')).toBeTruthy()
+    expect(within(quiet()).queryByText('S')).toBeNull()
+  })
+
   it('gives busy projects a card and quiet ones a line, each in the order given', () => {
     // Waiting on the third, running on the first: the order stays the rail's,
     // never waiting-first.

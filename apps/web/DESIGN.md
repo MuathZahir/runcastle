@@ -467,7 +467,9 @@ everything honours `prefers-reduced-motion`, bar the progress pulse below.
   (the `Spinner`, a `Skeleton`'s bars) swaps its motion for a slow 2s opacity pulse instead of
   freezing into a still frame — it must still say "working".
 - Live state: `StatusDot tone="live"` breathes (`animate-breathe`, 2s); spinners
-  only beside a word that says the state.
+  only beside a word that says the state. One exception: a project's tile
+  (the rail, the phone row, All projects) has no room for a word, so its corner
+  spinner stands alone, labelled "Working" for a screen reader.
 - The sidebar's live garnish (§Frame): `text-shimmer` on a working row's words
   (2.4s), `orbit-light` on the Working bay's edge (4s), `orchestrator-beat` on
   hover only. Under reduced motion the words go plain and the edge evenly lit.

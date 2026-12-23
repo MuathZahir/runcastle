@@ -5,12 +5,14 @@ import { setPendingThread } from '../lib/pending-worker'
 import { parsePath, pathFor } from '../lib/routes'
 import { backInApp, currentPath, onAppPopState, pushPath, replacePath } from '../lib/use-history-sync'
 import { portfolioEntries, portfolioTotals, type PortfolioEntry } from '../lib/portfolio'
+import { iconSrc } from '../lib/project-rail'
+import { projectWorking } from '../lib/projects'
 import { useProjectOverviews } from '../lib/use-notifications'
 import { useIsPhone } from '../lib/use-phone'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { Button, cx, Page, PageHeader, PageTopbar } from '../ui'
 import { IconHome, IconPlus } from '../icons'
-import { ProjectCard, QuietProject } from './ProjectCard'
+import { ProjectCard, QuietProject, type ProjectFace } from './ProjectCard'
 import { Frame } from './Frame'
 import { SidebarBackdrop } from './SidebarParts'
 import { PhoneRail } from './ProjectRail'
@@ -41,6 +43,9 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   // read, so nothing here polls twice.
   const overviews = useProjectOverviews(projects)
   const entries = portfolioEntries(projects, overviews)
+  const faces = Object.fromEntries(
+    projects.map((p, i) => [p.id, { icon: iconSrc(p), working: projectWorking(overviews[i]) }]),
+  )
 
   // The page of every open project's waiting questions (one-queue-for-every-waiting-question),
   // at `/questions` in place of the cards: from its line over them, or G.
@@ -73,6 +78,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   ) : (
     <PortfolioContent
       entries={entries}
+      faces={faces}
       nav={nav}
       phone={phone}
       queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}
@@ -129,15 +135,19 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   )
 }
 
-function PortfolioContent({
+/** The page's own content, under its frame. Exported for its design page. */
+export function PortfolioContent({
   entries,
+  faces = {},
   nav,
   phone,
   queueLine,
   catchUp,
 }: {
   entries: PortfolioEntry[]
-  nav: ProjectNavApi
+  /** Each project's icon and whether something works there, by project id. */
+  faces?: Record<string, ProjectFace>
+  nav: Pick<ProjectNavApi, 'enterProject' | 'showOpen'>
   phone: boolean
   queueLine: ReactNode
   catchUp: ReactNode
@@ -171,6 +181,7 @@ function PortfolioContent({
             <ProjectCard
               key={e.project.id}
               entry={e}
+              face={faces[e.project.id]}
               onOpen={() => nav.enterProject(e.project.id)}
               onOpenFeature={(slug) => nav.enterProject(e.project.id, slug)}
             />
@@ -186,7 +197,7 @@ function PortfolioContent({
           </h2>
           <div className={cx('mt-1 grid gap-x-3', grid)}>
             {quiet.map((e) => (
-              <QuietProject key={e.project.id} entry={e} onOpen={() => nav.enterProject(e.project.id)} />
+              <QuietProject key={e.project.id} entry={e} face={faces[e.project.id]} onOpen={() => nav.enterProject(e.project.id)} />
             ))}
           </div>
         </section>

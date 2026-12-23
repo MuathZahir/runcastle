@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initialsOf, moveInList, railShortcutIndex, railTiles, type RailShortcutEvent } from '../src/lib/project-rail'
+import { iconSrc, initialsOf, moveInList, railShortcutIndex, railTiles, type RailShortcutEvent } from '../src/lib/project-rail'
 import type { Project } from '../src/lib/api'
 import { listItem, need } from './fixtures'
 
@@ -49,6 +49,17 @@ describe('railTiles', () => {
     expect(tiles.map((t) => t.needsYou)).toEqual([false, false, true])
     // From All projects nothing is current, so the first one shows too.
     expect(railTiles(projects, [[waiting], [], []], null)[0]!.needsYou).toBe(true)
+  })
+
+  it('carries each project’s icon and spinner, the project in front’s too', () => {
+    const icon = { svg: '<svg id="a#b"/>', drawnFrom: null, letters: false }
+    const drawn = [{ ...projects[0]!, icon }, projects[1]!, projects[2]!]
+    const tiles = railTiles(drawn, [[], [], [waiting]], 'p1', [], [true, false, true])
+    expect(tiles.map((t) => t.icon)).toEqual(['data:image/svg+xml,%3Csvg%20id%3D%22a%23b%22%2F%3E', null, null])
+    expect(tiles.map((t) => [t.working, t.needsYou])).toEqual([[true, false], [false, false], [true, true]])
+    // Letters chosen over the icon, or no logo found: the letters.
+    expect(iconSrc({ icon: { ...icon, letters: true } })).toBeNull()
+    expect(iconSrc({ icon: { svg: null, drawnFrom: null, letters: true } })).toBeNull()
   })
 
   it('drops a project’s dot once its waits are seen or its agents work, and lights it for an epic chat (dots-go-when-you-ve-seen-them)', () => {

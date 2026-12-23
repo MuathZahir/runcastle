@@ -357,6 +357,19 @@ describe('hooks route', () => {
       expect(getSessionRow(ctx, project.id)).toMatchObject({ status: 'live', ccSessionId: 'cc-proj' })
     })
 
+    it('asks for the project’s icon behind the human’s message, once, and never behind runcastle’s own', async () => {
+      const seeded = seedProject(ctx)
+      writeFileSync(join(seeded.repoPath, 'README.md'), 'a project\n')
+      const chat = createSessionRow(ctx, { projectId: seeded.id, kind: 'project', worktreePath: seeded.repoPath })
+      const said = async (prompt: string): Promise<string> => {
+        const { json } = await post(mount(), 'user-prompt', { sessionId: chat.id, payload: { session_id: 'cc-i', hook_event_name: 'UserPromptSubmit', prompt } })
+        return (json as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext
+      }
+      expect(await said('[runcastle] A feature merged.')).not.toContain('icon')
+      expect(await said('what is left to do?')).toContain('references/icon.md')
+      expect(await said('thanks')).not.toContain('icon')
+    })
+
     /**
      * REGRESSION (lap 3 review): a SessionStart whose write hit a locked database
      * answered `{}` and said nothing, so the row sat `launching` with no trace of

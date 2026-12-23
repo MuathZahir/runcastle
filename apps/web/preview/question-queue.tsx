@@ -102,7 +102,7 @@ function App({ state }: { state: StateKey }) {
         driveInfo: () => null,
         overview: (input) => {
           const mine = (input as { projectId: string }).projectId === PROJECT_ID
-          return { total: mine ? 9 : 3, shipped: mine ? 5 : 2, active: mine ? FEATURES : [SITE_FEATURE], chatsNeedYou: mine ? 1 : 0 }
+          return { total: mine ? 9 : 3, shipped: mine ? 5 : 2, active: mine ? FEATURES : [SITE_FEATURE], chatsNeedYou: mine ? 1 : 0, chatsWorking: false }
         },
       },
       thread: {

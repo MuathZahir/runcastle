@@ -222,7 +222,7 @@ const fakes: TrpcFakes = withShell({
   feature: {
     list: () => rows(),
     listRows: (input) => rows().filter((f) => (input as { ids: string[] }).ids.includes(f.id)),
-    overview: () => ({ total: rows().length, shipped: 0, active: rows(), chatsNeedYou: 0 }) as never,
+    overview: () => ({ total: rows().length, shipped: 0, active: rows(), chatsNeedYou: 0, chatsWorking: false }) as never,
     get: () => creditsFull(creditsRow()),
     readyDeclarations: () =>
       [{ id: 'rd1', featureId: CREDITS.id, runId: null, scenario: ZERO.name, scenarios: null, createdAt: opened - 4 * 60_000 }] as never,

@@ -17,6 +17,7 @@ import type {
   TestNoteAuthor,
   TestNoteStatus,
   ProjectNoteStatus,
+  ProjectIcon,
   ReadyScenario,
   ReviewVerify,
   ReviewWorkerMode,
@@ -101,6 +102,13 @@ export const projects = sqliteTable('projects', {
   // sets it to the upgrade's moment and an opened project to its opening, so the
   // catch-up never lists merges from before it existed. Null reads as "now".
   caughtUpAt: integer('caught_up_at'),
+  // The project's small one-colour icon, drawn from its logo by the project's
+  // agent (projects-show-their-own-logo). Null while no agent has looked for a
+  // logo; an icon with no `svg` means one looked and there is none to draw.
+  icon: text('icon', { mode: 'json' }).$type<ProjectIcon>(),
+  // When a project chat's agent was last asked to draw the icon, so a project
+  // set up before icons existed is asked once a day at most, not every message.
+  iconAskedAt: integer('icon_asked_at'),
 })
 
 /**

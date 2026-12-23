@@ -8,12 +8,31 @@ import { projectAllDone, projectNeedsYou } from './projects'
  * all read these, so the three can never disagree about the order.
  */
 
+/**
+ * A project's icon as an image address, or null when it shows its letters. The
+ * drawing goes in whole, so there is no file to serve; it is only ever used as
+ * a mask, where an SVG cannot run anything.
+ */
+export function iconSrc(project: Pick<Project, 'icon'>): string | null {
+  const { icon } = project
+  return icon?.svg && !icon.letters ? svgSrc(icon.svg) : null
+}
+
+/** An SVG's text as an image address. */
+export function svgSrc(svg: string): string {
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`
+}
+
 /** One tile on the rail, in rail order. */
 export interface RailTile {
   id: string
   name: string
   /** Two letters from the name's first two words; one for a one-word name. */
   initials: string
+  /** Its simple one-colour icon, in the letters' place and colour (projects-show-their-own-logo). */
+  icon?: string | null
+  /** Something is working here: a small spinner in the corner, unless the dot is there. */
+  working?: boolean
   /** A feature here waits on the human (never true for the project in front). */
   needsYou: boolean
   /** Everything here that waits on the human is ready to test: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
@@ -50,6 +69,8 @@ export function railTiles(
   currentProjectId: string | null,
   /** `projects[i]`'s epic chats waiting on the human unseen (the overview's `chatsNeedYou`). */
   chatsNeedYou: readonly (number | undefined)[] = [],
+  /** Whether something works in `projects[i]`; shown on the project in front too. */
+  working: readonly boolean[] = [],
 ): RailTile[] {
   return projects.map((p, i) => {
     const needsYou = p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0)
@@ -57,6 +78,8 @@ export function railTiles(
       id: p.id,
       name: p.name,
       initials: initialsOf(p.name),
+      icon: iconSrc(p),
+      working: working[i] ?? false,
       needsYou,
       ...(needsYou && projectAllDone(featureLists[i] ?? [], chatsNeedYou[i] ?? 0) ? { done: true } : {}),
       shortcut: i < RAIL_SHORTCUTS ? i + 1 : null,
