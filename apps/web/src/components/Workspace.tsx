@@ -71,6 +71,7 @@ import { HistoryView } from './bodies/history/HistoryView'
 import { DesignTab, PhoneDesignView } from './lazy'
 import { ThreadCardsContext, type ThreadCardsTarget } from './design/ThreadCards'
 import { useDesignRecord } from '../lib/use-designs'
+import { useDesignsAhead } from '../lib/use-designs-ahead'
 import { newestDesign, oldestWaiting } from '../lib/feature-ui/designs'
 import { DocReader } from './DocReader'
 import { DetailsView } from './inspector/Inspector'
@@ -323,6 +324,14 @@ export function Workspace({
     : []
   const panel = usePanel(requested && views.includes(requested) ? requested : null, onViewChange)
   const tabs = panelTabs(views)
+  // The designs waiting for the human are made ready while they are here (designs-open-ready).
+  useDesignsAhead({
+    featureId,
+    designs: record.designs,
+    active: q.data?.feature.status === 'active',
+    phone,
+    designOpen: panel.state.view === 'design' && panel.state.path !== undefined,
+  })
   // What is new to the human: a design not opened since it was last shown (decision 11).
   const fresh = tabs.filter((v) => v === 'design' && !!record.designs?.some((d) => d.isNew))
   // The agent's `show_panel`, for a view this feature offers.

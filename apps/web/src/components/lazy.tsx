@@ -28,8 +28,10 @@ export function LazyLoading({ className }: { className?: string }) {
 }
 
 const TerminalViewLazy = lazy(() => import('./TerminalView').then((m) => ({ default: m.TerminalView })))
-const DesignTabLazy = lazy(() => import('./design/DesignTab').then((m) => ({ default: m.DesignTab })))
-const PhoneDesignViewLazy = lazy(() => import('./phone/PhoneDesignView').then((m) => ({ default: m.PhoneDesignView })))
+const loadDesignTab = () => import('./design/DesignTab').then((m) => ({ default: m.DesignTab }))
+const DesignTabLazy = lazy(loadDesignTab)
+const loadPhoneDesignView = () => import('./phone/PhoneDesignView').then((m) => ({ default: m.PhoneDesignView }))
+const PhoneDesignViewLazy = lazy(loadPhoneDesignView)
 /** The palette once its code is here, drawn without `lazy`'s moment of waiting. */
 let loadedPalette: typeof CommandPaletteImpl | null = null
 const loadPalette = () =>
@@ -65,6 +67,12 @@ export function PhoneDesignView(props: ComponentProps<typeof PhoneDesignViewImpl
       <PhoneDesignViewLazy {...props} />
     </Suspense>
   )
+}
+
+/** Fetch the design view's code ahead of its first opening; a failed fetch is left to that opening. */
+export function preloadDesign(phone: boolean): void {
+  const load: () => Promise<unknown> = phone ? loadPhoneDesignView : loadDesignTab
+  load().catch(() => undefined)
 }
 
 /** Fetch the palette's code ahead of its first opening; a failed fetch is left to that opening. */

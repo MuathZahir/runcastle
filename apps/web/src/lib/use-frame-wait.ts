@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { parseDesignFrameSignal } from '@runcastle/core'
 
 /**
@@ -46,7 +46,8 @@ export function useFrameWait(
   const [since, setSince] = useState(() => Date.now())
   const [reloading, setReloading] = useState(false)
   const [files, setFiles] = useState<number | null>(null)
-  useEffect(() => {
+  // Before the browser paints, so the old page's "loaded" never uncovers the new frame.
+  useLayoutEffect(() => {
     setLoaded(false)
     setSince(Date.now())
     setReloading(false)

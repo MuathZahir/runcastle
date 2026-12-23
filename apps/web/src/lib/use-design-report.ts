@@ -25,10 +25,18 @@ export function flushDesignReport(designId: string): Promise<void> {
  * still pending when the design changes or the view goes is sent at once, and
  * Approve sends it first through `flushDesignReport`.
  * Without a recorded design at the page there is nothing to keep it on.
+ *
+ * `early` is what the page said before this view had it, loaded out of sight
+ * (designs-open-ready): sent as if said now.
  */
-export function useDesignReport(frame: RefObject<HTMLIFrameElement | null>, designId: string | undefined): void {
+export function useDesignReport(
+  frame: RefObject<HTMLIFrameElement | null>,
+  designId: string | undefined,
+  early?: DesignReport | null,
+): void {
   const { mutateAsync: report } = trpc.design.report.useMutation()
   const pending = useRef<DesignReport | null>(null)
+  const earlyRef = useRef(early)
 
   useEffect(() => {
     if (!designId) return
@@ -42,13 +50,17 @@ export function useDesignReport(frame: RefObject<HTMLIFrameElement | null>, desi
       if (next) inFlight = report({ designId, report: next }).catch(() => undefined)
       return inFlight.then(() => undefined)
     }
+    const settle = (next: DesignReport) => {
+      pending.current = next
+      clearTimeout(timer)
+      timer = setTimeout(() => void flush(), DESIGN_REPORT_DEBOUNCE_MS)
+    }
+    if (earlyRef.current) settle(earlyRef.current)
+    earlyRef.current = null
     const onMessage = (event: MessageEvent) => {
       if (!frame.current?.contentWindow || event.source !== frame.current.contentWindow) return
       const parsed = parseDesignReport(event.data)
-      if (!parsed) return
-      pending.current = parsed
-      clearTimeout(timer)
-      timer = setTimeout(() => void flush(), DESIGN_REPORT_DEBOUNCE_MS)
+      if (parsed) settle(parsed)
     }
     window.addEventListener('message', onMessage)
     flushers.set(designId, flush)

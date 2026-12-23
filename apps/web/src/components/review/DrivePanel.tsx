@@ -11,7 +11,8 @@ import {
 } from '../../lib/capture'
 import { frameSize, readPreviewWidth, writePreviewWidth, type PreviewWidth } from '../../lib/preview-width'
 import { WidthMenu } from './WidthMenu'
-import { useKeptFrame, type FrameKeep } from '../../lib/kept-frame'
+import { DESIGN_FRAME_LOOK, FRAME_SANDBOX, useKeptFrame, type FrameKeep } from '../../lib/kept-frame'
+import { useReadyDesign, type ReadyOffer } from '../../lib/use-ready-design'
 import { useFrameWait, type FrameWait } from '../../lib/use-frame-wait'
 
 /**
@@ -63,7 +64,7 @@ const CAPTURE_COPY = {
     cannotEmbed: 'Can’t embed? Open the app and paste a screenshot into a note.',
   },
   chat: {
-    frameTitle: 'the design preview',
+    frameTitle: DESIGN_FRAME_LOOK.title,
     open: 'Open in a new tab',
     cannotCapture: 'This browser can’t capture its own tab — tell the chat instead',
     cannotEmbed: 'Can’t embed? Open it in a new tab.',
@@ -119,6 +120,7 @@ export function DrivePanel({
   openLabel,
   loading,
   onLoadedChange,
+  ready,
 }: {
   url: string
   agentDriving?: boolean | string
@@ -169,6 +171,8 @@ export function DrivePanel({
    * waits for it. A drive's kept frame never calls it.
    */
   onLoadedChange?: (loaded: boolean) => void
+  /** A design's page loaded ahead, shown as the panel's first page if it is still the design (designs-open-ready). */
+  ready?: ReadyOffer
 }) {
   const toast = useToast()
   const words = CAPTURE_COPY[copy]
@@ -194,7 +198,7 @@ export function DrivePanel({
   // and re-setting `src` on a navigated frame pushes history entries.
   const look = {
     title: words.frameTitle,
-    sandbox: 'allow-scripts allow-same-origin allow-forms allow-popups',
+    sandbox: FRAME_SANDBOX,
     className: frame.chosen === 'fit' ? 'min-h-0 flex-1 border-0' : 'absolute top-0 origin-top-left border-0',
     style:
       frame.chosen === 'fit'
@@ -217,11 +221,21 @@ export function DrivePanel({
   // Without `keep` (the design view) the panel renders its own frame, which
   // reloads by remount.
   const [generation, setGeneration] = useState(0)
-  const own = useFrameWait(url, `${frameKey}:${generation}`, { enabled: !keep, frameRef })
-  const loaded = keep ? kept.loaded : own.loaded
+  const resetKey = `${frameKey}:${generation}`
+  const own = useFrameWait(url, resetKey, { enabled: !keep, frameRef })
+  const ahead = useReadyDesign({
+    offer: ready,
+    url,
+    resetKey,
+    slotRef: panelRef,
+    look,
+    wait: own,
+    onStale: () => setGeneration((g) => g + 1),
+  })
+  const loaded = keep ? kept.loaded : own.loaded && !ahead.checking
   useEffect(() => {
-    if (!keep) onLoadedChange?.(own.loaded)
-  }, [keep, own.loaded, onLoadedChange])
+    if (!keep) onLoadedChange?.(loaded)
+  }, [keep, loaded, onLoadedChange])
   const startedAt = keep ? kept.startedAt : own.wait.since
   const reloadFrame = keep ? kept.reload : () => setGeneration((g) => g + 1)
   const [slowSince, setSlowSince] = useState<number | null>(null)
@@ -417,10 +431,10 @@ export function DrivePanel({
             it lays out at the pane's own width. */}
         {/* A drive's frame is the stage's first child, put there by the
             kept-frame store rather than rendered here: it outlives this panel
-            while the drive runs. */}
-        {!keep && (
+            while the drive runs. A design loaded ahead is put there the same way. */}
+        {!keep && !ahead.taken && (
           <iframe
-            key={`${frameKey}:${generation}`}
+            key={resetKey}
             ref={own.ref}
             className={look.className}
             style={look.style}
@@ -430,9 +444,9 @@ export function DrivePanel({
             onLoad={own.onLoad}
           />
         )}
-        {!keep && !own.loaded && loading && (
+        {!keep && !loaded && loading && (
           <div className="absolute inset-0 z-5 flex bg-surface" data-frame-loading="">
-            {loading(own.wait)}
+            {!(own.loaded && ahead.quiet) && loading(own.wait)}
           </div>
         )}
 
