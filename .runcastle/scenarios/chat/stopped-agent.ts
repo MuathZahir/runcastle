@@ -2,7 +2,7 @@
  * Scenario: an orchestrator chat in runcastle-demo whose agent has answered
  * once and stopped (the-agent-is-ready-when-you-send). Typing in its message
  * box starts that agent again with nothing to see; a message sent a few seconds
- * later is answered in about a second instead of four.
+ * later is answered up to three seconds sooner than one sent at once.
  *
  * An agent only starts again when its conversation really exists, so this is
  * the one scenario that runs a real agent: one short turn on Haiku, on the
