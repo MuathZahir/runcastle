@@ -81,6 +81,7 @@ export function rowToProject(row: ProjectSelect): Project {
     docsCommitPrefix: row.docsCommitPrefix ?? undefined,
     closedAt: row.closedAt ?? undefined,
     position: row.position,
+    icon: row.icon ?? undefined,
   })
 }
 

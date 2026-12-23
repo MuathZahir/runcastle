@@ -165,7 +165,7 @@ describe('a busy signal', () => {
       expect(moved(change, 'feature.get', { id: 'f1' })).toBe(true)
       expect(moved(change, 'thread.list', { featureId: 'f1' })).toBe(true)
       expect(moved(change, 'thread.list', { projectId: 'p1' })).toBe(true)
-      expect(listWork(change)).toEqual({ kind: 'rows', ids: ['f1'] })
+      expect(listWork(change)).toEqual({ kind: 'rows', ids: ['f1'], overview: false })
     })
 
     it(`refetches the project's thread list on an epic chat's ${type}, which names no feature`, () => {
@@ -180,8 +180,26 @@ describe('a busy signal', () => {
 describe('listWork', () => {
   it('refetches on a project-wide change, swaps rows for a feature change, and does nothing otherwise', () => {
     expect(listWork({ ...emptyChange('p1'), whole: true })).toEqual({ kind: 'refetch' })
-    expect(listWork({ ...emptyChange('p1'), features: new Set(['f1']) })).toEqual({ kind: 'rows', ids: ['f1'] })
+    expect(listWork({ ...emptyChange('p1'), features: new Set(['f1']) })).toEqual({ kind: 'rows', ids: ['f1'], overview: false })
     expect(listWork(emptyChange('p1'))).toEqual({ kind: 'none' })
+  })
+})
+
+describe('a project chat’s turn (projects-show-their-own-logo)', () => {
+  const turn: LiveSignal = { kind: 'turn', sessionId: 's1', projectId: 'p1' }
+
+  it('refetches the overview, which says whether a chat works, and leaves the list alone', () => {
+    expect(listWork(fold(turn).get('p1')!)).toEqual({ kind: 'overview' })
+    expect(listWork(fold(event('p1', { types: ['session.ended'] })).get('p1')!)).toEqual({ kind: 'overview' })
+    expect(listWork(fold(event('p1', { types: ['project_note.created'] })).get('p1')!)).toEqual({ kind: 'none' })
+  })
+
+  it('still counts beside a feature’s change, in one window or two', () => {
+    const both = fold(turn, event('p1', { featureId: 'f1', types: ['design.reported'] })).get('p1')!
+    expect(listWork(both)).toEqual({ kind: 'rows', ids: ['f1'], overview: true })
+    const into = fold(event('p1', { featureId: 'f1', types: ['design.reported'] })).get('p1')!
+    mergeChange(into, fold(turn).get('p1')!)
+    expect(listWork(into)).toEqual({ kind: 'rows', ids: ['f1'], overview: true })
   })
 })
 

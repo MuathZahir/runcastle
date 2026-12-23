@@ -75,7 +75,7 @@ import {
 } from './repo'
 import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
 import { dropEarlyAgents, endSession } from '../pty/end-session'
-import { leadState, seedFromTranscript, threadNeed } from '../threads/read'
+import { leadState, seedFromTranscript, threadListWorking, threadNeed } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
@@ -166,6 +166,12 @@ export interface FeatureOverview {
    * light for these as for a feature.
    */
   chatsNeedYou: number
+  /**
+   * Whether one of its epic chats is working, by the sidebar's own rule. Kept
+   * apart from the features' own `working`, whose rows the browser swaps in one
+   * at a time: the project works when this or any of those is true.
+   */
+  chatsWorking: boolean
 }
 
 export interface FeatureFull {
@@ -691,15 +697,16 @@ export function overview(ctx: AppCtx, projectId: string): FeatureOverview {
     .from(features)
     .where(eq(features.projectId, projectId))
     .get()
+  const chats = projectSessions(ctx, projectId, 'project').filter((row) => !row.hidden && !row.archivedAt)
   return {
     total: Number(counts?.total ?? 0),
     shipped: Number(counts?.shipped ?? 0),
     active: list(ctx, projectId, { activeOnly: true }),
-    chatsNeedYou: projectSessions(ctx, projectId, 'project').filter((row) => {
-      if (row.hidden || row.archivedAt) return false
+    chatsNeedYou: chats.filter((row) => {
       const need = threadNeed(ctx, row)
       return !!need && !need.seen && !need.busy
     }).length,
+    chatsWorking: chats.some((row) => threadListWorking(ctx, row.id)),
   }
 }
 

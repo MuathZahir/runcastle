@@ -30,12 +30,14 @@ export interface ProjectChange {
   whole: boolean
   /** The features whose own data changed. */
   features: Set<string>
+  /** A project chat's turn started or ended, or one opened or closed: the overview says whether one is working. */
+  chats: boolean
   /** The event types seen; null once any signal came without them, which counts as every type. */
   types: Set<string> | null
 }
 
 export function emptyChange(projectId: string): ProjectChange {
-  return { projectId, whole: false, features: new Set(), types: new Set() }
+  return { projectId, whole: false, features: new Set(), chats: false, types: new Set() }
 }
 
 /** A feature's event that can move another feature's row or the list's shape. */
@@ -68,6 +70,7 @@ export function foldSignal(pending: Map<string, ProjectChange>, signal: LiveSign
     // A project chat's turn moves the project's own reads, which any change of
     // the project refetches; a lead's turn moves its feature's.
     if (signal.featureId) change.features.add(signal.featureId)
+    else change.chats = true
     return true
   }
   const types = signal.types
@@ -77,6 +80,7 @@ export function foldSignal(pending: Map<string, ProjectChange>, signal: LiveSign
     change.features.add(signal.featureId)
     if (movesOtherRows(types)) change.whole = true
   } else {
+    if (types?.some((t) => t.startsWith('session.'))) change.chats = true
     if (!types || !types.every((t) => PROJECT_ONLY_PREFIXES.some((p) => t.startsWith(p)))) change.whole = true
   }
   return true
@@ -85,6 +89,7 @@ export function foldSignal(pending: Map<string, ProjectChange>, signal: LiveSign
 /** Merge `from` into `into` (two windows of the same project). */
 export function mergeChange(into: ProjectChange, from: ProjectChange): void {
   into.whole ||= from.whole
+  into.chats ||= from.chats
   for (const f of from.features) into.features.add(f)
   if (!from.types || !into.types) into.types = null
   else for (const t of from.types) into.types.add(t)
@@ -182,14 +187,17 @@ export function touches(
 /** What the stream does with one project's feature list and overview. */
 export type ListWork =
   | { kind: 'none' }
+  /** Refetch the overview alone: a project chat's work moved, no feature's. */
+  | { kind: 'overview' }
   /** Refetch the whole list: its shape may have changed. */
   | { kind: 'refetch' }
-  /** Swap in fresh rows for just these features. */
-  | { kind: 'rows'; ids: string[] }
+  /** Swap in fresh rows for just these features; `overview` when a project chat's work moved too. */
+  | { kind: 'rows'; ids: string[]; overview: boolean }
 
 export function listWork(change: ProjectChange): ListWork {
   if (change.whole) return { kind: 'refetch' }
-  if (change.features.size > 0) return { kind: 'rows', ids: [...change.features] }
+  if (change.features.size > 0) return { kind: 'rows', ids: [...change.features], overview: change.chats }
+  if (change.chats) return { kind: 'overview' }
   return { kind: 'none' }
 }
 

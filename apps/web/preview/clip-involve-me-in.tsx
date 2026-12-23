@@ -177,7 +177,7 @@ const fakes: TrpcFakes = withShell({
   feature: {
     list: () => rows(),
     listRows: (input) => rows().filter((f) => (input as { ids: string[] }).ids.includes(f.id)),
-    overview: () => ({ total: rows().length, shipped: 3 + merged, active: rows(), chatsNeedYou: 0 }) as never,
+    overview: () => ({ total: rows().length, shipped: 3 + merged, active: rows(), chatsNeedYou: 0, chatsWorking: false }) as never,
     driveInfo: () => null,
     driveScenarios: () => ({ scenarios: [], runnerConfigured: true, handedAtReady: false }) as never,
     setInvolvement: (input) => {

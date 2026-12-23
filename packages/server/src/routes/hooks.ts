@@ -40,6 +40,7 @@ import { isMachinePrompt, isRuncastlePrompt, typedAfterOpening } from '../servic
 import { markHumanMessage } from '../services/lead-status'
 import { clearWait } from '../services/waits'
 import { hasEverHadFeature, isEmptyRepo, keysToPrepare, readConductorConfig } from '../services/prep'
+import { claimIconAsk } from '../services/project-icon'
 import { getProjectById, tryGetFeature } from '../services/repo'
 import { noteResolvedMerge, reconcileStandingConflict } from '../services/resolved-merge'
 import { reviveIfRunning } from '../threads/revive'
@@ -114,7 +115,7 @@ hooks.post('/:event', async (c) => {
         case 'session-start':
           return c.json(await handleProjectScopedSessionStart(ctx, session, body.payload))
         case 'user-prompt':
-          return c.json(handleProjectScopedUserPrompt(session))
+          return c.json(await handleProjectScopedUserPrompt(ctx, session, body.payload))
         case 'session-end':
           return c.json(handleProjectScopedSessionEnd(ctx, session, body.payload))
         case 'pre-tool':
@@ -344,15 +345,32 @@ async function projectScopedStartAfter(ctx: AppCtx, session: SessionRow, source:
   return opening ? `${opening}\n${context}` : context
 }
 
-/** Every turn of a project-scoped session is labelled. */
-function handleProjectScopedUserPrompt(session: SessionRow): unknown {
+/**
+ * Every turn of a project-scoped session is labelled. A turn the human started
+ * in a project chat may also carry the ask to draw the project's icon
+ * ({@link claimIconAsk}), so a project gets one without anybody asking for it.
+ */
+async function handleProjectScopedUserPrompt(
+  ctx: AppCtx,
+  session: SessionRow,
+  payload: Record<string, unknown> | undefined,
+): Promise<unknown> {
+  const label = projectScopedPromptLabel(session.kind)
+  const project = session.kind === 'project' && session.projectId && humanTyped(payload) ? getProjectById(ctx, session.projectId) : null
+  const ask = project !== null && (await claimIconAsk(ctx, project))
   return {
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
-      additionalContext: projectScopedPromptLabel(session.kind),
+      additionalContext: ask ? `${label}\n${ICON_ASK}` : label,
     },
   }
 }
+
+/** Rides behind the human's message, so it must not take the turn over. */
+const ICON_ASK =
+  '[runcastle] This project has no icon yet. Answer the human’s message first, as you would without this note. ' +
+  'Then, in the same turn, draw the icon as the runcastle:project skill’s `references/icon.md` says. ' +
+  'It is a small job of your own: do not ask about it, route it or make a feature of it, and give it one short line at most.'
 
 /**
  * `SessionEnd` only notes the end on the timeline, for every runtime: the

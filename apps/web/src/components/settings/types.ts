@@ -1,4 +1,4 @@
-import type { QueryResult, SettingsView } from '../../lib/api'
+import type { Project, QueryResult, SettingsView } from '../../lib/api'
 import type { SettingsFilter } from '../../lib/settings'
 
 /**
@@ -12,6 +12,10 @@ export interface SettingsPageProps {
   scoped: QueryResult<SettingsView>
   projectId: string
   filter: FilterState
+  /** The project itself, for its icon; unset while the list loads. */
+  project?: Project
+  /** Close settings on a new project chat, the ask to draw the icon written in it. */
+  onDrawIcon?: () => void
   /** The setting a deep link named: scroll to it and flash it once. */
   highlightField?: string
 }

@@ -10,6 +10,7 @@ import { isReadyToTestWhy } from '@runcastle/core'
 import { Button, cx, DoneDot, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
 import { IconTrash } from '../icons'
 import { FeatureActionsMenu } from './FeatureActionsMenu'
+import { ProjectIcon, WorkingFace } from './ProjectIcon'
 import { usePrefetchProps } from '../lib/prefetch-feature'
 
 /**
@@ -37,23 +38,33 @@ const SIZE = {
   md: 'size-9 rounded-md text-sm',
 } as const
 
+/** What a project's tile shows: its icon's address and whether something works there. */
+export interface ProjectFace {
+  /** Its simple one-colour icon, shown in the letters' place and colour. */
+  icon?: string | null
+  working?: boolean
+}
+
 /**
- * A project's mark: its initials in a quiet square, monochrome like the rail.
- * `outline` sits in a line beside the name; `well` inside a card that already
- * has an edge.
+ * A project's mark: its own one-colour icon, or its initials, in a quiet square, with the
+ * rail's spinner in the corner while something works there. `outline` sits in a
+ * line beside the name; `well` inside a card that already has an edge.
  */
-export function ProjectTile({ name, size, tone }: { name: string; size: keyof typeof SIZE; tone: 'outline' | 'well' }) {
+export function ProjectTile({ name, size, tone, icon, working }: { name: string; size: keyof typeof SIZE; tone: 'outline' | 'well' } & ProjectFace) {
   return (
-    <span
-      aria-hidden
-      className={cx(
-        'inline-flex shrink-0 items-center justify-center font-medium tracking-tight select-none',
-        SIZE[size],
-        tone === 'outline' && 'text-text-tertiary ring-1 ring-border ring-inset',
-        tone === 'well' && 'bg-fill text-text-secondary',
-      )}
-    >
-      {initialsOf(name)}
+    <span className={cx('relative inline-flex shrink-0 font-medium tracking-tight select-none', SIZE[size])}>
+      <WorkingFace working={!!working} size={size}>
+        <span
+          aria-hidden
+          className={cx(
+            'absolute inset-0 inline-flex items-center justify-center rounded-[inherit]',
+            tone === 'outline' && 'text-text-tertiary ring-1 ring-border ring-inset',
+            tone === 'well' && 'bg-fill text-text-secondary',
+          )}
+        >
+          {icon ? <ProjectIcon src={icon} /> : initialsOf(name)}
+        </span>
+      </WorkingFace>
     </span>
   )
 }
@@ -191,10 +202,12 @@ function MenuSlot({ children, className }: { children: ReactNode; className: str
  */
 export function ProjectCard({
   entry,
+  face,
   onOpen,
   onOpenFeature,
 }: {
   entry: PortfolioEntry
+  face?: ProjectFace
   onOpen: () => void
   onOpenFeature: (featureSlug: string) => void
 }) {
@@ -218,7 +231,7 @@ export function ProjectCard({
         />
       )}
       <span className="pointer-events-none relative flex min-w-0 items-center gap-3 pr-6">
-        <ProjectTile name={project.name} size="md" tone="well" />
+        <ProjectTile name={project.name} size="md" tone="well" {...face} />
         <span className="min-w-0 flex-1">
           {renaming ? (
             <span className="pointer-events-auto block">{nameInput}</span>
@@ -276,14 +289,14 @@ export function ProjectCard({
 }
 
 /** A quiet project's one line: its tile and name, entering the project. */
-export function QuietProject({ entry, onOpen }: { entry: PortfolioEntry; onOpen: () => void }) {
+export function QuietProject({ entry, face, onOpen }: { entry: PortfolioEntry; face?: ProjectFace; onOpen: () => void }) {
   const { project } = entry
   const { renaming, nameInput, question, menu } = useProjectActions(project)
   if (question) return question
   if (renaming) {
     return (
       <div className="flex h-(--row-h) min-w-0 items-center gap-2.5 rounded-lg px-3">
-        <ProjectTile name={project.name} size="sm" tone="outline" />
+        <ProjectTile name={project.name} size="sm" tone="outline" {...face} />
         <span className="min-w-0 flex-1">{nameInput}</span>
       </div>
     )
@@ -296,7 +309,7 @@ export function QuietProject({ entry, onOpen }: { entry: PortfolioEntry; onOpen:
         onClick={onOpen}
         className="flex h-(--row-h) min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-lg px-3 text-left text-md text-text-secondary transition-colors duration-(--dur-1) ease-app hover:bg-fill hover:text-text"
       >
-        <ProjectTile name={project.name} size="sm" tone="outline" />
+        <ProjectTile name={project.name} size="sm" tone="outline" {...face} />
         <span className="min-w-0 flex-1 truncate">{project.name}</span>
       </button>
       {menu && <MenuSlot className="top-1/2 right-1.5 -translate-y-1/2">{menu}</MenuSlot>}

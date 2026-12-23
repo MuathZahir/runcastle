@@ -2290,7 +2290,7 @@ export async function toolGetProjectContext(
   const { selectable: _selectable, ...defaultBranches } = baseBranches
   return {
     project: input.full
-      ? project
+      ? { ...project, icon: undefined } // the drawing is the screen's, not the agent's to read
       : { id: project.id, name: project.name, repoPath: project.repoPath, sessionBranch: project.sessionBranch },
     baseBranches: input.full ? baseBranches : defaultBranches,
     ...(charter !== undefined ? { charter } : {}),
@@ -2911,6 +2911,8 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   archive_draft: ['project'],
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
+  // The project's icon, drawn from its logo (projects-show-their-own-logo): `toolSetProjectIcon`.
+  set_project_icon: ['project'],
   // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
   propose_routing: ['project'],
   // The epic's offer to close itself (close-and-delete-epics decision 8): `toolOfferCloseEpic`.

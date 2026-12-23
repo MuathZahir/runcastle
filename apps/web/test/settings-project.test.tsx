@@ -61,6 +61,7 @@ vi.mock('../src/trpc', async () => {
     },
     project: {
       prep: { useQuery: () => ({ data: { findings: server.findings }, isLoading: false }) },
+      showLetters: { useMutation: () => ({ isPending: false, mutate: (input: Record<string, unknown>) => server.updates.push(input) }) },
     },
   } as unknown as typeof import('../src/trpc').trpc,
   }
@@ -413,5 +414,61 @@ describe('Settings — no default autonomy', () => {
 
     expect(screen.queryByLabelText('Default autonomy')).toBeNull()
     expect(document.body.textContent).not.toMatch(/Run until ready|Ask before each round/)
+  })
+})
+
+// projects-show-their-own-logo decision 7: the one place a person changes the icon.
+describe('Settings — the project’s icon', () => {
+  const project = { id: 'proj_1', name: 'my-notes', repoPath: '/code/my-notes', position: 0 }
+  const drawn = { svg: '<svg/>', drawnFrom: 'public/logo.png', letters: false }
+  const onDrawIcon = vi.fn()
+  const openWith = (icon?: typeof drawn) =>
+    render(
+      <SettingsDialog
+        projectId="proj_1"
+        projectName="my-notes"
+        project={{ ...project, ...(icon ? { icon } : {}) }}
+        location={{ page: 'project' }}
+        onClose={() => undefined}
+        onDrawIcon={onDrawIcon}
+      />,
+      { wrapper: QueryWrapper },
+    )
+
+  beforeEach(() => {
+    server.globals = view([])
+    server.scoped = view(projectFields)
+    server.findings = []
+    server.updates = []
+    server.invalidated = []
+    onDrawIcon.mockClear()
+    resetModelServer()
+  })
+  afterEach(cleanup)
+
+  it('asks a project chat to draw one while there is none', () => {
+    openWith()
+    expect(screen.getByText('MN')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Draw one in a chat' }))
+    expect(onDrawIcon).toHaveBeenCalledOnce()
+  })
+
+  it('names the file it was drawn from, and switches to letters and back', () => {
+    openWith(drawn)
+    expect(screen.getByText('public/logo.png')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Use letters' }))
+    cleanup()
+    openWith({ ...drawn, letters: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Use the icon' }))
+    expect(server.updates).toEqual([
+      { projectId: 'proj_1', letters: true },
+      { projectId: 'proj_1', letters: false },
+    ])
+  })
+
+  it('is found by the filter', () => {
+    openWith(drawn)
+    fireEvent.change(screen.getByRole('textbox', { name: /filter|search/i }), { target: { value: 'logo' } })
+    expect(screen.getByRole('button', { name: 'Use letters' })).toBeTruthy()
   })
 })

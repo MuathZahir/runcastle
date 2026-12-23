@@ -300,9 +300,9 @@ describe('seen and busy (dots-go-when-you-ve-seen-them)', () => {
     // Its turn runs on past the call: working, not waiting.
     running.add(epic.id)
     expect(epicEntry(epic.id)?.need).toMatchObject({ busy: true })
-    expect((await caller.feature.overview({ projectId })).chatsNeedYou).toBe(0)
+    expect(await caller.feature.overview({ projectId })).toMatchObject({ chatsNeedYou: 0, chatsWorking: true })
     appendThreadEvent(epic.id, { type: 'turn_ended', reason: 'end_turn' })
-    expect((await caller.feature.overview({ projectId })).chatsNeedYou).toBe(1)
+    expect(await caller.feature.overview({ projectId })).toMatchObject({ chatsNeedYou: 1, chatsWorking: false })
     at(1_000_100)
     await caller.thread.seen({ threadId: epic.id })
     expect(epicEntry(epic.id)?.need).toMatchObject({ why: 'Start Coupons now?', seen: true })

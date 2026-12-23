@@ -612,8 +612,13 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
         <SettingsDialog
           projectId={projectId}
           projectName={nav.currentProject?.name ?? ''}
+          project={nav.currentProject ?? undefined}
           location={ws.settings}
           onClose={ws.closeSettings}
+          onDrawIcon={() => {
+            ws.closeSettings()
+            openNew('Draw this project’s icon from its logo.')
+          }}
         />
       )}
     </>
