@@ -117,6 +117,6 @@ Check first: 7, 8
 
 **Showing.** `ProjectIcon` uses the icon only as a mask over the letters' colour, so it cannot run script. The designed pieces are `ProjectIcon`, `WorkingFace`, the strip and phone tile, `ProjectTile` and the settings row; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains `chatsWorking`; the browser joins it with the features' own `working`, because it swaps those rows in one at a time. A project chat's turn now refetches the overview, so the spinner does not wait for the 30s poll. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
 
-**Tests.** The SVG check, the tool, the overview flag, and the tile's icon, letters and dot-before-spinner rules. The `many-projects` scenario gets a few icons and a working project.
+**Tests.** The SVG check, the tool, the overview flag, and the tile's icon, letters and dot-before-spinner rules. The `many-projects` scenario gets a few icons and a working project; `logo-not-drawn-yet` opens a project whose agent has yet to draw one.
 
 **Left out.** The small letter square in the questions list (`QuestionQueue.tsx`), which is outside the places the human named. The human's own logos and the icons drawn from them, used by the design pages from ignored folders, are never committed, since this repo is public.
