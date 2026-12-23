@@ -32,7 +32,7 @@ export function IconSetting({
   return (
     <SettingLine
       label="Icon"
-      description="Shown on this project’s tile. An agent draws it once from the project’s logo. To change it, ask in a project chat."
+      description="Shown on this project’s tile. An agent draws it once from the project’s logo. To change it, ask in a chat."
       control={
         <div className="flex min-w-0 items-center gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-fill text-md font-medium tracking-tight text-text-secondary shadow-[inset_0_0_0_1px_var(--color-border)] select-none">
