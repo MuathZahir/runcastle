@@ -15,6 +15,7 @@ import {
   renameProject,
   reorderProjects,
 } from '../../services/projects'
+import { showProjectLetters } from '../../services/project-icon'
 import { requireProjectById } from '../../services/repo'
 import { epicDriveBranch } from '../../services/epic-branch'
 import { catchUp, markCaughtUp } from '../../services/catch-up'
@@ -96,6 +97,11 @@ export const projectRouter = router({
   rename: publicProcedure
     .input(z.object({ projectId: z.string(), name: ProjectName }))
     .mutation(({ ctx, input }) => renameProject(ctx, input.projectId, input.name)),
+
+  /** Show the project's letters, or the icon its agent already drew. */
+  showLetters: publicProcedure
+    .input(z.object({ projectId: z.string(), letters: z.boolean() }))
+    .mutation(({ ctx, input }) => showProjectLetters(ctx, input.projectId, input.letters)),
 
   /**
    * Set the project rail's order: every open project's id, once each, in the

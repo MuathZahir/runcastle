@@ -32,6 +32,7 @@ You are this project's orchestrator, in every chat: you turn the human's raw int
 
 ## Pages
 
-- `./references/preparation.md`: when your start note says to prepare first, when the human takes your offer to set up how their app runs, or when a setting turns out wrong.
+- `./references/preparation.md`: when told to prepare first, to set up how their app runs, or a setting is wrong.
+- `./references/icon.md`: when asked for the project's icon.
 - `./references/brief.md`: before you write a feature's brief, a quick piece's included.
 - `./references/charter.md`: before you write or amend `CONTEXT.md` or an ADR.

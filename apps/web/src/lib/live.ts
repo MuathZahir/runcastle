@@ -581,6 +581,7 @@ export function useLiveSync(): LiveStatus {
       const input = { projectId: change.projectId }
       const work = listWork(change)
       if (work.kind === 'none') return undefined
+      if (work.kind === 'overview') return u.feature.overview.invalidate(input)
       const refetchBoth = (): Promise<unknown> =>
         Promise.all([u.feature.list.invalidate(input), u.feature.overview.invalidate(input)])
       if (work.kind === 'refetch' || work.ids.length > 200) return refetchBoth()
@@ -590,7 +591,7 @@ export function useLiveSync(): LiveStatus {
         return u.feature.list.getData(input) !== undefined || !!overview?.active.some((f) => work.ids.includes(f.id))
       }
       // Nothing on screen carries these rows (another project's feature that is not in flight).
-      if (!holdsRow()) return undefined
+      if (!holdsRow()) return work.overview ? u.feature.overview.invalidate(input) : undefined
       let rows: FeatureListItem[]
       try {
         rows = await u.client.feature.listRows.query({ projectId: change.projectId, ids: work.ids })
@@ -611,7 +612,7 @@ export function useLiveSync(): LiveStatus {
       }
       const overview = u.feature.overview.getData(input)
       if (overview) {
-        const next = fetching('overview') ? null : patchOverview(overview, rows)
+        const next = work.overview || fetching('overview') ? null : patchOverview(overview, rows)
         if (next) {
           if (next !== overview) u.feature.overview.setData(input, next)
         } else refetches.push(u.feature.overview.invalidate(input))

@@ -1,12 +1,16 @@
 import { useState } from 'react'
 import { trpc } from '../../trpc'
 import { pageRows, type SettingRow as Row, type SettingsGroup } from '../../lib/settings'
-import type { ProjectFinding } from '../../lib/api'
+import type { Project, ProjectFinding } from '../../lib/api'
+import { mutationErrorMessage } from '../../lib/mutation-errors'
+import { svgSrc } from '../../lib/project-rail'
+import { pushToast } from '../../lib/toast'
 import { DimLine } from '../../ui'
 import { EvidencePopover } from './EvidencePopover'
+import { IconSetting } from './IconSetting'
 import { ProjectModels } from './ModelsPage'
-import { SettingGroup, SettingsSkeleton } from './SettingRow'
-import type { FilterState, SettingsPageProps } from './types'
+import { SettingGroup, SettingSection, SettingsSkeleton } from './SettingRow'
+import { showsSetting, type FilterState, type SettingsPageProps } from './types'
 
 /** The model table stands while nothing is searched: its rows are not `settings.get` fields the filter knows. */
 const showsModels = (filter: FilterState) => filter.query.trim() === ''
@@ -40,7 +44,36 @@ const GROUPS: readonly { group: SettingsGroup; title: string }[] = [
 /** Label widths for the placeholder rows of the three sections, in the same order. */
 export const PROJECT_SKELETON = [['w-24', 'w-32'], ['w-28', 'w-20', 'w-32'], ['w-24']] as const
 
-export function ProjectPage({ scoped, projectId, filter, highlightField }: SettingsPageProps) {
+const ICON_FIELD = 'icon'
+
+/** The icon row for the settings filter; it is no `settings.get` field. */
+export const ICON_SEARCH = { id: ICON_FIELD, page: 'project', terms: ['Icon', 'Logo', 'Letters', 'Look'] } as const
+
+/** The project's icon: its own query and write, since `settings.get` carries neither. */
+function ProjectLook({ project, onDrawIcon }: { project: Project; onDrawIcon: () => void }) {
+  const utils = trpc.useUtils()
+  const showLetters = trpc.project.showLetters.useMutation({
+    onSuccess: () => utils.project.list.invalidate(),
+    onError: (error) => pushToast(mutationErrorMessage(error)),
+  })
+  const icon = project.icon
+  const show = (letters: boolean) => showLetters.mutate({ projectId: project.id, letters })
+  return (
+    <SettingSection title="Look">
+      <IconSetting
+        name={project.name}
+        icon={icon?.svg ? svgSrc(icon.svg) : null}
+        drawnFrom={icon?.drawnFrom}
+        letters={icon?.letters ?? false}
+        onLetters={() => show(true)}
+        onIcon={() => show(false)}
+        onDraw={onDrawIcon}
+      />
+    </SettingSection>
+  )
+}
+
+export function ProjectPage({ scoped, projectId, filter, project, onDrawIcon, highlightField }: SettingsPageProps) {
   // The findings are the provenance behind the chips, and every write to a
   // prepared key re-sources one — so this query is invalidated alongside
   // `settings.get` by the row that issued the write.
@@ -70,6 +103,7 @@ export function ProjectPage({ scoped, projectId, filter, highlightField }: Setti
 
   return (
     <>
+      {project && onDrawIcon && showsSetting(filter, ICON_FIELD) && <ProjectLook project={project} onDrawIcon={onDrawIcon} />}
       {showsModels(filter) && <ProjectModels projectId={projectId} />}
       {GROUPS.map(({ group, title }) => (
         <SettingGroup
