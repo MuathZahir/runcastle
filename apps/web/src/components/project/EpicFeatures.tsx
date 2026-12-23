@@ -3,7 +3,7 @@ import { isReadyToTestWhy } from '@runcastle/core'
 import type { FeatureListItem } from '../../lib/api'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { epicStyle, type EpicColor } from '../../lib/epic-look'
-import { needsMe, upNextProblem } from '../../lib/feature-ui'
+import { needsMe, startProblem } from '../../lib/feature-ui'
 import {
   epicFeatureGroups,
   epicRowHover,
@@ -311,7 +311,7 @@ function Found({ rows, ...row }: { rows: readonly FeatureListItem[] } & RowProps
 /** The mark in front of a row: its state as a shape, the words on hover. */
 function RowMark({ f }: { f: FeatureListItem }): ReactNode {
   if (f.status === 'shipped') return <span role="img" aria-label="Shipped" className="size-2 rounded-full bg-(--epic) ring-3 ring-surface" />
-  if (f.status === 'draft' && !upNextProblem(f)) {
+  if (f.status === 'draft' && !startProblem(f)) {
     if (f.upNext) return <IconClock size={14} role="img" aria-hidden={false} aria-label="Up next" className="text-icon" />
     if (f.dependsOn.some((d) => !d.satisfied)) return <IconLock size={13} role="img" aria-hidden={false} aria-label="Blocked" className="text-icon" />
   }

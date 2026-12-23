@@ -40,6 +40,15 @@ export function asStarted<T extends { status: string; baseBranch?: string | null
   return { ...row, status: 'active', baseBranch, upNext: false }
 }
 
+/**
+ * A feature whose start after Accept is still running, as the page shows it: as
+ * started, like one whose Start was just pressed (features-start-faster decision 1).
+ */
+export function startingShown(full: FeatureFull): FeatureFull {
+  if (full.busy?.kind !== 'starting' || full.feature.status !== 'draft') return full
+  return { ...full, feature: { ...full.feature, status: 'active', upNext: false } }
+}
+
 export function useStartDraft(
   featureId: string,
   opts: {
@@ -75,9 +84,10 @@ export function useStartDraft(
         edit<FeatureFull>([['feature', 'get'], { input: { id } }], (full) => ({
           ...full,
           feature: asStarted(full.feature, baseBranch),
+          startFailed: null,
         })),
         edit<FeatureListItem[]>([['feature', 'list']], (rows) =>
-          rows.map((row) => (row.id === id ? asStarted(row, baseBranch) : row)),
+          rows.map((row) => (row.id === id ? { ...asStarted(row, baseBranch), startFailed: null } : row)),
         ),
       ])
       land()
