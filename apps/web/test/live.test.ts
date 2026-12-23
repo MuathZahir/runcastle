@@ -4,6 +4,7 @@ import {
   RESYNC_HOLD_MS,
   getLiveStatus,
   liveCovers,
+  liveMark,
   livePollMs,
   JUST_READ_MS,
   refetchOnFocus,
@@ -484,5 +485,41 @@ describe('startLiveSync', () => {
     // No watchdog left running: a disposed sync never opens another stream.
     vi.advanceTimersByTime(PULSE_TIMEOUT_MS * 2)
     expect(StubEventSource.instances).toHaveLength(1)
+  })
+})
+
+describe('liveMark — what the stream can vouch for about one chat', () => {
+  const grew = (threadId: string) => current().emit('live', JSON.stringify({ kind: 'thread', threadId }))
+
+  it('vouches for nothing until the stream is up', () => {
+    start()
+    expect(liveMark('mark1')).toBeNull()
+    current().emit('ready')
+    expect(liveMark('mark1')).not.toBeNull()
+  })
+
+  it('stays the same while nothing happens in the chat, whatever happens in others', () => {
+    start()
+    current().emit('ready')
+    const mark = liveMark('mark1')
+    current().emit('ping')
+    grew('mark2')
+    expect(liveMark('mark1')).toBe(mark)
+    grew('mark1')
+    expect(liveMark('mark1')).not.toBe(mark)
+  })
+
+  it('moves when the stream dropped and came back, or sent what it could not read', () => {
+    start()
+    current().emit('ready')
+    const first = liveMark('mark1')
+    current().emit('live', 'not json')
+    const second = liveMark('mark1')
+    expect(second).not.toBe(first)
+    stop()
+    expect(liveMark('mark1')).toBeNull()
+    start()
+    current().emit('ready')
+    expect(liveMark('mark1')).not.toBe(second)
   })
 })

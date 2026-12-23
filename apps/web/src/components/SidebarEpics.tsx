@@ -12,6 +12,7 @@ import {
 } from "../lib/epic-look";
 import { orderEpicList, orderLone, type Epic } from "../lib/feature-ui/epics";
 import { standingNeed } from "../lib/feature-ui/sidebar";
+import { usePrefetchThreadProps } from "../lib/prefetch-feature";
 import { featureEpic } from "../lib/sidebar-threads";
 import type { Crumb } from "../ui/page";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
@@ -144,6 +145,7 @@ export function SidebarEpicRow({
   onOpen: (chatId: string) => void;
   actions?: FeatureAction[];
 }) {
+  const prefetch = usePrefetchThreadProps();
   const words = epicWords(chat);
   const asking = !!standingNeed(chat.need);
   // Offered to complete and asks nothing: the green done mark (a-green-dot-when-work-is-done decision 6).
@@ -162,6 +164,7 @@ export function SidebarEpicRow({
         title={words ? `${chat.title} — ${words}` : chat.title}
         aria-current={active ? "page" : undefined}
         onClick={() => onOpen(chat.id)}
+        {...prefetch(chat.id)}
         className="flex w-full cursor-pointer items-start gap-2 rounded-[inherit] py-1.5 pr-2.5 pl-2.5 text-left"
       >
         <EpicGlyph color={chat.color} icon={chat.icon} />
@@ -293,6 +296,7 @@ export function SidebarEpicCard({
   /** Its features: an {@link EpicFeatureList}. */
   children?: ReactNode;
 }) {
+  const prefetch = usePrefetchThreadProps();
   const doing = epicWords(chat);
   const need = standingNeed(chat.need);
   const working = chat.state === "working";
@@ -327,6 +331,7 @@ export function SidebarEpicCard({
           title={doing ? `${chat.title} — ${doing}` : chat.title}
           aria-current={active ? "page" : undefined}
           onClick={() => onOpen(chat.id)}
+          {...prefetch(chat.id)}
           className="flex h-9 w-full cursor-pointer items-center gap-2 pr-2.5 pl-2.5 text-left"
         >
           <EpicTile open={active} icon={icon} />

@@ -24,7 +24,7 @@ import {
 import { IconButton } from "../ui";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
 import { openRowMenu, SIDEBAR_CARD, type FeatureWorkers } from "./SidebarParts";
-import { usePrefetchProps } from "../lib/prefetch-feature";
+import { usePrefetchProps, usePrefetchThreadProps } from "../lib/prefetch-feature";
 
 /**
  * The features inside an epic's card (docs/features/a-calmer-sidebar): what
@@ -470,6 +470,7 @@ function EpicWorkerRow({
   onSelect: (id: string) => void;
   actions: FeatureAction[];
 }) {
+  const prefetch = usePrefetchThreadProps();
   const asks = w.status === "needs-you";
   const failed = w.status === "failed";
   const menu =
@@ -506,6 +507,7 @@ function EpicWorkerRow({
         aria-label={w.label}
         aria-current={active ? "page" : undefined}
         onClick={() => onSelect(w.id)}
+        {...prefetch(w.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
       <span className="pointer-events-none inline-flex size-4 shrink-0 items-center justify-center">

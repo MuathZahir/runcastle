@@ -44,9 +44,24 @@ export type LiveStatus = 'connecting' | 'live' | 'offline'
 let liveStatus: LiveStatus = 'connecting'
 const statusListeners = new Set<() => void>()
 
+/** Moves whenever the stream may have missed something: it dropped, came back, or sent what cannot be scoped. */
+let liveEpoch = 0
+/** How many times the stream has said each thread's log grew. */
+const threadMoves = new Map<string, number>()
+
+/**
+ * What the stream has said of one thread so far. Two equal marks mean the
+ * stream was up all the while between them and nothing happened in that thread;
+ * null (the stream is not up) says nothing, so it never counts as equal.
+ */
+export function liveMark(threadId: string): string | null {
+  return liveStatus === 'live' ? `${liveEpoch}:${threadMoves.get(threadId) ?? 0}` : null
+}
+
 function setLiveStatus(next: LiveStatus): void {
   if (next === liveStatus) return
   liveStatus = next
+  liveEpoch += 1
   for (const listener of statusListeners) listener()
 }
 
@@ -288,17 +303,22 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
       } catch {
         // Malformed frame: fall back to refreshing everything rather than
         // silently going stale.
+        liveEpoch += 1
         resyncAll()
         return
       }
       if (signal.kind === 'transcript') handlers.resyncTranscript()
       else if (signal.kind === 'thread') {
+        threadMoves.set(signal.threadId, (threadMoves.get(signal.threadId) ?? 0) + 1)
         resyncThread(signal.threadId)
         resyncThreadLists()
       } else if (foldSignal(changes, signal)) {
         resyncGlobal()
         resyncProject(signal.projectId!)
-      } else resyncAll()
+      } else {
+        liveEpoch += 1
+        resyncAll()
+      }
     }
 
     // The server's idle heartbeat. It carries no news, so it invalidates
