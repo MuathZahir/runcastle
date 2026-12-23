@@ -104,3 +104,17 @@ Check first: 7, 8, 11
 **Decision:** A logo that fills its square fills the tile. A see-through one is drawn at full size straight on the strip, with no square behind it. Only when it would vanish (a dark logo in the dark theme, a white one in the light theme) does it get a solid white or black tile, like an app icon.
 **Why:** The human despises "icons with a squarish background". The alternative is a white tile behind every see-through logo.
 **Decided without you.**
+
+## Build notes
+
+**Finding.** A server service lists the project's tracked files (`git ls-files`), scores exact file names (`apple-touch-icon`, `icon-<size>`, `icon`, `app-icon`, `logo`, `favicon`, iOS `AppIcon` and Android `ic_launcher` pictures) in the usual asset folders, prefers an app icon over a logo over a favicon, then the shallowest path. It skips test, docs, example and dependency folders, pictures wider than about 5:4, and files over 5 MB. PNG, SVG, WebP, JPEG and ICO only. The pick is cached per project and checked again at most once a minute, against the file's time and size.
+
+**Choosing.** The projects table records the source (repo, chosen by the human or an agent, or letters). A chosen image is copied into runcastle's data folder. The Settings row uploads one; a project chat gets one new tool that takes a file path or SVG text, or goes back to the repo's logo or to letters. Every change emits an event.
+
+**Serving.** One image route per project with a version in the address, so a changed file shows at once. An SVG goes out with `nosniff` and a sandbox policy, and the app only ever draws it in an `<img>`, so it cannot run script. The repo path is resolved and must stay inside the project.
+
+**Showing.** The designed pieces are `ProjectLogo`, `WorkingCorner`, the strip and phone tile, `ProjectTile` and `LogoSetting`; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains one "something works here" flag, from the feature rule plus the project's chats. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
+
+**Tests.** The finder over file lists taken from real repos (every logo named in the brief, and pocket-secretary's "marker" screenshots as the trap), the image route (SVG headers, a link out of the repo, a missing file), the overview flag, `logoLook` over small pictures, and the tile's dot-before-spinner rule. The `many-projects` scenario gets a few logos and a working project.
+
+**Left out.** Converting Android drawing files. The small letter square in the questions list (`QuestionQueue.tsx`), which is outside the places the human named. The human's own logo files, used by the design pages from an ignored folder, are never committed, since this repo is public.
