@@ -101,3 +101,16 @@ Check first: 3, 4.
 - Test seams: the design service against a real pty, the pass-through as a function, the frame store and the loading hook with a stubbed tRPC, and the "Slow design server" scenario in a real browser.
 - Checked in a real browser with the "Slow design server" scenario (server 10 s, page about 9 s): opening the ready design took 0.26 s from the click, against about 10 s for the same page with its server already up. After a file change it loaded again under the loading screen and showed the new page. The phone view moves the same page too.
 - Left out: test drives, keeping your place in a design, any change to the idle stop, skipping the browser's checks of unchanged files.
+
+## Review summary
+
+- Shipped: 2026-12-23
+- 8 commits · 23 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **A ready design sometimes shows "Loading the design" for 0.3–0.6 s on its first open** (observation, low) — open
+- **No scenario reaches a design shown while the feature is open, or a real dev server** (observation, low) — open
+- **After a design server crashes, reopening the feature does not get the design ready again** (observation, low) — open
