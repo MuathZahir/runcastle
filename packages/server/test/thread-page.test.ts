@@ -122,3 +122,35 @@ describe('opening a chat at a page', () => {
     expect(joined.items).toEqual(whole.items.slice(whole.items.length - joined.items.length))
   })
 })
+
+describe('what a chat is sent without (chats-open-in-an-instant decisions 1 and 4)', () => {
+  it('is a call’s output: neither read carries it, and it is asked for by where it is', async () => {
+    const id = chat()
+    appendThreadEvent(id, { type: 'prompt', id: 'p1', text: 'go', source: 'human' })
+    appendThreadEvent(id, { type: 'tool', call: { id: 'c1', kind: 'execute', title: 'cat /wt/a', status: 'in_progress', output: 'PRINTED /wt/src/a.ts' } })
+    const last = appendThreadEvent(id, { type: 'tool', call: { id: 'c1', status: 'completed', output: 'PRINTED /wt/src/a.ts\nmore' } })
+    const page = await caller.thread.page({ threadId: id })
+    const { events } = await caller.thread.events({ threadId: id })
+    expect(JSON.stringify([page, events])).not.toContain('PRINTED')
+    expect(events.at(-1)).toMatchObject({ type: 'tool', call: { id: 'c1', status: 'completed', outputAt: last.i } })
+    expect(await caller.thread.callOutput({ threadId: id, callId: 'c1', at: last.i })).toEqual({ output: 'PRINTED /wt/src/a.ts\nmore' })
+    expect(await caller.thread.callOutput({ threadId: id, callId: 'c1', at: last.i - 1 })).toEqual({ output: 'PRINTED /wt/src/a.ts' })
+    expect(await caller.thread.callOutput({ threadId: id, callId: 'none', at: last.i })).toEqual({ output: null })
+  })
+
+  it('is the command list, on the page, in its seed and in later events alike', async () => {
+    const id = chat()
+    const commands = [{ name: 'deploy', description: 'Ship it' }]
+    const listed = appendThreadEvent(id, { type: 'commands', commands })
+    for (let n = 0; n < 60; n++) {
+      appendThreadEvent(id, { type: 'prompt', id: `p${n}`, text: `say ${n}`, source: 'human' })
+      for (let c = 0; c < 9; c++) appendThreadEvent(id, { type: 'agent_text', messageId: `m${n}-${c}`, text: `said ${n}` })
+      appendThreadEvent(id, { type: 'turn_ended', reason: 'end_turn' })
+    }
+    const page = await caller.thread.page({ threadId: id })
+    expect(page.seed?.view).toMatchObject({ commands: [], commandsAt: listed.i })
+    expect(JSON.stringify([page, await caller.thread.events({ threadId: id })])).not.toContain('Ship it')
+    expect(await caller.thread.commands({ threadId: id, at: listed.i })).toEqual(commands)
+    expect(await caller.thread.commands({ threadId: id, at: listed.i + 1 })).toEqual([])
+  })
+})
