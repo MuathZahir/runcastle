@@ -74,3 +74,15 @@ Check first: 1, 2, 3
 - Screens change only by existing parts: the page's alert bar, the sidebar's chip and list. No new layout, so no design round.
 - Test seams: `routeCard`, `startDraft`, the git service against real temporary repos, and the web's pure next-step and sidebar functions.
 - Left out: agent start-up time, spare worktrees, test drives, design mode.
+
+## Review summary
+
+- Shipped: 2026-12-23
+- 9 commits · 34 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **After a retry fails for a new reason, the "Couldn't start" bar still shows the old reason** (defect, medium) — fixed: Every Start git refuses now records its reason on the feature, so the bar shows the newest one; the pop-up says the same reason instead of raw git text. Commit "fix(server): any Start git refuses says why on the feature", covered in routing.test.ts.
+- **Start on an ordinary backlog draft still reports a git failure as a raw toast only** (observation, low) — open
