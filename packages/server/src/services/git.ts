@@ -339,6 +339,42 @@ export function canon(p: string): string {
   return process.platform === 'win32' ? abs.replace(/\\/g, '/').toLowerCase() : abs
 }
 
+// --- local branches ---------------------------------------------------------
+
+/** The repo's local branches, and the one its checkout is on (`''` on a detached or unborn HEAD). */
+interface LocalBranches {
+  all: string[]
+  current: string
+}
+
+/**
+ * The local branches by name alone. simple-git's `branchLocal()` runs `git
+ * branch -v`, which opens every branch's tip commit to print its subject: with
+ * a few hundred branches that is most of what a listing costs, and nothing here
+ * reads it (features-start-faster).
+ */
+async function readBranches(g: SimpleGit): Promise<LocalBranches> {
+  const out = await g.raw(['for-each-ref', '--format=%(HEAD)%(refname)', 'refs/heads'])
+  const all: string[] = []
+  let current = ''
+  for (const line of out.split('\n')) {
+    const m = line.match(/^([* ])refs\/heads\/(.+)$/)
+    if (!m?.[2]) continue
+    all.push(m[2])
+    if (m[1] === '*') current = m[2]
+  }
+  return { all, current }
+}
+
+/** {@link readBranches} once HEAD has a commit: a checkout on a listed branch has one, so only an odd HEAD is looked at. */
+async function readHealedBranches(repoPath: string, onHealed?: HeadHealedReporter): Promise<LocalBranches> {
+  const g = git(repoPath)
+  const local = await readBranches(g)
+  if (local.current || (await headSha(repoPath, 'HEAD'))) return local
+  await healUnbornHead(repoPath, onHealed)
+  return readBranches(g)
+}
+
 // --- repo detection ---------------------------------------------------------
 
 /** Assert `repoPath` is a git repository (else throw `InvalidInputError`). */
@@ -358,8 +394,9 @@ export async function assertRepo(repoPath: string): Promise<void> {
 /**
  * Detect the repo's main branch: prefer origin's default, then a local
  * `main`/`master`, then the currently checked-out branch, then `main`.
+ * `known` is the local branches, from a caller that has just listed them.
  */
-export async function detectMainBranch(repoPath: string): Promise<string> {
+export async function detectMainBranch(repoPath: string, known?: readonly string[]): Promise<string> {
   const g = git(repoPath)
   try {
     const ref = (await g.raw(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD'])).trim()
@@ -369,9 +406,9 @@ export async function detectMainBranch(repoPath: string): Promise<string> {
     // no origin/HEAD — fall through to local heuristics
   }
   try {
-    const branches = await g.branchLocal()
-    if (branches.all.includes('main')) return 'main'
-    if (branches.all.includes('master')) return 'master'
+    const names = known ?? (await readBranches(g)).all
+    if (names.includes('main')) return 'main'
+    if (names.includes('master')) return 'master'
   } catch {
     // unborn / empty repo — fall through
   }
@@ -468,7 +505,7 @@ export async function resolveSessionBranch(
   await healUnbornHead(project.repoPath, onHealed)
   const stored = project.sessionBranch?.trim()
   if (!stored) return detectMainBranch(project.repoPath)
-  const local = await git(project.repoPath).branchLocal()
+  const local = await readBranches(git(project.repoPath))
   if (!local.all.includes(stored)) {
     throw new GateError(
       `the configured session landing branch \`${stored}\` no longer exists in ${project.repoPath} — pick where this chat's work should land`,
@@ -511,17 +548,13 @@ export interface NewWorkBranch {
  * the checkout's branch: one candidate is the answer, two leave it to the human.
  */
 export async function newWorkBranch(project: Project): Promise<NewWorkBranch> {
+  // An unborn or unreadable repo has no branch to offer yet.
+  return newWorkBranchAmong(project, await readBranches(git(project.repoPath)).catch(() => ({ all: [], current: '' })))
+}
+
+async function newWorkBranchAmong(project: Project, { all, current }: LocalBranches): Promise<NewWorkBranch> {
   const stored = project.sessionBranch?.trim() || null
-  const detected = await detectMainBranch(project.repoPath)
-  let all: string[] = []
-  let current = ''
-  try {
-    const local = await git(project.repoPath).branchLocal()
-    all = local.detached ? local.all.filter((n) => n !== local.current) : local.all
-    current = local.detached ? '' : local.current
-  } catch {
-    // unborn or unreadable repo: no branch to offer yet
-  }
+  const detected = await detectMainBranch(project.repoPath, all)
   const branches = all.filter((n) => !isOwnBranch(n))
   const checkout = branches.includes(current) ? current : ''
   const base = { stored, detected, checkout, branches }
@@ -537,8 +570,7 @@ export async function newWorkBranch(project: Project): Promise<NewWorkBranch> {
  * checkout's branch, else the main line. Never throws on a vanished pick.
  */
 export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHealedReporter): Promise<string> {
-  await healUnbornHead(project.repoPath, onHealed)
-  const view = await newWorkBranch(project)
+  const view = await newWorkBranchAmong(project, await readHealedBranches(project.repoPath, onHealed))
   return view.value ?? (view.checkout || view.detected)
 }
 
@@ -551,16 +583,14 @@ export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHeal
  * default: it is a choice somebody actually made.
  *
  * A detached checkout is standing on no branch at all, so there is nothing to
- * fall back to and this says so rather than handing back simple-git's sha
- * pseudo-branch, which would fail later and less legibly.
+ * fall back to and this says so.
  */
 export async function currentCheckoutBranch(
   project: Project,
   onHealed?: HeadHealedReporter,
 ): Promise<string> {
-  await healUnbornHead(project.repoPath, onHealed)
-  const local = await git(project.repoPath).branchLocal()
-  if (local.detached || !local.current) {
+  const local = await readHealedBranches(project.repoPath, onHealed)
+  if (!local.current) {
     throw new InvalidInputError(
       `${project.repoPath} has no branch checked out (detached HEAD) — name the branch to fork from`,
     )
@@ -583,17 +613,30 @@ export async function createFeatureBranch(
   base: string,
   onHealed?: HeadHealedReporter,
 ): Promise<string> {
-  await healUnbornHead(project.repoPath, onHealed)
+  return createFeatureBranchAmong(project, slug, base.trim(), (await readHealedBranches(project.repoPath, onHealed)).all)
+}
+
+async function createFeatureBranchAmong(project: Project, slug: string, from: string, local: readonly string[]): Promise<string> {
   const branch = featureBranch(slug)
-  const from = base.trim()
-  const g = git(project.repoPath)
-  const branches = await g.branchLocal()
-  if (branches.all.includes(branch)) return branch
-  if (!branches.all.includes(from)) {
+  if (local.includes(branch)) return branch
+  if (!local.includes(from)) {
     throw new Error(`base branch "${from}" does not exist in ${project.repoPath}`)
   }
-  await g.raw(['branch', branch, from])
+  await git(project.repoPath).raw(['branch', branch, from])
   return branch
+}
+
+/**
+ * Resolve a base pick ({@link resolveBaseBranch}) and cut `feature/<slug>` from
+ * it ({@link createFeatureBranch}) off one listing of the branches. Returns the
+ * local base branch.
+ */
+export async function cutFeatureBranch(project: Project, slug: string, base: string, onHealed?: HeadHealedReporter): Promise<string> {
+  const local = (await readHealedBranches(project.repoPath, onHealed)).all
+  const from = await resolveBaseAmong(project, base, local)
+  // A remote pick may have just made its local branch, after the listing.
+  await createFeatureBranchAmong(project, slug, from, [...local, from])
+  return from
 }
 
 export interface BranchList {
@@ -628,16 +671,8 @@ export async function listBranches(
   options: { includeFeatureBranches?: boolean } = {},
 ): Promise<BranchList> {
   const g = git(project.repoPath)
-  const local = await g.branchLocal()
-  // simple-git reports a detached HEAD as a pseudo-branch named for the short
-  // sha. Nobody can fork a feature off it, so it is neither the current branch
-  // nor a pick — the checkout simply has no base to offer.
-  const detachedRef = local.detached ? local.current : null
-  const current = local.detached ? '' : local.current
-  const branches = local.all.filter(
-    (name) =>
-      (options.includeFeatureBranches || !name.startsWith('feature/')) && name !== detachedRef,
-  )
+  const local = await readBranches(g)
+  const branches = local.all.filter((name) => options.includeFeatureBranches || !name.startsWith('feature/'))
 
   const localSet = new Set(local.all)
   let remoteBranches: string[] = []
@@ -656,8 +691,8 @@ export async function listBranches(
     // No remotes (or a bare/odd repo) — remote picks simply aren't offered.
   }
 
-  const detected = await detectMainBranch(project.repoPath)
-  return { current, detected, branches, remoteBranches }
+  const detected = await detectMainBranch(project.repoPath, local.all)
+  return { current: local.current, detected, branches, remoteBranches }
 }
 
 /**
@@ -673,18 +708,20 @@ export async function resolveBaseBranch(
   base: string,
   onHealed?: HeadHealedReporter,
 ): Promise<string> {
-  await healUnbornHead(project.repoPath, onHealed)
-  const g = git(project.repoPath)
-  const local = await g.branchLocal()
-  if (local.all.includes(base)) return base
+  return resolveBaseAmong(project, base, (await readHealedBranches(project.repoPath, onHealed)).all)
+}
 
+async function resolveBaseAmong(project: Project, base: string, local: readonly string[]): Promise<string> {
+  if (local.includes(base)) return base
+
+  const g = git(project.repoPath)
   const remotes = (await g.getRemotes()).map((r) => r.name)
   for (const rem of remotes) {
     const prefix = `${rem}/`
     if (!base.startsWith(prefix)) continue
     const name = base.slice(prefix.length)
     if (!name || name.endsWith('/HEAD')) break
-    if (local.all.includes(name)) return name
+    if (local.includes(name)) return name
     await g.raw(['branch', '--track', name, base])
     return name
   }
@@ -693,6 +730,9 @@ export async function resolveBaseBranch(
 }
 
 // --- talk worktree ----------------------------------------------------------
+
+/** `git worktree add`, writing the new folder's files on every core (0 = one worker per core): about a third off its time. */
+const WORKTREE_ADD = ['-c', 'checkout.workers=0', 'worktree', 'add'] as const
 
 /**
  * Ensure the feature's talk worktree exists at `featureWorktreeDir(projectId, feature)`
@@ -708,22 +748,23 @@ export async function ensureTalkWorktree(
   const worktreePath = featureWorktreeDir(project.id, feature)
   const branch = featureBranch(feature.slug)
   const g = git(project.repoPath)
-  await healUnbornHead(project.repoPath, onHealed)
 
+  // The usual case, asked at every launch: the folder stands on its branch.
+  const found = await worktreeAt(g, worktreePath)
+  if (found?.branch === branch) return worktreePath
+
+  await healUnbornHead(project.repoPath, onHealed)
   // The worktree can only be checked out to an existing branch. Normally the
   // branch already exists (created at feature.create); this only recreates it if
   // it went missing — from the feature's own recorded base, the same branch it
   // was cut from the first time.
-  await ensureBranchExists(g, branch, featureBase(feature))
-
-  if (await worktreeIsValid(g, worktreePath, branch)) return worktreePath
+  await ensureBranchExists(project.repoPath, branch, featureBase(feature))
 
   // A worktree parked on its chat temp branch is the burn-coexistence state, not
   // a broken one (`one-chat-per-feature` decision 2): checking the feature branch
   // back out here would steal it from the run that claimed it and move the
   // session's files under it. The run's own boundary puts it back.
-  const registered = (await registeredWorktrees(g)).has(canon(worktreePath))
-  if (registered && (await chatBranchInWorktree(worktreePath))) return worktreePath
+  if (found && (await chatBranchInWorktree(worktreePath))) return worktreePath
 
   // A registered worktree that is merely DETACHED just needs the branch checked
   // out again — `worktree add` would refuse the path git still owns. This is the
@@ -731,7 +772,7 @@ export async function ensureTalkWorktree(
   // branch, and the reattach on stop is best-effort), which used to make the next
   // terminal on the feature unlaunchable — findings F3. Same move as
   // `ensureEpicWorktree`.
-  if (existsSync(worktreePath) && registered) {
+  if (found) {
     if (await checkoutInWorktree(worktreePath, branch)) return worktreePath
     return reclaimTalkBranch(g, project.repoPath, worktreePath, branch)
   }
@@ -764,7 +805,7 @@ export async function ensureDetachedTalkWorktree(
     // best-effort — the add below surfaces whatever is still in the way
   }
   mkdirSync(dirname(worktreePath), { recursive: true })
-  await g.raw(['worktree', 'add', '--detach', worktreePath, featureBranch(feature.slug)])
+  await g.raw([...WORKTREE_ADD, '--detach', worktreePath, featureBranch(feature.slug)])
   return { worktreePath, added: true }
 }
 
@@ -838,7 +879,7 @@ export async function addWorkerWorktree(repoPath: string, path: string, branch: 
   const parent = dirname(path)
   mkdirSync(parent, { recursive: true })
   try {
-    await git(repoPath).raw(['worktree', 'add', '-b', branch, path, from])
+    await git(repoPath).raw([...WORKTREE_ADD, '-b', branch, path, from])
   } catch (e) {
     removeIfEmpty(parent)
     throw new InvalidInputError(`could not create the worker's folder at ${path}: ${errMsg(e)}`)
@@ -861,7 +902,7 @@ async function addWorktreeOrRepair(
   label: string,
 ): Promise<string> {
   try {
-    await g.raw(['worktree', 'add', worktreePath, branch])
+    await g.raw([...WORKTREE_ADD, worktreePath, branch])
     return worktreePath
   } catch {
     try {
@@ -871,7 +912,7 @@ async function addWorktreeOrRepair(
     }
     if (await reclaimOrphanedWorktree(g, worktreePath, branch)) return worktreePath
     try {
-      await g.raw(['worktree', 'add', worktreePath, branch])
+      await g.raw([...WORKTREE_ADD, worktreePath, branch])
       return worktreePath
     } catch (e) {
       throw new InvalidInputError(`could not create ${label} at ${worktreePath}: ${errMsg(e)}`)
@@ -983,12 +1024,12 @@ export function isEpicBranch(branch: string | null | undefined): branch is strin
 
 /** The repository's local branch names. */
 export async function localBranches(repoPath: string): Promise<string[]> {
-  return (await git(repoPath).branchLocal()).all
+  return (await readBranches(git(repoPath))).all
 }
 
 /** Create `branch` at `from` (`git branch`); one that exists already is left where it is. */
 export async function createBranchAt(repoPath: string, branch: string, from: string): Promise<void> {
-  await ensureBranchExists(git(repoPath), branch, from)
+  await ensureBranchExists(repoPath, branch, from)
 }
 
 /**
@@ -1005,10 +1046,16 @@ export function epicFolder(projectId: string, branch: string): string {
 /**
  * An unused epic branch name for `slug`: `epic/<slug>`, then `-2`, `-3` on a
  * clash with a local branch or a name in `taken` (another epic's, whose branch
- * may not be cut yet).
+ * may not be cut yet). `known` is the local branches, from a caller that has just
+ * listed them.
  */
-export async function uniqueEpicBranch(repoPath: string, slug: string, taken: ReadonlySet<string> = new Set()): Promise<string> {
-  const local = new Set((await git(repoPath).branchLocal()).all)
+export async function uniqueEpicBranch(
+  repoPath: string,
+  slug: string,
+  taken: ReadonlySet<string> = new Set(),
+  known?: ReadonlySet<string>,
+): Promise<string> {
+  const local = known ?? new Set(await localBranches(repoPath))
   const used = (name: string) => local.has(name) || taken.has(name)
   const first = `${EPIC_BRANCH_PREFIX}${slug}`
   if (!used(first)) return first
@@ -1027,14 +1074,13 @@ export async function uniqueEpicBranch(repoPath: string, slug: string, taken: Re
 export async function ensureEpicWorktree(project: Project, branch: string, base: string): Promise<string> {
   const worktreePath = epicFolder(project.id, branch)
   const g = git(project.repoPath)
-  await ensureBranchExists(g, branch, base)
-  if (await worktreeIsValid(g, worktreePath, branch)) return worktreePath
+  const found = await worktreeAt(g, worktreePath)
+  if (found?.branch === branch) return worktreePath
+  await ensureBranchExists(project.repoPath, branch, base)
   for (const stray of await worktreesOnBranch(g, branch, project.repoPath)) {
     if (canon(stray) !== canon(worktreePath)) await detachWorktree(stray)
   }
-  if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
-    if (await checkoutInWorktree(worktreePath, branch)) return worktreePath
-  }
+  if (found && (await checkoutInWorktree(worktreePath, branch))) return worktreePath
   return addWorktree(g, worktreePath, branch, 'epic folder')
 }
 
@@ -1063,7 +1109,7 @@ export async function ensureNewChatWorktree(project: Project, base: string): Pro
     // best-effort — the add below surfaces whatever is still in the way
   }
   try {
-    await g.raw(['worktree', 'add', '--detach', worktreePath, base])
+    await g.raw([...WORKTREE_ADD, '--detach', worktreePath, base])
   } catch (e) {
     throw new InvalidInputError(`could not create the New chat folder at ${worktreePath}: ${errMsg(e)}`)
   }
@@ -1136,45 +1182,46 @@ async function checkoutInWorktree(worktreePath: string, branch: string): Promise
   }
 }
 
-async function ensureBranchExists(g: SimpleGit, branch: string, from: string): Promise<void> {
-  const branches = await g.branchLocal()
-  if (!branches.all.includes(branch)) {
-    await g.raw(['branch', branch, from])
-  }
-}
-
-/** A worktree is valid iff it exists on disk, git still tracks it, and its HEAD
- *  is the expected feature branch. */
-async function worktreeIsValid(
-  g: SimpleGit,
-  worktreePath: string,
-  branch: string,
-): Promise<boolean> {
-  if (!existsSync(worktreePath)) return false
-  const registered = await registeredWorktrees(g)
-  if (!registered.has(canon(worktreePath))) return false
-  try {
-    const head = (await git(worktreePath).revparse(['--abbrev-ref', 'HEAD'])).trim()
-    return head === branch
-  } catch {
-    return false
-  }
+async function ensureBranchExists(repoPath: string, branch: string, from: string): Promise<void> {
+  if (await headSha(repoPath, `refs/heads/${branch}`)) return
+  await git(repoPath).raw(['branch', branch, from])
 }
 
 /**
- * Parse `git worktree list --porcelain` into `{ path, branch }` entries.
- * `branch` is the short branch name (e.g. `feature/x`) or `undefined` when the
- * worktree is detached or bare.
+ * The worktree git tracks at `worktreePath` and the branch it stands on, in one
+ * call; undefined when the folder is gone or git does not track it. A branch
+ * deleted from under it counts as none, so it is made again.
  */
-async function listWorktrees(g: SimpleGit): Promise<Array<{ path: string; branch?: string }>> {
+async function worktreeAt(g: SimpleGit, worktreePath: string): Promise<WorktreeEntry | undefined> {
+  if (!existsSync(worktreePath)) return undefined
+  const at = canon(worktreePath)
+  const entry = (await listWorktrees(g)).find((e) => canon(e.path) === at)
+  if (!entry?.branch) return entry
+  // No commit behind the branch, or a folder that lost its link to the repo: tracked, but on nothing.
+  const usable = !!entry.head && !/^0+$/.test(entry.head) && existsSync(join(worktreePath, '.git'))
+  return usable ? entry : { path: entry.path }
+}
+
+/** One worktree as `git worktree list` tells it. */
+interface WorktreeEntry {
+  path: string
+  /** The short branch name; undefined when it is detached or bare. */
+  branch?: string
+  head?: string
+}
+
+/**
+ * Parse `git worktree list --porcelain` into its entries.
+ */
+async function listWorktrees(g: SimpleGit): Promise<WorktreeEntry[]> {
   let out = ''
   try {
     out = await g.raw(['worktree', 'list', '--porcelain'])
   } catch {
     return []
   }
-  const entries: Array<{ path: string; branch?: string }> = []
-  let cur: { path: string; branch?: string } | undefined
+  const entries: WorktreeEntry[] = []
+  let cur: WorktreeEntry | undefined
   for (const line of out.split('\n')) {
     const w = line.match(/^worktree\s+(.+)$/)
     if (w) {
@@ -1182,6 +1229,8 @@ async function listWorktrees(g: SimpleGit): Promise<Array<{ path: string; branch
       cur = { path: w[1].trim() }
       continue
     }
+    const h = line.match(/^HEAD\s+(\S+)$/)
+    if (h && cur) cur.head = h[1]
     const b = line.match(/^branch\s+refs\/heads\/(.+)$/)
     if (b && cur) cur.branch = b[1].trim()
   }
@@ -1737,9 +1786,9 @@ export async function mergeTempBranch(
   opts: { keepTemp?: boolean } = {},
 ): Promise<TempBranchMergeResult> {
   const g = git(repoPath)
-  let branches: Awaited<ReturnType<SimpleGit['branchLocal']>>
+  let branches: LocalBranches
   try {
-    branches = await g.branchLocal()
+    branches = await readBranches(g)
   } catch (e) {
     return { ok: false, error: errMsg(e) }
   }
@@ -1804,7 +1853,7 @@ async function mergeInDisposableWorktree(
   }
   const wt = join(dir, 'wt')
   try {
-    await g.raw(['worktree', 'add', wt, featureBranchName])
+    await g.raw([...WORKTREE_ADD, wt, featureBranchName])
     const gw = git(wt)
     try {
       await gw.merge([tempBranch])
@@ -1928,7 +1977,7 @@ export async function deleteFeatureBranches(
 
   let all: string[]
   try {
-    all = (await g.branchLocal()).all
+    all = (await readBranches(g)).all
   } catch {
     return { deleted, kept }
   }
@@ -3957,7 +4006,7 @@ export async function mergeFeature(project: Project, feature: Feature): Promise<
   }
 
   const g = git(project.repoPath)
-  const branches = await g.branchLocal()
+  const branches = await readBranches(g)
   if (!branches.all.includes(target)) {
     throw new GateError(`Cannot merge — base branch "${target}" no longer exists`)
   }
@@ -4005,7 +4054,7 @@ export async function mergeFeature(project: Project, feature: Feature): Promise<
  */
 async function mergeIntoEpic(project: Project, feature: Feature, target: string): Promise<MergeResult> {
   const g = git(project.repoPath)
-  if (!(await g.branchLocal()).all.includes(target)) {
+  if (!(await readBranches(g)).all.includes(target)) {
     throw new GateError(`Cannot merge — the epic's branch "${target}" no longer exists`)
   }
   const holder = (await branchHolder(project.repoPath, target)) ?? (await ensureEpicWorktree(project, target, target))
@@ -4069,7 +4118,7 @@ export async function mergeEpicToMain(project: Project, branch: string, main: st
   const held = driveOf(project.id)
   if (held) throw new GateError(`Cannot merge to ${main} while ${holderLabel(held)} is running — stop it first`)
   const g = git(project.repoPath)
-  const local = (await g.branchLocal()).all
+  const local = (await readBranches(g)).all
   if (!local.includes(main)) throw new GateError(`${main} no longer exists. Pick the branch this epic merges into on its bar`)
   if (!local.includes(branch)) return { ok: true, merged: false, target: main }
   if ((await branchCommitsAhead(project.repoPath, main, branch)).length === 0) return { ok: true, merged: false, target: main }

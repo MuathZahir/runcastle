@@ -125,7 +125,7 @@ async function cutEpicBranch(ctx: AppCtx, project: Project, id: string, from?: s
       .map((r) => r.branch as string),
   )
   const branch =
-    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken)
+    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken, local)
   // A branch cut again (Complete removed it, then the epic was reopened) keeps the base it had.
   const main = row.epicBase ?? from ?? (await epicMain(ctx, project))
   await git.createBranchAt(project.repoPath, branch, main)

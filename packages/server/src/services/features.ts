@@ -447,8 +447,7 @@ async function ensureFeatureBranch(
       message: 'created runcastle: initial commit so branches can be cut',
     })
   }
-  const baseBranch = await git.resolveBaseBranch(project, base, reportHeal)
-  await git.createFeatureBranch(project, slug, baseBranch, reportHeal)
+  const baseBranch = await git.cutFeatureBranch(project, slug, base, reportHeal)
   return { branchReady: true, baseBranch }
 }
 
