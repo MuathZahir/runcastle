@@ -32,3 +32,62 @@ The human wants runcastle to feel instant ("The chats open in an instant..."). A
 Nothing must merge before it. "Chats open in an instant" runs alongside and may touch the same chat column.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 3, 4, 6
+
+### 1. A stopped agent starts when the human begins typing
+**Decision:** "When I start typing". Opening, hovering or looking at a chat starts nothing.
+**Why:** the human chose it over opening the chat and over sending as now (2026-12-23).
+
+### 2. The 30-minute idle stop stays
+**Decision:** an agent with nothing to do still stops after 30 minutes.
+**Why:** "just keep it at 30 minutes".
+
+### 3. An agent started by typing leaves no mark until a message is sent
+**Decision:** it gets no message and uses no tokens. The chat, the sidebar and the timeline look exactly as they did while it was stopped. Sending shows the same "starting" moment as today, only shorter.
+**Why:** nothing has happened yet that the human needs to know about.
+**Worth knowing:** nothing on screen tells you an agent is already warm. A "ready" mark was turned down as one more thing to read; the cost is that you only notice it by the faster answer.
+**Decided without you.**
+
+### 4. An agent nobody writes to stops 30 minutes after the last key
+**Decision:** each bit of typing starts the 30 minutes again. When they pass, the agent stops with no line in the chat and without tidying up its conversation first (a normal idle stop may do that, and it uses tokens).
+**Why:** the human's 30 minutes, applied to an agent that never got a message.
+**Worth knowing:** each chat you type in and leave holds about 450 to 500 MB until then, with no limit on how many at once. A cap was turned down because it would make some chats slow again for no reason you could see.
+**Decided without you.**
+
+### 5. A draft already in the box starts nothing until the human types
+**Decision:** opening a chat with an old draft starts nothing; the next key does. Emptying the box starts nothing either.
+**Why:** a draft that comes back is the chat being opened, which the human turned down.
+**Decided without you.**
+
+### 6. Answering an agent's question in your own words counts as typing
+**Decision:** the own-words box of a question starts the asking agent too, in its chat and in the list of waiting questions. Picking a ready-made answer does not.
+**Why:** the brief says "in any chat they can type in", and an agent that asked has often stopped by the time it is answered.
+**Decided without you.**
+
+### 7. A model or effort changed after typing still applies to that message
+**Decision:** the change goes to the agent that is already up. When it is a model that agent cannot switch to, it is replaced by a new one, which takes as long as today.
+**Why:** the message must always run on what the picker shows.
+**Decided without you.**
+
+### 8. Where an early start would not help, typing does nothing
+**Decision:** no early start while the account is known to be over its usage limit, in a chat that never had an agent (its first start is "Features start faster"), in a merged or archived feature's chats, in a landed or dropped worker's chat, or in read-only chats. Sending there works as today.
+**Why:** the message would wait or fail anyway, and typing must not bring back a merged feature's folder that was cleaned up.
+**Decided without you.**
+
+### 9. An early start that fails says nothing
+**Decision:** the failure goes to the server's log and typing does not try again. Sending starts the agent as today and shows the error if there still is one.
+**Why:** an error for a message the human has not sent would only interrupt their typing.
+**Decided without you.**
+
+## Build notes
+
+- The agent host keeps agents started early apart from running ones, so everything that asks "does this agent run?" (the sidebar, the working state, workers, the usage hold) keeps answering no with no change. A real start takes over the early one when there is one.
+- Starting splits in two: opening (the process, the conversation, its settings) and going live (the row, the log, the lifecycle hooks, the first prompt). An early start does only the first half. What the agent reports meanwhile is held and logged when it goes live.
+- The conversation, the folder, the kind of errand and the model are checked again as a message takes the agent over; when one changed in a way the open agent cannot follow, it is dropped and a new one starts.
+- An early start emits no event on purpose: nothing the UI shows has changed.
+- Everything that stops an agent or removes its folder (archive, delete, merge, epic close, shutdown, editing a message) also drops an early one.
+- Tested at the host with the fake agent, at the session hooks, at the router, and in the composer and question sheet.
+- Left out: warming first starts, a cap on early agents, any change to the idle stop.
