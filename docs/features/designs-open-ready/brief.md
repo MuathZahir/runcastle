@@ -31,3 +31,69 @@ They accepted the cut at "Result only", with this one starting by itself after "
 Starts by itself once `chats-open-in-an-instant` merges, because both change what happens when a feature is opened.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. Only a design waiting for you
+
+**Decision:** Opening a feature starts its design server and loads the design in the background only when a design is waiting for you ("Yes, only when a design is waiting for me").
+
+**Why:** Your answer on 2026-12-23. Nothing starts for a feature with no design waiting.
+
+### 2. What counts as waiting, and the phone counts too
+
+**Decision:** A design counts until you approve it or the agent drops it, even if you already opened it once. The feature must be active, not a draft, merged or archived. Opening the feature on your phone counts too, and so does a design the agent shows while you have the feature open.
+
+**Why:** You come back to a design you have not approved, and that open is just as slow. Every "waiting" design in today's database belongs to a merged or archived feature, so without the active rule nearly every start would be wasted.
+
+**Decided without you.**
+
+### 3. The whole page loads out of sight in your browser
+
+**Decision:** Runcastle starts the server, then loads the real page out of sight in your own browser. On a computer it does this for up to three waiting designs, one after another, newest first. On the phone it loads the one the Design button opens. Opening the design then shows that same page.
+
+**Why:** Most of the wait is the project's dev server preparing the page's scripts when they are first asked for. For an Expo app on an empty cache the address took 4 seconds and the script 40; the second time the script took 0.2. Only a browser knows which files a page needs, so this works with any dev server.
+
+**Decided without you.**
+
+**Worth knowing:** An Expo design server used about 0.8 GB once settled and briefly 2.4 GB on its first load, more than the "few hundred MB" you were told; runcastle's own used about 0.3 GB.
+
+### 4. Never an old design
+
+**Decision:** When you open the design, runcastle first checks whether any file in the feature's folder changed, or its server restarted, since the page was loaded. If so it loads the page again under the usual loading screen.
+
+**Why:** You said of chats "Only show it at once if nothing changed". The same rule fits here.
+
+**Decided without you.**
+
+### 5. Each open starts fresh
+
+**Decision:** When you leave the design, its page is closed as today, and a new copy is made ready in the background while the design still waits. It does not come back scrolled or clicked to where you left it.
+
+**Why:** Keeping your place was never put to you, so this keeps today's behaviour and only removes the wait.
+
+**Decided without you.**
+
+**Worth knowing:** An animation that plays when a design first appears will have played before you open it; Reload plays it again.
+
+### 6. A failure in the background stays quiet
+
+**Decision:** If the server cannot start in the background, nothing pops up. Opening the Design tab tries again and shows the error there, as today. A server stopped after 2 idle hours is not started again until you open the feature or the design.
+
+**Why:** You did not ask for anything yet, so an error would interrupt you about something you may not open.
+
+**Decided without you.**
+
+Check first: 3, 4.
+
+## Build notes
+
+- Measured on 2026-12-23. Expo with an empty cache: address 3.9 s, HTML 0.07 s, script 40 s, then 0.2 s. With a warm disk cache: script 11.9 s. Runcastle's own Vite with an empty cache: address 2.8 s, HTML 1.0 s, entry script 5.7 s, then 0.4 s. So the inference holds, and fetching only the HTML does nothing.
+- The server is asked to start once per opening, also when it already runs: that hands a server a headless run started over to the human, so the run's end does not stop it. The background sends no heartbeat, so the 2-hour stop is as before.
+- Two starts at once used to spawn two servers and lose track of one. Starts and restarts of one feature now take turns.
+- The hidden frame has the design's real width, cannot take the keyboard focus, and is moved to the screen with the browser's state-keeping move. A browser without that move loads the page as before, from a warm server.
+- "Changed" is a stamp over every file git does not ignore (path, size, time) plus the server's start. A change only in ignored files is not seen.
+- What a hidden page reports about its state is kept and sent when the human opens it, never before. Loading in the background never marks a design as seen.
+- One cookie routes all designs, so a background load could misroute a design open in another tab. The script the pass-through adds to each page now sets the cookie back when that page gets the focus or its tab is shown.
+- Test seams: the design service against a real pty, the pass-through as a function, the frame store and the loading hook with a stubbed tRPC, and the "Slow design server" scenario in a real browser.
+- Left out: test drives, keeping your place in a design, any change to the idle stop, skipping the browser's checks of unchanged files.
