@@ -36,6 +36,9 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   'thread.events',
   'thread.page',
   'thread.list',
+  // Large, and read while the human waits on one row or one `/`.
+  'thread.callOutput',
+  'thread.commands',
 ])
 
 /** The client's links: one batch for the fast reads, a lone request per slow one. */

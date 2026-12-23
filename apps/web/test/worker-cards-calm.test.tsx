@@ -44,7 +44,7 @@ describe('a handback report', () => {
   })
 
   it('caps the orchestrator’s feature handback the same way', () => {
-    render(<FeatureHandbackCard title="Dark mode" state="Ready to test" summary={REPORT} onOpenFeature={() => {}} />)
+    render(<FeatureHandbackCard featureId="feat_1" title="Dark mode" state="Ready to test" summary={REPORT} onOpenFeature={() => {}} />)
     const card = screen.getByRole('article', { name: 'Handback from Dark mode' })
     expect(card.textContent).not.toContain('What I built')
     fireEvent.click(within(card).getByRole('button', { name: 'Show more' }))
@@ -52,7 +52,7 @@ describe('a handback report', () => {
   })
 
   it('offers no Show more for a one-paragraph report', () => {
-    render(<FeatureHandbackCard title="Dark mode" state="Ready" summary="All done." onOpenFeature={() => {}} />)
+    render(<FeatureHandbackCard featureId="feat_1" title="Dark mode" state="Ready" summary="All done." onOpenFeature={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
   })
 })

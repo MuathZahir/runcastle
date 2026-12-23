@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
+import { usePrefetchProps, usePrefetchThreadProps } from '../../lib/prefetch-feature'
 import type { FileChange } from '../../lib/chat-thread'
 import {
   OLD_CHAT_WORDS,
@@ -436,6 +437,7 @@ export function CappedReport({ source }: { source: string }) {
  */
 export function HandbackCard({ handback, onOpenWorker }: { handback: Handback; onOpenWorker: (workerId: string) => void }) {
   const h = handback
+  const prefetch = usePrefetchThreadProps()
   return (
     <div className="flex flex-col gap-2.5 animate-rise-in">
       <article aria-label={`Handback from ${h.workerLabel}`} className={cx(WELL, 'flex flex-col overflow-hidden')}>
@@ -447,7 +449,7 @@ export function HandbackCard({ handback, onOpenWorker }: { handback: Handback; o
             <span className="font-medium text-text">{h.workerLabel}</span> handed back
           </span>
           <span className="flex-1" />
-          <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={() => onOpenWorker(h.workerId)} className="-mr-2">
+          <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={() => onOpenWorker(h.workerId)} {...prefetch(h.workerId)} className="-mr-2">
             Open its chat
           </Button>
         </header>
@@ -483,17 +485,20 @@ export function HandbackCard({ handback, onOpenWorker }: { handback: Handback; o
  * a way to the feature's chat.
  */
 export function FeatureHandbackCard({
+  featureId,
   title,
   state,
   summary,
   onOpenFeature,
 }: {
+  featureId: string
   title: string
   /** One line of the feature's state runcastle added: ready or not, what it waits on, its latest round. */
   state: string
   summary: string
   onOpenFeature: () => void
 }) {
+  const prefetch = usePrefetchProps()
   return (
     <article aria-label={`Handback from ${title}`} className={cx(WELL, 'flex flex-col overflow-hidden animate-rise-in')}>
       <header className="flex min-w-0 items-center gap-2.5 px-4 pt-3">
@@ -504,7 +509,7 @@ export function FeatureHandbackCard({
           <span className="font-medium text-text">{title}</span> handed back
         </span>
         <span className="flex-1" />
-        <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={onOpenFeature} className="-mr-2">
+        <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={onOpenFeature} {...prefetch(featureId)} className="-mr-2">
           Open its chat
         </Button>
       </header>
@@ -537,13 +542,14 @@ export function WorkerFailedCard({
   stalled?: boolean
   onOpenWorker: (workerId: string) => void
 }) {
+  const prefetch = usePrefetchThreadProps()
   return (
     <div role="status" className={cx(WELL, 'flex min-w-0 items-center gap-2.5 py-1.5 pr-2 pl-4 animate-rise-in')}>
       <IconAlert size={15} className={cx('shrink-0', stalled ? 'text-warning' : 'text-danger')} />
       <span className={cx('min-w-0 flex-1 text-sm', stalled ? 'text-warning-text' : 'text-danger-text')}>
         Worker “{workerLabel}” {stalled ? 'stalled' : 'failed'}: {reason}
       </span>
-      <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={() => onOpenWorker(workerId)}>
+      <Button size="sm" variant="ghost" icon={<IconMessage />} onClick={() => onOpenWorker(workerId)} {...prefetch(workerId)}>
         Open its chat
       </Button>
     </div>

@@ -5,7 +5,7 @@ import type { FeatureListItem } from '../../lib/api'
 import type { FeatureShelf } from '../../lib/routes'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { relTime } from '../../lib/format'
-import { usePrefetchProps } from '../../lib/prefetch-feature'
+import { usePrefetchProps, usePrefetchThreadProps } from '../../lib/prefetch-feature'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { EpicGlyph } from '../SidebarEpics'
 import { backlogEpics, isParked } from '../../lib/feature-ui/epics'
@@ -79,6 +79,7 @@ function EpicGroupHead({
   query: string
   onOpen: ((chatId: string) => void) | undefined
 }) {
+  const prefetch = usePrefetchThreadProps()
   const line = 'flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-md font-medium text-text'
   const count = <span className="shrink-0 text-xs font-normal text-text-tertiary tabular-nums">{n}</span>
   if (!epic)
@@ -96,6 +97,7 @@ function EpicGroupHead({
         type="button"
         title={`Open ${epic.title}`}
         onClick={() => onOpen?.(epic.id)}
+        {...prefetch(epic.id)}
         className={cx(line, 'group/epic cursor-pointer rounded-md transition-colors duration-(--dur-1) ease-app hover:bg-fill')}
       >
         <span className={cx('inline-flex', closed && 'opacity-55 grayscale')}>

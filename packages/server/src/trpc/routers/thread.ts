@@ -9,6 +9,7 @@ import {
   Effort,
   modelRoster,
   type DiffLine,
+  type SlashCommand,
   type ThreadEntry,
   type ThreadEvent,
   type ThreadModels,
@@ -30,7 +31,7 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, projectThreadEntry, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, getWorker, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -130,6 +131,19 @@ export const threadRouter = router({
   fileDiff: publicProcedure
     .input(threadId.extend({ at: z.number().int(), path: z.string() }))
     .query(({ ctx, input }): { lines: DiffLine[] | null } => ({ lines: threadFileDiff(ctx, input.threadId, input.at, input.path) })),
+
+  /**
+   * What one tool call printed (chats-open-in-an-instant decision 1), as of the
+   * event its row was sent with (`outputAt`). Null when there is none.
+   */
+  callOutput: publicProcedure
+    .input(threadId.extend({ callId: z.string(), at: z.number().int() }))
+    .query(({ ctx, input }): { output: string | null } => ({ output: threadCallOutput(ctx, input.threadId, input.callId, input.at) })),
+
+  /** The commands and skills behind `/` (chats-open-in-an-instant decision 4), from the event a view names (`commandsAt`). */
+  commands: publicProcedure
+    .input(threadId.extend({ at: z.number().int() }))
+    .query(({ ctx, input }): SlashCommand[] => threadCommands(ctx, input.threadId, input.at)),
 
   /**
    * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):

@@ -140,7 +140,7 @@ describe('touches', () => {
 
   it('leaves the lists, thread logs and machine-wide reads to their own handlers', () => {
     const change = whole(null)
-    for (const path of ['feature.list', 'feature.overview', 'feature.listRows', 'thread.events', 'thread.working', 'events.needsYou']) {
+    for (const path of ['feature.list', 'feature.overview', 'feature.listRows', 'thread.events', 'thread.callOutput', 'thread.commands', 'thread.working', 'events.needsYou']) {
       expect(touches(key(path, { projectId: 'p1' }), change, projectOf)).toBe(false)
     }
   })

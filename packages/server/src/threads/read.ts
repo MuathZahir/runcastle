@@ -1,6 +1,7 @@
 import { statSync } from 'node:fs'
 import {
   type AgentRuntime,
+  callOutput,
   DEFAULT_RUNTIME,
   type DiffLine,
   foldThread,
@@ -14,12 +15,14 @@ import {
   threadActivity,
   type SessionKind,
   type SessionRow,
+  type SlashCommand,
   type ThreadEntry,
   type ThreadEvent,
   type ThreadPage,
   threadPage,
   type ThreadQuestion,
   type ThreadView,
+  withoutBulk,
   withoutDiffLines,
 } from '@runcastle/core'
 import { eq, inArray } from 'drizzle-orm'
@@ -156,7 +159,9 @@ export function seedFromTranscript(ctx: AppCtx, threadId: string): void {
 /**
  * The thread's events after `after`, as the web is sent them: its log, or its
  * transcript's turns when it has no log. Turn ends come without their diff
- * lines, which {@link threadFileDiff} reads one file at a time.
+ * lines, which {@link threadFileDiff} reads one file at a time, calls without
+ * their output ({@link threadCallOutput}) and command lists empty
+ * ({@link threadCommands}).
  */
 export function threadEvents(ctx: AppCtx, threadId: string, after?: number): ThreadEvent[] {
   const row = threadRow(ctx, threadId)
@@ -166,7 +171,7 @@ export function threadEvents(ctx: AppCtx, threadId: string, after?: number): Thr
 }
 
 function sent(worktree: string, e: ThreadEvent): ThreadEvent {
-  return withoutDiffLines(withRelativePaths(worktree, e))
+  return withoutBulk(withoutDiffLines(withRelativePaths(worktree, e)))
 }
 
 /**
@@ -181,7 +186,8 @@ export function threadPageRead(ctx: AppCtx, threadId: string, before?: number): 
     return { seed: null, events: before === undefined ? events : events.filter((e) => e.i < before) }
   }
   const page = threadPage(readThreadEvents(threadId), { before })
-  return { seed: page.seed, events: page.events.map((e) => sent(row.worktreePath, e)) }
+  const seed = page.seed && { ...page.seed, view: { ...page.seed.view, commands: [] } }
+  return { seed, events: page.events.map((e) => sent(row.worktreePath, e)) }
 }
 
 /**
@@ -197,6 +203,23 @@ export function threadFileDiff(ctx: AppCtx, threadId: string, at: number, path: 
   const shown = withRelativePaths(row.worktreePath, e).files ?? []
   const file = shown.findIndex((f) => f.path === path)
   return file < 0 ? null : turnDiffLines(threadId, e, file)
+}
+
+/**
+ * What one call had printed as of the event at index `at`, the `outputAt` it was
+ * sent with (chats-open-in-an-instant decision 1). Null when the log holds none.
+ */
+export function threadCallOutput(ctx: AppCtx, threadId: string, callId: string, at: number): string | null {
+  threadRow(ctx, threadId)
+  return hasThreadLog(threadId) ? callOutput(readThreadEvents(threadId), callId, at) : null
+}
+
+/** The slash commands the event at index `at` listed, a view's `commandsAt` (chats-open-in-an-instant decision 4); none when it listed none. */
+export function threadCommands(ctx: AppCtx, threadId: string, at: number): SlashCommand[] {
+  threadRow(ctx, threadId)
+  if (!hasThreadLog(threadId)) return []
+  const e = readThreadEvents(threadId, at - 1).find((x) => x.i === at)
+  return e?.type === 'commands' ? e.commands : []
 }
 
 export function threadView(ctx: AppCtx, threadId: string): ThreadView {

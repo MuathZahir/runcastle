@@ -1,4 +1,5 @@
 import { USAGE_LIMIT_WORDS } from '@runcastle/core'
+import { usePrefetchThreadProps } from '../../lib/prefetch-feature'
 import { WORKER_STATUS_TONE } from '../../lib/workers'
 import type { WorkerKind, WorkerStatus } from '../../lib/workers'
 import { IconPlay } from '../../icons'
@@ -67,6 +68,7 @@ export function WorkersStartedCard({
   /** Open a worker's chat; absent where its chat cannot be opened from here. */
   onOpenWorker?: (workerId: string) => void
 }) {
+  const prefetch = usePrefetchThreadProps()
   if (rows.length === 0) return null
   return (
     <div className={cx(WELL, '@container/card flex w-full max-w-[520px] min-w-0 flex-col p-1 animate-rise-in')}>
@@ -90,7 +92,7 @@ export function WorkersStartedCard({
               </span>
             }
             {...(row.status ? { state: <WorkerLiveState status={row.status} /> } : {})}
-            {...(onOpenWorker && row.status ? { onOpen: () => onOpenWorker(row.workerId) } : {})}
+            {...(onOpenWorker && row.status ? { onOpen: () => onOpenWorker(row.workerId), ahead: prefetch(row.workerId) } : {})}
           />
         ))}
       </div>

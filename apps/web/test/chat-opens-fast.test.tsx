@@ -19,7 +19,7 @@ vi.mock('../src/lib/live', async (importOriginal) => ({
 }))
 
 const { ThreadColumn } = await import('../src/components/chat/ThreadColumn')
-const { HELD_LOG_GC_MS } = await import('../src/lib/use-thread')
+const { HELD_LOG_GC_MS } = await import('../src/lib/held-log')
 
 const at = 1_700_000_000_000
 

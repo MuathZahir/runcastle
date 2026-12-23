@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldThread, threadPage, withoutDiffLines, type ThreadEvent, type ThreadEventBody, type ThreadView } from '../src/thread'
+import { callOutput, foldThread, threadPage, withoutBulk, withoutDiffLines, type ThreadEvent, type ThreadEventBody, type ThreadView } from '../src/thread'
 
 /**
  * chats-open-fast decision 4: a chat opens at a page of its log, folded onto
@@ -138,5 +138,67 @@ describe('withoutDiffLines', () => {
   it('folds a changes item with the turn end\'s index, to ask for a file\'s lines by', () => {
     const v = foldThread(log(prompt('p'), started, { type: 'turn_ended', reason: 'end_turn', files: [{ path: 'a.ts', added: 1, removed: 0 }] }))
     expect(v.items.at(-1)).toEqual({ kind: 'changes', id: 'changes:2', at: 2, files: [{ path: 'a.ts', added: 1, removed: 0 }] })
+  })
+})
+
+/** chats-open-in-an-instant decisions 1 and 4: what a chat is sent without, and how it is asked for. */
+describe('withoutBulk', () => {
+  /** The calls a view shows, wherever they sit in its items. */
+  const calls = (v: ThreadView): Record<string, unknown>[] => {
+    const found: Record<string, unknown>[] = []
+    const walk = (x: unknown): void => {
+      if (Array.isArray(x)) return x.forEach(walk)
+      if (typeof x !== 'object' || x === null) return
+      const o = x as Record<string, unknown>
+      if (typeof o.status === 'string' && typeof o.title === 'string' && typeof o.kind === 'string' && typeof o.id === 'string') found.push(o)
+      Object.values(o).forEach(walk)
+    }
+    walk(v.items)
+    return found
+  }
+  const append = (id: string, text: string): ThreadEventBody => ({ type: 'tool', call: { id }, outputAppend: text })
+
+  it('folds to the same calls, each with where its output is instead of the text, which reads back as the whole fold has it', () => {
+    const whole = log(
+      prompt('p'),
+      started,
+      { type: 'tool', call: { id: 'a', kind: 'execute', title: 'bun test', status: 'in_progress' } },
+      append('a', 'one\n'),
+      append('a', 'two\n'),
+      { type: 'tool', call: { id: 'b', kind: 'execute', title: 'ls', status: 'completed', output: 'whole' } },
+      tool('c'),
+      { type: 'tool', call: { id: 'a', status: 'completed', output: 'one\ntwo\nthree\n' } },
+      append('b', ' and more'),
+    )
+    const full = calls(foldThread(whole))
+    const sent = calls(foldThread(whole.map(withoutBulk)))
+    expect(JSON.stringify(sent)).not.toContain('"output"')
+    expect(sent.map((c) => c.outputAt)).toEqual([7, 8, undefined])
+    expect(sent.map(({ outputAt: _at, ...c }) => c)).toEqual(full.map(({ output: _output, ...c }) => c))
+    for (const c of sent) {
+      const at = c.outputAt as number | undefined
+      if (at !== undefined) expect(callOutput(whole, c.id as string, at)).toBe(full.find((f) => f.id === c.id)?.output)
+    }
+    // An earlier version still reads as it was then.
+    expect(callOutput(whole, 'a', 4)).toBe('one\ntwo\n')
+    expect(callOutput(whole, 'c', 99)).toBeNull()
+  })
+
+  it('leaves the event itself alone, and one with nothing heavy as it is', () => {
+    const e = { i: 3, at: 0, type: 'tool', call: { id: 'a', output: 'text' } } as ThreadEvent
+    expect(withoutBulk(e)).toEqual({ i: 3, at: 0, type: 'tool', call: { id: 'a', outputAt: 3 } })
+    expect(e).toMatchObject({ call: { output: 'text' } })
+    const light = { ...log(tool('c'))[0] }
+    expect(withoutBulk(light)).toBe(light)
+  })
+
+  it('empties a command list, whose place the fold and a page’s seed keep', () => {
+    const list: ThreadEventBody = { type: 'commands', commands: [{ name: 'go', description: 'Go' }] }
+    const whole = log(prompt('p0'), list, ...turn('p1'), ...turn('p2'), ...turn('p3'))
+    expect(withoutBulk(whole[1])).toMatchObject({ type: 'commands', commands: [] })
+    expect(foldThread(whole.map(withoutBulk))).toMatchObject({ commands: [], commandsAt: 1 })
+    const page = threadPage(whole, { size: 8 })
+    expect(page.seed?.view.commandsAt).toBe(1)
+    expect(compare(whole, page).tail.commandsAt).toBe(1)
   })
 })

@@ -5,7 +5,9 @@
  * latest part and reads the parts before as the reader scrolls up.
  *
  * Every turn's prompt and answer carry its number, so a skipped or doubled
- * turn shows when scrolling to the top. Every changes card has lines to open.
+ * turn shows when scrolling to the top. Every changes card has lines to open, and
+ * every test run printed about 8 KB that opening its row fetches
+ * (chats-open-in-an-instant). Typing `/` lists two commands.
  *
  * Run by the project's scenario runner (`bun {file}`) inside a test drive of
  * runcastle, with the drive identity, the `.runcastle/drive.env` overlay and a
@@ -14,35 +16,12 @@
  *
  * `SCENARIO_PROJECT` names a different project to seed.
  */
-import type { FileChange, ThreadEvent, ThreadEventBody } from '../../../packages/core/src/thread.ts'
 import { createSessionRow, markSessionEnded, setSessionTitle } from '../../../packages/server/src/launcher/sessions.ts'
-import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
-import { MODEL, HOUR, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
+import { MODEL, registeredProject, runScenario, scenarioRun } from '../_fixtures/drive-seed.ts'
+import { seedLongChat } from '../_fixtures/long-chat.ts'
 
 const PROJECT = process.env.SCENARIO_PROJECT || 'runcastle-demo'
-const MODEL_LABEL = 'Opus 5.5'
 const TURNS = 120
-
-/** One numbered turn, `k` from 1. */
-function turn(k: number): ThreadEventBody[] {
-  const file = `src/steps/step-${k}.ts`
-  const lines = [
-    { op: '-' as const, text: `export const step${k} = () => 'old ${k}'` },
-    { op: '+' as const, text: `export const step${k} = () => 'new ${k}'` },
-  ]
-  const files: FileChange[] = [{ path: file, added: 1, removed: 1, lines }]
-  return [
-    { type: 'prompt', id: `p_${k}`, text: `Step ${k}: update step ${k} to its new value.`, source: 'human' },
-    { type: 'turn_started' },
-    { type: 'tool', call: { id: `c_${k}_1`, kind: 'read', title: `Read ${file}`, status: 'completed' } },
-    { type: 'tool', call: { id: `c_${k}_2`, kind: 'search', title: `step${k}`, status: 'completed' } },
-    { type: 'agent_text', messageId: `m_${k}_1`, text: `Step ${k} returns its old value. Changing it.` },
-    { type: 'tool', call: { id: `c_${k}_3`, kind: 'edit', title: `Edit ${file}`, status: 'completed', diff: { path: file, lines } } },
-    { type: 'tool', call: { id: `c_${k}_4`, kind: 'execute', title: 'bun test', status: 'completed' } },
-    { type: 'agent_text', messageId: `m_${k}_2`, text: `Done with step ${k}: it now returns 'new ${k}', and the tests pass.` },
-    { type: 'turn_ended', reason: 'end_turn', files },
-  ]
-}
 
 await runScenario('long-chat', async (ctx) => {
   const project = registeredProject(ctx, PROJECT)
@@ -57,11 +36,7 @@ await runScenario('long-chat', async (ctx) => {
   setSessionTitle(ctx, chat.id, `Long chat ${run}`)
   markSessionEnded(ctx, chat.id)
 
-  const bodies: ThreadEventBody[] = [{ type: 'model', model: MODEL.id, label: MODEL_LABEL }]
-  for (let k = 1; k <= TURNS; k++) bodies.push(...turn(k))
-  const start = Date.now() - 6 * HOUR
-  const events = bodies.map((body, i) => ({ ...body, i, at: start + i * 15_000 }) as ThreadEvent)
-  seedThreadLog(chat.id, events)
+  seedLongChat(chat.id, TURNS)
 
   return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat.id)}`
 })

@@ -9,7 +9,7 @@ import { useIsPhone } from '../../lib/use-phone'
 import { useMarkSeen } from '../../lib/use-mark-seen'
 import { useReadyAgent } from '../../lib/use-ready-agent'
 import { useDraft, writeDraft } from '../../lib/drafts'
-import { promptIdFor, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
+import { promptIdFor, useCommands, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner, cx } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
 import { QuestionPill, QuestionSheet, QuestionsBar, QuestionsFooter, isOpenShortcut, questionKey, useQuestionSheet } from './thread/QuestionsDock'
@@ -280,6 +280,7 @@ export function ThreadColumn({
       onAttach={t.attach}
       onRemoveAttachment={t.removeAttachment}
       commands={view.commands}
+      {...(view.commandsAt !== undefined ? { commandsAt: view.commandsAt } : {})}
       state={view.state}
       {...(locked ? { locked } : {})}
       {...(placeholder ? { placeholder } : {})}
@@ -386,6 +387,7 @@ export function ThreadColumn({
           loading={t.loading}
           older={t.older}
           loadDiff={t.fileDiff}
+          loadOutput={t.callOutput}
           tail={tail}
           {...(head ? { head } : {})}
           footer={
@@ -479,20 +481,24 @@ function RoutingDock({
 /**
  * The composer over the draft it keeps under `draftAt`: the words live here, so
  * a key redraws this alone, not the column and its transcript. The `@` file
- * lookup follows the words, so it lives here too. Typing also gets the chat's
- * stopped agent started, ahead of the message.
+ * lookup and the `/` list follow the words, so they live here too. Typing also
+ * gets the chat's stopped agent started, ahead of the message.
  */
 function DraftComposer({
   draftAt,
   threadId,
+  commands = [],
+  commandsAt,
   ...rest
-}: { draftAt: string; threadId: string | null } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'files'>) {
+}: { draftAt: string; threadId: string | null; commandsAt?: number } & Omit<ComponentProps<typeof Composer>, 'value' | 'onChange' | 'files'>) {
   const [text, setText] = useDraft(draftAt)
   const files = useFileLookup(threadId, text)
+  // A list that came with the chat needs no read.
+  const read = useCommands(threadId, commands.length ? undefined : commandsAt, text)
   const ready = useReadyAgent()
   const onChange = (words: string) => {
     setText(words)
     ready(threadId, words)
   }
-  return <Composer value={text} onChange={onChange} files={files} {...rest} />
+  return <Composer value={text} onChange={onChange} files={files} commands={commands.length ? commands : read} {...rest} />
 }
