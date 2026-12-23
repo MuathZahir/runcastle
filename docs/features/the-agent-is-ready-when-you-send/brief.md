@@ -93,3 +93,16 @@ Check first: 3, 4, 6
 - Tested at the host with the fake agent, at the session hooks, at the router, and in the composer and question sheet.
 - Measured with a real agent (Haiku, a small repository, 5 runs each, median time from send to first output): 4.3 s stopped, 1.2 s after four seconds of typing, 3.2 s after a second and a half, 1.3 s already running. The start itself is 2.5 to 3.3 s. The saving is the time spent typing, up to the whole start.
 - Left out: warming first starts, a cap on early agents, any change to the idle stop.
+
+## Review summary
+
+- Shipped: 2026-12-23
+- 12 commits · 26 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **The charter's "processes start on a prompt" line is now out of date** (observation, low) — open
+- **No scenario reaches a stopped agent with a question waiting** (observation, low) — open
+- **The 30-minute stop, usage limit and finished-work chats were not driven** (observation, low) — open
