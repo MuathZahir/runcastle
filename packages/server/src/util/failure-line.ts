@@ -16,3 +16,14 @@ export function failureCause(output: readonly string[]): string | undefined {
   const cause = lines.filter((line) => FAILURE_LINE.test(line)).at(-1) ?? lines.at(-1)
   return cause?.slice(0, MAX_CAUSE_CHARS)
 }
+
+/**
+ * The line of a failed git command's output that names the cause, without git's
+ * own prefix: the first one, because git says what went wrong and then what it
+ * gave up on ("cannot lock ref …", then "ref updates aborted"). Undefined when
+ * no line is git's.
+ */
+export function gitCause(output: readonly string[]): string | undefined {
+  const line = output.map((l) => l.trim()).find((l) => /^(fatal|error):\s*\S/i.test(l))
+  return line?.replace(/^(fatal|error):\s*/i, '').slice(0, MAX_CAUSE_CHARS)
+}

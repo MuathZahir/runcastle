@@ -84,9 +84,10 @@ export function useStartDraft(
         edit<FeatureFull>([['feature', 'get'], { input: { id } }], (full) => ({
           ...full,
           feature: asStarted(full.feature, baseBranch),
+          startFailed: null,
         })),
         edit<FeatureListItem[]>([['feature', 'list']], (rows) =>
-          rows.map((row) => (row.id === id ? asStarted(row, baseBranch) : row)),
+          rows.map((row) => (row.id === id ? { ...asStarted(row, baseBranch), startFailed: null } : row)),
         ),
       ])
       land()

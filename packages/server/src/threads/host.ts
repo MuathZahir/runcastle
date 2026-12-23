@@ -59,6 +59,7 @@ import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
 import { envInt } from '../util/env-int'
+import { gitCause } from '../util/failure-line'
 import { runcastleVersion } from '../version'
 import {
   catalogFromOptions,
@@ -727,13 +728,14 @@ function readsAsSentence(line: string): boolean {
   return (line.match(/[A-Za-z]{2,}/g)?.length ?? 0) >= 2
 }
 
-/** The last line of an adapter's text that reads as a sentence, trimmed for a thread; none when no line does. */
+/**
+ * The last line of an adapter's text that reads as a sentence, trimmed for a
+ * thread; none when no line does. Git's own cause goes first when it is there.
+ */
 function readableReason(text: string): string | undefined {
-  const said = text
-    .split(/\r?\n/)
-    .map((line) => line.trim().replace(/^fatal:\s*/, ''))
-    .filter(readsAsSentence)
-    .at(-1)
+  const lines = text.split(/\r?\n/).map((line) => line.trim())
+  const git = lines.some((line) => line.startsWith('fatal:')) ? gitCause(lines) : undefined
+  const said = git && readsAsSentence(git) ? git : lines.map((line) => line.replace(/^fatal:\s*/, '')).filter(readsAsSentence).at(-1)
   if (!said) return undefined
   return said.length > 200 ? `${said.slice(0, 199)}…` : said.replace(/\.$/, '')
 }
