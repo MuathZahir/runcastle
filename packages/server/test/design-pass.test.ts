@@ -190,6 +190,21 @@ describe('what the Design tab needs to show it is loading (the-design-tab-shows-
     expect(script).toContain('pagehide')
   })
 
+  it('gives a page the way to take the shared cookie back for its own server', async () => {
+    const script = await (await designPassFetch(withCookie(DESIGN_FRAME_SCRIPT_PATH), () => undefined)).text()
+    const path = /"(\/__runcastle\/claim\/[^"]+)"/.exec(script)?.[1]
+    expect(path).toBeTruthy()
+
+    const entry = await designPassFetch(withCookie(path!, { headers: { 'sec-fetch-site': 'same-origin' } }), () => undefined)
+    expect(entry.status).toBe(204)
+    const named = decodeURIComponent(path!.slice(path!.lastIndexOf('/') + 1))
+    expect(entry.headers.get('set-cookie')).toContain(`${DESIGN_COOKIE}=${encodeURIComponent(named)};`)
+
+    // Another site's page may not point the cookie anywhere.
+    const foreign = await designPassFetch(new Request(`${PASS}${path}`, { headers: { 'sec-fetch-site': 'cross-site' } }), () => undefined)
+    expect(foreign.headers.get('set-cookie')).toBeNull()
+  })
+
   it('puts the frame script in a page opened in a frame', async () => {
     const res = await designPassFetch(withCookie('/page.html', { headers: { 'sec-fetch-dest': 'iframe' } }), lookup)
     expect(await res.text()).toBe(

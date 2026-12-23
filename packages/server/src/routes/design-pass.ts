@@ -40,14 +40,29 @@ export const DESIGN_PING_PATH = '/__runcastle/ping'
  */
 export const DESIGN_FRAME_SCRIPT_PATH = '/__runcastle/frame.js'
 
+/** Sets the cookie for a target without going anywhere; what the frame script asks when its page is looked at again. */
+const DESIGN_CLAIM_PREFIX = '/__runcastle/claim/'
+
 /**
- * The frame script: inside a frame only, it tells the window around the page
+ * The frame script. In a frame or a tab of its own, a page looked at again
+ * points the shared cookie back at its own server: another design may have
+ * loaded meanwhile, in another tab or out of sight (designs-open-ready), and
+ * this page's next request would go to that one's server. `named` is the
+ * cookie's value when the page loaded.
+ *
+ * Inside a frame it also tells the window around the page
  * how many of the page's files have arrived (`loading`) and when the page
  * starts to go (`leaving`: a reload after a change, a navigation), so the
  * Design tab covers the white page in between. It reads nothing of the page
  * and stops counting once the page has loaded.
  */
-export const DESIGN_FRAME_SCRIPT = `(function () {
+const designFrameScript = (named: string | undefined): string => `(function () {
+  var claim = ${JSON.stringify(named ? DESIGN_CLAIM_PREFIX + encodeURIComponent(named) : '')};
+  var reclaim = function () { try { fetch(claim, { cache: 'no-store' }).catch(function () {}); } catch (e) {} };
+  if (claim) {
+    addEventListener('focus', reclaim);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reclaim(); });
+  }
   if (window.parent === window) return;
   var post = function (message) { try { window.parent.postMessage(message, '*'); } catch (e) {} };
   var files = 0, timer = 0, observer = null;
@@ -191,6 +206,11 @@ function targetFor(req: Request, lookup: DesignLookup, workers?: WorkerPreviews)
   }
 }
 
+/** The cookie that names whose server this origin's requests go to. */
+function targetCookie(value: string): string {
+  return `${DESIGN_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Secure`
+}
+
 /** The entry path: remember the feature (or the worker) in a cookie, then go to the page asked for. */
 function open(url: URL): Response {
   let named = ''
@@ -209,10 +229,23 @@ function open(url: URL): Response {
     status: 302,
     headers: {
       location: path,
-      'set-cookie': `${DESIGN_COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Secure`,
+      'set-cookie': targetCookie(value),
       'cache-control': 'no-store',
     },
   })
+}
+
+/** A page taking the cookie back for its own target. Only a page of this origin may: another site must not redirect it. */
+function claim(req: Request, url: URL): Response {
+  const site = req.headers.get('sec-fetch-site')
+  let named = ''
+  try {
+    named = decodeURIComponent(url.pathname.slice(DESIGN_CLAIM_PREFIX.length))
+  } catch {
+    // a malformed escape names nothing
+  }
+  if (!named || (site !== null && site !== 'same-origin')) return new Response(null, { status: 400 })
+  return new Response(null, { status: 204, headers: { 'set-cookie': targetCookie(named), 'cache-control': 'no-store' } })
 }
 
 /** `Origin` and `Referer` as the design server would see them from its own page. */
@@ -242,10 +275,12 @@ export async function designPassFetch(req: Request, lookup: DesignLookup, worker
     return new Response(null, { status: 204, headers: { 'access-control-allow-origin': '*', 'cache-control': 'no-store' } })
   }
   if (url.pathname === DESIGN_FRAME_SCRIPT_PATH) {
-    return new Response(DESIGN_FRAME_SCRIPT, {
-      headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' },
+    // Never stored: it names the page's own target.
+    return new Response(designFrameScript(cookieFeature(req)), {
+      headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' },
     })
   }
+  if (url.pathname.startsWith(DESIGN_CLAIM_PREFIX)) return claim(req, url)
   if (url.pathname.startsWith(DESIGN_OPEN_PREFIX)) {
     return req.method === 'GET' ? open(url) : page(405, 'Not allowed', 'Open the design with a link.')
   }

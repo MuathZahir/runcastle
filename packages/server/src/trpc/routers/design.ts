@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import {
   designServerStatus,
+  designStamp,
   heartbeatDesignServer,
   rememberDesignPath,
   restartDesignServer,
@@ -52,6 +53,11 @@ export const designRouter = router({
       rememberDesignPath(input.featureId, input.path)
       return { ok: true as const }
     }),
+
+  /** Whether a page loaded earlier is still the design as it is now: the same stamp means nothing changed. */
+  stamp: publicProcedure
+    .input(z.object({ featureId: z.string() }))
+    .query(async ({ ctx, input }) => ({ stamp: await designStamp(ctx, input.featureId) })),
 
   heartbeat: publicProcedure
     .input(z.object({ featureId: z.string() }))
