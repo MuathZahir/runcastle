@@ -94,8 +94,80 @@ afterEach(() => {
   localStorage.clear()
 })
 
+describe('a chat reopened', () => {
+  const signal = (api: ReturnType<typeof server>) =>
+    act(() => api.queryClient.invalidateQueries({ queryKey: [['thread', 'events'], { input: { threadId: 'th1' } }] }))
+
+  it('shows at once when nothing has happened since it was left, though it grew while it was on screen', async () => {
+    const events = log(...QUESTION, ...ANSWER)
+    const api = server(events)
+    const view = render(page(true), { wrapper: api.Wrapper })
+    await screen.findByText('Answer 0')
+    say(events, { type: 'prompt', id: 'p1', text: 'Question 1', source: 'human' })
+    await signal(api)
+    await screen.findByText('Question 1')
+    view.rerender(page(false))
+    view.rerender(page(true))
+    expect(screen.getByText('Question 1')).toBeTruthy()
+  })
+
+  it('waits for the new state when the last thing that happened had not been read as it was left', async () => {
+    const events = log(...QUESTION, ...ANSWER)
+    let release = () => undefined as void
+    const slow = new Promise<void>((r) => (release = r))
+    const api = server(events, {
+      'thread.events': async ({ after }: { after: number }) => {
+        // As the server had it when it was asked: the second message is not in the first read.
+        const read = events.filter((e) => e.i > after)
+        await slow
+        return { events: read }
+      },
+    })
+    const view = render(page(true), { wrapper: api.Wrapper })
+    await screen.findByText('Answer 0')
+    say(events, { type: 'prompt', id: 'p1', text: 'Question 1', source: 'human' })
+    void api.queryClient.invalidateQueries({ queryKey: [['thread', 'events'], { input: { threadId: 'th1' } }] })
+    await rest()
+    say(events, { type: 'prompt', id: 'p2', text: 'Question 2', source: 'human' })
+    view.rerender(page(false))
+    view.rerender(page(true))
+    expect(screen.queryByText('Answer 0')).toBeNull()
+    await act(async () => release())
+    // The reopening joined a read from before the second message, so it asks once more.
+    expect(await screen.findByText('Question 2')).toBeTruthy()
+    expect(screen.getByText('Question 1')).toBeTruthy()
+  })
+
+  it.each([
+    ['dropped and came back', '2:0'],
+    ['is down, or too quiet to be believed', null],
+  ])('waits for a read when the stream %s, though nothing happened in the chat', async (_, mark) => {
+    const api = server(log(...QUESTION, ...ANSWER))
+    const view = render(page(true), { wrapper: api.Wrapper })
+    await screen.findByText('Answer 0')
+    view.rerender(page(false))
+    stream.mark = mark
+    view.rerender(page(true))
+    expect(screen.queryByText('Answer 0')).toBeNull()
+    expect(await screen.findByText('Answer 0')).toBeTruthy()
+    expect(api.inputs('thread.page')).toHaveLength(1)
+  })
+
+  it('still finds what a connection that had just died never told of', async () => {
+    const events = log(...QUESTION, ...ANSWER)
+    const api = server(events)
+    const view = render(page(true), { wrapper: api.Wrapper })
+    await screen.findByText('Answer 0')
+    view.rerender(page(false))
+    // The log grew and the stream said nothing.
+    events.push({ i: events.length, at: 1_700_000_100_000, type: 'prompt', id: 'p1', text: 'Question 1', source: 'human' } as ThreadEvent)
+    view.rerender(page(true))
+    expect(await screen.findByText('Question 1')).toBeTruthy()
+  })
+})
+
 describe('a chat loaded before it is opened', () => {
-  it('loads as its row is hovered, and shows with no read of its own when nothing has happened since', async () => {
+  it('loads as its row is hovered, and shows without waiting for a read when nothing has happened since', async () => {
     const api = server(log(...QUESTION, ...ANSWER))
     const view = render(page(false), { wrapper: api.Wrapper })
     fireEvent.pointerEnter(screen.getByText('row th1'))
@@ -106,7 +178,8 @@ describe('a chat loaded before it is opened', () => {
     expect(screen.getByText('Answer 0')).toBeTruthy()
     await rest()
     expect(api.inputs('thread.page')).toHaveLength(1)
-    expect(api.inputs('thread.events')).toHaveLength(0)
+    // Only the check behind the drawn chat, for what is new.
+    expect(api.inputs('thread.events')).toEqual([{ threadId: 'th1', after: 4 }])
   })
 
   it('catches up before it is drawn when something has happened since', async () => {

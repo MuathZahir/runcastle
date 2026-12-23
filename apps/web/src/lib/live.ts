@@ -49,13 +49,27 @@ let liveEpoch = 0
 /** How many times the stream has said each thread's log grew. */
 const threadMoves = new Map<string, number>()
 
+/** When the stream last sent anything, a ping included. */
+let lastFrameAt = 0
+
+/**
+ * How recent the stream's last frame must be for its silence about a thread to
+ * mean anything. A connection can die without the browser noticing (laptop
+ * sleep, a network change), and until the watchdog below replaces it the status
+ * still reads `live`. The server pings a quiet stream every `HEARTBEAT_MS` (5s,
+ * packages/server/src/routes/stream.ts), so a healthy one is always inside this.
+ */
+export const VOUCH_MS = 8_000
+
 /**
  * What the stream has said of one thread so far. Two equal marks mean the
  * stream was up all the while between them and nothing happened in that thread;
- * null (the stream is not up) says nothing, so it never counts as equal.
+ * null (the stream is down, or too quiet to be believed) says nothing, so it
+ * never counts as equal.
  */
 export function liveMark(threadId: string): string | null {
-  return liveStatus === 'live' ? `${liveEpoch}:${threadMoves.get(threadId) ?? 0}` : null
+  if (liveStatus !== 'live' || Date.now() - lastFrameAt > VOUCH_MS) return null
+  return `${liveEpoch}:${threadMoves.get(threadId) ?? 0}`
 }
 
 function setLiveStatus(next: LiveStatus): void {
@@ -126,9 +140,10 @@ export function livePollMs(status: LiveStatus, ms: number = FALLBACK_POLL_MS): n
 /**
  * How long the stream may go silent before the client stops believing it.
  *
- * Must exceed the server's idle heartbeat (`HEARTBEAT_MS` = 25s in
- * packages/server/src/routes/stream.ts) by enough margin that a slow flush is
- * not mistaken for a death — a healthy but idle stream pulses well inside this.
+ * Must exceed the server's idle heartbeat (`HEARTBEAT_MS` = 5s in
+ * packages/server/src/routes/stream.ts) by enough margin that a slow flush or a
+ * stalled network is not mistaken for a death: replacing the stream refetches
+ * everything. {@link VOUCH_MS} is the stricter limit, where doubt costs one read.
  */
 export const PULSE_TIMEOUT_MS = 35_000
 
@@ -223,7 +238,6 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
   let source: EventSource | null = null
   /** Detaches the current source's listeners; paired with every `close()`. */
   let releaseSource: (() => void) | null = null
-  let lastFrameAt = Date.now()
   let disposed = false
   /** Has any stream proved itself yet? Only a later `ready` is a reconnect. */
   let connectedBefore = false

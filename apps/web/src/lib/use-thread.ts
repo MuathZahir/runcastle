@@ -4,7 +4,7 @@ import { trpc } from '../trpc'
 import { EMPTY_THREAD_VIEW, foldThread, keepItemIdentity } from './chat-thread'
 import type { Ask, AskAnswer, Attachment, DiffLine, Effort, ModelChoice, QuestionAnswer, SlashCommand, ThreadEvent, ThreadItem, ThreadView } from './chat-thread'
 import { flushDraft, readDraft, writeDraft } from './drafts'
-import { aheadFor, cursorOf, heldLogKey, heldLogOf, keepHeldLog, keepHeldLogs, rewindsPastHeld, unmovedSince, type HeldLog } from './held-log'
+import { aheadFor, cursorOf, heldIsCurrent, heldLogKey, heldLogOf, keepHeldLog, keepHeldLogs, rewindsPastHeld, type HeldLog } from './held-log'
 import { liveMark, refetchOnFocus, useLivePoll } from './live'
 import { attachmentsAt, loadAttachments, moveAttachments, pendingAttachment, subscribeAttachments, updateAttachments } from './pending-attachments'
 import { useToast } from './toast'
@@ -19,10 +19,12 @@ import { useToast } from './toast'
  * after the last event already held, so a long thread is read a page at a time
  * and then a few events at a time.
  *
- * A thread is drawn only once a read that started at this opening has answered
- * (threads-open-fast decision 8): a log held from an earlier visit is caught up
- * first, never shown first, whatever its signals did meanwhile. If that read
- * fails, the held log shows with a line saying it may be out of date.
+ * A log held from an earlier visit is drawn at once when nothing has happened
+ * in its thread since (chats-open-in-an-instant decision 6, `heldIsCurrent`).
+ * Otherwise, and whenever that cannot be told, the thread is drawn only once a
+ * read made at this opening has answered: an old state is never shown first
+ * (threads-open-fast decision 8). If that read fails, the held log shows with a
+ * line saying it may be out of date.
  *
  * Sending never waits: the message shows at once, and the server's own prompt
  * event takes its place when it arrives. A thread with no id yet (a feature's
@@ -203,21 +205,23 @@ export function useThread({
     if (!threadId) return
     let left = false
     let again: ReturnType<typeof setTimeout> | undefined
-    /**
-     * Draw the thread from what the cache holds, read since `mark`. A signal
-     * that came during that read found no cursor to read after, so what it told
-     * of is asked for now.
-     */
-    const draw = (mark: string | null) => {
+    /** Draw the thread from what the cache holds. */
+    const draw = () => {
       const held = heldLogOf(queryClient, threadId)
       if (left || !held) return
       setHeld((h) => (h.threadId === threadId && h.held === held ? h : { threadId, held }))
       setReadFor(threadId)
-      if (mark !== null && !unmovedSince(threadId, mark)) void utils.thread.events.invalidate({ threadId })
+    }
+    /**
+     * Draw it from a read that has just answered. A signal that came during that
+     * read found no cursor to read after, so what it told of is asked for now.
+     */
+    const drawRead = () => {
+      draw()
+      if (!left && liveMark(threadId) !== null && !heldIsCurrent(queryClient, threadId)) void utils.thread.events.invalidate({ threadId })
     }
     const open = () => {
       const held = heldLogOf(queryClient, threadId)
-      const mark = liveMark(threadId)
       const read = held
         ? utils.thread.events.fetch({ threadId, after: cursorOf(held) }, { staleTime: 0 }).then((r) => take(threadId, r.events, held))
         : utils.thread.page.fetch({ threadId }, { staleTime: 0 }).then((page) => {
@@ -227,33 +231,32 @@ export function useThread({
       read.then(
         // A read that met a rewind past what is held dropped it to read afresh:
         // the fresh read, not this one, marks the thread drawn.
-        () => draw(mark),
+        drawRead,
         () => {
           if (left) return
           // A held log shows, marked. With nothing held the thread is unknown, not
           // empty: it stays loading, and is asked again, until a read answers.
-          if (held) draw(null)
+          if (held) draw()
           else again = setTimeout(open, OPEN_RETRY_MS)
         },
       )
     }
-    // A read made ahead of this opening (chats-open-in-an-instant decision 5):
-    // one still on its way is waited for, never made twice. It is drawn from as
-    // it is when nothing has happened in the thread since it started, or when
-    // the click that opened the thread started it; otherwise the thread catches
-    // up first, as any opening does.
+    // A read made ahead of this opening (chats-open-in-an-instant decision 5)
+    // and still on its way is waited for, never made twice. The click's own read
+    // is this opening's, so it is drawn from whatever happened meanwhile.
     const ahead = aheadFor(queryClient, threadId)
-    if (!ahead) open()
-    else if (ahead.landed) {
-      if (unmovedSince(threadId, ahead.mark) && heldLogOf(queryClient, threadId)) draw(ahead.mark)
-      else open()
-    } else {
+    if (ahead) {
       void ahead.done.then((ok) => {
         if (left) return
-        if (ok && (ahead.byClick || unmovedSince(threadId, ahead.mark)) && heldLogOf(queryClient, threadId)) draw(ahead.mark)
+        if (ok && heldLogOf(queryClient, threadId) && (ahead.byClick || heldIsCurrent(queryClient, threadId))) drawRead()
         else open()
       })
-    }
+    } else if (heldIsCurrent(queryClient, threadId)) {
+      draw()
+      // The stream's word is a few seconds old at most, not certain: ask behind
+      // the drawn thread, so a connection that has just died cannot leave it old.
+      void utils.thread.events.invalidate({ threadId }, undefined, { cancelRefetch: false })
+    } else open()
     return () => {
       left = true
       clearTimeout(again)

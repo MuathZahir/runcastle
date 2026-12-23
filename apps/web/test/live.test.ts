@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   PULSE_TIMEOUT_MS,
   RESYNC_HOLD_MS,
+  VOUCH_MS,
   getLiveStatus,
   liveCovers,
   liveMark,
@@ -12,6 +13,7 @@ import {
   startLiveSync,
   type LiveSyncHandlers,
 } from '../src/lib/live'
+import { HEARTBEAT_MS } from '../../../packages/server/src/routes/stream'
 
 /**
  * UI-state-management ticket 1 — the live stream's heartbeat watchdog.
@@ -198,7 +200,7 @@ describe('startLiveSync', () => {
     // Three heartbeat intervals of no news at all: each ping is a pulse, so the
     // watchdog never fires and the connection is never replaced.
     for (let i = 0; i < 3; i++) {
-      vi.advanceTimersByTime(25_000)
+      vi.advanceTimersByTime(HEARTBEAT_MS)
       current().emit('ping')
     }
 
@@ -507,6 +509,21 @@ describe('liveMark — what the stream can vouch for about one chat', () => {
     expect(liveMark('mark1')).toBe(mark)
     grew('mark1')
     expect(liveMark('mark1')).not.toBe(mark)
+  })
+
+  it('vouches for nothing once the stream has gone quiet, before the watchdog has given up on it', () => {
+    start()
+    current().emit('ready')
+    const mark = liveMark('mark1')
+    // A quiet stream that is healthy pings well inside the limit.
+    vi.advanceTimersByTime(HEARTBEAT_MS)
+    expect(liveMark('mark1')).toBe(mark)
+    vi.advanceTimersByTime(VOUCH_MS)
+    expect(getLiveStatus()).toBe('live')
+    expect(liveMark('mark1')).toBeNull()
+    // It was only slow: frames come in order, so nothing was missed.
+    current().emit('ping')
+    expect(liveMark('mark1')).toBe(mark)
   })
 
   it('moves when the stream dropped and came back, or sent what it could not read', () => {

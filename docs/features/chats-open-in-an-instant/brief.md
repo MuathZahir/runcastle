@@ -12,7 +12,7 @@ On 2026-12-23 the human accepted this cut at "Result only", as I worded it:
 
 - Opening a chat no longer downloads tool output; a row fetches its output when you expand it.
 - Hovering over a chat's row loads it early.
-- A chat you reopen shows at once and catches up. **This one is being confirmed again; see Open.**
+- A chat you reopen shows at once and catches up. Asked again the same day, the human replaced this: "Only show it at once if nothing changed" (decision 6).
 
 ## Understood (measured or read in code, 2026-12-23)
 
@@ -26,7 +26,7 @@ On 2026-12-23 the human accepted this cut at "Result only", as I worded it:
 
 ## Open
 
-- **Reopening.** The human said yes to showing the held content at once and catching up, but my question wrongly said the present behaviour was chosen without asking them. In fact the brief of `threads-open-fast-and-show-the-truth` records their own complaint: chats showed an old state and then jumped, and they wanted never to be shown an old state before the current one. Its decision 8 follows from that. I have asked again with this corrected. Build the other parts first; I will send you the answer.
+- **Reopening: settled, decision 6.** My first question wrongly said the present behaviour was chosen without asking the human. In fact the brief of `threads-open-fast-and-show-the-truth` records their own complaint: chats showed an old state and then jumped, and they wanted never to be shown an old state before the current one. Its decision 8 follows from that. The question they then answered: "When a chat has moved on since you last had it open, should it still show its old state first?"
 - How the output is fetched, and what happens to output arriving live in a chat already on screen, are yours to decide.
 
 ## Ordering
@@ -60,12 +60,14 @@ Check first: 4, 5
 **Worth knowing:** The first `/` in a chat shows its list a moment later than before.
 
 ### 5. A click starts everything at once, and an unchanged chat shows without waiting
-**Decision:** Where there was no hover (a phone, the keyboard, a fast click), the click itself starts loading the chat, without waiting for its page to be drawn. A feature's row first asks which chat is its lead's, together with the feature itself; every other row starts its chat at once. A chat loaded by hovering shows at once only if nothing has happened in it since; if anything has, it catches up first, as today.
+**Decision:** Where there was no hover (a phone, the keyboard, a fast click), the click itself starts loading the chat, without waiting for its page to be drawn. A feature's row first asks which chat is its lead's, together with the feature itself; every other row starts its chat at once. A chat loaded by hovering follows decision 6: it shows at once only if nothing has happened in it since.
 **Why:** It makes the hover pay off without ever showing an old state first, which is the human's own earlier rule.
-**Decided without you.** Alternative: always check with the server again after the click.
+**Decided without you.** Alternative: always wait for the server again after the click.
 
-### Still open: reopening
-Showing the held content at once and then catching up waits for the human's answer. Until then a reopened chat catches up before it is drawn, as today.
+### 6. A reopened chat shows at once only if nothing changed
+**Decision:** In the human's words: "Only show it at once if nothing changed". If nothing happened in a chat since you left it, it shows at once. If something did, it waits for the new state and never shows the old one. When runcastle cannot tell, because its live connection dropped or went quiet, the chat counts as changed.
+**Why:** The human's own answer. It keeps their earlier rule, never an old state before the current one.
+**Worth knowing:** If the connection dies without the browser noticing and you reopen a chat in the next 8 seconds or so, it can show its old state until the server answers.
 
 ## Build notes
 
@@ -75,7 +77,9 @@ Showing the held content at once and then catching up waits for the human's answ
 
 **Commands.** The server sends each `commands` event with an empty list; the fold keeps the event's index as `commandsAt`, and `thread.commands({ threadId, at })` answers the list.
 
-**Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second; one the click started counts as the opening's own, so what arrives during it follows as in any open chat. It draws from it with no read of its own only when the live stream was up throughout and said nothing about that thread (`liveMark`). A feature's row loads the feature, its thread list and then its lead's chat.
+**Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second; one the click started counts as the opening's own, so what arrives during it follows as in any open chat. It draws from it at once only when the held log is known to be the newest (next note). A feature's row loads the feature, its thread list and then its lead's chat.
+
+**Changed or not.** Every read of a chat notes, as it starts, what the live stream has said of that chat so far (`liveMark`). A held log is the newest (`heldIsCurrent`) when it has all that the last read answered and the stream has said nothing of the chat since. A stream that dropped and came back gives a different mark, so every chat counts as changed after it. A connection can also die while the browser still thinks it is open. So the server now pings a quiet stream every 5 s instead of 25, and after 8 s of silence the stream vouches for no chat. A chat shown at once still asks the server for anything new behind it, which bounds the last few seconds that cannot be known.
 
 **The part before.** A chat still opening no longer asks for its earlier part. Its empty column counted as scrolled to the top, so every reopening read one more page nobody had asked for.
 

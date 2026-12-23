@@ -1,4 +1,4 @@
-import type { QueryClient } from '@tanstack/react-query'
+import type { Query, QueryClient } from '@tanstack/react-query'
 import type { trpc } from '../trpc'
 import type { FoldSeed, ThreadEvent } from './chat-thread'
 import { liveMark } from './live'
@@ -24,9 +24,57 @@ export const heldLogKey = (threadId: string) => [HELD_LOG, threadId] as const
  */
 export const HELD_LOG_GC_MS = 60 * 60_000
 
-/** Say how long held logs are kept; before the first one is written. */
-export function keepHeldLogs(queryClient: QueryClient): void {
+/** What a thread's newest answered read proves: everything up to `through` was read, starting when the stream's word was `mark`. */
+interface Proven {
+  mark: string | null
+  through: number
+}
+
+/** One app's reads of its threads' logs. */
+interface Reads {
+  proven: Map<string, Proven>
+  /** Reads made ahead of an opening and still on their way. */
+  ahead: Map<string, Ahead>
+}
+
+const readsOf = new WeakMap<QueryClient, Reads>()
+
+/** The thread a query reads the newest part of, and the event it reads after; null for any other query. */
+function newestRead(query: Query): { threadId: string; after: number } | null {
+  const [path, opts] = query.queryKey as [unknown, { input?: { threadId?: string; after?: number; before?: number } } | undefined]
+  const { threadId, after = -1, before } = opts?.input ?? {}
+  if (!threadId || !Array.isArray(path) || path[0] !== 'thread') return null
+  if (path[1] !== 'events' && (path[1] !== 'page' || before !== undefined)) return null
+  return { threadId, after }
+}
+
+/**
+ * Set up the held logs, once per app and before the first is written: how long
+ * they are kept, and what each read of a thread proves. The mark is taken as a
+ * read starts, whoever asked for it, so an opening that joins a read already on
+ * its way is not credited with what happened since that one began.
+ */
+export function keepHeldLogs(queryClient: QueryClient): Reads {
+  const known = readsOf.get(queryClient)
+  if (known) return known
+  const reads: Reads = { proven: new Map(), ahead: new Map() }
+  readsOf.set(queryClient, reads)
   queryClient.setQueryDefaults([HELD_LOG], { gcTime: HELD_LOG_GC_MS })
+  const started = new WeakMap<Query, string | null>()
+  queryClient.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated') return
+    const { action, query } = event
+    if (action.type !== 'fetch' && (action.type !== 'success' || action.manual)) return
+    const read = newestRead(query)
+    if (!read) return
+    if (action.type === 'fetch') {
+      started.set(query, liveMark(read.threadId))
+      return
+    }
+    const { events } = query.state.data as { events: ThreadEvent[] }
+    reads.proven.set(read.threadId, { mark: started.get(query) ?? null, through: events.at(-1)?.i ?? read.after })
+  })
+  return reads
 }
 
 export function heldLogOf(queryClient: QueryClient, threadId: string): HeldLog | null {
@@ -62,26 +110,27 @@ export function keepHeldLog({ utils, queryClient }: AheadClient, threadId: strin
 
 /** One read made ahead of an opening. */
 export interface Ahead {
-  /** The live stream's word on the thread as the read started; null when the stream was not up. */
-  mark: string | null
   /** The click itself started it, so it is the opening's own read. */
   byClick: boolean
-  /** It has answered, and what it read is held. */
-  landed: boolean
   /** Settles when it has: whether what it read is held. */
   done: Promise<boolean>
 }
 
-/** Each app's newest read ahead per thread. */
-const aheadOf = new WeakMap<QueryClient, Map<string, Ahead>>()
-
+/** The read ahead still on its way for a thread. */
 export function aheadFor(queryClient: QueryClient, threadId: string): Ahead | undefined {
-  return aheadOf.get(queryClient)?.get(threadId)
+  return readsOf.get(queryClient)?.ahead.get(threadId)
 }
 
-/** Nothing has happened in the thread since `mark`, as far as a stream that was up all along can say. */
-export function unmovedSince(threadId: string, mark: string | null): boolean {
-  return mark !== null && mark === liveMark(threadId)
+/**
+ * Whether the log held is the thread's newest (chats-open-in-an-instant decision
+ * 6): it has everything the last read answered with, and a stream that was up
+ * ever since that read began has said nothing about the thread. Any doubt (the
+ * stream dropped, or has gone quiet) is a no.
+ */
+export function heldIsCurrent(queryClient: QueryClient, threadId: string): boolean {
+  const held = heldLogOf(queryClient, threadId)
+  const proven = readsOf.get(queryClient)?.proven.get(threadId)
+  return !!held && !!proven && proven.mark !== null && proven.mark === liveMark(threadId) && cursorOf(held) >= proven.through
 }
 
 /** Whether a column is showing the thread or opening it: it keeps its own log up to date. */
@@ -96,22 +145,21 @@ function onScreen(queryClient: QueryClient, threadId: string): boolean {
  * Read a chat before it is opened (chats-open-in-an-instant decisions 2 and 5):
  * the pointer rests on its row, or the row is clicked. It fills the held log an
  * opening reads on from: the chat's latest page, or what came after the part
- * already held. A chat on screen, one being read, and one read ahead with
- * nothing since are left alone. A read that fails holds nothing, and the
+ * already held. A chat on screen, one being read, and one whose held log is
+ * its newest are left alone. A read that fails holds nothing, and the
  * opening reads for itself.
  */
 export function openAhead(client: AheadClient, threadId: string, byClick = false): void {
   const { utils, queryClient } = client
   if (onScreen(queryClient, threadId)) return
-  const before = aheadFor(queryClient, threadId)
-  if (before && (!before.landed || (unmovedSince(threadId, before.mark) && heldLogOf(queryClient, threadId)))) return
-  keepHeldLogs(queryClient)
+  const reads = keepHeldLogs(queryClient)
+  if (reads.ahead.has(threadId) || heldIsCurrent(queryClient, threadId)) return
 
   const page = async (): Promise<HeldLog> => {
     const read = await utils.thread.page.fetch({ threadId }, { staleTime: 0 })
     return { seed: read.seed, log: read.events }
   }
-  const read = async (): Promise<boolean> => {
+  const read = async (): Promise<void> => {
     const held = heldLogOf(queryClient, threadId)
     let next: HeldLog
     if (held) {
@@ -121,18 +169,13 @@ export function openAhead(client: AheadClient, threadId: string, byClick = false
     // An opening that read for itself meanwhile holds at least as much.
     const now = heldLogOf(queryClient, threadId)
     if (now === held) keepHeldLog(client, threadId, next)
-    return true
   }
 
-  const ahead: Ahead = { mark: liveMark(threadId), byClick, landed: false, done: Promise.resolve(false) }
-  const reads = aheadOf.get(queryClient) ?? new Map<string, Ahead>()
-  aheadOf.set(queryClient, reads)
-  reads.set(threadId, ahead)
-  ahead.done = read().then(
-    (ok) => (ahead.landed = ok),
-    () => {
-      reads.delete(threadId)
-      return false
-    },
-  )
+  const done = read()
+    .then(
+      () => true,
+      () => false,
+    )
+    .finally(() => reads.ahead.delete(threadId))
+  reads.ahead.set(threadId, { byClick, done })
 }
