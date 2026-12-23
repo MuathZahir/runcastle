@@ -80,7 +80,7 @@ Check first: 7, 8, 12
 **Decided without you.**
 
 ### 7. Changing the icon lives in the project's settings, or in a request to an agent
-**Decision:** Settings → This project gets an Icon row: use letters, use the icon, or open a project chat with the request to draw it written and ready to send. The human first approved a Logo row with "Choose image…"; a full-colour image does not fit one-colour icons, so the row was redrawn and waits for their yes.
+**Decision:** Settings → This project gets an Icon row: use letters, use the icon, or open a project chat with the request to draw it written and ready to send. The human first approved a Logo row with "Choose image…"; a full-colour image does not fit one-colour icons, so the row was redrawn and they approved it.
 **Why:** One place to look, over a second menu on every tile.
 **Decided without you.**
 **Worth knowing:** The icon is kept by runcastle on this machine and is never written into the repo, so a teammate does not see it.

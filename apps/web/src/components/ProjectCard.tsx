@@ -10,7 +10,7 @@ import { isReadyToTestWhy } from '@runcastle/core'
 import { Button, cx, DoneDot, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
 import { IconTrash } from '../icons'
 import { FeatureActionsMenu } from './FeatureActionsMenu'
-import { ProjectIcon, WorkingFace } from './ProjectLogo'
+import { ProjectIcon, WorkingFace } from './ProjectIcon'
 import { usePrefetchProps } from '../lib/prefetch-feature'
 
 /**

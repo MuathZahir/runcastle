@@ -10,7 +10,7 @@ import { pushToast } from '../lib/toast'
 import type { ProjectNavApi } from '../lib/use-project-nav'
 import { trpc } from '../trpc'
 import { cx, DoneDot, Tooltip } from '../ui'
-import { ProjectIcon, WorkingFace } from './ProjectLogo'
+import { ProjectIcon, WorkingFace } from './ProjectIcon'
 
 /**
  * The project rail (docs/features/a-better-way-to-move-between-projects,

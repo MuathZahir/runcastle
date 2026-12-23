@@ -9,54 +9,43 @@ import { ToastProvider } from '../src/lib/toast'
 import { cx } from '../src/ui'
 import { applyStoredTheme } from '../src/lib/theme'
 import { SettingSection } from '../src/components/settings/SettingRow'
-import { LogoSetting, type LogoSource } from '../src/components/settings/LogoSetting'
+import { IconSetting } from '../src/components/settings/IconSetting'
 import { installSilentEventSource } from '../../../.runcastle/preview/event-source'
 import { useDesignReport } from '../../../.runcastle/preview/design-report'
 import { DESIGN_PANEL_CLEARANCE, DesignPanel, makeDeadEnd } from './design-panel-kit'
 import { SettingsFrame } from './models-page-data'
-import { logoOf } from './project-logos-data'
+import { iconOf } from './project-logos-data'
 
 /**
- * Settings → This project, its Logo row (projects-show-their-own-logo decision
- * 7), first on the page. The buttons work: choose an image and it shows.
+ * Settings → This project, its Icon row (projects-show-their-own-logo), first
+ * on the page. "Use letters" and "Use the icon" work; the draw button would
+ * open a project chat, so here it does nothing.
  *
- * States: ?state=found | chosen | agent | letters | none | refused.
+ * States: ?state=icon | asked | letters | none.
  */
 
 applyStoredTheme()
 installSilentEventSource()
 makeDeadEnd()
 
-type StateKey = 'found' | 'chosen' | 'agent' | 'letters' | 'none' | 'refused'
+type StateKey = 'icon' | 'asked' | 'letters' | 'none'
 
-const REPO_PATH = 'apps/web/public/icon-192.png'
-const STATES: { key: StateKey; label: string; hint: string; source: LogoSource; inRepo: boolean; logo: string | null; error?: string }[] = [
-  { key: 'found', label: 'Found', hint: 'Runcastle found it in the repo.', source: { kind: 'repo', path: REPO_PATH }, inRepo: true, logo: logoOf('runcastle') },
-  { key: 'chosen', label: 'Your image', hint: 'You chose an image; the repo has one too.', source: { kind: 'chosen', by: 'human' }, inRepo: true, logo: logoOf('peelpop') },
-  { key: 'agent', label: 'Set by an agent', hint: 'You asked an agent for one; the repo has none.', source: { kind: 'chosen', by: 'agent' }, inRepo: false, logo: logoOf('JanaLearn_Updated') },
-  { key: 'letters', label: 'Letters', hint: 'You chose the letters over the repo’s logo.', source: { kind: 'letters' }, inRepo: true, logo: null },
-  { key: 'none', label: 'None found', hint: 'Nothing chosen and nothing in the repo.', source: { kind: 'none' }, inRepo: false, logo: null },
-  { key: 'refused', label: 'Refused', hint: 'The chosen file could not be used; what showed before stays.', source: { kind: 'repo', path: REPO_PATH }, inRepo: true, logo: logoOf('runcastle'), error: 'That file is 12 MB. Choose an image under 5 MB.' },
+const STATES: { key: StateKey; label: string; hint: string; icon: string | null; drawnFrom?: string; letters: boolean }[] = [
+  { key: 'icon', label: 'Icon', hint: 'An agent drew it from the logo in the repo.', icon: iconOf('runcastle'), drawnFrom: 'apps/web/public/icon-192.png', letters: false },
+  { key: 'asked', label: 'Drawn on request', hint: 'You asked a project chat for one, with no logo in the repo.', icon: iconOf('life-os'), letters: false },
+  { key: 'letters', label: 'Letters', hint: 'You chose the letters. The icon is kept, one click away.', icon: iconOf('runcastle'), letters: true },
+  { key: 'none', label: 'No icon', hint: 'No logo in the repo, so nothing was drawn.', icon: null, letters: false },
 ]
 
-const pickState = (): StateKey => STATES.find((s) => s.key === new URLSearchParams(location.search).get('state'))?.key ?? 'found'
+const pickState = (): StateKey => STATES.find((s) => s.key === new URLSearchParams(location.search).get('state'))?.key ?? 'icon'
 
 function Row({ state }: { state: StateKey }) {
   const start = STATES.find((s) => s.key === state)!
-  const [now, setNow] = useState<{ source: LogoSource; logo: string | null; error?: string }>(start)
+  const [letters, setLetters] = useState(start.letters)
   return (
     <SettingsFrame page="project" title="This project" subtitle="Values this project sets for itself. Unset fields follow the global value, shown in grey.">
       <SettingSection title="Look">
-        <LogoSetting
-          name="runcastle"
-          logo={now.logo}
-          source={now.source}
-          repoLogo={start.inRepo ? REPO_PATH : null}
-          error={now.error ?? null}
-          onChoose={(file) => setNow({ source: { kind: 'chosen', by: 'human' }, logo: URL.createObjectURL(file) })}
-          onLetters={() => setNow({ source: { kind: 'letters' }, logo: null })}
-          onRepo={() => setNow({ source: { kind: 'repo', path: REPO_PATH }, logo: logoOf('runcastle') })}
-        />
+        <IconSetting name="runcastle" icon={start.icon} drawnFrom={start.drawnFrom} letters={letters} onLetters={() => setLetters(true)} onIcon={() => setLetters(false)} onDraw={() => {}} />
       </SettingSection>
       <SettingSection title="Model">
         <p className="m-0 py-4 text-xs text-text-disabled">The rest of the page is unchanged.</p>
