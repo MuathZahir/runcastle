@@ -82,6 +82,17 @@ export function parseDesignReport(message: unknown): DesignReport | null {
 }
 
 /**
+ * The name of a frame that loads a design out of sight (designs-open-ready).
+ * The pass-through's frame script keeps a page under this name from taking the
+ * keyboard focus, which nothing on the page around the frame can prevent, until
+ * the window around it says the page is on screen (`DESIGN_SHOWN_MESSAGE`).
+ */
+export const DESIGN_AHEAD_FRAME = 'runcastle-ahead'
+
+/** What the web posts to a page loaded out of sight once the human has opened it. */
+export const DESIGN_SHOWN_MESSAGE = 'runcastle-shown'
+
+/**
  * What the pass-through's frame script (the-design-tab-shows-it-is-loading
  * decision 3) posts to the window around a design page: `loading` as the page's
  * files arrive, with how many so far, and `leaving` when the page starts to

@@ -2,8 +2,9 @@ import { spawn } from 'node:child_process'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { fileURLToPath } from 'node:url'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { gunzipSync } from 'node:zlib'
+import { DESIGN_AHEAD_FRAME, DESIGN_SHOWN_MESSAGE } from '@runcastle/core'
 import { DESIGN_COOKIE, DESIGN_FRAME_SCRIPT_PATH, designPassFetch, withFrameScript } from '../src/routes/design-pass'
 import { resolveBun } from './helpers/bun'
 
@@ -188,6 +189,31 @@ describe('what the Design tab needs to show it is loading (the-design-tab-shows-
     const script = await res.text()
     expect(script).toContain("'runcastle-frame'")
     expect(script).toContain('pagehide')
+  })
+
+  it('keeps a page loaded out of sight from taking the keyboard until it is shown', async () => {
+    const script = await (await designPassFetch(new Request(`${PASS}${DESIGN_FRAME_SCRIPT_PATH}`), () => undefined)).text()
+    const focused = vi.fn()
+    class Field {
+      focus() {
+        focused()
+      }
+    }
+    const heard: Record<string, (event: unknown) => void> = {}
+    const parent = { postMessage: () => undefined }
+    const page = { name: DESIGN_AHEAD_FRAME, parent, focus: focused }
+    const listen = (type: string, on: (event: unknown) => void) => void (heard[type] = on)
+    new Function('window', 'document', 'HTMLElement', 'SVGElement', 'addEventListener', script)(page, {}, Field, class extends Field {}, listen)
+
+    new Field().focus()
+    page.focus()
+    heard.message!({ source: {}, data: { type: DESIGN_SHOWN_MESSAGE } })
+    new Field().focus()
+    expect(focused).not.toHaveBeenCalled()
+    heard.message!({ source: parent, data: { type: DESIGN_SHOWN_MESSAGE } })
+    new Field().focus()
+    page.focus()
+    expect(focused).toHaveBeenCalledTimes(2)
   })
 
   it('gives a page the way to take the shared cookie back for its own server', async () => {

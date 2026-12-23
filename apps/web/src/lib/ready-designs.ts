@@ -1,4 +1,4 @@
-import { parseDesignFrameSignal, parseDesignReport, type DesignReport } from '@runcastle/core'
+import { DESIGN_AHEAD_FRAME, DESIGN_SHOWN_MESSAGE, parseDesignFrameSignal, parseDesignReport, type DesignReport } from '@runcastle/core'
 import { applyLook, canMoveFrames, placeFrame, type FrameLook } from './kept-frame'
 
 /**
@@ -59,8 +59,9 @@ export const readyDesigns = (): ReadyDesign[] => [...entries.values()]
 
 /**
  * Where ready pages wait. Laid out over the window, so a page measures a real
- * screen; hidden and inert, so it is never seen, clicked, read out or given
- * the keyboard.
+ * screen; hidden and inert, so it is never seen, clicked, read out or tabbed
+ * into. Neither stops a page's own script from taking the keyboard: see
+ * `DESIGN_AHEAD_FRAME` and `keepKeyboard`.
  */
 function parking(): HTMLElement {
   let spot = document.querySelector<HTMLElement>('[data-ready-designs]')
@@ -75,12 +76,50 @@ function parking(): HTMLElement {
   return spot
 }
 
+/** The page has the human now: it may take the keyboard. */
+function tellShown(entry: ReadyDesign): void {
+  entry.iframe.contentWindow?.postMessage({ type: DESIGN_SHOWN_MESSAGE }, '*')
+}
+
+/** What lost the keyboard in this very turn of the page. */
+let justLeft: HTMLElement | null = null
+function onFocusOut(event: FocusEvent): void {
+  const left = event.target instanceof HTMLElement ? event.target : null
+  justLeft = left
+  setTimeout(() => {
+    if (justLeft === left) justLeft = null
+  }, 0)
+}
+
+/** Gives the keyboard back when a hidden page got it all the same, as one the frame script is not in can. */
+function keepKeyboard(): void {
+  const back = justLeft
+  setTimeout(() => {
+    const now = document.activeElement
+    if (!(now instanceof HTMLIFrameElement) || !now.closest('[data-ready-designs]')) return
+    if (back?.isConnected) back.focus({ preventScroll: true })
+    else {
+      now.blur()
+      window.focus()
+    }
+  }, 0)
+}
+
+function listen(on: boolean): void {
+  const act = on ? 'addEventListener' : 'removeEventListener'
+  window[act]('message', onMessage as EventListener)
+  window[act]('blur', keepKeyboard)
+  document[act]('focusout', onFocusOut as EventListener)
+}
+
 /** What ready pages say about themselves: a reload under way, and the state the page shows. */
 function onMessage(event: MessageEvent): void {
   if (!event.source) return
   const entry = readyDesigns().find((e) => e.iframe.contentWindow === event.source)
   if (!entry) return
   const signal = parseDesignFrameSignal(event.data)
+  // Opened before its script ran, it has not heard yet that it is shown.
+  if (signal && entry.held) tellShown(entry)
   // The frame script's first word on a page is "0 files": the page is another
   // one than the frame loaded, on its way (a dev server reloading it).
   if (signal?.phase === 'loading' && !signal.files && entry.loaded) {
@@ -98,7 +137,7 @@ export function loadReadyDesign(
   look: FrameLook,
 ): void {
   if (entries.has(page.key)) return
-  if (entries.size === 0) window.addEventListener('message', onMessage)
+  if (entries.size === 0) listen(true)
   const iframe = document.createElement('iframe')
   const entry: ReadyDesign = { ...page, iframe, loaded: false, held: false, used: false, report: null }
   iframe.addEventListener('load', () => {
@@ -107,7 +146,8 @@ export function loadReadyDesign(
     if (!canMoveFrames()) iframe.remove()
     changed()
   })
-  // Before its address: a frame's sandbox holds from the page it loads next.
+  // Before its address: a frame's name and sandbox hold from the page it loads next.
+  iframe.name = DESIGN_AHEAD_FRAME
   applyLook(iframe, look)
   iframe.src = page.src
   entries.set(page.key, entry)
@@ -120,6 +160,7 @@ export function holdReadyDesign(entry: ReadyDesign, slot: Element): void {
   entry.held = true
   entry.used = false
   placeFrame(slot, entry.iframe)
+  tellShown(entry)
   changed()
 }
 
@@ -142,6 +183,6 @@ export function dropReadyDesigns(gone: (entry: ReadyDesign) => boolean): void {
     dropped = true
   }
   if (!dropped) return
-  if (entries.size === 0) window.removeEventListener('message', onMessage)
+  if (entries.size === 0) listen(false)
   changed()
 }

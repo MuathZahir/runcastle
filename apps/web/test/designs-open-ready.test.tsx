@@ -297,12 +297,39 @@ it('Reload gives up the page loaded ahead for a fresh one', async () => {
   expect(cover()).toBeTruthy()
 })
 
+it('gives the keyboard back when a hidden page takes it, and lets an opened page have it', async () => {
+  const view = show(<Feature />, server())
+  const frame = await loadHidden(1)
+  const typing = document.body.appendChild(document.createElement('textarea'))
+  typing.focus()
+  const grab = () => {
+    // What a browser does as a frame's page takes the keyboard; happy-dom has no focus across frames.
+    typing.blur()
+    Object.defineProperty(document, 'activeElement', { configurable: true, value: frame })
+    window.dispatchEvent(new Event('blur'))
+  }
+  const given = vi.spyOn(typing, 'focus')
+  grab()
+  await settle()
+  expect(given).toHaveBeenCalledTimes(1)
+
+  const told = vi.fn()
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: { postMessage: told } })
+  view.show(<Feature open="a" />)
+  expect(told).toHaveBeenCalledWith({ type: 'runcastle-shown' }, '*')
+  grab()
+  await settle()
+  expect(given).toHaveBeenCalledTimes(1)
+  delete (document as { activeElement?: unknown }).activeElement
+  typing.remove()
+})
+
 it('keeps what a hidden page said of its state for when it is opened', async () => {
   const api = server()
   const view = show(<Feature />, api)
   await waitFor(() => expect(parked()).toHaveLength(1))
   const [frame] = parked()
-  const source = { name: 'the page' }
+  const source = { postMessage: () => undefined }
   Object.defineProperty(frame, 'contentWindow', { configurable: true, value: source })
   act(() => {
     const said = new MessageEvent('message', { data: { type: 'runcastle-design-report', state: 'empty', tweaks: {} } })

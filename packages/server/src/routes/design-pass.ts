@@ -1,5 +1,5 @@
 import type { Server, ServerWebSocket, WebSocketHandler } from 'bun'
-import type { RuncastleConfig } from '@runcastle/core'
+import { DESIGN_AHEAD_FRAME, DESIGN_SHOWN_MESSAGE, type RuncastleConfig } from '@runcastle/core'
 import { SERVE_HOSTNAME, SERVE_IDLE_TIMEOUT_SECONDS } from '../config'
 import { phoneDesignPort } from '../services/phone-link'
 import { DESIGN_OPEN_PREFIX, WORKER_OPEN_SEGMENT, type WorkerPreviews } from './design-pass-paths'
@@ -55,6 +55,10 @@ const DESIGN_CLAIM_PREFIX = '/__runcastle/claim/'
  * starts to go (`leaving`: a reload after a change, a navigation), so the
  * Design tab covers the white page in between. It reads nothing of the page
  * and stops counting once the page has loaded.
+ *
+ * A page loaded out of sight (`DESIGN_AHEAD_FRAME`) has its calls for the
+ * keyboard focus ignored until the window around it says it is shown, so a
+ * design that focuses a field never takes the human's typing.
  */
 const designFrameScript = (named: string | undefined): string => `(function () {
   var claim = ${JSON.stringify(named ? DESIGN_CLAIM_PREFIX + encodeURIComponent(named) : '')};
@@ -64,6 +68,17 @@ const designFrameScript = (named: string | undefined): string => `(function () {
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') reclaim(); });
   }
   if (window.parent === window) return;
+  if (window.name === '${DESIGN_AHEAD_FRAME}') {
+    [window, HTMLElement.prototype, SVGElement.prototype].forEach(function (owner) {
+      var focus = owner.focus;
+      owner.focus = function () {
+        if (window.name !== '${DESIGN_AHEAD_FRAME}') return focus.apply(owner === window ? window : this, arguments);
+      };
+    });
+    addEventListener('message', function (event) {
+      if (event.source === window.parent && event.data && event.data.type === '${DESIGN_SHOWN_MESSAGE}') window.name = '';
+    });
+  }
   var post = function (message) { try { window.parent.postMessage(message, '*'); } catch (e) {} };
   var files = 0, timer = 0, observer = null;
   var report = function () { timer = 0; post({ type: 'runcastle-frame', phase: 'loading', files: files }); };
