@@ -55,12 +55,12 @@ Check first: 4, 5
 
 ### 4. The `/` list is fetched when you type `/`
 **Decision:** The list of commands and skills behind `/` in the message box is no longer sent with a chat. It is fetched the first time you type `/`, then kept.
-**Why:** Runcastle sends the whole list again every time an agent starts, and with output gone it is most of what is left: a usual chat goes from about 80 KB to about 16 KB without it.
+**Why:** Runcastle sends the whole list again every time an agent starts, and with output gone it is most of what is left: a usual chat goes from about 81 KB to about 21 KB without it.
 **Decided without you.** Alternative: send only the newest list with the chat.
 **Worth knowing:** The first `/` in a chat shows its list a moment later than before.
 
 ### 5. A click starts everything at once, and an unchanged chat shows without waiting
-**Decision:** Where there was no hover (a phone, the keyboard, a fast click), the click itself starts loading the chat alongside its page, not after it. A chat loaded by hovering shows at once only if nothing has happened in it since; if anything has, it catches up first, as today.
+**Decision:** Where there was no hover (a phone, the keyboard, a fast click), the click itself starts loading the chat, without waiting for its page to be drawn. A feature's row first asks which chat is its lead's, together with the feature itself; every other row starts its chat at once. A chat loaded by hovering shows at once only if nothing has happened in it since; if anything has, it catches up first, as today.
 **Why:** It makes the hover pay off without ever showing an old state first, which is the human's own earlier rule.
 **Decided without you.** Alternative: always check with the server again after the click.
 
@@ -69,10 +69,10 @@ Showing the held content at once and then catching up waits for the human's answ
 
 ## Build notes
 
-**What a chat weighs** (the 80 newest logs over 200 KB, zipped opening page, 2026-12-23): median 145 KB, slowest tenth 427, largest 1,477. Without output 81 / 191 / 344. Without command lists too 16 to 20 / 35 / 75. Call diffs are about 1% and titles about 5% of what is left after output, so both stay.
+**What a chat weighs** (the 80 newest logs over 200 KB, zipped opening page, 2026-12-23): median 142 KB, slowest tenth 498, largest 1,442. As built 21 / 53 / 191. Leaving out output alone gives 81 / 191 / 344. Call diffs and long titles are small for a usual chat, so both stay.
 
 **Output.** The server drops `output` and `outputAppend` from each `tool` event it sends and marks the call with `outputAt`, the index of that event. The fold copies it like any field, so it says both that there is output and which version. `thread.callOutput({ threadId, callId, at })` rebuilds the text up to that event. An open row reads one version at a time and reads again if a newer one came meanwhile.
 
 **Commands.** The server sends each `commands` event with an empty list; the fold keeps the event's index as `commandsAt`, and `thread.commands({ threadId, at })` answers the list.
 
-**Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second. It draws from it with no read of its own only when the live stream was up throughout and said nothing about that thread (`liveMark`). A feature's row loads the feature, its thread list and then its lead's chat.
+**Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second; one the click started counts as the opening's own, so what arrives during it follows as in any open chat. It draws from it with no read of its own only when the live stream was up throughout and said nothing about that thread (`liveMark`). A feature's row loads the feature, its thread list and then its lead's chat.
