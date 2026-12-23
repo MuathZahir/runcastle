@@ -84,3 +84,16 @@ Check first: 4, 5
 **The part before.** A chat still opening no longer asks for its earlier part. Its empty column counted as scrolled to the top, so every reopening read one more page nobody had asked for.
 
 **Rows inside a chat.** The review found that the rows of a "Started N workers" card loaded nothing on hover. They do now, as do the features card, the news block, a handback's and a stopped worker's "Open its chat", links to a feature or worker, and the popup that says where new work went.
+
+## Review summary
+
+- Shipped: 2026-12-23
+- 13 commits · 39 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Resting on a worker's row in the chat's "Started N workers" card does not load its chat early** (defect, medium) — fixed: a3f7d572: the started-workers rows load on hover and click, and so do the features card, news rows, handbacks, stopped-worker notices, chat links and the routed popup. open-ahead.test.tsx covers six of these ways in.
+- **Reopening a chat that changed still catches up before it is drawn (waiting on the human's answer)** (observation, low) — open
+- **If the `/` command list cannot be fetched, no menu appears and nothing says why** (observation, low) — open
