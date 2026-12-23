@@ -14,6 +14,10 @@ export interface RailTile {
   name: string
   /** Two letters from the name's first two words; one for a one-word name. */
   initials: string
+  /** Its simple one-colour icon, in the letters' place and colour (projects-show-their-own-logo). */
+  icon?: string | null
+  /** Something is working here: a small spinner in the corner, unless the dot is there. */
+  working?: boolean
   /** A feature here waits on the human (never true for the project in front). */
   needsYou: boolean
   /** Everything here that waits on the human is ready to test: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
