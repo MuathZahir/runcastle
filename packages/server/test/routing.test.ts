@@ -354,6 +354,11 @@ describe('thread.route', () => {
     expect(getFeatureRow(ctx, other).status).toBe('active')
     expect(cardOf(chat.id)).toBeUndefined()
 
+    // A retry refused for another reason says the new one.
+    vi.spyOn(git, 'cutFeatureBranch').mockRejectedValueOnce(new Error('fatal: no space left on device\nfatal: ref updates aborted'))
+    await expect(startDraft(ctx, failed)).rejects.toThrow("couldn't start: no space left on device")
+    expect(getFeatureFull(ctx, failed)).toMatchObject({ feature: { status: 'draft' }, startFailed: 'no space left on device' })
+
     await startDraft(ctx, failed)
     expect(getFeatureFull(ctx, failed)).toMatchObject({ feature: { status: 'active' }, startFailed: null })
   })

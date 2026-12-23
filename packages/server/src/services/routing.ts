@@ -35,7 +35,7 @@ import { requireProjectById, tryGetFeature } from './repo'
 import * as git from './git'
 import { updateSettings } from './settings'
 import { claimEpicBranch } from './epic-branch'
-import { failureCause, gitCause } from '../util/failure-line'
+import { startFailureReason } from '../util/failure-line'
 
 /**
  * Routing (new-work-finds-its-own-home decisions 1, 5, 6, 11-13): the first
@@ -317,13 +317,6 @@ async function startOne(ctx: AppCtx, saved: Feature, from: string | undefined, l
     emit(ctx, saved.id, { type: START_FAILED, message: `couldn't start: ${error}`, data: { error } })
   }
   setBusy(ctx, { featureId: saved.id }, null)
-}
-
-/** Why a start failed, as its page says it: the line of git's output that names the cause, without git's own prefix. */
-function startFailureReason(e: unknown): string {
-  const text = e instanceof Error ? e.message : String(e)
-  const lines = text.split(/\r?\n/)
-  return gitCause(lines) ?? failureCause(lines) ?? 'git gave no reason'
 }
 
 /** Send one piece to its home: where it went, and the outcome its notes keep. */

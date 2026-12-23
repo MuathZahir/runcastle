@@ -15,7 +15,7 @@ import type {
   SessionStatus,
   Ticket,
 } from '@runcastle/core'
-import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy } from '@runcastle/core'
+import { DEFAULT_INVOLVEMENT, humanMerges, newId, READY_CHECK_MAX, READY_SCENARIOS_MAX, readyToTestWhy, START_FAILED } from '@runcastle/core'
 import type { Busy, PullRequestView } from '@runcastle/core'
 import { requestViewFor } from './pull-request-rows'
 import { scenarioDataDir, sessionDir, featureWorktreeDir, featureFolderName, shortFeatureFolder, worktreeDir } from '@runcastle/core/paths'
@@ -32,7 +32,7 @@ import {
   tickets,
   workers,
 } from '../db/schema'
-import { GateError, InvalidInputError } from '../errors'
+import { GateError, InvalidInputError, NotFoundError } from '../errors'
 import {
   blocksOf,
   dependencyMaps,
@@ -42,6 +42,7 @@ import {
   waitingOn,
 } from './dependencies'
 import { emit, emitProject, latestEventTs, latestTsByFeature, startFailures, upNextProblems } from './events'
+import { startFailureReason } from '../util/failure-line'
 import { retireArchivedWorktree } from './feature-worktrees'
 import { removeFeatureReviewCaptures } from './review-capture-expiry'
 import * as git from './git'
@@ -70,6 +71,7 @@ import {
   projectForFeature,
   requireProjectById,
   rowToFeature,
+  tryGetFeature,
 } from './repo'
 import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
 import { endSession } from '../pty/end-session'
@@ -367,7 +369,9 @@ export function requireNotDraft(feature: Feature): void {
  * the cause (a branch already cut is used again).
  *
  * A start already running after Accept (`routed` is that start's own call)
- * refuses a second one.
+ * refuses a second one. When git refuses, the feature keeps the reason for its
+ * page to say (features-start-faster decision 2); `routed` and `autoStartedBy`
+ * callers record their own failure.
  */
 export async function startDraft(
   ctx: AppCtx,
@@ -386,11 +390,21 @@ export async function startDraft(
     throw new GateError(`\`${feature.slug}\` waits on ${blockers.map(describeBlocker).join(', ')}`)
   }
   const project = projectForFeature(ctx, feature)
-  // A draft of an epic starts on the epic's own branch (an-epic-has-its-own-branch decision 10).
-  const base = (await epicBaseFor(ctx, project, feature.chatId)) ?? (await requestedBase(ctx, project, opts.baseBranch))
-
-  const { branchReady, baseBranch } = await ensureFeatureBranch(ctx, project, feature.slug, base)
-  const folder = await git.ensureTalkWorktree(project, { ...feature, baseBranch })
+  const cut = async () => {
+    // A draft of an epic starts on the epic's own branch (an-epic-has-its-own-branch decision 10).
+    const base = (await epicBaseFor(ctx, project, feature.chatId)) ?? (await requestedBase(ctx, project, opts.baseBranch))
+    const made = await ensureFeatureBranch(ctx, project, feature.slug, base)
+    return { ...made, folder: await git.ensureTalkWorktree(project, { ...feature, baseBranch: made.baseBranch }) }
+  }
+  const { branchReady, baseBranch, folder } = await cut().catch((e: unknown) => {
+    if (opts.routed || opts.autoStartedBy) throw e
+    const error = startFailureReason(e)
+    if (tryGetFeature(ctx, featureId)?.status === 'draft') {
+      emit(ctx, featureId, { type: START_FAILED, message: `couldn't start: ${error}`, data: { error } })
+    }
+    if (e instanceof GateError || e instanceof InvalidInputError || e instanceof NotFoundError) throw e
+    throw new Error(`couldn't start: ${error}`, { cause: e })
+  })
   // Archived, deleted or started by someone else while git worked: theirs stands.
   if (getFeatureRow(ctx, featureId).status !== 'draft') {
     throw new GateError(`feature ${feature.slug} is not in the backlog any more, so it was not started`)
