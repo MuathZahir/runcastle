@@ -93,6 +93,8 @@ export interface FakeScript {
   loadError?: string
   /** Refuse `session/load` as claude-agent-acp does for a conversation no longer on disk ("Resource not found: <id>"). */
   gone?: boolean
+  /** Never answer `session/load`: the process is still opening. */
+  hangLoad?: boolean
   /** What a turn does. Default: says "Done." and ends the turn. */
   turn?: (turn: FakeTurn) => Promise<acp.StopReason | void>
   /** Answer codex-acp's `_codex/hooks/list` with these hooks, and trust them on `_codex/hooks/trust`. */
@@ -234,6 +236,7 @@ function fakeProcess(script: FakeScript): FakeProcess & AgentProcess {
     })
     .onRequest(acp.methods.agent.session.load, async ({ params, client }) => {
       note('session/load', params)
+      if (script.hangLoad) await new Promise(() => {})
       if (script.failSession) throw new Error(script.failSession)
       if (script.loadError) throw new Error(script.loadError)
       if (script.gone) throw acp.RequestError.resourceNotFound(params.sessionId)

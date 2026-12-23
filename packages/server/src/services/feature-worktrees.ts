@@ -5,6 +5,7 @@ import { worktreeDir, featureWorktreeDir, featureFolderName, worktreesRoot } fro
 import type { AppCtx } from '../db/types'
 import { features } from '../db/schema'
 import { activeSessionsForFeature } from '../launcher/sessions'
+import { dropEarlyAgents } from '../pty/end-session'
 import { emit } from './events'
 import * as git from './git'
 import { allProjects, hasActiveRun } from './repo'
@@ -56,6 +57,7 @@ async function retireWorktree(
   feature: Feature,
   opts: { requireClean: boolean },
 ): Promise<void> {
+  await dropEarlyAgents(ctx, feature.id)
   const path = featureWorktreeDir(project.id, feature)
   const state = await git.worktreeState(path)
   if (state === 'missing') return

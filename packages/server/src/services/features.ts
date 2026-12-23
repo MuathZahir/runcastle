@@ -74,7 +74,7 @@ import {
   tryGetFeature,
 } from './repo'
 import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
-import { endSession } from '../pty/end-session'
+import { dropEarlyAgents, endSession } from '../pty/end-session'
 import { leadState, seedFromTranscript, threadNeed } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
@@ -1144,6 +1144,7 @@ export async function deleteFeature(
   // (2) End the live sessions (the same PTY-killing teardown Archive uses), and
   // remove the workers' containers and branches (interactive-workers decision 18).
   endLiveSessions(ctx, featureId)
+  await dropEarlyAgents(ctx, featureId)
   await removeFeatureWorkers(ctx, featureId)
 
   // (3) Stop a test drive of THIS feature — it holds the main checkout on the
