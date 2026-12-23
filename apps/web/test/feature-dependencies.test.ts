@@ -13,8 +13,9 @@ import {
   triage,
   triageOf,
   upNextBasesDiffer,
-  upNextProblem,
+  startProblem,
 } from '../src/lib/feature-ui'
+import { startingShown } from '../src/components/workspace/use-start-draft'
 import { full, listItem, need } from './fixtures'
 
 /**
@@ -111,23 +112,50 @@ describe('a stuck Up next feature', () => {
     const f = upNext('s', [MERGED])
     expect(triageOf(f)).toBe('upNext')
     expect(needsMe(f)).toBeNull()
-    expect(upNextProblem(f)).toBe('nothing left to wait on — start it or move it to the backlog')
+    expect(startProblem(f)).toBe('nothing left to wait on — start it or move it to the backlog')
     expect(rowChip(f).text).toBe('nothing left to wait on — start it or move it to the backlog')
   })
 
   it('says a dependency it waits on was archived', () => {
     const f = upNext('s', [dep('auth'), ARCHIVED])
     expect(triageOf(f)).toBe('upNext')
-    expect(upNextProblem(f)).toBe('old was archived — remove it or move this to the backlog')
+    expect(startProblem(f)).toBe('old was archived — remove it or move this to the backlog')
   })
 
   it("says why its automatic start didn't happen when the server recorded it", () => {
     const problem = "couldn't start by itself: its dependencies merged into different branches (main, develop)"
-    expect(upNextProblem(upNext('s', [MERGED], problem))).toBe(problem)
+    expect(startProblem(upNext('s', [MERGED], problem))).toBe(problem)
   })
 
   it('has no problem while it can still start by itself', () => {
-    expect(upNextProblem(upNext('u', [dep('auth')]))).toBeNull()
+    expect(startProblem(upNext('u', [dep('auth')]))).toBeNull()
+  })
+})
+
+/** features-start-faster decisions 1, 2: a routed feature's start runs after Accept answered. */
+describe('a feature still starting after Accept, or whose start failed', () => {
+  const failed = () => listItem({ id: 'f', status: 'draft', startFailed: "cannot lock ref 'x'" })
+
+  it('reads as work in motion while it starts, never as a backlog idea', () => {
+    const f = listItem({ id: 's', status: 'draft', starting: true })
+    expect(triageOf(f)).toBe('working')
+    expect(rowChip(f)).toMatchObject({ kind: 'working', text: 'Starting…' })
+    expect(sortForSidebar([draft('p1'), f]).map((x) => x.id)).toEqual(['s', 'p1'])
+    const page = startingShown({ ...full({ status: 'draft' }), busy: { kind: 'starting', step: 'Starting…' } })
+    expect(page.feature.status).toBe('active')
+  })
+
+  it('stays listed, out of the backlog fold, with the reason in red', () => {
+    expect(triageOf(failed())).toBe('upNext')
+    expect(startProblem(failed())).toBe("Couldn't start: cannot lock ref 'x'")
+    expect(rowChip(failed()).text).toBe("Couldn't start: cannot lock ref 'x'")
+    expect(needsMe(failed())).toBeNull()
+  })
+
+  it('opens on the reason and a Start that tries again', () => {
+    const ns = nextStep({ ...full({ status: 'draft' }), startFailed: "cannot lock ref 'x'" }, {})
+    expect(ns).toMatchObject({ alert: true, title: "Couldn't start", desc: "Cannot lock ref 'x'", primary: { kind: 'startDraft' } })
+    expect(ns.primary?.disabled).toBeUndefined()
   })
 })
 

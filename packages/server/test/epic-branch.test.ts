@@ -12,7 +12,6 @@ import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, getSessionRow, markSessionLive, setSessionTitle } from '../src/launcher/sessions'
 import { encodeClaudeFolder } from '../src/move/paths'
 import {
-  becomeEpic,
   claimEpicBranch,
   EPIC_BRANCH_CUT,
   EPIC_BRANCH_REMOVED,
@@ -104,7 +103,8 @@ function epic(name: string): SessionRow {
 /** The epic made an epic now, as its routing card does: its branch and its folder. */
 async function epicWithFolder(name: string): Promise<{ e: SessionRow; branch: string; folder: string }> {
   const e = epic(name)
-  const branch = await becomeEpic(ctx, project, e.id, async () => {})
+  const branch = await claimEpicBranch(ctx, project, e.id)
+  await projectChatPlace(ctx, project, row(e.id))
   return { e: row(e.id), branch, folder: row(e.id).worktreePath }
 }
 

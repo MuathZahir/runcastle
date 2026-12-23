@@ -59,6 +59,7 @@ import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
 import { envInt } from '../util/env-int'
+import { gitCause } from '../util/failure-line'
 import { runcastleVersion } from '../version'
 import {
   catalogFromOptions,
@@ -727,13 +728,14 @@ function readsAsSentence(line: string): boolean {
   return (line.match(/[A-Za-z]{2,}/g)?.length ?? 0) >= 2
 }
 
-/** The last line of an adapter's text that reads as a sentence, trimmed for a thread; none when no line does. */
+/**
+ * The last line of an adapter's text that reads as a sentence, trimmed for a
+ * thread; none when no line does. Git's own cause goes first when it is there.
+ */
 function readableReason(text: string): string | undefined {
-  const said = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(readsAsSentence)
-    .at(-1)
+  const lines = text.split(/\r?\n/).map((line) => line.trim())
+  const git = lines.some((line) => line.startsWith('fatal:')) ? gitCause(lines) : undefined
+  const said = git && readsAsSentence(git) ? git : lines.map((line) => line.replace(/^fatal:\s*/, '')).filter(readsAsSentence).at(-1)
   if (!said) return undefined
   return said.length > 200 ? `${said.slice(0, 199)}…` : said.replace(/\.$/, '')
 }
@@ -840,7 +842,11 @@ class Host implements AgentHost {
     const pending = readPendingFork(threadId)
     const claimed = this.claimedHeld.get(threadId) ?? new Set<string>()
     const carried = (pending.held ?? []).filter((h) => !claimed.has(h.id))
-    const ahead = [...(pending.preface !== undefined ? [pending.preface] : []), ...carried.map((h) => h.text)]
+    const ahead = [
+      ...(pending.preface !== undefined ? [pending.preface] : []),
+      // The same words said again (Start pressed after a start that failed) are said once.
+      ...carried.map((h) => h.text).filter((text) => text !== input.text),
+    ]
     if (pending.preface !== undefined) writePendingFork(threadId, { ...pending, preface: undefined })
     if (carried.length > 0) this.claimedHeld.set(threadId, new Set([...claimed, ...carried.map((h) => h.id)]))
     const item: Queued = {
@@ -1666,6 +1672,7 @@ class Host implements AgentHost {
   private async failStart(t: Thread, err: unknown): Promise<void> {
     if (t.state === 'stopped') return
     this.detach(t)
+    this.keepUndelivered(t)
     await this.endProcess(t)
     this.ended(t, 'crashed', failedStartText(err))
   }
@@ -1804,6 +1811,20 @@ class Host implements AgentHost {
     const held = pending.held ?? []
     const entry = { id: newId('held'), text }
     writePendingFork(threadId, { ...pending, held: first ? [entry, ...held] : [...held, entry] })
+  }
+
+  /**
+   * A start that failed sent nothing: what was queued for the agent rides ahead
+   * of the next message, in order (features-start-faster decision 3), with
+   * whatever each was already carrying.
+   */
+  private keepUndelivered(t: Thread): void {
+    for (const item of t.queue.splice(0)) {
+      if (item.hidden || item.compaction) continue
+      this.takeHeld(t.id, item)
+      const first = item.blocks[0]
+      this.keepHeld(t.id, first?.type === 'text' ? first.text : item.text)
+    }
   }
 
   /** The prompt is going to the agent: what it carries is said, so it leaves the disk. */

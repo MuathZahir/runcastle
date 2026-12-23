@@ -10,7 +10,7 @@ import type { AppCtx } from '../src/db/types'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, getSessionRow } from '../src/launcher/sessions'
 import { allCleanupsDone, busyOf, resetBusyForTests } from '../src/services/busy'
-import { becomeEpic, EPIC_MERGE_REFUSED, EPIC_MERGED_TO_MAIN, forgetOffMain } from '../src/services/epic-branch'
+import { claimEpicBranch, EPIC_MERGE_REFUSED, EPIC_MERGED_TO_MAIN, forgetOffMain, projectChatPlace } from '../src/services/epic-branch'
 import { THREAD_COMPLETED } from '../src/services/epic-close'
 import { listByProject } from '../src/services/events'
 import { createFeature, getFeatureFull } from '../src/services/features'
@@ -208,7 +208,8 @@ async function epicWithFolder(name: string): Promise<{ e: SessionRow; branch: st
   const created = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath })
   appendThreadEvent(created.id, { type: 'prompt', id: `p-${created.id}`, text: `work for ${name}`, source: 'human' })
   writeEpicName(created.id, name)
-  const branch = await becomeEpic(ctx, project, created.id, async () => {})
+  const branch = await claimEpicBranch(ctx, project, created.id)
+  await projectChatPlace(ctx, project, row(created.id))
   return { e: row(created.id), branch, folder: row(created.id).worktreePath }
 }
 
