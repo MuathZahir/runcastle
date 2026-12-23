@@ -31,6 +31,7 @@ export function fakeHost(): { host: AgentHost; sent: Sent[]; stopped: string[] }
       stopped.push(threadId)
     },
     isRunning: () => false,
+    startedEarly: () => false,
   }
   return { host: host as unknown as AgentHost, sent, stopped }
 }

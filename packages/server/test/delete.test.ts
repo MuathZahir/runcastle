@@ -26,6 +26,8 @@ import {
 import { listAfter, listByProject } from '../src/services/events'
 import { deleteFeature } from '../src/services/features'
 import { __resetTestDriveState, createFeatureBranch, ensureTalkWorktree, testDrive } from '../src/services/git'
+import { setAgentHostForTests } from '../src/threads/host'
+import type { AgentHost } from '../src/threads/types'
 import { useDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { seedFeature, seedProject } from './helpers/fixtures'
@@ -300,6 +302,26 @@ describe('feature delete', () => {
     expect(rowCount(ctx, features, feature.id)).toBe(0)
     expect(rowCount(ctx, sessions, feature.id)).toBe(0)
     expect(rowCount(ctx, runs, feature.id)).toBe(0)
+  })
+
+  it('stops an agent started as the human typed before the folder goes', async () => {
+    const feature = seedFeature(ctx, project.id, { slug: 'typed-in' })
+    await createFeatureBranch(project, feature.slug, 'main')
+    const worktree = await ensureTalkWorktree(project, feature)
+    const { sessionId } = seedAllRows(ctx, feature.id)
+    const stopped: { id: string; folder: boolean }[] = []
+    setAgentHostForTests({
+      isRunning: () => false,
+      startedEarly: (id: string) => id === sessionId,
+      stop: async (id: string) => void stopped.push({ id, folder: existsSync(worktree) }),
+    } as unknown as AgentHost)
+    try {
+      await deleteFeature(ctx, feature.id)
+    } finally {
+      setAgentHostForTests(undefined)
+    }
+    expect(stopped).toEqual([{ id: sessionId, folder: true }])
+    expect(existsSync(worktree)).toBe(false)
   })
 
   it('stops a test drive of THIS feature before deleting', async () => {

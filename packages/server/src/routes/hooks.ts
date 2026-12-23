@@ -43,6 +43,7 @@ import { hasEverHadFeature, isEmptyRepo, keysToPrepare, readConductorConfig } fr
 import { getProjectById, tryGetFeature } from '../services/repo'
 import { noteResolvedMerge, reconcileStandingConflict } from '../services/resolved-merge'
 import { reviveIfRunning } from '../threads/revive'
+import { agentHost } from '../threads/types'
 
 /**
  * Hook receiver (SPEC §5.6): `POST /api/hooks/:event` for `session-start`,
@@ -192,14 +193,16 @@ function handleSessionStart(
 
   // A conversation that lost its context no longer holds what read tools sent it.
   clearSentMemoryOnStart(sessionId, source)
-  const wasLive = getSessionRow(ctx, sessionId)?.status === 'live'
-  markSessionLive(ctx, sessionId, { ccSessionId, transcriptPath })
-  if (!wasLive) {
-    emit(ctx, feature.id, {
-      type: 'session.started',
-      message: source === 'resume' ? 'session live (conversation resumed)' : 'session live',
-      data: { sessionId, ccSessionId, transcriptPath, source: source ?? null },
-    })
+  const before = getSessionRow(ctx, sessionId)
+  if (before && !startedByTyping(ctx, before)) {
+    markSessionLive(ctx, sessionId, { ccSessionId, transcriptPath })
+    if (before.status !== 'live') {
+      emit(ctx, feature.id, {
+        type: 'session.started',
+        message: source === 'resume' ? 'session live (conversation resumed)' : 'session live',
+        data: { sessionId, ccSessionId, transcriptPath, source: source ?? null },
+      })
+    }
   }
 
   const session = getSessionRow(ctx, sessionId)
@@ -214,6 +217,17 @@ function handleSessionStart(
       additionalContext: source === 'compact' ? `${afterCompaction}\n${context}` : context,
     },
   }
+}
+
+/**
+ * Whether a hook comes from an agent started as the human typed, with no
+ * message sent yet (the-agent-is-ready-when-you-send decision 3): its chat still
+ * reads as stopped, so the row and the timeline are left alone. The message
+ * that takes it over marks the row live (`threads/host.ts`). Asked of an ended
+ * row only: a live one's agent is running.
+ */
+function startedByTyping(ctx: AppCtx, session: SessionRow): boolean {
+  return session.status === 'ended' && agentHost(ctx).startedEarly(session.id)
 }
 
 /** What a feature session's start context opens with when the start is a compaction's. */
@@ -299,14 +313,16 @@ async function handleProjectScopedSessionStart(
 
   const noun = projectScopedNoun(session.kind)
   clearSentMemoryOnStart(session.id, source)
-  const wasLive = getSessionRow(ctx, session.id)?.status === 'live'
-  markSessionLive(ctx, session.id, { ccSessionId, transcriptPath })
-  if (!wasLive) {
-    emitForSession(ctx, session, {
-      type: 'session.started',
-      message: source === 'resume' ? `${noun} live (resumed)` : `${noun} live`,
-      data: { sessionId: session.id, ccSessionId, transcriptPath, source: source ?? null },
-    })
+  const before = getSessionRow(ctx, session.id) ?? session
+  if (!startedByTyping(ctx, before)) {
+    markSessionLive(ctx, session.id, { ccSessionId, transcriptPath })
+    if (before.status !== 'live') {
+      emitForSession(ctx, session, {
+        type: 'session.started',
+        message: source === 'resume' ? `${noun} live (resumed)` : `${noun} live`,
+        data: { sessionId: session.id, ccSessionId, transcriptPath, source: source ?? null },
+      })
+    }
   }
 
   return {
@@ -351,6 +367,7 @@ function handleProjectScopedSessionEnd(
   session: SessionRow,
   payload: Record<string, unknown> | undefined,
 ): unknown {
+  if (startedByTyping(ctx, session)) return {}
   emitConversationEnded(ctx, session, payload)
   return {}
 }
@@ -493,6 +510,8 @@ async function handleSessionEnd(
   feature: Feature,
   payload: Record<string, unknown> | undefined,
 ): Promise<unknown> {
+  // Nothing was sent to it, so nothing ended.
+  if (startedByTyping(ctx, session)) return {}
   // As for a project-scoped session: a note only; the host ends the row.
   emitConversationEnded(ctx, session, payload)
   // A Codex thread's merge is probed when its process stops (threads/lifecycle.ts).

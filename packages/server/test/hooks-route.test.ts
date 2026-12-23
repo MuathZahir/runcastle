@@ -7,10 +7,10 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SessionKind } from '@runcastle/core'
 import { PROJECT_WORKTREE_SLUG, worktreeDir } from '@runcastle/core/paths'
-import { features, runs, workers } from '../src/db/schema'
+import { events as eventsTable, features, runs, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
-import { createSessionRow, getSessionRow, markSessionEnded } from '../src/launcher/sessions'
+import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { setAgentHostForTests } from '../src/threads/host'
 import type { AgentHost } from '../src/threads/types'
 import { toolsForAudience } from '../src/mcp/server'
@@ -328,6 +328,29 @@ describe('hooks route', () => {
         expect(getSessionRow(ctx, sessionId)).toMatchObject({ status: 'live', ccSessionId: 'cc-on', transcriptPath: '/tmp/on.jsonl' })
         const started = listAfter(ctx, featureId, 0).filter((e) => e.type === 'session.started')
         expect(started.map((e) => e.data?.source)).toEqual(['revived'])
+      })
+    }
+
+    /** the-agent-is-ready-when-you-send decision 3: started as the human types, its chat still reads as stopped. */
+    for (const kind of ['chat', 'project'] as const) {
+      it(`leaves a stopped ${kind} as it is when its agent was only started by typing`, async () => {
+        const projectId = seedProject(ctx).id
+        const row = createSessionRow(ctx, { ...(kind === 'chat' ? { featureId } : { projectId }), kind, worktreePath: '/wt' })
+        markSessionLive(ctx, row.id, { ccSessionId: 'cc-old' })
+        const before = markSessionEnded(ctx, row.id)
+        const events = () => ctx.db.select().from(eventsTable).all().length
+        const count = events()
+        setAgentHostForTests({ isRunning: () => false, startedEarly: (id: string) => id === row.id } as unknown as AgentHost)
+        try {
+          const { json } = await post(mount(), 'session-start', { sessionId: row.id, payload: { session_id: 'cc-old', hook_event_name: 'SessionStart', source: 'resume' } })
+          // The agent still gets its briefing: the message that comes will find it there.
+          expect(JSON.stringify(json)).toContain('additionalContext')
+          await post(mount(), 'session-end', { sessionId: row.id, payload: { hook_event_name: 'SessionEnd', reason: 'other' } })
+        } finally {
+          setAgentHostForTests(undefined)
+        }
+        expect(getSessionRow(ctx, row.id)).toEqual(before)
+        expect(events()).toBe(count)
       })
     }
 

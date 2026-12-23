@@ -367,6 +367,11 @@ export function projectSessions(
     .map(rowToSession)
 }
 
+/** Every session row of a feature, of any kind and status. */
+export function sessionIdsForFeature(ctx: AppCtx, featureId: string): string[] {
+  return ctx.db.select({ id: sessions.id }).from(sessions).where(eq(sessions.featureId, featureId)).all().map((r) => r.id)
+}
+
 /**
  * The feature's sessions of the given kinds, newest first — the feature-side
  * twin of {@link projectSessions}, behind the feature's session switcher.

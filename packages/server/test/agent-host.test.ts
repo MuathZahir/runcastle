@@ -10,7 +10,7 @@ import { sessionDir } from '@runcastle/core/paths'
 import { features, sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import { GateError } from '../src/errors'
-import { createSessionRow, getSessionRow, markSessionLive } from '../src/launcher/sessions'
+import { createSessionRow, getSessionRow, markSessionEnded, markSessionLive } from '../src/launcher/sessions'
 import { featureDocKey, recordSent, sentSha } from '../src/mcp/sent-memory'
 import { appendThreadEvent } from '../src/threads/log'
 import { subscribeLive } from '../src/services/bus'
@@ -539,6 +539,241 @@ describe('a turn', () => {
     await host.prompt(id, { text: 'Hello' }, { source: 'human' })
     const events = await logUntil(id, (e) => e.some((x) => x.type === 'process' && x.state === 'stopped'))
     expect(events.at(-1)).toMatchObject({ type: 'process', state: 'stopped', error: 'The agent could not start. Your next message tries again.' })
+  })
+})
+
+/**
+ * the-agent-is-ready-when-you-send: a stopped thread's agent starts as the
+ * human types. Until a message is sent nothing of it shows, and the message
+ * takes that same process over.
+ */
+describe('started as the human types', () => {
+  /** A thread that has a conversation and whose agent has stopped. */
+  function stopped(): string {
+    const id = thread({ ccSessionId: 'cc-old' })
+    markSessionEnded(ctx, id)
+    return id
+  }
+  /** Until the early process has its conversation open and its mode set. */
+  const opened = (n = 1) => vi.waitFor(() => expect(methods().filter((m) => m === 'session/set_mode')).toHaveLength(n))
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined)
+
+  it('opens the conversation, sends it nothing and leaves no mark', async () => {
+    setup()
+    const id = stopped()
+    const before = getSessionRow(ctx, id)
+    expect(host.ready(id)).toBe(true)
+    await opened()
+    expect(methods()).toEqual(['initialize', 'session/load', 'session/set_mode'])
+    expect(readThreadEvents(id)).toEqual([])
+    // Its model follows Settings, as the picker beside the box shows it.
+    expect(getSessionRow(ctx, id)).toEqual({ ...before, model: 'claude-opus-5-5' })
+    expect(host.isRunning(id)).toBe(false)
+    expect(host.runningIds()).toEqual([])
+    expect(host.startedEarly(id)).toBe(true)
+  })
+
+  it('hands that process to the message, with the log a start always writes', async () => {
+    setup()
+    const cold = stopped()
+    await host.prompt(cold, { text: 'Hello' }, { source: 'human' })
+    const usual = (await logUntil(cold, turnsEnded(1))).map((e) => e.type)
+
+    const id = stopped()
+    host.ready(id)
+    await opened(2)
+    await host.prompt(id, { text: 'Hello' }, { source: 'human' })
+    const events = await logUntil(id, turnsEnded(1))
+    expect(events.map((e) => e.type)).toEqual(usual)
+    expect(fake.processes).toHaveLength(2)
+    expect(prompts()).toHaveLength(2)
+    expect(host.isRunning(id)).toBe(true)
+    expect(host.startedEarly(id)).toBe(false)
+    expect(getSessionRow(ctx, id)!.status).toBe('live')
+  })
+
+  it('takes a message sent while it is still opening', async () => {
+    setup()
+    const id = stopped()
+    host.ready(id)
+    await host.prompt(id, { text: 'Quick' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    expect(fake.processes).toHaveLength(1)
+    expect(prompts()).toHaveLength(1)
+  })
+
+  it('starts one process however much is typed, and none beside a running one', async () => {
+    setup()
+    const id = stopped()
+    host.ready(id)
+    host.ready(id)
+    await opened()
+    host.ready(id)
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    expect(host.ready(id)).toBe(true)
+    expect(fake.processes).toHaveLength(1)
+  })
+
+  it('stops the idle time after the last key, saying nothing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    setup()
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    vi.advanceTimersByTime(IDLE_MS - 5000)
+    host.ready(id)
+    vi.advanceTimersByTime(IDLE_MS - 5000)
+    expect(fake.last().killed).toBe(false)
+    vi.advanceTimersByTime(6000)
+    await vi.waitFor(() => expect(fake.last().killed).toBe(true))
+    await vi.waitFor(() => expect(host.startedEarly(id)).toBe(false))
+    expect(prompts()).toHaveLength(0)
+    expect(readThreadEvents(id)).toEqual([])
+    // Typing again starts it again.
+    expect(host.ready(id)).toBe(true)
+    await opened(2)
+  })
+
+  it('stops the idle time after its turn once a message took it over, not after the typing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    setup()
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    vi.advanceTimersByTime(IDLE_MS - 5000)
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    vi.advanceTimersByTime(10_000)
+    expect(host.isRunning(id)).toBe(true)
+    expect(fake.last().killed).toBe(false)
+  })
+
+  it('runs the message on a model and effort picked after the typing', async () => {
+    setup({ options: 'claude', models: [{ id: 'claude-sonnet-5', label: 'Sonnet 5' }] })
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    await host.setConfig(id, { model: 'claude-sonnet-5', effort: 'low' })
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    const events = await logUntil(id, turnsEnded(1))
+    expect(fake.processes).toHaveLength(1)
+    expect(foldThread(events).model).toMatchObject({ id: 'claude-sonnet-5', effort: 'low' })
+  })
+
+  it('is replaced for a model it cannot switch to', async () => {
+    setup()
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    await host.prompt(id, { text: 'Hi' }, { source: 'human', model: 'claude-elsewhere-1' })
+    await logUntil(id, turnsEnded(1))
+    expect(fake.processes).toHaveLength(2)
+    expect(fake.processes[0].killed).toBe(true)
+    expect(fake.processes[0].received.some((r) => r.method === 'session/prompt')).toBe(false)
+  })
+
+  it('does not start where a message would not find the same conversation', async () => {
+    setup()
+    expect(host.ready(thread())).toBe(false)
+    expect(host.ready('no-such-thread')).toBe(false)
+    expect(fake.processes).toHaveLength(0)
+  })
+
+  it('is dropped when an earlier message is edited, and the fork opens instead', async () => {
+    setup({ turn: (t) => t.say('Done.', `m-${t.prompt.length}`) })
+    const id = thread()
+    await host.prompt(id, { text: 'One' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    const { promptId } = await host.prompt(id, { text: 'Two' }, { source: 'human' })
+    await logUntil(id, turnsEnded(2))
+    await host.stop(id, 'idle')
+    host.ready(id)
+    await opened(2)
+    await host.fork(id, promptId, { into: 'same' })
+    await host.prompt(id, { text: 'Two, again' }, { source: 'human' })
+    await logUntil(id, turnsEnded(3))
+    expect(fake.processes).toHaveLength(3)
+    expect(fake.processes[1].killed).toBe(true)
+    expect(fake.processes[1].received.some((r) => r.method === 'session/prompt')).toBe(false)
+    expect(fake.last().received.map((r) => r.method)).toContain('session/fork')
+  })
+
+  it('fails quietly, does not try again as they type, and the message says what is wrong', async () => {
+    const logged = quiet()
+    setup({ loadError: 'not logged in' })
+    const id = stopped()
+    host.ready(id)
+    await vi.waitFor(() => expect(host.startedEarly(id)).toBe(false))
+    expect(logged).toHaveBeenCalled()
+    expect(readThreadEvents(id)).toEqual([])
+    expect(host.ready(id)).toBe(false)
+    expect(fake.processes).toHaveLength(1)
+
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    const events = await logUntil(id, (e) => e.some((x) => x.type === 'process' && x.state === 'stopped'))
+    expect(foldThread(events).items.at(-1)).toMatchObject({ kind: 'error', message: expect.stringContaining('not logged in') })
+    logged.mockRestore()
+  })
+
+  it('leaves a conversation that is gone for the message to start over', async () => {
+    const logged = quiet()
+    setup({ gone: true }, { conversationOnDisk: () => false })
+    const id = stopped()
+    host.ready(id)
+    await vi.waitFor(() => expect(host.startedEarly(id)).toBe(false))
+    expect(methods()).toEqual(['initialize', 'session/load'])
+    expect(readThreadEvents(id)).toEqual([])
+    expect(getSessionRow(ctx, id)!.ccSessionId).toBe('cc-old')
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    const events = await logUntil(id, turnsEnded(1))
+    expect(foldThread(events).items.some((i) => i.kind === 'notice')).toBe(true)
+    logged.mockRestore()
+  })
+
+  it('says nothing when it dies before a message, which starts another', async () => {
+    setup()
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    fake.last().crash('out of memory')
+    await vi.waitFor(() => expect(host.startedEarly(id)).toBe(false))
+    expect(readThreadEvents(id)).toEqual([])
+    expect(host.ready(id)).toBe(false)
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    const events = await logUntil(id, turnsEnded(1))
+    expect(fake.processes).toHaveLength(2)
+    expect(foldThread(events).items.some((i) => i.kind === 'error')).toBe(false)
+  })
+
+  it('goes with stop and with the server, and a message right behind a stop is not stuck', async () => {
+    setup()
+    const a = stopped()
+    host.ready(a)
+    const gone = host.stop(a, 'idle')
+    await host.prompt(a, { text: 'Hi' }, { source: 'human' })
+    await gone
+    await logUntil(a, turnsEnded(1))
+    expect(prompts()).toHaveLength(1)
+
+    const b = stopped()
+    host.ready(b)
+    await opened(2)
+    const early = fake.last()
+    await host.stopAll('shutdown')
+    expect(early.killed).toBe(true)
+    expect(host.startedEarly(b)).toBe(false)
+    expect(readThreadEvents(b)).toEqual([])
+  })
+
+  it('logs what the agent said meanwhile once the message takes it over', async () => {
+    setup({ replay: [{ sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'review', description: 'Review' }] }] })
+    const id = stopped()
+    host.ready(id)
+    await opened()
+    expect(readThreadEvents(id)).toEqual([])
+    await host.prompt(id, { text: 'Hi' }, { source: 'human' })
+    expect(foldThread(await logUntil(id, turnsEnded(1))).commands).toEqual([{ name: 'review', description: 'Review' }])
   })
 })
 

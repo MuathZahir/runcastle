@@ -81,6 +81,17 @@ export interface AgentHost {
   isRunning(threadId: string): boolean
   /** Every thread whose agent process runs now, mid-turn or not. */
   runningIds(): string[]
+  /**
+   * Start a stopped thread's agent as the human begins typing, so its start is
+   * mostly over by the time they send (the-agent-is-ready-when-you-send). It is
+   * sent nothing and shows nowhere: `isRunning` stays false until a prompt takes
+   * it over. With none it stops after the idle time, counted from the last call.
+   * False when nothing was started: a thread with no conversation yet, a
+   * pending fork, the usage limit, or an early start that failed before.
+   */
+  ready(threadId: string): boolean
+  /** Whether the thread's process was started by {@link ready} and no prompt took it over (or it is just being dropped). */
+  startedEarly(threadId: string): boolean
 
   // ---- controls (ticket 5) ----
 

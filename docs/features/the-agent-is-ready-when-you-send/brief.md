@@ -73,8 +73,8 @@ Check first: 3, 4, 6
 **Decided without you.**
 
 ### 8. Where an early start would not help, typing does nothing
-**Decision:** no early start while the account is known to be over its usage limit, in a chat that never had an agent (its first start is "Features start faster"), in a merged or archived feature's chats, in a landed or dropped worker's chat, or in read-only chats. Sending there works as today.
-**Why:** the message would wait or fail anyway, and typing must not bring back a merged feature's folder that was cleaned up.
+**Decision:** no early start while the account is known to be over its usage limit, in a chat that never had an agent (its first start is "Features start faster"), in a merged or archived feature's chats, in a completed or archived epic's chat, in a landed or dropped worker's chat, or in read-only chats. Sending there works as today.
+**Why:** the message would wait or fail anyway, and typing must not bring back a finished feature's or epic's folder that was cleaned up.
 **Decided without you.**
 
 ### 9. An early start that fails says nothing

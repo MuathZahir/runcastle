@@ -1,9 +1,11 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { foldThread, type SessionRow, type ThreadEvent, type ThreadEventBody } from '@runcastle/core'
+import { features, sessions, workers } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
 import {
   createSessionRow,
@@ -548,3 +550,59 @@ describe('a feature whose lead replied (needs-you decision 2)', () => {
   })
 })
 
+
+describe('ready: the human began typing (the-agent-is-ready-when-you-send)', () => {
+  const stopped = (kind: 'chat' | 'side' | 'scenario' | 'drive-fix' = 'chat') => {
+    const id = chat(kind)
+    markSessionEnded(ctx, id)
+    return id
+  }
+
+  it('starts the stopped agent, which the next message finds up', async () => {
+    const id = stopped()
+    expect(await caller.thread.ready({ threadId: id })).toEqual({ ok: true })
+    expect(host.startedEarly(id)).toBe(true)
+    expect(readThreadEvents(id)).toEqual([])
+    expect(await caller.thread.working()).toEqual([])
+    await caller.thread.send({ threadId: id, text: 'Hello' })
+    await logUntil(id, turnEnded)
+    expect(fake.processes).toHaveLength(1)
+  })
+
+  it('starts nothing, and refuses nothing, where a message would not help or the work is over', async () => {
+    const old = (['side', 'scenario', 'drive-fix'] as const).map((kind) => stopped(kind))
+    const epic = (values: Partial<typeof sessions.$inferInsert>) => {
+      const id = createSessionRow(ctx, { projectId, kind: 'project', worktreePath: '/wt' }).id
+      markSessionLive(ctx, id, { ccSessionId: `acp-${id}` })
+      markSessionEnded(ctx, id)
+      if (Object.keys(values).length) ctx.db.update(sessions).set(values).where(eq(sessions.id, id)).run()
+      return id
+    }
+    const none = [...old, epic({ closedAt: 1 }), epic({ archivedAt: 1 }), 'no-such-thread']
+    for (const threadId of none) expect(await caller.thread.ready({ threadId })).toEqual({ ok: false })
+    const lead = stopped()
+    for (const status of ['shipped', 'archived'] as const) {
+      ctx.db.update(features).set({ status }).where(eq(features.id, featureId)).run()
+      expect(await caller.thread.ready({ threadId: lead })).toEqual({ ok: false })
+    }
+    expect(fake.processes).toHaveLength(0)
+    expect(await caller.thread.ready({ threadId: epic({}) })).toEqual({ ok: true })
+  })
+
+  it('leaves a landed or dropped worker’s chat alone, and starts a handed-back one', async () => {
+    const worker = (status: 'landed' | 'dropped' | 'handed-back') => {
+      const id = createSessionRow(ctx, { featureId, kind: 'worker', worktreePath: '/wt' }).id
+      markSessionLive(ctx, id, { ccSessionId: `acp-${id}` })
+      markSessionEnded(ctx, id)
+      const now = Date.now()
+      ctx.db
+        .insert(workers)
+        .values({ id, featureId, projectId, label: status, purpose: 'p', kind: 'on-its-own', model: 'm', runtime: 'claude-code', startedBy: 'lead', status, engine: 'host', featureBranch: 'feature/x', createdAt: now, updatedAt: now })
+        .run()
+      return id
+    }
+    expect(await caller.thread.ready({ threadId: worker('landed') })).toEqual({ ok: false })
+    expect(await caller.thread.ready({ threadId: worker('dropped') })).toEqual({ ok: false })
+    expect(await caller.thread.ready({ threadId: worker('handed-back') })).toEqual({ ok: true })
+  })
+})
