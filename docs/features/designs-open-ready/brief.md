@@ -97,4 +97,5 @@ Check first: 3, 4.
 - What a hidden page reports about its state is kept and sent when the human opens it, never before. Loading in the background never marks a design as seen.
 - One cookie routes all designs, so a background load could misroute a design open in another tab. The script the pass-through adds to each page now sets the cookie back when that page gets the focus or its tab is shown.
 - Test seams: the design service against a real pty, the pass-through as a function, the frame store and the loading hook with a stubbed tRPC, and the "Slow design server" scenario in a real browser.
+- Checked in a real browser with the "Slow design server" scenario (server 10 s, page about 9 s): opening the ready design took 0.26 s from the click, against about 10 s for the same page with its server already up. After a file change it loaded again under the loading screen and showed the new page. The phone view moves the same page too.
 - Left out: test drives, keeping your place in a design, any change to the idle stop, skipping the browser's checks of unchanged files.
