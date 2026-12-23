@@ -34,3 +34,45 @@ On 2026-12-23 the human accepted this cut at "Result only", as I worded it:
 Nothing must merge before it. "Designs open ready" waits for it. "The agent is ready when you send" runs alongside and may touch the same chat column.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 4, 5
+
+### 1. Opening a chat no longer downloads tool output
+**Decision:** A chat opens without the text its tool calls printed. Every row is still there and still says it can be opened; opening one fetches its full output.
+**Why:** The human's own yes to the cut, copied from above.
+
+### 2. Hovering a chat's row loads it early
+**Decision:** Resting the pointer on a row that opens a chat, wherever it is listed, loads that chat before the click.
+**Why:** The human's own yes to the cut, copied from above.
+
+### 3. Output that arrives while you watch is fetched by open rows only
+**Decision:** New output in a chat on screen is not sent either. A row you have open keeps up with it by itself, showing what it had until the newer text lands. A row says "Loading…" while its first text comes, and says so when it could not be loaded.
+**Why:** One rule for old and new output, so a busy agent's chat stays as light as it opened. The wording is the one a changes card already uses.
+**Decided without you.** Alternative: keep sending live output and only leave it out when a chat opens.
+**Worth knowing:** Opening a row now needs the server: over a slow connection its text takes a moment, and with the server down it cannot be shown.
+
+### 4. The `/` list is fetched when you type `/`
+**Decision:** The list of commands and skills behind `/` in the message box is no longer sent with a chat. It is fetched the first time you type `/`, then kept.
+**Why:** Runcastle sends the whole list again every time an agent starts, and with output gone it is most of what is left: a usual chat goes from about 80 KB to about 16 KB without it.
+**Decided without you.** Alternative: send only the newest list with the chat.
+**Worth knowing:** The first `/` in a chat shows its list a moment later than before.
+
+### 5. A click starts everything at once, and an unchanged chat shows without waiting
+**Decision:** Where there was no hover (a phone, the keyboard, a fast click), the click itself starts loading the chat alongside its page, not after it. A chat loaded by hovering shows at once only if nothing has happened in it since; if anything has, it catches up first, as today.
+**Why:** It makes the hover pay off without ever showing an old state first, which is the human's own earlier rule.
+**Decided without you.** Alternative: always check with the server again after the click.
+
+### Still open: reopening
+Showing the held content at once and then catching up waits for the human's answer. Until then a reopened chat catches up before it is drawn, as today.
+
+## Build notes
+
+**What a chat weighs** (the 80 newest logs over 200 KB, zipped opening page, 2026-12-23): median 145 KB, slowest tenth 427, largest 1,477. Without output 81 / 191 / 344. Without command lists too 16 to 20 / 35 / 75. Call diffs are about 1% and titles about 5% of what is left after output, so both stay.
+
+**Output.** The server drops `output` and `outputAppend` from each `tool` event it sends and marks the call with `outputAt`, the index of that event. The fold copies it like any field, so it says both that there is output and which version. `thread.callOutput({ threadId, callId, at })` rebuilds the text up to that event. An open row reads one version at a time and reads again if a newer one came meanwhile.
+
+**Commands.** The server sends each `commands` event with an empty list; the fold keeps the event's index as `commandsAt`, and `thread.commands({ threadId, at })` answers the list.
+
+**Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second. It draws from it with no read of its own only when the live stream was up throughout and said nothing about that thread (`liveMark`). A feature's row loads the feature, its thread list and then its lead's chat.
