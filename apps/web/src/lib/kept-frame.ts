@@ -64,13 +64,18 @@ function parking(): HTMLElement {
 
 type Movable = Element & { moveBefore?: (node: Node, child: Node | null) => void }
 
+/** Whether this browser can move a frame and keep its page running. */
+export function canMoveFrames(): boolean {
+  return typeof (document.body as Movable).moveBefore === 'function'
+}
+
 /**
  * Put `node` first in `parent`, keeping its page alive where the browser can.
  * First, so it sits under whatever the panel layers over it; React places its
  * own children by their fibers, never by the DOM, so a node it does not own
  * there is left alone.
  */
-function place(parent: Element, node: Element): void {
+export function placeFrame(parent: Element, node: Element): void {
   if (node.parentNode === parent) return
   const target = parent as Movable
   if (typeof target.moveBefore === 'function' && node.isConnected && parent.isConnected) {
@@ -144,17 +149,24 @@ export function useKeptFrameList(): string {
 /** The attributes the panel sets on its frame. */
 export interface FrameLook {
   title: string
-  sandbox: string
+  /** Left out, the frame is not sandboxed. */
+  sandbox?: string
   className: string
   /** Inline sizes in pixels (a number) or as written (a string). */
   style?: Partial<Record<'left' | 'width' | 'height' | 'transform', number | string>>
 }
 
+/** What a frame of a drive or a design may do. */
+export const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups'
+
+/** What a design's frame is, whichever view shows it or before any does. */
+export const DESIGN_FRAME_LOOK = { title: 'the design preview', sandbox: FRAME_SANDBOX } as const
+
 const STYLE_PROPS = ['left', 'width', 'height', 'transform'] as const
 
-function applyLook(iframe: HTMLIFrameElement, look: FrameLook): void {
+export function applyLook(iframe: HTMLIFrameElement, look: FrameLook): void {
   if (iframe.title !== look.title) iframe.title = look.title
-  if (iframe.getAttribute('sandbox') !== look.sandbox) iframe.setAttribute('sandbox', look.sandbox)
+  if (look.sandbox !== undefined && iframe.getAttribute('sandbox') !== look.sandbox) iframe.setAttribute('sandbox', look.sandbox)
   if (iframe.className !== look.className) iframe.className = look.className
   for (const prop of STYLE_PROPS) {
     const value = look.style?.[prop]
@@ -213,7 +225,7 @@ export function useKeptFrame({
     }
     entry.keep = kept
     applyLook(entry.iframe, lookRef.current)
-    place(slot, entry.iframe)
+    placeFrame(slot, entry.iframe)
     entry.holder = holder.current
     if (frameRef) frameRef.current = entry.iframe
     changed()
@@ -225,7 +237,7 @@ export function useKeptFrame({
       if (frameRef && frameRef.current === held.iframe) frameRef.current = null
       if (entries.get(id) !== held) return
       // Parked, still running, until the panel comes back or the drive ends.
-      place(parking(), held.iframe)
+      placeFrame(parking(), held.iframe)
       changed()
     }
   }, [id, identity, url, slotRef, frameRef, keepProject, keepDevUrl, keepBranch])
