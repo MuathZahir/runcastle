@@ -174,6 +174,14 @@ describe('opening a feature with a design waiting', () => {
     expect(api.inputs('design.start')).toHaveLength(1)
   })
 
+  it('tries again the next time the feature is opened, after a server that failed', async () => {
+    world.lastError = 'exited with code 1'
+    const api = server()
+    show(<Feature />, api)
+    await waitFor(() => expect(api.inputs('design.start')).toHaveLength(1))
+    await loadHidden(1)
+  })
+
   it('says nothing when the server cannot start, and does not try again', async () => {
     world.startFails = true
     const api = server()

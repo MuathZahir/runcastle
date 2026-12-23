@@ -90,6 +90,8 @@ Check first: 3, 4.
 
 - Measured on 2026-12-23. Expo with an empty cache: address 3.9 s, HTML 0.07 s, script 40 s, then 0.2 s. With a warm disk cache: script 11.9 s. Runcastle's own Vite with an empty cache: address 2.8 s, HTML 1.0 s, entry script 5.7 s, then 0.4 s. So the inference holds, and fetching only the HTML does nothing.
 - The server is asked to start once per opening, also when it already runs: that hands a server a headless run started over to the human, so the run's end does not stop it. The background sends no heartbeat, so the 2-hour stop is as before.
+- A server that crashed or failed to start is tried again the next time the feature is opened, not only from the Design tab. It is not retried while the feature stays open.
+- The check for changed files and the start go out as requests of their own: in a shared request the check waited for the slowest neighbour, and a ready design could show its loading screen for half a second.
 - Two starts at once used to spawn two servers and lose track of one. Starts and restarts of one feature now take turns.
 - The hidden frame has the design's real width and is moved to the screen with the browser's state-keeping move. A browser without that move loads the page as before, from a warm server.
 - A hidden page's own script can take the keyboard from whatever you are typing in; `inert`, `visibility: hidden` and the frame's `allow` do not stop it (Chrome 156). So the frame has a name the pass-through's script knows: focus calls do nothing until the window around it posts that the page is shown. If a page gets the focus all the same, the web gives it back.

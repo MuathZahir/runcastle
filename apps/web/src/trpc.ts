@@ -39,6 +39,10 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   // Large, and read while the human waits on one row or one `/`.
   'thread.callOutput',
   'thread.commands',
+  // The human is looking at a design covered until the first answers; the
+  // second answers once the project's dev server is up.
+  'design.stamp',
+  'design.start',
 ])
 
 /** The client's links: one batch for the fast reads, a lone request per slow one. */

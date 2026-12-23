@@ -47,8 +47,8 @@ export function designsToLoadAhead(designs: readonly DesignEntry[], phone: boole
  * (designs-open-ready): starts its design server, then loads the pages out of
  * sight, one after another. A feature with no design waiting starts nothing.
  *
- * It asks for the server once per opening, and again only for a design shown
- * since, so a server that stopped (idle, or on its own) stays stopped until the
+ * It asks for the server once per opening, whatever became of the last one, and
+ * again only for a design shown since, so a server that stopped (idle, or on its own) stays stopped until the
  * human opens the feature or the design. It sends no heartbeat, and says
  * nothing when it fails: the Design tab tries again and shows why (decision 6).
  * While a design is open it loads nothing, leaving the connection to that one.
@@ -90,7 +90,7 @@ export function useDesignsAhead({
   // from here on, and outlives that run.
   const asked = useRef<{ featureId: string; shownAt: number } | null>(null)
   const newest = Math.max(0, ...targets.map((d) => d.shownAt))
-  const startable = server?.hasRecordedCommand === true && server.lastError === undefined
+  const startable = server?.hasRecordedCommand === true
   useEffect(() => {
     if (!wanted || !visible || !startable) return
     if (asked.current?.featureId === featureId && asked.current.shownAt >= newest) return
