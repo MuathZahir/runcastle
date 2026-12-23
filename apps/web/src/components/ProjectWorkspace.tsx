@@ -298,12 +298,13 @@ export function ProjectWorkspace({
         line: epicLine(e.features.length, e.chat.updatedAt, now),
       }))
   }
-  // The card accepted (decision 13): the places glow, the lists catch up, and
-  // you land where the work went: one epic's chat, one quick feature's page,
+  // The card accepted (decision 13): the places glow, the lists catch up
+  // behind you (features-start-faster decision 1), and you land where the work went: one epic's chat, one quick feature's page,
   // or a fresh New screen with the pop-up.
-  const onRouted = async (result: RouteResult): Promise<void> => {
+  const onRouted = (result: RouteResult): void => {
     glowRouted(projectId, routedPlaces(result))
-    await Promise.all([utils.thread.list.invalidate({ projectId }), utils.feature.list.invalidate({ projectId })])
+    void utils.thread.list.invalidate({ projectId })
+    void utils.feature.list.invalidate({ projectId })
     const { landing: to } = result
     if (to.kind === 'chat') open(to.chatId)
     else if (to.kind === 'feature') onOpenFeature?.(to.featureId)

@@ -20,7 +20,7 @@ import {
   rowChip,
   ticketShare,
   triageOf,
-  upNextProblem,
+  startProblem,
 } from '../lib/feature-ui'
 import { relTime } from '../lib/format'
 import { standingNeed } from '../lib/feature-ui/sidebar'
@@ -386,7 +386,7 @@ export function SidebarFeatureRow({
       wordsClassName={cx(
         lane === 'working' && 'text-shimmer',
         nm && 'text-text-secondary',
-        upNextProblem(f) && 'text-danger-text',
+        startProblem(f) && 'text-danger-text',
       )}
       aside={relTime(f.lastActivityAt)}
       dot={rowDot(own) ?? (workerNeed ? 'warning' : undefined)}

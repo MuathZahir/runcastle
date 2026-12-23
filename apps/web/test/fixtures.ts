@@ -41,6 +41,8 @@ export function listItem(over: Partial<FeatureListItem> = {}): FeatureListItem {
     blocks: over.blocks ?? [],
     upNext: over.upNext ?? false,
     upNextProblem: over.upNextProblem ?? null,
+    starting: over.starting ?? false,
+    startFailed: over.startFailed ?? null,
     involvement: over.involvement ?? 'everything',
     model: over.model ?? null,
     effort: over.effort ?? null,

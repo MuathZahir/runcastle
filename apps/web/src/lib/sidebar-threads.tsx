@@ -63,9 +63,9 @@ export function sidebarThreadOrder(threads: readonly ThreadEntry[]): ThreadEntry
  */
 export const WRITTEN_KEEPS_LISTED_MS = 24 * 60 * 60 * 1000
 
-/** In flight, or a draft marked up next: what keeps a chat's epic in the list. */
+/** In flight, or a draft marked up next, starting, or whose start failed: what keeps a chat's epic in the list. */
 function inMotionOrUpNext(f: FeatureListItem): boolean {
-  return f.status === 'active' || (f.status === 'draft' && f.upNext)
+  return f.status === 'active' || (f.status === 'draft' && (f.upNext || f.starting || !!f.startFailed))
 }
 
 /**

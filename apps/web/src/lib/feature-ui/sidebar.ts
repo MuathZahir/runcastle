@@ -3,8 +3,12 @@ import type { FeatureFull, FeatureListItem } from '../api'
 import { relTime } from '../format'
 import { blockerList, blockers, upNextHint } from './dependencies'
 
-/** Where an unstarted feature stands (decision 7 / spec "Derived states"); null once started. */
-const draftState = (f: FeatureListItem): UnstartedState | null => unstartedState(f, f.dependsOn)
+/**
+ * Where an unstarted feature stands (decision 7 / spec "Derived states"); null
+ * once started, and while a routed one's branch is being made: it reads as the
+ * work in motion it is about to be (features-start-faster decision 1).
+ */
+const draftState = (f: FeatureListItem): UnstartedState | null => (f.starting ? null : unstartedState(f, f.dependsOn))
 
 /**
  * What a feature needs from me: the server's `need` (needs-you-is-the-agent-s-
@@ -42,10 +46,13 @@ export function limitHeldUntil(f: Pick<FeatureListItem, 'status' | 'need' | 'wor
 }
 
 /**
- * An up-next draft that cannot start by itself any more: its problem, said on
- * its own row in red, never in Needs you and never pinged (decision 16).
+ * A draft that should have started and did not: an up-next one that cannot
+ * start by itself any more, or one whose start after Accept failed
+ * (features-start-faster decision 2). Its problem is said on its own row in
+ * red, never in Needs you and never pinged (decision 16).
  */
-export function upNextProblem(f: FeatureListItem): string | null {
+export function startProblem(f: FeatureListItem): string | null {
+  if (f.startFailed) return `Couldn't start: ${f.startFailed}`
   return draftState(f) === 'stuck' ? (f.upNextProblem ?? stuckReason(f.dependsOn)) : null
 }
 
@@ -87,6 +94,7 @@ export interface RowChip {
 export function rowChip(f: FeatureListItem, now: number = Date.now()): RowChip {
   const nm = needsMe(f)
   if (nm) return { kind: 'needsMe', text: 'Needs you', title: nm.why }
+  if (f.starting) return { kind: 'working', text: 'Starting…', title: 'making its branch and starting its agent' }
   if (f.status === 'active' && f.working) return { kind: 'working', text: 'Working', title: 'an agent is working' }
   const held = limitHeldUntil(f)
   if (held !== null) return { kind: 'limit', text: USAGE_LIMIT_WORDS, title: usageLimitWords(held, 'long', now) }
@@ -98,7 +106,7 @@ export function rowChip(f: FeatureListItem, now: number = Date.now()): RowChip {
   if (state) {
     const open = blockers(f.dependsOn)
     const named = (verb: string) => (open.length === 1 ? `${verb} ${open[0]!.slug}` : `${verb} ${open.length}`)
-    const problem = upNextProblem(f)
+    const problem = startProblem(f)
     if (problem) return { kind: 'draft', text: problem, title: problem }
     if (state === 'upNext') return { kind: 'draft', text: named('After'), title: upNextHint(f.dependsOn) }
     if (state === 'blocked')
@@ -140,7 +148,7 @@ export function sortForSidebar(features: FeatureListItem[]): FeatureListItem[] {
     // (decision 9) — more alive than a merged branch, not in the pipeline.
     // Up next is between the two: wanted, but not moving yet.
     const state = draftState(f)
-    if (state === 'upNext' || state === 'stuck') return 2
+    if (state === 'upNext' || state === 'stuck' || f.startFailed) return 2
     if (state) return 3 + draftRank(f)
     return 1
   })
@@ -188,8 +196,11 @@ export function triageOf(f: FeatureListItem): TriageKey {
   // never interleaves with things in motion. Up next has a band of its own,
   // a stuck one included: its problem is a fact about the queue, not a
   // question (needs-you decision 16).
+  // A draft whose start failed stays there too, so it is not lost behind the
+  // backlog's fold (features-start-faster decision 2).
+  if (f.starting) return 'working'
   const state = draftState(f)
-  if (state === 'upNext' || state === 'stuck') return 'upNext'
+  if (state === 'upNext' || state === 'stuck' || (state && f.startFailed)) return 'upNext'
   if (state) return 'drafts'
   if (needsMe(f)) return 'needsYou'
   if (f.working) return 'working'
