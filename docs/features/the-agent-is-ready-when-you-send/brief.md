@@ -87,6 +87,7 @@ Check first: 3, 4, 6
 - The agent host keeps agents started early apart from running ones, so everything that asks "does this agent run?" (the sidebar, the working state, workers, the usage hold) keeps answering no with no change. A real start takes over the early one when there is one.
 - Starting splits in two: opening (the process, the conversation, its settings) and going live (the row, the log, the lifecycle hooks, the first prompt). An early start does only the first half. What the agent reports meanwhile is held and logged when it goes live.
 - The conversation, the folder, the kind of errand and the model are checked again as a message takes the agent over; when one changed in a way the open agent cannot follow, it is dropped and a new one starts.
+- When an early start fails just as a message takes it over, the message gets one ordinary start of its own, with nothing said of the first. If that fails too, the error shows and the message is kept for the next one, as for any failed start.
 - An early start emits no event on purpose: nothing the UI shows has changed.
 - Everything that stops an agent or removes its folder (archive, delete, merge, epic close, shutdown, editing a message) also drops an early one.
 - Tested at the host with the fake agent, at the session hooks, at the router, and in the composer and question sheet.

@@ -611,6 +611,8 @@ interface Thread {
   state: 'starting' | 'running' | 'stopped'
   /** Started as the human types, with no prompt yet: nothing of it shows. */
   early?: EarlyStart
+  /** Started early and taken over by a prompt: if it fails before it runs, the prompt gets a start of its own. */
+  tookOver?: boolean
   proc?: AgentProcess
   conn?: acp.ClientConnection
   sessionId?: string
@@ -1560,12 +1562,39 @@ class Host implements AgentHost {
     appendThreadEvent(t.id, { type: 'process', state: 'starting' })
     // What the early process said before it had a prompt, now that the log has its start.
     for (const say of early?.held ?? []) say()
-    const live = early ? early.opened.then((o) => this.goLive(t, this.asOfNow(o))) : this.open(t, row).then((o) => this.goLive(t, o))
+    if (early) this.whenLive(t, early.opened.then((o) => this.goLive(t, this.asOfNow(o))))
+    else this.whenLive(t, this.open(t, row).then((o) => this.goLive(t, o)))
+    return t
+  }
+
+  private whenLive(t: Thread, live: Promise<void>): void {
     live.then(
       () => this.pump(t),
       (err) => void this.failStart(t, err),
     )
-    return t
+  }
+
+  /**
+   * An early process a prompt took over failed before it ran. Nobody asked for
+   * that start, so nothing is said of it: what is queued moves to a start of
+   * its own, once, which says what is wrong if there still is something. All of
+   * it before anything is awaited, so a prompt or a stop meanwhile finds the new one.
+   */
+  private startAgain(t: Thread): void {
+    const queue = t.queue.splice(0)
+    // Still claimed by what is queued.
+    const claimed = this.claimedHeld.get(t.id)
+    this.detach(t)
+    if (claimed) this.claimedHeld.set(t.id, claimed)
+    void this.endProcess(t)
+    const row = this.row(t.id)
+    const fresh = this.newThread(row)
+    fresh.queue = queue
+    fresh.startedBy = t.startedBy
+    if (t.opening) fresh.opening = t.opening
+    if (t.lastActiveAt !== undefined) fresh.lastActiveAt = t.lastActiveAt
+    this.threads.set(fresh.id, fresh)
+    this.whenLive(fresh, this.open(fresh, row).then((o) => this.goLive(fresh, o)))
   }
 
   private newThread(row: SessionRow): Thread {
@@ -1600,6 +1629,7 @@ class Host implements AgentHost {
     const { held, opened } = t.early
     this.early.delete(threadId)
     delete t.early
+    t.tookOver = true
     if (t.idle) clearTimeout(t.idle)
     return { t, held, opened }
   }
@@ -1862,6 +1892,10 @@ class Host implements AgentHost {
 
   private async failStart(t: Thread, err: unknown): Promise<void> {
     if (t.state === 'stopped') return
+    if (t.tookOver && t.state === 'starting') {
+      console.error(`thread ${t.id}: its agent, started ahead of a message, could not open; starting it again`, err)
+      return this.startAgain(t)
+    }
     this.detach(t)
     this.keepUndelivered(t)
     await this.endProcess(t)
@@ -1875,7 +1909,13 @@ class Host implements AgentHost {
       this.notEarly.add(t.id)
       return void this.dropEarly(t.id)
     }
+    const starting = t.state === 'starting'
+    if (starting && t.tookOver) {
+      this.keepStderr(t.id, stderr)
+      return this.startAgain(t)
+    }
     this.detach(t)
+    if (starting) this.keepUndelivered(t)
     // The adapter is gone, but what it started may not be.
     void this.endProcess(t)
     this.keepStderr(t.id, stderr)
@@ -2024,8 +2064,9 @@ class Host implements AgentHost {
     for (const item of t.queue.splice(0)) {
       if (item.hidden || item.compaction) continue
       this.takeHeld(t.id, item)
-      const first = item.blocks[0]
-      this.keepHeld(t.id, first?.type === 'text' ? first.text : item.text)
+      // Apart, so the same words sent again are known as said ({@link prompt}).
+      if (item.ahead !== undefined) this.keepHeld(t.id, item.ahead)
+      this.keepHeld(t.id, item.text)
     }
   }
 

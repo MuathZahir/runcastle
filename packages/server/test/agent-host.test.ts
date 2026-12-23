@@ -769,6 +769,127 @@ describe('started as the human types', () => {
     expect(foldThread(events).items.some((i) => i.kind === 'error')).toBe(false)
   })
 
+  describe('when it fails just as the message is sent', () => {
+    beforeEach(() => void quiet())
+    const words = () => prompts().map((p) => p.prompt[0]?.text).join('\n\n')
+    const times = (text: string) => words().split(text).length - 1
+    const stoppedLog = (n: number) => (e: ThreadEvent[]) => e.filter((x) => x.type === 'process' && x.state === 'stopped').length >= n
+
+    it('gives the message a start of its own, and says nothing of the first', async () => {
+      let launches = 0
+      setup({}, {
+        launch: async (...args) => {
+          if (++launches === 1) throw new Error('the folder was busy')
+          return FAKE_LAUNCH(...args)
+        },
+      })
+      const id = stopped()
+      await host.prompt(id, { text: 'News from runcastle' }, { source: 'runcastle', hold: true })
+      host.ready(id)
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      await host.prompt(id, { text: 'And a test' }, { source: 'human' })
+      const events = await logUntil(id, turnsEnded(2))
+      expect(launches).toBe(2)
+      for (const text of ['News from runcastle', 'Add CSV export', 'And a test']) expect(times(text)).toBe(1)
+      expect(events.filter((e) => e.type === 'process').map((e) => e.state)).toEqual(['starting', 'running'])
+      expect(foldThread(events).items.some((i) => i.kind === 'error')).toBe(false)
+      // The note it carried is said: nothing carries it again.
+      await host.prompt(id, { text: 'Thanks' }, { source: 'human' })
+      await logUntil(id, turnsEnded(3))
+      expect(times('News from runcastle')).toBe(1)
+    })
+
+    it('does the same when its process dies', async () => {
+      setup()
+      const id = stopped()
+      host.ready(id)
+      await opened()
+      fake.last().crash('out of memory')
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      const events = await logUntil(id, turnsEnded(1))
+      expect(times('Add CSV export')).toBe(1)
+      expect(fake.processes).toHaveLength(2)
+      expect(events.filter((e) => e.type === 'process').map((e) => e.state)).toEqual(['starting', 'running'])
+    })
+
+    it('says so once when the second start fails too, and the next message carries what was sent, once', async () => {
+      let fails = true
+      setup({}, {
+        launch: async (...args) => {
+          if (fails) throw new Error('the folder was busy')
+          return FAKE_LAUNCH(...args)
+        },
+      })
+      const id = stopped()
+      await host.prompt(id, { text: 'News from runcastle' }, { source: 'runcastle', hold: true })
+      host.ready(id)
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      const events = await logUntil(id, stoppedLog(1))
+      expect(foldThread(events).items.filter((i) => i.kind === 'error')).toHaveLength(1)
+
+      fails = false
+      // The same words sent again, as after any failed start.
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      await logUntil(id, turnsEnded(1))
+      expect(times('Add CSV export')).toBe(1)
+      expect(times('News from runcastle')).toBe(1)
+      await host.prompt(id, { text: 'Thanks' }, { source: 'human' })
+      await logUntil(id, turnsEnded(2))
+      expect(times('Add CSV export')).toBe(1)
+      expect(times('News from runcastle')).toBe(1)
+    })
+
+    it('starts a gone conversation over, as a message to a stopped agent does', async () => {
+      setup({ gone: true })
+      const id = stopped()
+      host.ready(id)
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      const events = await logUntil(id, turnsEnded(1))
+      expect(times('Add CSV export')).toBe(1)
+      expect(events.filter((e) => e.type === 'notice')).toHaveLength(1)
+      expect(foldThread(events).items.some((i) => i.kind === 'error')).toBe(false)
+    })
+
+    it('goes with a stop while its second start opens', async () => {
+      let launches = 0
+      let release = () => {}
+      const held = new Promise<void>((r) => (release = r))
+      setup({}, {
+        launch: async (...args) => {
+          if (++launches === 1) throw new Error('the folder was busy')
+          await held
+          return FAKE_LAUNCH(...args)
+        },
+      })
+      const id = stopped()
+      host.ready(id)
+      await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+      await vi.waitFor(() => expect(launches).toBe(2))
+      const stopping = host.stop(id, 'idle')
+      release()
+      await stopping
+      // Room for a third start, if one were coming.
+      await new Promise((r) => setTimeout(r, 30))
+      expect(host.isRunning(id)).toBe(false)
+      expect(launches).toBe(2)
+      expect(prompts()).toHaveLength(0)
+    })
+  })
+
+  it('a start of the message’s own whose process dies keeps the message for the next one', async () => {
+    setup({ hangLoad: true })
+    const id = stopped()
+    await host.prompt(id, { text: 'Add CSV export' }, { source: 'human' })
+    await vi.waitFor(() => expect(methods()).toContain('session/load'))
+    fake.last().crash('out of memory')
+    await logUntil(id, (e) => e.some((x) => x.type === 'process' && x.state === 'stopped'))
+    fake.script.hangLoad = false
+    await host.prompt(id, { text: 'Try again' }, { source: 'human' })
+    await logUntil(id, turnsEnded(1))
+    expect(prompts()).toHaveLength(1)
+    expect(prompts()[0].prompt[0]?.text).toBe('Add CSV export\n\nTry again')
+  })
+
   it('goes with stop and with the server, and a message right behind a stop is not stuck', async () => {
     setup()
     const a = stopped()
