@@ -120,3 +120,14 @@ Check first: 7, 8
 **Tests.** The SVG check, the tool, the overview flag, and the tile's icon, letters and dot-before-spinner rules. The `many-projects` scenario gets a few icons and a working project; `logo-not-drawn-yet` opens a project whose agent has yet to draw one.
 
 **Left out.** The small letter square in the questions list (`QuestionQueue.tsx`), which is outside the places the human named. The human's own logos and the icons drawn from them, used by the design pages from ignored folders, are never committed, since this repo is public.
+
+## Review summary
+
+- Shipped: 2026-12-23
+- 12 commits · 53 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **No scenario reaches a project with a logo and no icon yet** (observation, low) — open
