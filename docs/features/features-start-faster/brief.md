@@ -67,6 +67,7 @@ Check first: 1, 2, 3
 
 ## Build notes
 - Quick pieces are created as drafts and started by the same code as Start. A `starting` busy state is set before Accept answers, so the page never shows an idle draft and a second Start is refused. The failure is read from the feature's newest start event, so there is no migration.
+- While a feature is starting, Archive and Delete are refused for that second or two, and a message sent to it waits for the agent instead of starting a second one. A message whose agent failed to start is kept for the next try.
 - An epic's launch already claims its branch and folder; Accept now only records the name and the branch to cut from.
 - Git: branch names come from `for-each-ref` instead of `git branch -v`, one listing serves a whole cut, an existing folder on its branch is confirmed with one call, and a new folder's files are written in parallel.
 - Screens change only by existing parts: the page's alert bar, the sidebar's chip and list. No new layout, so no design round.
