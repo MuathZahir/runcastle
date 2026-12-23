@@ -558,7 +558,7 @@ describe('a turn', () => {
     fails = false
     await host.prompt(id, { text: 'Try again' }, { source: 'human' })
     await logUntil(id, turnsEnded(1))
-    const said = texts().join('\n\n')
+    const said = prompts().map((p) => p.prompt[0]?.text).join('\n\n')
     const at = ['This chat is now the epic', 'Add CSV export', 'Try again'].map((text) => said.indexOf(text))
     expect(at.every((i) => i >= 0)).toBe(true)
     expect(at).toEqual([...at].sort((x, y) => x - y))
