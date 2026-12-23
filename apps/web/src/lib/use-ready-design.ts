@@ -10,8 +10,12 @@ export interface ReadyOffer {
   stillFresh: () => Promise<boolean>
 }
 
-/** How long the view waits on the freshness answer before it says it is loading: most answers beat it. */
-export const QUIET_CHECK_MS = 400
+/**
+ * How long the view waits on the freshness answer before it says it is loading.
+ * Most answers take well under 100 ms; a busy machine can need several times
+ * that, and words that flash up and go read worse than a short blank.
+ */
+export const QUIET_CHECK_MS = 1000
 
 /** The page loaded ahead for this design, as the view opens; none when there is none this browser can move. */
 export function useReadyOffer(featureId: string, design: DesignEntry | undefined): ReadyOffer | undefined {
