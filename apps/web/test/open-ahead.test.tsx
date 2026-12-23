@@ -24,6 +24,9 @@ vi.mock('../src/lib/live', async (importOriginal) => ({
 }))
 
 const { ThreadColumn } = await import('../src/components/chat/ThreadColumn')
+const { ChatLink, ChatLinksContext } = await import('../src/components/chat/ChatLink')
+const { FeatureHandbackCard, HandbackCard, WorkerFailedCard } = await import('../src/components/workers/WorkerParts')
+const { WorkersStartedCard } = await import('../src/components/workers/WorkersStartedCard')
 const { PrefetchFeatureProvider, REST_MS, usePrefetchProps, usePrefetchThreadProps } = await import('../src/lib/prefetch-feature')
 
 function log(...bodies: ThreadEventBody[]): ThreadEvent[] {
@@ -253,6 +256,44 @@ describe('a chat loaded before it is opened', () => {
     expect(api.inputs('thread.page')).toEqual([{ threadId: 'th1' }])
     view.rerender(page(true, <FeatureRow id="f1" />))
     expect(screen.getByText('Answer 0')).toBeTruthy()
+  })
+
+  const nothing = () => undefined
+  const links = {
+    projectId: 'p1',
+    features: [{ id: 'f1', slug: 'dark-mode' }],
+    openFeature: nothing,
+    openWorker: nothing,
+    useWorkerPlace: () => ({ featureId: 'f1', slug: 'dark-mode' }),
+  }
+  const link = (href: string) => (
+    <ChatLinksContext.Provider value={links}>
+      <ChatLink href={href}>Open its chat</ChatLink>
+    </ChatLinksContext.Provider>
+  )
+  const handedBack = { workerId: 'th1', workerLabel: 'Header', kind: 'with-you' as const, summary: 'Done.', commits: 1, files: [] }
+  it.each<[string, ReactNode]>([
+    [
+      'a row of the workers a turn started',
+      <WorkersStartedCard
+        rows={[{ workerId: 'th1', label: 'its chat', purpose: 'The header', kind: 'with-you', status: 'working' }]}
+        onOpenWorker={nothing}
+      />,
+    ],
+    ["a worker's handback", <HandbackCard handback={handedBack} onOpenWorker={nothing} />],
+    ["a failed worker's notice", <WorkerFailedCard workerId="th1" workerLabel="Header" reason="stopped" onOpenWorker={nothing} />],
+    ["a feature's handback", <FeatureHandbackCard featureId="f1" title="Dark mode" state="Ready" summary="Done." onOpenFeature={nothing} />],
+    ['a link to a worker', link('worker:th1')],
+    ['a link to a feature', link('feature:dark-mode')],
+  ])('loads from %s in another chat', async (_, from) => {
+    const api = server(log(...QUESTION, ...ANSWER), {
+      'feature.get': () => ({ sessions: [] }),
+      'thread.list': () => [{ id: 'th1', title: 'Lead', role: 'main', state: 'idle', createdAt: 1, updatedAt: 2, runtime: 'claude-code', need: null }],
+    })
+    render(page(false, from), { wrapper: api.Wrapper })
+    fireEvent.pointerEnter(screen.getByRole(/link/.test(_) ? 'link' : 'button', { name: 'Open its chat' }))
+    await rest()
+    expect(api.inputs('thread.page')).toEqual([{ threadId: 'th1' }])
   })
 })
 

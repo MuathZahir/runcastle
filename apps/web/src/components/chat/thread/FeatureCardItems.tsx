@@ -223,7 +223,7 @@ export function RuncastleDisplay({
   if ('reviewPackage' in display) return <ThreadReviewPackage ticketId={display.reviewPackage.workerId} {...(older ? { older: true } : {})} />
   if ('featureHandback' in display) {
     const h = display.featureHandback
-    return <FeatureHandbackCard title={find(h.featureId)?.title ?? h.title} state={h.state} summary={h.summary} onOpenFeature={() => open(h.featureId)} />
+    return <FeatureHandbackCard featureId={h.featureId} title={find(h.featureId)?.title ?? h.title} state={h.state} summary={h.summary} onOpenFeature={() => open(h.featureId)} />
   }
   // An answer to a pushed question is no message: the fold shows its own line instead.
   if ('question' in display) return null
