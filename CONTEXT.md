@@ -14,7 +14,7 @@ An opinionated programming system layered on coding-agent CLIs (Claude Code, Cod
 
 2. **Form factor: local web app.** A Bun server on the user's machine owns the agent threads, workers, and the project's records; the browser UI at localhost is the IDE surface, on a phone too. Tauri-wrappable later.
 
-3. **Agent conversations are runcastle's own.** Every conversation — the orchestrator, a feature's lead, a worker — is an ACP session the server owns, running the human's installed CLI through its official adapter, and runcastle renders it (ADR-0015). Processes are lazy: they start on a prompt and stop when idle. Terminals remain only for program output (dev servers, the design server, settings flows).
+3. **Agent conversations are runcastle's own.** Every conversation — the orchestrator, a feature's lead, a worker — is an ACP session the server owns, running the human's installed CLI through its official adapter, and runcastle renders it (ADR-0015). Processes are lazy: they start when the human begins typing in a chat, or on a prompt, and stop when idle (`the-agent-is-ready-when-you-send`, 2026-12-23). Terminals remain only for program output (dev servers, the design server, settings flows).
 
 4. **Context injection toolkit**, passed through the adapter's session options:
    - `--settings` → per-session hooks and guards without touching user config. The PreToolUse guards and the UserPromptSubmit status line remain; liveness and turn state come from ACP, not hooks.
