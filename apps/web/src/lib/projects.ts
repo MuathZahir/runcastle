@@ -178,7 +178,13 @@ export function overviewOf(features: readonly FeatureListItem[]): ProjectOvervie
     shipped: features.filter((f) => f.status === 'shipped').length,
     active: features.filter((f) => f.status === 'active'),
     chatsNeedYou: 0,
+    chatsWorking: false,
   }
+}
+
+/** Something works in the project: a feature, or one of its chats. The tile's spinner. */
+export function projectWorking(overview: ProjectOverview | undefined): boolean {
+  return !!overview && (overview.chatsWorking || overview.active.some((f) => f.working))
 }
 
 /**

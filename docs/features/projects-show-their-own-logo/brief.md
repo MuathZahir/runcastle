@@ -51,7 +51,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 7, 8, 12
+Check first: 7, 8
 
 ### 1. A simple one-colour icon, drawn from the logo
 **Decision:** Each project shows a small icon an agent draws from its logo, in the letters' colour on the letters' tile. A project with no logo keeps its letters. Never a generic icon.
@@ -105,15 +105,17 @@ Check first: 7, 8, 12
 **Why:** Follows from the human's choice of simple icons.
 
 ### 12. Projects already set up
-**Decision:** Open, asked. Recommended: the project's agent draws the icon the next time the human messages it in a project chat, without asking. The alternative is that the human asks for each one.
+**Decision:** Automatically. The project's agent draws the icon the next time the human messages it in a project chat, without asking.
+**Why:** The human's answer: "Automatically." The alternative was asking for each one.
+**Worth knowing:** If the agent does not get to it, it is asked again a day later at the soonest.
 
 ## Build notes
 
-**Drawing.** The setup page of the project skill (`preparation.md`) tells the agent to find the logo and draw one shape on a 24 by 24 square, readable at 20px, then save it with one new project-chat tool, which takes the SVG text and the file it was drawn from, or goes back to letters.
+**Drawing.** A page of the project skill (`references/icon.md`) says how to find the logo and draw one shape on a 24 by 24 square. The new project-chat tool `set_project_icon` saves it, or notes that there is no logo. The agent learns to do it from one note behind the human's message (the `UserPromptSubmit` hook), sent while the project has no icon record; this covers new projects too, so the setup page needs no step.
 
 **Checking.** The server parses the SVG, and refuses one that is broken, empty, too big, or holds script, links or outside files, telling the agent why. (Two hand-drawn samples went wrong this way: a repeated attribute left an empty tile.)
 
-**Showing.** `ProjectIcon` uses the icon only as a mask over the letters' colour, so it cannot run script. The designed pieces are `ProjectIcon`, `WorkingFace`, the strip and phone tile, `ProjectTile` and the settings row; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains one "something works here" flag, from the feature rule plus the project's chats. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
+**Showing.** `ProjectIcon` uses the icon only as a mask over the letters' colour, so it cannot run script. The designed pieces are `ProjectIcon`, `WorkingFace`, the strip and phone tile, `ProjectTile` and the settings row; the design pages are `apps/web/preview/project-logos.html` and `project-logo-setting.html`. The build feeds them real data and does not restyle them. `feature.overview` gains `chatsWorking`; the browser joins it with the features' own `working`, because it swaps those rows in one at a time. A project chat's turn now refetches the overview, so the spinner does not wait for the 30s poll. DESIGN.md's rule that a spinner only sits beside a word gains this one exception; here it carries the label "Working".
 
 **Tests.** The SVG check, the tool, the overview flag, and the tile's icon, letters and dot-before-spinner rules. The `many-projects` scenario gets a few icons and a working project.
 

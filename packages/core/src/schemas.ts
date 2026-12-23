@@ -477,6 +477,20 @@ export const ProjectName = z
   .min(1, 'a project needs a name')
   .max(PROJECT_NAME_MAX, `a project name can be at most ${PROJECT_NAME_MAX} characters`)
 
+/**
+ * A project's icon: one shape in one colour, drawn from its logo by the
+ * project's agent and painted in the colour the letters have.
+ */
+export const ProjectIcon = z.object({
+  /** The checked SVG text; null when the project has no logo to draw from. */
+  svg: z.string().nullable(),
+  /** The repo file it was drawn from, for the human to see in settings. */
+  drawnFrom: z.string().nullable(),
+  /** The human chose the letters; the icon is kept so they can go back to it. */
+  letters: z.boolean(),
+})
+export type ProjectIcon = z.infer<typeof ProjectIcon>
+
 export const Project = z.object({
   id: z.string(),
   name: z.string(),
@@ -486,6 +500,8 @@ export const Project = z.object({
    * resolved stored-else-detected at use (`git.resolveSessionBranch`).
    */
   sessionBranch: z.string().optional(),
+  /** Its icon; unset while no agent has looked for a logo. */
+  icon: ProjectIcon.optional(),
   devCommand: z.string().optional(),
   /**
    * The project's own model table (a-models-page-you-can-scan, decisions 6 and

@@ -5,6 +5,8 @@ import { setPendingThread } from '../lib/pending-worker'
 import { parsePath, pathFor } from '../lib/routes'
 import { backInApp, currentPath, onAppPopState, pushPath, replacePath } from '../lib/use-history-sync'
 import { portfolioEntries, portfolioTotals, type PortfolioEntry } from '../lib/portfolio'
+import { iconSrc } from '../lib/project-rail'
+import { projectWorking } from '../lib/projects'
 import { useProjectOverviews } from '../lib/use-notifications'
 import { useIsPhone } from '../lib/use-phone'
 import type { ProjectNavApi } from '../lib/use-project-nav'
@@ -41,6 +43,9 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   // read, so nothing here polls twice.
   const overviews = useProjectOverviews(projects)
   const entries = portfolioEntries(projects, overviews)
+  const faces = Object.fromEntries(
+    projects.map((p, i) => [p.id, { icon: iconSrc(p), working: projectWorking(overviews[i]) }]),
+  )
 
   // The page of every open project's waiting questions (one-queue-for-every-waiting-question),
   // at `/questions` in place of the cards: from its line over them, or G.
@@ -73,6 +78,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   ) : (
     <PortfolioContent
       entries={entries}
+      faces={faces}
       nav={nav}
       phone={phone}
       queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}

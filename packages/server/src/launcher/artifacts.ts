@@ -814,6 +814,7 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   'mcp__runcastle__set_design_state',
   // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
   'mcp__runcastle__name_epic',
+  'mcp__runcastle__set_project_icon',
   'mcp__runcastle__propose_routing',
   // Pushed questions: the agent asks and works on, so a prompt here would stop the very thing it is for.
   'mcp__runcastle__push_question',

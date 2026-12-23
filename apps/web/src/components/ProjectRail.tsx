@@ -75,6 +75,7 @@ export function ProjectRailProvider({
   nav,
   lists,
   chatsNeedYou,
+  working,
   children,
 }: {
   nav: ProjectNavApi
@@ -82,11 +83,13 @@ export function ProjectRailProvider({
   lists: readonly (FeatureListItem[] | undefined)[]
   /** `nav.projects`' epic chats waiting on the human unseen, in the same order. */
   chatsNeedYou: readonly (number | undefined)[]
+  /** Whether something works in each of `nav.projects`, in the same order. */
+  working: readonly boolean[]
   children: ReactNode
 }) {
   const projects = nav.projects
   const currentId = nav.currentProjectId
-  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou), [projects, lists, currentId, chatsNeedYou])
+  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou, working), [projects, lists, currentId, chatsNeedYou, working])
 
   const queryClient = useOptimisticCache()
   // The drop in flight's change, to put back if the server refuses it.
