@@ -76,3 +76,5 @@ Showing the held content at once and then catching up waits for the human's answ
 **Commands.** The server sends each `commands` event with an empty list; the fold keeps the event's index as `commandsAt`, and `thread.commands({ threadId, at })` answers the list.
 
 **Loading ahead.** `openAhead` fills the same held log an opening reads from (`['runcastle.thread.log', id]`). An opening waits for a read already on its way and does not start a second; one the click started counts as the opening's own, so what arrives during it follows as in any open chat. It draws from it with no read of its own only when the live stream was up throughout and said nothing about that thread (`liveMark`). A feature's row loads the feature, its thread list and then its lead's chat.
+
+**The part before.** A chat still opening no longer asks for its earlier part. Its empty column counted as scrolled to the top, so every reopening read one more page nobody had asked for.
