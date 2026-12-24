@@ -138,3 +138,19 @@ Involve me in: Everything
   6. The still: `ffmpeg -ss 20.35 -i <out.mp4> -frames:v 1 -c:v libwebp -quality 86 site/assets/video/runcastle-demo-poster.webp`, the moment when all six windows need you.
 - The voice and effects files are not in git.
 - The finished film, its still and its captions are in `site/assets/video/`, in place of October's.
+
+## Review summary
+
+- Shipped: 2026-12-24
+- 21 commits · 31 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- **The film's close camera cuts words off in the design and review scenes** (observation, medium) — open
+- **The notes for making the film again leave out steps** (defect, low) — fixed: cd365c12: the build notes now list every step (bun install, voice, effects, scenes, film, still), and the voice's tagged text is committed as voice.txt. The still's command was run and gives the committed picture; every spoken line in opening.json and film.json is in voice.txt.
+- **"Nothing shipped" stays unstruck while the screen already shows all three features merged** (observation, low) — open
+- **The design scene clicks one state, not the run of states in the storyboard** (observation, low) — open
+- **A filmed scene that is missing renders as an empty window, with no error** (observation, low) — open
+- **Shared recorder code changed; the six December clips were not re-rendered to confirm they look the same** (observation, low) — open
