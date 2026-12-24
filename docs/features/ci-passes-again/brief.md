@@ -31,3 +31,14 @@ Nothing.
 ## Ordering
 
 Waits on nothing. The drafts `fix-the-failing-review-tool-wording-test` and `fix-the-stale-start-review-test` describe this same failure and are covered once this merges.
+
+## Review summary
+
+- Shipped: 2026-12-24
+- 2 commits · 2 files
+
+### Review · gates review
+
+- Outcome: handed-back
+
+- No findings
