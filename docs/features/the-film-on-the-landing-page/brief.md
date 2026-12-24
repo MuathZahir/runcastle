@@ -37,7 +37,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 1, 2
+Check first: 5
 
 ### 1. The words on the band
 **Decision:** The still carries one light button in its middle: "Watch the film", with "2 min" beside it. No headline and no line of text.
@@ -54,9 +54,19 @@ Check first: 1, 2
 **Why:** It needs no player of our own, and works the same on a phone. Chosen over opening full screen; the controls have a full screen button.
 **Decided without you.**
 
+### 4. No flat band
+**Decision:** "I prefer if it's not a band like this. I feel like it ruins the isometric aesthetic.. What do you think? Maybe a button with a popup. Or if you have something more creative we can see that"
+**Why:** A flat, front-on picture fights a page drawn on one tilted grid. This replaces "band under the top, click to play" in the brief.
+Supersedes: 1, 2, 3
+
+### 5. The film as a block on the grid
+**Decision:** Under the top of the page, the film's still lies on the grid as a block, with a raised play key on it and "Watch the film, 2 min" printed on its front edge. A click lifts the block, turns it to face the visitor and plays the film in a pop-up with sound. Captions start off. Closing the pop-up, or the film ending, lays the block back down.
+**Why:** It keeps the film easy to see and speaks the page's own language. The alternative, on the design's Tweaks menu, is a plain "Watch the film" button beside "Read the docs" that opens the same pop-up. Which one ships is settled by the design's approval.
+**Decided without you.**
+
 ## Build notes
 
-- The design is the real page: the band's markup in `site/index.html`, with its own hand-written `site/film.css` and `site/film.js`. After approval, the picked tweaks go into those files and the Tweaks menu goes away.
+- The design is the real page: the band's markup in `site/index.html`, with its own hand-written `site/film.css` and `site/film.js`. After approval, the picked start goes into those files and the Tweaks menu goes away. The pop-up is the same for both starts.
 - `scripts/port-landing.mjs` rewrites the page's body, so it must learn to keep the block between the two "film band" comments and put it back after the hero. The two file links sit in the hand-written head, which it already keeps.
 - The film, still and captions are live today with October's content under the same names, cached for 4 hours. `scripts/stamp-site.mjs` learns to version links into `assets/video/` as well (by raw bytes, `poster` included), and its existing test covers them.
 - `.runcastle/design.json` must go back to the app's own command before anything is committed.
