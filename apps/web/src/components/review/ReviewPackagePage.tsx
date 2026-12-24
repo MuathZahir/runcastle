@@ -1,76 +1,20 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { PackageFinding, ReviewPackage } from '@runcastle/core'
-import { IconAlert, IconChevronRight, IconEye, IconX } from '../../icons'
+import type { ReviewPackage } from '@runcastle/core'
+import { IconChevronRight, IconEye, IconX } from '../../icons'
 import { Dialog, Disclosure, IconButton, cx } from '../../ui'
 import { firstStop, packageShots, packageStale, packageStops, type PackageStop } from '../../lib/feature-ui/review-package'
 import { useIsPhone } from '../../lib/use-phone'
 import { Markdown } from '../Markdown'
 import { Term } from '../Term'
-import { DriveThis, FindingsMark, PackageFrame, PackageVideoFrame, ScenarioWords, StaleLine } from './ReviewPackageCard'
+import { DriveThis, PackageFrame, PackageVideoFrame, ScenarioWords, StaleLine } from './ReviewPackageCard'
 import { ReviewCallRow } from './ReviewCallRow'
 import { FeatureSummaryBody, SummaryEyebrow } from '../summary/FeatureSummary'
-
-/** One finding, whole: what happened, where, and how to see it again. */
-function FindingBlock({ finding }: { finding: PackageFinding }) {
-  const defect = finding.kind === 'defect'
-  return (
-    <article className="flex min-w-0 flex-col gap-2">
-      <h4 className={cx('m-0 flex items-start gap-2 text-base font-medium', defect ? 'text-text' : 'text-text-secondary')}>
-        <IconAlert size={16} className={cx('mt-0.5 shrink-0', defect ? 'text-warning' : 'text-icon')} />
-        <span className="min-w-0">{finding.title}</span>
-      </h4>
-      <div className="flex min-w-0 flex-col gap-2 pl-6">
-        <p className="m-0 text-sm whitespace-pre-wrap text-text-secondary">{finding.detail}</p>
-        <dl className="m-0 grid min-w-0 grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-text-tertiary">Where</dt>
-          <dd className="m-0 min-w-0 break-words text-text-secondary">{finding.location}</dd>
-          {finding.reproStep && (
-            <>
-              <dt className="text-text-tertiary">To see it</dt>
-              <dd className="m-0 min-w-0 break-words whitespace-pre-wrap text-text-secondary">{finding.reproStep}</dd>
-            </>
-          )}
-          <dt className="text-text-tertiary">Cites</dt>
-          <dd className="m-0 min-w-0 break-words text-text-tertiary">{finding.citation}</dd>
-        </dl>
-      </div>
-    </article>
-  )
-}
-
-/** Every finding of the pass on one page, defects first. */
-function FindingsBody({ findings }: { findings: readonly PackageFinding[] }) {
-  const defects = findings.filter((f) => f.kind === 'defect')
-  const observations = findings.filter((f) => f.kind === 'observation')
-  return (
-    <div className="min-h-0 flex-1 overflow-auto">
-      <div className="mx-auto flex w-full max-w-[680px] min-w-0 flex-col gap-8 px-5 py-6">
-        {[
-          { title: 'Defects', list: defects },
-          { title: 'Observations', list: observations },
-        ].map(
-          ({ title, list }) =>
-            list.length > 0 && (
-              <section key={title} className="flex min-w-0 flex-col gap-5">
-                <h3 className="m-0 text-lg font-semibold text-text">{title}</h3>
-                {list.map((finding) => (
-                  <FindingBlock key={finding.id} finding={finding} />
-                ))}
-              </section>
-            ),
-        )}
-      </div>
-    </div>
-  )
-}
 
 /** What the stage shows for the stop in front. */
 function StageBody({ stop, walkthrough }: { stop: PackageStop; walkthrough: ReactNode }) {
   switch (stop.kind) {
     case 'video':
       return <div className="flex min-h-0 flex-1 flex-col bg-fill p-3">{walkthrough}</div>
-    case 'findings':
-      return <FindingsBody findings={stop.findings} />
     case 'shot':
       return (
         <div className="min-h-0 flex-1 bg-fill p-3">
@@ -90,16 +34,11 @@ function StageBody({ stop, walkthrough }: { stop: PackageStop; walkthrough: Reac
 function RowMark({ stop, poster }: { stop: PackageStop; poster?: string }) {
   if (stop.kind === 'shot') return <PackageFrame src={stop.shot.src} alt="" />
   if (stop.kind === 'video') return <PackageVideoFrame poster={poster} />
-  const tile = 'grid aspect-[16/10] w-full place-items-center bg-fill'
-  if (stop.kind === 'findings') {
-    const defect = stop.findings.some((f) => f.kind === 'defect')
-    return (
-      <span className={tile}>
-        <IconAlert size={14} className={defect ? 'text-warning' : 'text-icon'} />
-      </span>
-    )
-  }
-  return <span className={cx(tile, 'font-mono text-xs text-text-secondary')}>{stop.call.result.ok ? stop.call.result.status : '—'}</span>
+  return (
+    <span className="grid aspect-[16/10] w-full place-items-center bg-fill font-mono text-xs text-text-secondary">
+      {stop.call.result.ok ? stop.call.result.status : '—'}
+    </span>
+  )
 }
 
 /** One row of the package's list. */
@@ -140,18 +79,13 @@ function StopRow({ stop, poster, active, onPick }: { stop: PackageStop; poster?:
 }
 
 /**
- * The review's own line: what it found, then its verdict. Under a summary the
- * verdict stays out, since the summary already says what was built; the full
- * account below still has it.
+ * The review's name, then its verdict. Under a summary the verdict stays out,
+ * since the summary already says what was built.
  */
 function Words({ pack }: { pack: ReviewPackage }) {
   return (
     <div className="flex min-w-0 flex-col gap-1 px-1.5">
-      <p className="m-0 flex min-w-0 items-center gap-2 text-sm">
-        <span className="shrink-0 text-text-secondary">{pack.passKind === 'verification' ? 'Verification' : 'Review'}</span>
-        <span aria-hidden className="text-text-tertiary">·</span>
-        <FindingsMark pack={pack} />
-      </p>
+      <p className="m-0 text-sm text-text-secondary">{pack.passKind === 'verification' ? 'Verification' : 'Review'}</p>
       {!pack.summary && <p className="m-0 text-sm text-text">{pack.verdict}</p>}
       {pack.empty && <p className="m-0 text-sm text-text-tertiary">{pack.empty}</p>}
     </div>

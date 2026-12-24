@@ -3,7 +3,6 @@ import {
   decidedWithoutYou,
   handedGroups,
   noPicturesLine,
-  orderedFindings,
   packageGroups,
   type Feature,
   type ReviewFinding,
@@ -17,7 +16,6 @@ import { and, eq } from 'drizzle-orm'
 import { workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { commitsSince } from './git'
-import { listByFeature as listFindings } from './review-findings'
 import { readSaw } from './review-saw'
 import { latestReadyScenarios, scenarioName } from './scenarios'
 import { decisionsDocAt, latestReadySummary } from './feature-summary'
@@ -124,17 +122,28 @@ export function findReviewPass(ctx: AppCtx, id: string): ReviewPass | undefined 
   return ticket?.kind === 'review' ? ticketPass(ctx, ticket) : undefined
 }
 
+/** A count in an account's first line: "2 defects, 1 observation", "no new defects", "1 defect found, 0 fixed in-run". */
+const FINDING_COUNT = /^(?:no|\d+)(?: \w+){0,2} (?:defects?|observations?)\b/i
+
+/**
+ * The line without its finding counts. Reviews used to end it with them, and
+ * those accounts are still shown.
+ */
+function withoutCounts(line: string): string {
+  return line.split(' · ').filter((part, i) => i === 0 || !FINDING_COUNT.test(part)).join(' · ')
+}
+
 /** The first line of an account, and the rest: the page leads with one and folds the other. */
 function splitAccount(account: string | null | undefined): { verdict: string; account: string } {
   const text = (account ?? '').trim()
   const end = text.indexOf('\n')
   const first = end < 0 ? text : text.slice(0, end)
-  return { verdict: first.replace(/^\*\*(.*)\*\*$/, '$1').trim(), account: end < 0 ? '' : text.slice(end).trim() }
+  return { verdict: withoutCounts(first.replace(/^\*\*(.*)\*\*$/, '$1').trim()), account: end < 0 ? '' : text.slice(end).trim() }
 }
 
 /**
  * Everything one review pass left. An older pass with no log still has its
- * video and findings. The scenarios the feature's latest ready handed the
+ * video. The scenarios the feature's latest ready handed the
  * human lead its groups (ready-hands-you-what-to-test decision 11).
  */
 export async function reviewPackage(ctx: AppCtx, pass: ReviewPass, feature: Feature, repoPath: string): Promise<ReviewPackage> {
@@ -159,18 +168,6 @@ export async function reviewPackage(ctx: AppCtx, pass: ReviewPass, feature: Feat
     commitsSince: since ?? null,
     hasWalkthrough: existsSync(reviewWalkthroughPath(pass.id)),
     groups,
-    findings: orderedFindings(listFindings(ctx, pass.featureId).filter(pass.reported)).map(
-      ({ id, kind, severity, title, location, citation, detail, reproStep }) => ({
-        id,
-        kind,
-        severity,
-        title,
-        location,
-        citation,
-        detail,
-        reproStep,
-      }),
-    ),
     empty: pictures ? null : noPicturesLine(pass.reviewMode, pass.failed),
     decidedWithoutYou: decisions === null ? [] : decidedWithoutYou(decisions),
     ...(summary ? { summary } : {}),

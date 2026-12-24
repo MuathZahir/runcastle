@@ -112,7 +112,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'review-package',
     term: 'Review package',
     group: 'building',
-    definition: 'What the review hands you: screenshots, a recorded walkthrough, the checks it ran and what it found.',
+    definition: 'What the review hands you: screenshots, a recorded walkthrough, the checks it ran and its written account.',
   },
   {
     id: 'test-drive',

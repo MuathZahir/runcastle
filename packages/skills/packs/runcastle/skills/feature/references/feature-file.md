@@ -55,23 +55,24 @@ One review per feature. Pass `mode`:
 
 - `drive` when the change reaches something a user of the project meets: a
   screen, a command's output or options, an API's responses, a library's public
-  functions. The reviewer uses it as that user would: opens the screen, runs
-  the command, calls the API.
+  functions. The reviewer uses it as that user would.
 - `gates` (reads the diff) for everything else: refactors, tests, docs, build
   setup.
 
-Accept or send back from its findings and a skim of the diff's shape, never a
-line-by-line review of your own. Start a
-second review (`verify`) only after a large fix set: more than a handful of
-findings, or fixes that reached code the feature had not touched. After a small
-one, green checks and your skim are enough.
+Accept or send back from its findings and a skim of the diff's shape, never
+line by line. Start a second review (`verify`) only after a large fix set: more
+than a handful of findings, or fixes that reached code the feature had not
+touched. After a small one, green checks and your skim are enough.
+
+The human sees no findings list: say in your reply what mattered and name each
+real defect left unfixed there and in `leftUndone`.
 
 ## Scenarios
 
 A scenario is a project command under `.runcastle/scenarios/` that seeds a
-state and prints `ENTRY_URL=<where>`, so a drive starts where the feature is
-instead of redoing signup. `get_feature_context`'s `scenarios.setUp` says
-whether the project has them (a runner recorded, the folder on the base branch).
+state and prints `ENTRY_URL=<where>`, so a drive starts at the feature.
+`get_feature_context`'s `scenarios.setUp` says whether the project has them (a
+runner recorded, the folder on the base branch).
 
 - **Hand the human scenarios by default:** a bug fix gets one landing where it
   used to fail, a visible change one on the changed screen, each state worth
@@ -81,8 +82,8 @@ whether the project has them (a runner recorded, the folder on the base branch).
   trivial ones.
 - **Reuse first.** An existing scenario that reaches the state, with a new line
   on what to check, costs nothing; write a new one only when none reaches it.
-- **A state you cannot seed** (the human's own account): say so and how to
-  reach it by hand.
+- **A state you cannot seed** (the human's own account): say how to reach it
+  by hand.
 - **When `setUp` is true**, the work that builds such a state ships its scenario,
   named after where it lands (`checkout/expired-coupon-at-payment.ts`), on the
   `_fixtures` ladder (`./scenario-setup.md`). An API change also ships a
@@ -100,9 +101,9 @@ whether the project has them (a runner recorded, the folder on the base branch).
   Never edit the drive setup yourself.
 - **At ready**, pass them as `declare_ready`'s `scenarios`, most important
   first (Test drive opens it), each with `check`: one short line on what to
-  look at. Several things to check in one state go in that line, or become
-  separate scenarios. When the human asks for another, write it, prove it and
-  declare ready again with the longer list. At "Nothing" nobody drives: pass none.
+  look at. Several things in one state share that line or become scenarios.
+  When the human asks for another, write it, prove it and declare ready again
+  with the longer list. At "Nothing" nobody drives: pass none.
 - Drive data copies live in `scenarios.dataDir`, outside git, read through
   `RUNCASTLE_SCENARIO_DATA`; copy only from this feature's own drives.
 - A feature's scenarios leave with it, except the setup and base signed-in

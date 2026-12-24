@@ -209,8 +209,7 @@ describe('a drive review', () => {
     expect(leadPackages()).toEqual([expect.objectContaining({ display: { reviewPackage: { workerId: w.id, label: 'Review' } } })])
     expect(leadPackages()[0]?.text).toContain(`The theme does not persist (${finding!.id})`)
     const pack = await reviewPackage(ctx, workerPass(w), feature, repo)
-    expect(pack).toMatchObject({ ticketId: w.id, seq: null, verdict: 'Drive review: the theme picker works but forgets · 1 defect' })
-    expect(pack.findings.map((f) => f.id)).toEqual([finding!.id])
+    expect(pack).toMatchObject({ ticketId: w.id, seq: null, verdict: 'Drive review: the theme picker works but forgets' })
     // It keeps the commit it drove, so its pictures can say when the branch moved on.
     expect(w.reviewedCommit).toBe(execFileSync('git', ['rev-parse', 'feature/work'], { cwd: repo, encoding: 'utf8' }).trim())
     expect(pack.commitsSince).toBe(0)

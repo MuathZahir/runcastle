@@ -143,7 +143,6 @@ export const PACKAGE: ReviewPackage = {
       calls: [],
     },
   ],
-  findings: [],
   empty: null,
 }
 
