@@ -121,6 +121,10 @@ Involve me in: Everything
 **Decision:** The storyboard in `prototypes/rest-2.png`, 0:24 to about 1:56, with these changes: "Yes this is good. For the involvement level, the user doesn't HAVE to set it. The agent sets them in a way that makes sense (depending on the difficulty of the task), so make the levels different for each task and the user changes only one to nothing. For the async grilling, you can make the voiceover say something like "No more doomscrolling between every question". You also said "To see a full team, you'd normally..". I think it would be good to add at the end "Or seed the database" because many people would say "No one actually signs up 4 accounts to test this, we would just seed the database". Remove the "And it isn't even lunch" end it with a less cringey line."
 **Why:** Each scene opens on an everyday annoyance that is struck out by what runcastle does, and the four things that make runcastle different get about twice the time. The longer film is fine because it plays only when clicked. The last line of the merge now answers the opening's "and nothing shipped". Where this differs from the picture, this wins.
 
+### 16. The finished film
+**Decision:** "Yes, this is the film." The 2 minute 7 second film with the new middle is the one for runcastle.dev.
+**Why:** Seen whole, with its voice. It replaces the 60 to 75 seconds first asked for: the extra time goes to what makes runcastle different.
+
 ## Build notes
 - The opening is drawn (`scripts/social-studio/remotion/Opening.tsx`), and so are the chores and the wall of small annoyances (`remotion/Drawn.tsx`). The eight scenes between and after them are the real app, filmed on made-up data from `apps/web/preview/clip-launch.html`. `remotion/Launch.tsx` joins them.
 - The camera moves of a filmed scene are in its `track.json`, so a closer look can be tried without filming again. Put the same numbers in `launch/film.mjs`.
