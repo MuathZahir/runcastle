@@ -105,6 +105,10 @@ Involve me in: Everything
 **Decision:** "I upgraded": the ElevenLabs account went onto a paid plan on 2026-12-24.
 **Why:** ElevenLabs gives commercial rights only to audio made during a paid subscription. The first draft of the opening's voice was made before the upgrade, so it must not ship: generate the final voice again.
 
+### 12. The opening's story
+**Decision:** "Yes pretty good. WE can polish the actual UI. But the story is good." The opening's story, shots and length stand. The look of the windows in it still needs a polish pass.
+**Why:** Seen moving with a draft voice, 24 seconds.
+
 ## Build notes
 - The opening is drawn in `scripts/social-studio/remotion/Opening.tsx`. Picture and sound both read their times from `launch/opening.json`.
 - `launch/effects.mjs` makes the sound effects, `launch/render.mjs` renders the silent picture, `launch/mix.mjs` adds voice, effects and tone at -14 LUFS.
