@@ -129,6 +129,12 @@ Involve me in: Everything
 - The opening is drawn (`scripts/social-studio/remotion/Opening.tsx`), and so are the chores and the wall of small annoyances (`remotion/Drawn.tsx`). The eight scenes between and after them are the real app, filmed on made-up data from `apps/web/preview/clip-launch.html`. `remotion/Launch.tsx` joins them.
 - The camera moves of a filmed scene are in its `track.json`, so a closer look can be tried without filming again. Put the same numbers in `launch/film.mjs`.
 - All times live in `scripts/social-studio/launch/opening.json` and `film.json`. `launch/timeline.mjs` turns them into one clock that the picture, the sound and the captions all read.
-- To make it again, from `scripts/social-studio/`: start the web dev server (`cd apps/web && bunx vite --port 4613 --strictPort`), then `node launch/film.mjs <scenes>`, `node launch/render.mjs <scenes> <silent.mp4>`, and `node launch/mix.mjs <voice.mp3> <effects> <scenes> <silent.mp4> <out.mp4>`, which also writes the captions. Use node, not bun.
-- The voice and effects files are not in git: they come from ElevenLabs. A new voice take needs its pauses found again and the `from` and `to` times reset.
+- To make it again, run these from the repo's root, with node, not bun. `<audio>` and `<scenes>` are folders outside git.
+  1. `cd scripts/social-studio && bun install`, once: the recorder has its own packages.
+  2. The voice: send the whole of `voice.txt` (beside this file) in one request to ElevenLabs text to speech, model `eleven_v4`, voice `alFofuDn3cOwyoz1i44T`. Then find the pauses in the new take and set the `from` and `to` times in `opening.json` and `film.json`.
+  3. The sound effects: `node scripts/social-studio/launch/effects.mjs <audio>`. Both this and the voice need `ELEVENLABS_API_KEY` and spend credits.
+  4. The scenes: `cd apps/web && bunx vite --port 4613 --strictPort` in one terminal, then `node scripts/social-studio/launch/film.mjs <scenes>`.
+  5. The film: `node scripts/social-studio/launch/render.mjs <scenes> <silent.mp4>`, then `node scripts/social-studio/launch/mix.mjs <voice.mp3> <audio> <scenes> <silent.mp4> <out.mp4>`, which also writes the captions.
+  6. The still: `ffmpeg -ss 20.35 -i <out.mp4> -frames:v 1 -c:v libwebp -quality 86 site/assets/video/runcastle-demo-poster.webp`, the moment when all six windows need you.
+- The voice and effects files are not in git.
 - The finished film, its still and its captions are in `site/assets/video/`, in place of October's.
