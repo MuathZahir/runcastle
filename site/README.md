@@ -7,6 +7,7 @@ assets, no runtime dependencies.
 index.html          the landing page                      GENERATED, see below
 landing.css         its styles, fonts included            GENERATED
 landing.js          its motion: one clock, eight scenes   GENERATED
+404.html            the page for unknown addresses; it makes Pages answer them with status 404
 styles.css          tokens and chrome for docs/ and compare/
 content.css         the reading surface for docs/ and compare/, on top of styles.css
 docs.css            docs-only additions: the stage row and where the app pictures sit
@@ -75,8 +76,17 @@ Nothing to compile for a preview: any static server shows the page.
 cd site && npx --yes serve -l 4599   # then open http://localhost:4599
 ```
 
-The docs and comparison pages link their assets from the root (`/styles.css`), so
-serve the `site` directory itself rather than opening the files from disk.
+Every page links its files from the root (`/styles.css`), so serve the `site`
+directory itself rather than opening the files from disk. To check status codes and
+redirects as Cloudflare Pages answers them, use `npx wrangler@4 pages dev site`
+from the repository root.
+
+## Unknown addresses return a 404
+
+Keep `404.html`. Without it, Pages answers every unknown address with the landing
+page and status 200. Links in every page must start from the root (`/docs/`, not
+`docs/`): on a made-up address a relative link makes another made-up address, and
+crawlers follow those without end. `scripts/site-links.test.ts` fails on either.
 
 ## CSS and JS links carry a version
 
