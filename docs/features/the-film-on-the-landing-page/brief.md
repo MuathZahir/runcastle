@@ -37,7 +37,7 @@ Involve me in: Designs and result
 
 ## Decisions
 
-Check first: 6
+Check first: 8
 
 ### 1. The words on the band
 **Decision:** The still carries one light button in its middle: "Watch the film", with "2 min" beside it. No headline and no line of text.
@@ -70,12 +70,22 @@ Supersedes: 1, 2, 3
 **Decided without you.**
 Supersedes: 5
 
+### 7. Its own section again
+**Decision:** "Bring it back is its own section. This looks awkward"
+**Why:** Said of the small block under the install command. The film is again the full-size block on the grid with its own section, as described in "The film as a block on the grid". The top of the page goes back to exactly what it was.
+Supersedes: 6
+
+### 8. Where the section sits
+**Decision:** Straight under the top of the page, where it was. The other place, on the design's Tweaks menu, is after the last feature section, just before the install section.
+**Why:** Under the top nearly every visitor meets it. Before install, nothing stands between the headline and the first step, which answers the earlier "it interrupts the flow", but fewer visitors scroll that far.
+**Decided without you.**
+
 ## Build notes
 
-- The design is the real page: the film link in the top part of `site/index.html` and the pop-up player after it, with its own hand-written `site/film.css` and `site/film.js`. After approval, the picked start goes into those files and the Tweaks menu goes away. The pop-up is the same for both starts.
-- `scripts/port-landing.mjs` rewrites the page's body, so it must learn to keep the two commented blocks ("film link", beside the docs link, and "film player", after the hero) and put them back. The two file links sit in the hand-written head, which it already keeps.
+- The design is the real page: one film section with its pop-up player in `site/index.html`, with its own hand-written `site/film.css` and `site/film.js`. After approval, the picked place goes into the page and the Tweaks menu goes away.
+- `scripts/port-landing.mjs` rewrites the page's body, so it must learn to keep the block between the two "film band" comments and put it back in its place. The two file links sit in the hand-written head, which it already keeps.
 - The film, still and captions are live today with October's content under the same names, cached for 4 hours. `scripts/stamp-site.mjs` learns to version links into `assets/video/` as well (by raw bytes, `poster` included), and its existing test covers them.
 - `.runcastle/design.json` must go back to the app's own command before anything is committed.
 - `site/README.md`: list the two new files, say which page links to the film, and correct "loads only `landing.css`".
-- Checks: the stamp test, a port run on a small made-up canvas proving both blocks survive, and the film driven in a browser. No scenario: the state is on the page's first view, served by any static server.
+- Checks: the stamp test, a port run on a small made-up canvas proving the block survives, and the film driven in a browser. No scenario: the state is on the page's first view, served by any static server.
 - Left out: deploying, and testing seeking on `runcastle.dev`, which is only possible after a deploy.
