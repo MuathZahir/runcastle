@@ -113,8 +113,9 @@ npm before a site deploy that changes what they call. See `docs/RELEASE.md`.
 
 ### The film and `Range` requests
 
-`assets/video/` still holds the launch film, though no page links to it now. If it
-comes back, test it on `runcastle.dev`, not `*.pages.dev`: Pages answers every
+`assets/video/` holds the launch film, its still and its captions. How to make it
+again is in `docs/features/a-new-launch-film/brief.md`. No page links to it yet. When
+one does, test it on `runcastle.dev`, not `*.pages.dev`: Pages answers every
 `Range` request with `200` and the whole file, so the film cannot seek there.
 Only the proxied apex returns `206`.
 

@@ -67,8 +67,11 @@ function cachedChrome() {
   return undefined
 }
 
-/** Step 1: film the app into `work/frames`, and write what happened to `work/track.json`. */
-export async function film({ clip, format, work }) {
+/**
+ * Step 1: film the app into `work/frames`, and write what happened to `work/track.json`.
+ * `every` rehearses: only one frame in that many is photographed, to look a script over quickly.
+ */
+export async function film({ clip, format, work, every = 1 }) {
   // A clip may film a format in a window of its own (`viewport`): the tall cut of
   // a screen the phone never shows is the desktop layout in a narrow window.
   const f = { ...FORMATS[format], ...(clip.viewport?.(format) ?? {}) }
@@ -124,11 +127,17 @@ export async function film({ clip, format, work }) {
     })
     if (cur.shown && !touch) await page.mouse.move(cur.x, cur.y)
     await page.clock.runFor(DT)
-    for (const fr of page.frames()) await fr.evaluate(stepAnimations, DT)
-    // The clip's scale is what makes the frame full size: without it this Chrome returns one pixel per CSS pixel,
-    // whatever the device scale factor, and every zoomed-in shot comes out soft.
-    const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, width: f.w, height: f.h, scale: f.dsf } })
-    writeFileSync(join(work, 'frames', String(frames).padStart(5, '0') + '.png'), Buffer.from(shot.data, 'base64'))
+    // A frame the app takes away in this very moment (a design's, as it is swapped) has nothing left to step.
+    for (const fr of page.frames())
+      await fr.evaluate(stepAnimations, DT).catch((e) => {
+        if (!/detached|destroyed/.test(String(e))) throw e
+      })
+    if (frames % every === 0) {
+      // The clip's scale is what makes the frame full size: without it this Chrome returns one pixel per CSS pixel,
+      // whatever the device scale factor, and every zoomed-in shot comes out soft.
+      const shot = await cdp.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, clip: { x: 0, y: 0, width: f.w, height: f.h, scale: f.dsf } })
+      writeFileSync(join(work, 'frames', String(frames).padStart(5, '0') + '.png'), Buffer.from(shot.data, 'base64'))
+    }
     const r = (n) => Math.round(n * 10) / 10
     track.cursor.push([r(cur.x), r(cur.y), cur.shown ? r(cur.scale * 100) / 100 : 0, r(cur.press * 100) / 100])
     frames++
