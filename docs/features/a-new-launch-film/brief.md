@@ -87,3 +87,7 @@ Involve me in: Everything
 ### 7. What the opening must do
 **Decision:** The human's words: "I don't think this is enough. I feel like this is the most important part. It's the part we get the user interested by being relatable and giving them the feeling that what they're doing is inefficient. For example, showing multiple claude threads open on different projects, trying to find which one was doing what, the done issue, etc.. I want you to really focus on this part (don't make it too long, just ensure it's perfect)."
 **Why:** Replaces the proposal to show only the "Done!" loop. The exact shots are still open; the storyboard is `prototypes/opening.png`.
+
+### 8. Music
+**Decision:** Quiet tone, no music. A low, steady tone sits under the voice and sound effects, as in the October mix.
+**Why:** It fills the silences without turning the film into an ad, and needs no licence. Chosen over a music track and over voice and effects alone.
