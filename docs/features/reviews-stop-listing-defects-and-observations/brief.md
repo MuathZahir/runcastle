@@ -48,3 +48,14 @@ The review package the web app reads no longer carries findings, so nothing on s
 Reviewers no longer put counts in their account's first line. Accounts already saved have theirs left out when the package is built, with the formats taken from real ones.
 
 The lead's instructions and the ready call's own description say to name any real defect left unfixed in the reply and in "left undone". The merge-time review summary and the pull request text are unchanged.
+
+## Review summary
+
+- Shipped: 2026-12-24
+- 3 commits · 22 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **A few older saved reviews still show a count in their first line** (defect, low) — accepted, not fixed: Only a few old saved reviews with no summary, where the count is part of a sentence; cutting it risks garbling the line, and new reviews no longer write counts. Named in the summary's left undone.
