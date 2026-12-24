@@ -89,3 +89,15 @@ Supersedes: 6
 - `site/README.md`: list the two new files, say which page links to the film, and correct "loads only `landing.css`".
 - Checks: the stamp test, a port run on a small made-up canvas proving the block survives, and the film driven in a browser. No scenario: the state is on the page's first view, served by any static server.
 - Left out: deploying, and testing seeking on `runcastle.dev`, which is only possible after a deploy.
+
+## Review summary
+
+- Shipped: 2026-12-24
+- 10 commits · 10 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The page scrolls behind the open film player, so closing it can drop you elsewhere on the page** (defect, low) — fixed: Fixed in 2d2e5aff: the page does not scroll while the player is open. Checked in Chrome: wheel over the open player leaves the position at 682, and scrolling works again after closing.
+- **No scenario reaches the landing page; it was driven from a separate static server** (observation, low) — open
