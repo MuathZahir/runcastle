@@ -95,3 +95,8 @@ Involve me in: Everything
 ### 9. The voice key
 **Decision:** "Yes, use that key": the ElevenLabs key saved for the First It Breaks video studio, in `~/.first-it-breaks.env`. Load it only while generating audio; never print, copy or commit it.
 **Why:** It shares credits with the First It Breaks videos. Chosen over a separate key for runcastle.
+
+### 10. The opening, shot by shot
+**Decision:** "Yes, build this opening first and show me it moving." The approved shots are `prototypes/opening.png`: one working day in about 20 seconds. One agent, then six windows all called "agent"; a ping and the wrong window; the right one, waiting 3h 12m for a yes; a "Done!" that is broken; "You're right! Fixed now." twice; every window wanting you at once. Then everything cuts out for the card "You're not building. You're babysitting."
+**Why:** It is the part that wins or loses the visitor, so it is approved moving before the rest is scripted or filmed. If it feels long, the wrong-window moment goes first.
+**Voice:** "You start one agent, then another, then four more. One of them needs you, but which one? It's been waiting since lunch. Another says it's done, so you look, and it isn't. You tell it, it says you're right, and it still isn't. You've been busy all day, and nothing shipped."
