@@ -79,3 +79,11 @@ Involve me in: Everything
 ### 5. The idea the film follows
 **Decision:** Team plans in pagekiln, the made-up writing app from the December clips: "Add team plans: invite people, and pay per seat." It becomes three features (invites, a Seats page, billing per seat). One detail runs through every step: what happens when every seat is taken. The answer, "Let them buy more", shows up in the design, in the agent's own test and in the test drive.
 **Why:** Each step visibly follows from the last, and it reuses screens already filmed. Chosen over paying in installments in Ledgerline, the app drawn on the landing page.
+
+### 6. Words on screen
+**Decision:** Short step names. Two or three words per step, in the place the clips use for their sentences. The voice tells the story in its own words, and captions are a separate file the visitor can switch on.
+**Why:** Full sentences would compete with the voice. Chosen over the clips' full sentences and over no words at all.
+
+### 7. What the opening must do
+**Decision:** The human's words: "I don't think this is enough. I feel like this is the most important part. It's the part we get the user interested by being relatable and giving them the feeling that what they're doing is inefficient. For example, showing multiple claude threads open on different projects, trying to find which one was doing what, the done issue, etc.. I want you to really focus on this part (don't make it too long, just ensure it's perfect)."
+**Why:** Replaces the proposal to show only the "Done!" loop. The exact shots are still open; the storyboard is `prototypes/opening.png`.
