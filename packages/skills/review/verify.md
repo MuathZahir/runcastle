@@ -26,6 +26,6 @@ Run these yourself, once each, in full{{PRIOR_CHECKS_UNLESS}}, on `{{FEATURE_BRA
 
 ## Report and hand back
 
-A fix that does not hold is a `defect` through `report_finding`: the finding's title, what still happens, and its repro step. A fix that holds needs no finding. When done, call `hand_back` with your account and end your turn: its first line stands alone and says which fixes held (e.g. `Verify review: 3 of 4 fixes hold · 1 defect`), then a few plain sentences on each fix. If you could not verify at all, hand back with one line saying `Review could not run:` and why.
+A fix that does not hold is a `defect` through `report_finding`: the finding's title, what still happens, and its repro step. A fix that holds needs no finding. When done, call `hand_back` with your account and end your turn: its first line stands alone and says which fixes held (e.g. `Verify review: 3 of 4 fixes hold`, with no count of defects), then a few plain sentences on each fix. If you could not verify at all, hand back with one line saying `Review could not run:` and why.
 
 Never edit the repository, never report a finding you did not observe, and never a defect without its repro step.

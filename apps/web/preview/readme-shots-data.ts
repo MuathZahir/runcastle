@@ -105,7 +105,7 @@ export const TAGS_PACKAGE: ReviewPackage = {
   seq: null,
   round: null,
   passKind: 'review',
-  verdict: 'Verified on a test drive: tags add, suggest and filter as the brief asks. Checks 2 of 2 passed. No defects found.',
+  verdict: 'Verified on a test drive: tags add, suggest and filter as the brief asks. Checks 2 of 2 passed.',
   account:
     'Tagging an entry works from the entry itself, and typing a tag suggests the ones already in use. The feed filters by one tag or several, and the filter survives a reload. Both checks (unit tests, typecheck) passed on this build.',
   commitsSince: 0,
@@ -146,7 +146,6 @@ export const TAGS_PACKAGE: ReviewPackage = {
       calls: [],
     },
   ],
-  findings: [],
   empty: null,
 }
 

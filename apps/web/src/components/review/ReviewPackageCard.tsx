@@ -2,7 +2,7 @@ import type { PackageGroup, ReviewPackage } from '@runcastle/core'
 import { IconAlert, IconChevronRight, IconEye, IconPlay } from '../../icons'
 import { Button, Tooltip, cx } from '../../ui'
 import { WELL } from '../chat/thread/surfaces'
-import { findingsWords, packageScenarios, packageShots, packageStale } from '../../lib/feature-ui/review-package'
+import { packageScenarios, packageShots, packageStale } from '../../lib/feature-ui/review-package'
 import { useIsPhone } from '../../lib/use-phone'
 
 /** A picture filling its tile; every thumbnail in a package is this. */
@@ -66,15 +66,8 @@ export function DriveThis({ name, onDrive }: { name: string | null; onDrive: () 
   )
 }
 
-/** The review's findings in a few words, a defect in the warning's colour: the one fact the strip leads with. */
-export function FindingsMark({ pack }: { pack: ReviewPackage }) {
-  const defects = pack.findings.some((f) => f.kind === 'defect')
-  if (!pack.findings.length) return <span className="text-text-tertiary">No findings</span>
-  return <span className={defects ? 'text-warning-text' : 'text-text-secondary'}>{findingsWords(pack.findings)}</span>
-}
-
 /**
- * A review package's strip: one line with what it found and the way in, one
+ * A review package's strip: one line naming it with the way in, one
  * row of pictures, and the scenarios to drive as small buttons, each with the
  * lead's line on what to check as its tooltip. The pictures and "Open" open
  * the package's page, where the rest is.
@@ -102,11 +95,7 @@ export function ReviewStrip({
     <div className="flex min-w-0 flex-col gap-2.5 p-3.5">
       <div className="flex min-w-0 items-center gap-2 text-sm">
         <IconEye size={14} className="shrink-0 text-icon" />
-        <span className="shrink-0 text-text-secondary">{pack.passKind === 'verification' ? 'Verification' : 'Review'}</span>
-        <span aria-hidden className="text-text-tertiary">·</span>
-        <span className="min-w-0 flex-1 truncate">
-          <FindingsMark pack={pack} />
-        </span>
+        <span className="min-w-0 flex-1 truncate text-text-secondary">{pack.passKind === 'verification' ? 'Verification' : 'Review'}</span>
         <Button size={phone ? 'touch' : 'sm'} variant="ghost" className={phone ? undefined : '-my-1 -mr-1.5'} aria-label="Open the review package" onClick={onOpen}>
           Open
           <IconChevronRight size={12} className="-mr-0.5 shrink-0" />

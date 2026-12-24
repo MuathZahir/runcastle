@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { foldThread, maskedCall, noPicturesLine, orderedFindings, packageGroups, reviewShotUrl, type SawEntry, type ThreadEvent } from '../src'
+import { foldThread, maskedCall, noPicturesLine, packageGroups, reviewShotUrl, type SawEntry, type ThreadEvent } from '../src'
 
 const landed = (file: string, name: string): SawEntry => ({ kind: 'scenario', at: 1, file, name, ok: true, entryUrl: '/x' })
 const shot = (image: string, scenario?: string): SawEntry => ({ kind: 'shot', at: 2, caption: image, image, ...(scenario ? { scenario } : {}) })
@@ -55,15 +55,6 @@ describe('maskedCall', () => {
 })
 
 describe('what the page reads', () => {
-  it('puts defects first, worst first', () => {
-    const ordered = orderedFindings([
-      { kind: 'observation', severity: 'high' },
-      { kind: 'defect', severity: 'low' },
-      { kind: 'defect', severity: 'high' },
-    ] as const)
-    expect(ordered.map((f) => `${f.kind} ${f.severity}`)).toEqual(['defect high', 'defect low', 'observation high'])
-  })
-
   it('says why a pass has no pictures', () => {
     expect(noPicturesLine('gates', false)).toContain('read the code')
     expect(noPicturesLine('drive', false)).toBe('The review took no screenshots.')

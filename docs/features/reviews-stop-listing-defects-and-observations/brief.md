@@ -34,3 +34,17 @@ Their words (2026-12-24), with a screenshot of a Finished card reading "Review Â
 ## Ordering
 
 Nothing must merge before it, and nothing waits on it.
+
+## Decisions
+
+### 1. Reviews show no defects or observations
+**Decision:** The review card and its page show no defect or observation counts and no findings list, before or after fixes.
+**Why:** A fixed finding looked like work left over. The human chose removing them completely over marking them fixed; the chat and the summary say what matters.
+
+## Build notes
+
+The review package the web app reads no longer carries findings, so nothing on screen can list them. The stored findings, `report_finding`, `resolve_finding` and the open-defect check before a self-merge are untouched.
+
+Reviewers no longer put counts in their account's first line. Accounts already saved have theirs left out when the package is built, with the formats taken from real ones.
+
+The lead's instructions and the ready call's own description say to name any real defect left unfixed in the reply and in "left undone". The merge-time review summary and the pull request text are unchanged.

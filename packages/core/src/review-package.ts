@@ -1,4 +1,4 @@
-import type { DriveCallResult, FilledHttpRequest, ReviewFinding, ScenarioFailure } from './schemas'
+import type { DriveCallResult, FilledHttpRequest, ScenarioFailure } from './schemas'
 import type { FeatureSummary } from './feature-summary'
 import { reviewShotUrl } from './routes'
 
@@ -58,11 +58,11 @@ export interface PackageGroup {
   calls: PackageCall[]
 }
 
-export type PackageFinding = Pick<ReviewFinding, 'id' | 'kind' | 'severity' | 'title' | 'location' | 'citation' | 'detail'> & {
-  reproStep: string
-}
-
-/** Everything one review pass left, as the card and the page read it. */
+/**
+ * What one review pass left, as the card and the page read it. Its findings are
+ * not here: they carry no word on what was fixed since, so the lead says what
+ * matters in the chat and the summary.
+ */
 export interface ReviewPackage {
   /** The pass's id, which its pictures and walkthrough are kept under: a Review worker's, or an older review ticket's. */
   ticketId: string
@@ -72,7 +72,7 @@ export interface ReviewPackage {
   /** The round the pass ran in, when the ticket was part of one. */
   round: number | null
   passKind: 'review' | 'verification'
-  /** The first line of the review's own account. */
+  /** The first line of the review's own account, without its finding counts. */
   verdict: string
   /** The rest of it. */
   account: string
@@ -80,7 +80,6 @@ export interface ReviewPackage {
   commitsSince: number | null
   hasWalkthrough: boolean
   groups: PackageGroup[]
-  findings: PackageFinding[]
   /** Why the pass has no pictures, when it has none. */
   empty: string | null
   /**
@@ -181,12 +180,6 @@ export function handedGroups(
   const others = groups.find((g) => !g.file)
   const before = first.length + rest.length
   return [...first, ...rest, ...(others ? [before > 0 && others.name === null ? { ...others, name: 'Other checks' } : others] : [])]
-}
-
-/** Defects first, then by severity: the order they are read in. */
-export function orderedFindings<T extends Pick<ReviewFinding, 'kind' | 'severity'>>(findings: readonly T[]): T[] {
-  const rank = { high: 0, medium: 1, low: 2 } as const
-  return [...findings].sort((a, b) => Number(a.kind === 'observation') - Number(b.kind === 'observation') || rank[a.severity] - rank[b.severity])
 }
 
 /** The line that says why a pass has no pictures. */

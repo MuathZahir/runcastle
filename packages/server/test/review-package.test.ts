@@ -79,6 +79,16 @@ describe('review package', () => {
       expect(pack.hasWalkthrough).toBe(false)
     })
 
+    it.each([
+      ['Drive review: it saves · 2 defects, 1 observation', 'Drive review: it saves'],
+      ['It saves · 1 defect found, 0 fixed in-run · Drive mode', 'It saves · Drive mode'],
+      ['Verify review: 1 of 1 fixes hold · no new defects', 'Verify review: 1 of 1 fixes hold'],
+      ['Verify review: 2 of 2 fixes hold · 1 test failure outside the branch', 'Verify review: 2 of 2 fixes hold · 1 test failure outside the branch'],
+    ])('leaves the finding counts out of "%s"', async (digest, verdict) => {
+      const pack = await reviewPackage(ctx, ticketPass(ctx, { ...pass, digest, status: 'done' }), feature, project.repoPath)
+      expect(pack.verdict).toBe(verdict)
+    })
+
     it('holds the pictures, and no empty line, once there are some', async () => {
       startSaw(pass.id)
       keep(pass.id, 'shot-1.png', 'The dialog')

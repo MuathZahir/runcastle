@@ -235,7 +235,6 @@ describe('the review package’s “Decided without you”', () => {
     commitsSince: 0,
     hasWalkthrough: false,
     groups: [],
-    findings: [],
     empty: 'This review read the code.',
     decidedWithoutYou,
   })
