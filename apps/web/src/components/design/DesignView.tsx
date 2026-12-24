@@ -12,6 +12,7 @@ import { ErrorBoundary } from '../ErrorBoundary'
 import { TerminalView } from '../lazy'
 import { mainChatInbox, putInInbox } from '../../lib/composer-inbox'
 import { designAddress, usePassReachable, type PassReach } from '../../lib/design-address'
+import { useReadyOffer } from '../../lib/use-ready-design'
 import { PassUnreachable } from './PassUnreachable'
 import { DesignFrameLoading, DesignWaiting } from './DesignWaiting'
 
@@ -138,7 +139,10 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
   const home = () => setHomeCount((n) => n + 1)
   const [showOutput, setShowOutput] = useState(false)
   const restartServer = () => server.restartServer(home)
-  const pass = usePassReachable(server.address ? server.passPort : undefined)
+  const { designs } = useDesignRecord(featureId)
+  const design = designs?.find((d) => d.path === shownPath)
+  const ready = useReadyOffer(featureId, design)
+  const pass = usePassReachable(server.address ? server.passPort : undefined, !!ready)
   // Whether the frame's page has loaded; false again while it reloads, under its cover.
   // A frame that goes away (server down, pass-through lost) loads afresh when it comes back.
   const [frameLoaded, setFrameLoaded] = useState(false)
@@ -150,8 +154,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
   }, [showing, onShowingChange])
   // The page's state and tweaks, kept on the design it shows (agents-see-the-tweaks-you-picked decision 5).
   const frameRef = useRef<HTMLIFrameElement>(null)
-  const { designs } = useDesignRecord(featureId)
-  useDesignReport(frameRef, designs?.find((d) => d.path === shownPath)?.id)
+  useDesignReport(frameRef, design?.id, ready?.page.report)
 
   if (server.address && server.passPort !== undefined) {
     if (pass.reach !== 'reachable') return <PassCheck reach={pass.reach} passPort={server.passPort} onRetry={pass.retry} />
@@ -190,6 +193,7 @@ export function DesignView({ featureId, path, width, onShowingChange }: DesignVi
           url={server.address}
           loading={(wait) => <DesignFrameLoading wait={wait} url={server.address ?? ''} />}
           onLoadedChange={setFrameLoaded}
+          {...(ready ? { ready } : {})}
           leading={
             <IconButton
               label={`Back to ${shownPath ?? '/'}`}

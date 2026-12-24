@@ -3,6 +3,7 @@ import { cx, Spinner, StatusDot } from '../ui'
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover'
 import { FLOATING_ITEM, FLOATING_ITEM_DEFAULT, FLOATING_LABEL } from '../ui/floating'
 import { relTime } from '../lib/format'
+import { usePrefetchThreadProps } from '../lib/prefetch-feature'
 
 /**
  * Who is working on this machine (no-worker-limit-and-the-foot-shows-everyone-working
@@ -144,10 +145,12 @@ function WorkingRow({
   now: number
   onOpen: (e: WorkingEntry) => void
 }) {
+  const prefetch = usePrefetchThreadProps()
   return (
     <button
       type="button"
       onClick={() => onOpen(e)}
+      {...prefetch(e.id)}
       title={`${e.name} — open its chat`}
       className={cx(FLOATING_ITEM, FLOATING_ITEM_DEFAULT, 'items-start py-1.5')}
     >

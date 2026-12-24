@@ -53,6 +53,7 @@ beforeEach(async () => {
   promptFails = null
   setAgentHostForTests({
     isRunning: (id: string) => running.has(id),
+    startedEarly: () => false,
     prompt: async (threadId: string, input: { text: string }, opts: { source: string }) => {
       if (promptFails) throw promptFails
       prompted.push({ threadId, text: input.text, source: opts.source })

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { foldThread, RuncastleConfig, type ThreadEvent } from '@runcastle/core'
@@ -332,6 +332,22 @@ describe.skipIf(!BUN)('dogfood scenario: Feature at review', () => {
     expect(page).toContain('location.search')
     expect(page.match(/rel="stylesheet"/g)).toHaveLength(40)
     expect(readFileSync(join(tree, 'preview', 'assets', 's39.css'), 'utf8')).toContain('.s39')
+  })
+
+  // `.runcastle/scenarios/designs/design-from-a-dev-server.ts` (designs-open-ready).
+  it('seeds a feature whose one design is served by a real dev server', async () => {
+    const out = runScenario(
+      { RUNCASTLE_DATA_DIR: dataDir, RUNCASTLE_SCENARIO_RUN: 'fed789' },
+      join('.runcastle', 'scenarios', 'designs', 'design-from-a-dev-server.ts'),
+    )
+    expect(out.stderr).not.toMatch(/\[design-from-a-dev-server\]/)
+    expect(out.status).toBe(0)
+    expect(out.stdout).toContain(`ENTRY_URL=/p/${projectId}/f/module-design-fed789`)
+    const tree = join(dataDir, 'worktrees', projectId, 'module-design-fed789')
+    const recorded = JSON.parse(readFileSync(join(tree, '.runcastle', 'design.json'), 'utf8')) as { command: string }
+    const vite = /^node "([^"]+)"/.exec(recorded.command)?.[1]
+    expect(vite && existsSync(vite)).toBe(true)
+    expect(readFileSync(join(tree, 'preview', 'main.js'), 'utf8')).toContain('./parts/words.js')
   })
 
   it('exits non-zero with a readable message when the project is not registered', () => {

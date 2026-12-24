@@ -42,6 +42,7 @@ function Host({ questions, chat = 'thread_0' }: { questions: PushedQuestion[]; c
             if (after !== undefined) setAt(after)
           }}
           onClose={() => setOpen(false)}
+          onType={() => undefined}
           phone={false}
           keyOf={(e) => `${chat}:${e.q.id}`}
         />

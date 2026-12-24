@@ -1,6 +1,7 @@
 import { createContext, useContext, type MouseEvent, type ReactNode } from 'react'
 import type { FeatureListItem } from '../../lib/api'
 import { parseChatLink } from '../../lib/chat-links'
+import { usePrefetchProps, usePrefetchThreadProps, type PrefetchProps } from '../../lib/prefetch-feature'
 import { pathFor } from '../../lib/routes'
 import { THREAD_PARAM } from '../../lib/use-history-sync'
 import { BARE_BUTTON, LINK } from '../../ui/button'
@@ -47,9 +48,10 @@ export function inPlace(open: () => void) {
   }
 }
 
-function Resolved({ href, open, children }: { href: string; open: () => void; children: ReactNode }) {
+/** `ahead` loads the chat it opens as it is hovered or clicked (chats-open-in-an-instant decision 2). */
+function Resolved({ href, open, ahead, children }: { href: string; open: () => void; ahead?: Partial<PrefetchProps>; children: ReactNode }) {
   return (
-    <a className={LINK} href={href} onClick={inPlace(open)}>
+    <a className={LINK} href={href} onClick={inPlace(open)} {...ahead}>
       {children}
     </a>
   )
@@ -57,10 +59,11 @@ function Resolved({ href, open, children }: { href: string; open: () => void; ch
 
 function WorkerLink({ links, id, children }: { links: ChatLinks; id: string; children: ReactNode }) {
   const place = links.useWorkerPlace(links.projectId, id)
+  const prefetch = usePrefetchThreadProps()
   if (!place) return <>{children}</>
   const path = pathFor({ kind: 'feature', projectId: links.projectId, featureSlug: place.slug, view: 'chat' })
   return (
-    <Resolved href={`${path}?${new URLSearchParams({ [THREAD_PARAM]: id })}`} open={() => links.openWorker(place.featureId, id)}>
+    <Resolved href={`${path}?${new URLSearchParams({ [THREAD_PARAM]: id })}`} open={() => links.openWorker(place.featureId, id)} ahead={prefetch(id)}>
       {children}
     </Resolved>
   )
@@ -73,6 +76,7 @@ function WorkerLink({ links, id, children }: { links: ChatLinks; id: string; chi
  */
 export function ChatLink({ href, children }: { href: string; children: ReactNode }) {
   const links = useContext(ChatLinksContext)
+  const prefetch = usePrefetchProps()
   const target = parseChatLink(href)
   if (!links || !target) return <>{children}</>
   if (target.kind === 'worker') return <WorkerLink links={links} id={target.id}>{children}</WorkerLink>
@@ -97,7 +101,7 @@ export function ChatLink({ href, children }: { href: string; children: ReactNode
     ...(view ? { view } : {}),
   })
   return (
-    <Resolved href={path} open={() => links.openFeature(feature.id, view)}>
+    <Resolved href={path} open={() => links.openFeature(feature.id, view)} {...(view ? {} : { ahead: prefetch(feature.id) })}>
       {children}
     </Resolved>
   )

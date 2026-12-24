@@ -21,6 +21,7 @@ import {
   configureDesignServers,
   designPaneId,
   designServerStatus,
+  designStamp,
   heartbeatDesignServer,
   IDLE_MS,
   restartDesignServer,
@@ -217,6 +218,51 @@ describe.skipIf(!AVAILABLE)('design server', () => {
     const restarted = await startDesignServer(ctx, feature.id)
     expect(restarted.command).toBe(FAKE_DEV)
     expect(types().filter((t) => t === 'design.server_started')).toHaveLength(2)
+  }, 15000)
+
+  it('gives two starts made at once the one server', async () => {
+    await startDesignServer(ctx, feature.id, FAKE_DEV)
+    await stopDesignServer(ctx, feature.id, 'stopped')
+
+    const [one, two] = await Promise.all([startDesignServer(ctx, feature.id), startDesignServer(ctx, feature.id)])
+
+    expect(two).toEqual(one)
+    expect(types().filter((t) => t === 'design.server_started')).toHaveLength(2)
+    expect(await stopDesignServer(ctx, feature.id, 'stopped')).toBe(true)
+    expect(ptyRegistry().has(designPaneId(feature.id))).toBe(false)
+  }, 15000)
+
+  it('still starts after a start that failed, and two restarts at once leave one server', async () => {
+    await expect(startDesignServer(ctx, feature.id, 'exit 1')).rejects.toThrow(/exited/)
+    await startDesignServer(ctx, feature.id, FAKE_DEV)
+
+    const settled = await Promise.allSettled([restartDesignServer(ctx, feature.id), restartDesignServer(ctx, feature.id)])
+
+    expect(settled[1]!.status).toBe('fulfilled')
+    expect(designServerStatus(ctx, feature.id).running).toBe(true)
+  }, 15000)
+
+  it('stamps a design by its files and its server’s start, so a page loaded before a change is known to be old', async () => {
+    expect(await designStamp(ctx, feature.id)).toBeNull()
+    writeFileSync(join(worktree, '.gitignore'), 'cache/\n')
+    writeFileSync(join(worktree, 'page.html'), 'one')
+    await startDesignServer(ctx, feature.id, FAKE_DEV)
+    const loaded = await designStamp(ctx, feature.id)
+    expect(loaded).toBeTruthy()
+
+    mkdirSync(join(worktree, 'cache'))
+    writeFileSync(join(worktree, 'cache', 'built.js'), 'x')
+    expect(await designStamp(ctx, feature.id)).toBe(loaded)
+
+    writeFileSync(join(worktree, 'page.html'), 'two!')
+    const edited = await designStamp(ctx, feature.id)
+    expect(edited).not.toBe(loaded)
+    writeFileSync(join(worktree, 'new.css'), '')
+    const added = await designStamp(ctx, feature.id)
+    expect(added).not.toBe(edited)
+
+    await restartDesignServer(ctx, feature.id)
+    expect(await designStamp(ctx, feature.id)).not.toBe(added)
   }, 15000)
 
   it('refuses a start with no command and nothing recorded', async () => {

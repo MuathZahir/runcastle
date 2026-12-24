@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { RoutedPiece } from '@runcastle/core'
+import { usePrefetchProps, usePrefetchThreadProps } from '../../lib/prefetch-feature'
 import { BARE_BUTTON, cx, IconButton } from '../../ui'
 import { IconCheck, IconChevronRight, IconX } from '../../icons'
 import { HomeMark, type RouteEpic } from '../chat/thread/RoutingCard'
@@ -48,6 +49,8 @@ export function RoutedPopup({
   onOpenFeature: (featureId: string) => void
   onClose: () => void
 }) {
+  const featureAhead = usePrefetchProps()
+  const threadAhead = usePrefetchThreadProps()
   const [hover, setHover] = useState(false)
   const [fading, setFading] = useState(false)
   const close = useRef(onClose)
@@ -90,6 +93,7 @@ export function RoutedPopup({
             type="button"
             disabled={!open}
             onClick={() => open?.()}
+            {...(r.featureId ? featureAhead(r.featureId) : r.chatId ? threadAhead(r.chatId) : {})}
             className={cx(
               BARE_BUTTON,
               'group/row flex min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left',

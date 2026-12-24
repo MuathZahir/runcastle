@@ -1,9 +1,11 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { dirname, join } from 'node:path'
 import type { SessionRow } from '@runcastle/core'
 import { featureWorktreeDir } from '@runcastle/core/paths'
+import { simpleGit } from 'simple-git'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { devPaneLive, spawnDevPane, stopDevPane } from '../pty/dev-pane'
@@ -94,6 +96,8 @@ interface DesignServer {
    */
   startedBy?: string
   lastHeartbeat: number
+  /** Which start this is, so a page loaded from an earlier one can be told apart. */
+  startId: string
   /** Its pane died on a taken port and another attempt is starting; `ready` carries over to it. */
   retrying?: boolean
   /** Settles once: the URL arrives, the timeout lapses, the process dies, or it is stopped. */
@@ -103,6 +107,8 @@ interface DesignServer {
 }
 
 const servers = new Map<string, DesignServer>()
+/** Per feature, the last start or restart taking its turn: see {@link inTurn}. */
+const turns = new Map<string, Promise<unknown>>()
 /** Per feature, the design view's last path. Apart from `servers`: it outlives a stop and a restart. */
 const lastPaths = new Map<string, string>()
 /** Per feature, the output tail of a server that died on its own; cleared by the next start. */
@@ -116,6 +122,25 @@ let urlTimeoutMs = DEFAULT_URL_TIMEOUT_MS
 export function configureDesignServers(opts: { now?: () => number; urlTimeoutMs?: number }): void {
   now = opts.now ?? Date.now
   urlTimeoutMs = opts.urlTimeoutMs ?? DEFAULT_URL_TIMEOUT_MS
+}
+
+/**
+ * Run `work` once every earlier start or restart of the feature has its server
+ * in {@link servers}. A start picks its port before it is in there, so two at
+ * once (the feature opened and its Design tab clicked, two browsers) would
+ * otherwise each spawn a server and lose track of one.
+ */
+async function inTurn<T>(featureId: string, work: () => Promise<T>): Promise<T> {
+  const before = turns.get(featureId)
+  const mine = (before ?? Promise.resolve()).then(work, work)
+  // Kept settled, so a failed turn neither fails the next nor goes unhandled.
+  const settled = mine.then(() => undefined, () => undefined)
+  turns.set(featureId, settled)
+  try {
+    return await mine
+  } finally {
+    if (turns.get(featureId) === settled) turns.delete(featureId)
+  }
 }
 
 /** The feature's talk worktree, or a refusal when it has none yet. */
@@ -237,17 +262,21 @@ export async function startDesignServer(
   }
   if (given) recordCommand(worktree, given)
 
-  const existing = servers.get(featureId)
-  if (existing) {
-    if (existing.command === resolved && (devPaneLive(existing.paneId) || existing.retrying)) {
-      existing.lastHeartbeat = now()
-      // The web asking for it takes it over; another session's start leaves the owner be.
-      if (opts.sessionId === undefined) existing.startedBy = undefined
-      return existing.ready
+  // The turn ends once the server is in `servers`; its URL is waited for outside it.
+  const server = await inTurn(featureId, async () => {
+    const existing = servers.get(featureId)
+    if (existing) {
+      if (existing.command === resolved && (devPaneLive(existing.paneId) || existing.retrying)) {
+        existing.lastHeartbeat = now()
+        // The web asking for it takes it over; another session's start leaves the owner be.
+        if (opts.sessionId === undefined) existing.startedBy = undefined
+        return existing
+      }
+      await stopDesignServer(ctx, featureId, 'stopped')
     }
-    await stopDesignServer(ctx, featureId, 'stopped')
-  }
-  return spawnDesignServer(ctx, featureId, worktree, resolved, opts.sessionId)
+    return spawnDesignServer(ctx, featureId, worktree, resolved, opts.sessionId)
+  })
+  return server.ready
 }
 
 /**
@@ -264,8 +293,11 @@ export async function restartDesignServer(ctx: AppCtx, featureId: string): Promi
       `no design command recorded in ${DESIGN_JSON.replaceAll('\\', '/')}: ask the chat to start the design server`,
     )
   }
-  await stopDesignServer(ctx, featureId, 'restarted')
-  return spawnDesignServer(ctx, featureId, worktree, command)
+  const server = await inTurn(featureId, async () => {
+    await stopDesignServer(ctx, featureId, 'restarted')
+    return spawnDesignServer(ctx, featureId, worktree, command)
+  })
+  return server.ready
 }
 
 /**
@@ -292,6 +324,7 @@ export function withPort(url: string, port: number): string {
   }
 }
 
+/** Spawn the server and put it in {@link servers}; its `ready` settles later, on its URL. */
 async function spawnDesignServer(
   ctx: AppCtx,
   featureId: string,
@@ -299,7 +332,7 @@ async function spawnDesignServer(
   command: string,
   startedBy?: string,
   retry?: { avoid: Set<number>; replacing: DesignServer },
-): Promise<DesignServerInfo> {
+): Promise<DesignServer> {
   const avoid = retry?.avoid ?? new Set<number>()
   const port = await pickPort(featureId, avoid)
   // A stop that landed while this retry picked its port wins: it no longer holds the slot.
@@ -320,6 +353,7 @@ async function spawnDesignServer(
     command,
     ...(startedBy !== undefined ? { startedBy } : {}),
     lastHeartbeat: now(),
+    startId: randomUUID(),
     ready,
     abort: (reason) => {
       if (settled) return
@@ -350,12 +384,11 @@ async function spawnDesignServer(
   const retryOnAnotherPort = async () => {
     try {
       await stopDevPane(paneId)
-      settle.resolve(
-        await spawnDesignServer(ctx, featureId, worktree, command, server.startedBy, {
-          avoid: new Set([...avoid, port]),
-          replacing: server,
-        }),
-      )
+      const next = await spawnDesignServer(ctx, featureId, worktree, command, server.startedBy, {
+        avoid: new Set([...avoid, port]),
+        replacing: server,
+      })
+      settle.resolve(await next.ready)
     } catch (err) {
       // No attempt took the slot over (no free port left, or the spawn itself threw): stop it as failed.
       if (servers.get(featureId) === server) {
@@ -409,7 +442,7 @@ async function spawnDesignServer(
     throw new GateError(`design server failed to start: ${maskCommandOutput(err instanceof Error ? err.message : String(err), command)}`)
   }
   ensureSweep()
-  return ready
+  return server
 }
 
 /**
@@ -484,6 +517,37 @@ export function designServerStatus(ctx: AppCtx, featureId: string): DesignServer
     ...remembered,
   }
 }
+
+/**
+ * What a design page loaded now is made of, as one opaque value: which start of
+ * the server serves it, and the path, size and time of every file in the
+ * worktree git does not ignore. The web keeps it with a page it loads ahead and
+ * asks again when the human opens the design: a different answer means the page
+ * may be old (designs-open-ready decision 4). Null when no server runs or git
+ * cannot list the files, which never counts as unchanged.
+ */
+export async function designStamp(ctx: AppCtx, featureId: string): Promise<string | null> {
+  const server = servers.get(featureId)
+  if (!server?.url) return null
+  const worktree = talkWorktreeFor(ctx, featureId)
+  let listed: string
+  try {
+    listed = await simpleGit(worktree).raw(['ls-files', '--cached', '--others', '--exclude-standard', '-z'])
+  } catch {
+    return null
+  }
+  const files = [...new Set(listed.split('\0').filter((f) => f !== ''))].sort()
+  const hash = createHash('sha1').update(server.startId)
+  for (let i = 0; i < files.length; i += STAT_BATCH) {
+    const batch = files.slice(i, i + STAT_BATCH)
+    const stats = await Promise.all(batch.map((f) => stat(join(worktree, f)).catch(() => null)))
+    stats.forEach((s, at) => hash.update(`\0${batch[at]}\0${s ? `${s.size}:${s.mtimeMs}` : 'gone'}`))
+  }
+  return hash.digest('hex')
+}
+
+/** How many files {@link designStamp} looks at together. */
+const STAT_BATCH = 256
 
 /**
  * Whether a session's end stops the server: the human's feature chat owns the

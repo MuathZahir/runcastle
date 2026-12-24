@@ -20,10 +20,11 @@ import {
   rowChip,
   ticketShare,
   triageOf,
-  upNextProblem,
+  startProblem,
 } from '../lib/feature-ui'
 import { relTime } from '../lib/format'
 import { standingNeed } from '../lib/feature-ui/sidebar'
+import { usePrefetchProps, usePrefetchThreadProps, type PrefetchProps } from '../lib/prefetch-feature'
 import type { NotifyState } from '../lib/notifications'
 import {
   IconActivity,
@@ -172,6 +173,7 @@ function TwoLineRow({
   flat = false,
   nested = false,
   onClick,
+  prefetch,
   actions,
   toggle,
 }: {
@@ -188,6 +190,8 @@ function TwoLineRow({
   flat?: boolean
   nested?: boolean
   onClick?: () => void
+  /** What loads the row's page or chat ahead of the click. */
+  prefetch?: Partial<PrefetchProps>
   actions?: ReactNode
   toggle?: ReactNode
 }) {
@@ -205,6 +209,7 @@ function TwoLineRow({
         title={tooltip ?? title}
         aria-current={active ? 'page' : undefined}
         onClick={onClick}
+        {...prefetch}
         className={cx('flex w-full cursor-pointer flex-col gap-0.5 rounded-[inherit] px-2.5 py-2 text-left')}
       >
         <span className={cx('flex min-w-0 items-center gap-2', toggle !== undefined && 'pr-6')}>
@@ -352,6 +357,7 @@ export function SidebarFeatureRow({
   const hasWorkers = live.length + done.length > 0
   const workersAreFolded = workersFolded ?? storedFold
   const folded = hasWorkers ? workersAreFolded : threadsFolded
+  const prefetch = usePrefetchProps()
   const nestedRows =
     hasWorkers && workers ? (
       <NestedWorkers live={live} done={done} workers={workers} feature={f.title} />
@@ -386,7 +392,7 @@ export function SidebarFeatureRow({
       wordsClassName={cx(
         lane === 'working' && 'text-shimmer',
         nm && 'text-text-secondary',
-        upNextProblem(f) && 'text-danger-text',
+        startProblem(f) && 'text-danger-text',
       )}
       aside={relTime(f.lastActivityAt)}
       dot={rowDot(own) ?? (workerNeed ? 'warning' : undefined)}
@@ -395,6 +401,7 @@ export function SidebarFeatureRow({
       flat={carded}
       nested={nested || carded}
       onClick={() => onSelect(f.id)}
+      prefetch={prefetch(f.id)}
       actions={
         onNewThread || menu ? (
           <>
@@ -754,6 +761,7 @@ export function SidebarThreadRow({
   mark?: ReactNode
   tip?: ReactNode
 }) {
+  const prefetch = usePrefetchThreadProps()
   const bare = mark === null
   // A chat that needs you says why under its title, in its agent's own line
   // (needs-you-is-the-agent-s-call decisions 3, 6); its amber mark is the one dot.
@@ -791,6 +799,7 @@ export function SidebarThreadRow({
       title={tip ? undefined : about ? `${thread.title} — ${about}` : thread.title}
       aria-current={active ? 'page' : undefined}
       onClick={() => onOpen(thread.id)}
+      {...prefetch(thread.id)}
       className={cx(
         'flex w-full cursor-pointer rounded-[inherit] px-2.5 text-left',
         about ? 'flex-col gap-0.5 py-1.5' : 'h-8 items-center gap-2',
@@ -971,6 +980,7 @@ export function SidebarWorkerItem({
   actions: FeatureAction[]
   nested?: boolean
 }) {
+  const prefetch = usePrefetchThreadProps()
   const why = workerStatusWhy(w)
   const words = w.old ? OLD_CHAT_WORDS[w.old] : why ? `${WORKER_STATUS_WORDS[w.status]} · ${why}` : WORKER_STATUS_WORDS[w.status]
   const asks = !w.old && (w.status === 'needs-you' || w.status === 'failed')
@@ -994,6 +1004,7 @@ export function SidebarWorkerItem({
       active={active}
       nested={nested}
       onClick={() => onSelect(w.id)}
+      prefetch={prefetch(w.id)}
       actions={actions.length > 0 ? <FeatureActionsMenu actions={actions} label="Worker actions" /> : undefined}
     />
   )
@@ -1152,6 +1163,7 @@ export function FeatureDriveSlot({
   stopping?: boolean
 }) {
   const [confirming, setConfirming] = useState(false)
+  const prefetch = usePrefetchThreadProps()
   const driver = driving.cutOff ? null : agentDriver(driving)
   const detail = featureTitle ?? <span className="font-mono">{driving.branch}</span>
   if (!driver) {
@@ -1179,6 +1191,7 @@ export function FeatureDriveSlot({
         detail={detail}
         title={workerId ? `${driver.name} is driving ${driving.branch} — open its chat` : `${driver.name} is driving ${driving.branch}`}
         onOpen={() => (workerId ? onOpenWorker(driving.featureId, workerId) : onOpenDrive(driving.featureId))}
+        {...(workerId ? { prefetch: prefetch(workerId) } : {})}
         onStop={() => setConfirming(true)}
         stopLabel={driver.lead ? 'Stop the lead’s drive' : 'Stop the review’s drive'}
         stopping={stopping}
@@ -1211,6 +1224,7 @@ export function DriveCard({
   detail,
   title,
   onOpen,
+  prefetch,
   onStop,
   stopLabel,
   stopping = false,
@@ -1220,6 +1234,8 @@ export function DriveCard({
   detail: ReactNode
   title?: string
   onOpen?: () => void
+  /** What loads the chat it opens ahead of the click. */
+  prefetch?: Partial<PrefetchProps>
   onStop?: () => void
   /** The Stop button's name; "Stop the <label>" when absent. */
   stopLabel?: string
@@ -1230,6 +1246,7 @@ export function DriveCard({
       <button
         type="button"
         onClick={onOpen}
+        {...prefetch}
         title={title}
         className="flex w-full cursor-pointer items-center gap-3 rounded-[inherit] px-2.5 py-2 text-left"
       >

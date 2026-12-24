@@ -2,9 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { trpc } from '../trpc'
 import { EMPTY_THREAD_VIEW, foldThread, keepItemIdentity } from './chat-thread'
-import type { Ask, AskAnswer, Attachment, DiffLine, Effort, FoldSeed, ModelChoice, QuestionAnswer, ThreadEvent, ThreadItem, ThreadView } from './chat-thread'
+import type { Ask, AskAnswer, Attachment, DiffLine, Effort, ModelChoice, QuestionAnswer, SlashCommand, ThreadEvent, ThreadItem, ThreadView } from './chat-thread'
 import { flushDraft, readDraft, writeDraft } from './drafts'
-import { refetchOnFocus, useLivePoll } from './live'
+import { aheadFor, cursorOf, heldIsCurrent, heldLogKey, heldLogOf, keepHeldLog, keepHeldLogs, rewindsPastHeld, type HeldLog } from './held-log'
+import { liveMark, refetchOnFocus, useLivePoll } from './live'
 import { attachmentsAt, loadAttachments, moveAttachments, pendingAttachment, subscribeAttachments, updateAttachments } from './pending-attachments'
 import { useToast } from './toast'
 
@@ -18,10 +19,12 @@ import { useToast } from './toast'
  * after the last event already held, so a long thread is read a page at a time
  * and then a few events at a time.
  *
- * A thread is drawn only once a read that started at this opening has answered
- * (threads-open-fast decision 8): a log held from an earlier visit is caught up
- * first, never shown first, whatever its signals did meanwhile. If that read
- * fails, the held log shows with a line saying it may be out of date.
+ * A log held from an earlier visit is drawn at once when nothing has happened
+ * in its thread since (chats-open-in-an-instant decision 6, `heldIsCurrent`).
+ * Otherwise, and whenever that cannot be told, the thread is drawn only once a
+ * read made at this opening has answered: an old state is never shown first
+ * (threads-open-fast decision 8). If that read fails, the held log shows with a
+ * line saying it may be out of date.
  *
  * Sending never waits: the message shows at once, and the server's own prompt
  * event takes its place when it arrives. A thread with no id yet (a feature's
@@ -42,37 +45,10 @@ interface Pending {
   after: number
 }
 
-/** A thread's log as read so far: the events held, and the seed the part before them leaves (null: they start the thread). */
-interface HeldLog {
-  seed: FoldSeed | null
-  log: ThreadEvent[]
-}
-
 /** The log held for one thread; `null` until the first read answers. */
 interface Held {
   threadId: string | null
   held: HeldLog | null
-}
-
-/** Where a thread's log, as read so far, is kept between openings: a cache entry no query fetches. */
-const heldLogKey = (threadId: string) => ['runcastle.thread.log', threadId] as const
-
-/**
- * How long a thread's held log outlives its leaving the screen (chats-open-fast
- * decision 6): going back to it within the hour reads only what is new.
- */
-export const HELD_LOG_GC_MS = 60 * 60_000
-
-/** The cursor a log held so far reads on after: its last event, or the one before its seed's part. */
-function cursorOf(held: HeldLog): number {
-  return held.log.length ? held.log[held.log.length - 1].i : held.seed ? held.seed.from - 1 : -1
-}
-
-/** A rewind back past the part held: the fold cannot undo what it never held, so the thread is read afresh. */
-function rewindsPastHeld(held: HeldLog, fresh: readonly ThreadEvent[]): boolean {
-  if (!held.seed) return false
-  const all = [...held.log, ...fresh]
-  return fresh.some((e) => e.type === 'rewound' && !all.some((x) => x.type === 'prompt' && x.id === e.toPromptId))
 }
 
 /** What a thread says under a log the server could not bring up to date. */
@@ -82,6 +58,7 @@ const OUT_OF_DATE = 'Could not reach the server — this may be out of date'
 export const OPEN_RETRY_MS = 2_000
 
 const AT_FILE = /(?:^|\s)@(\S*)$/
+const SLASH = /(?:^|\s)\/\S*$/
 
 /** How long the `@` file lookup waits after the last key before it asks the server. */
 export const FILE_LOOKUP_AFTER_MS = 150
@@ -153,9 +130,9 @@ export function useThread({
   // switched away from and back to (or a column remounted) picks up where it
   // left off rather than from a stale first read.
   const queryClient = useQueryClient()
-  queryClient.setQueryDefaults(['runcastle.thread.log'], { gcTime: HELD_LOG_GC_MS })
+  keepHeldLogs(queryClient)
   const [shown, setHeld] = useState<Held>({ threadId, held: null })
-  const cached = threadId ? (queryClient.getQueryData<HeldLog>(heldLogKey(threadId)) ?? null) : null
+  const cached = threadId ? heldLogOf(queryClient, threadId) : null
   const heldLog = shown.threadId === threadId && shown.held ? shown.held : cached
   const log = heldLog?.log ?? null
   const cursor = heldLog ? cursorOf(heldLog) : undefined
@@ -177,12 +154,10 @@ export function useThread({
   )
   const got = eventsQ.data?.events
 
-  /** Hold `next` as the thread's log, and say the read after its cursor has nothing in it yet, so moving the cursor is not itself a fetch. */
+  /** Hold `next` as the thread's log ({@link keepHeldLog}), and draw from it. */
   const hold = useCallback(
     (to: string, next: HeldLog): void => {
-      queryClient.setQueryData(heldLogKey(to), next)
-      // A live signal invalidates it.
-      utils.thread.events.setData({ threadId: to, after: cursorOf(next) }, { events: [] })
+      keepHeldLog({ utils, queryClient }, to, next)
       setHeld({ threadId: to, held: next })
     },
     [utils, queryClient],
@@ -212,7 +187,7 @@ export function useThread({
    */
   const take = useCallback(
     (to: string, events: ThreadEvent[], known: HeldLog | null | undefined): void => {
-      const base = queryClient.getQueryData<HeldLog>(heldLogKey(to)) ?? known ?? undefined
+      const base = heldLogOf(queryClient, to) ?? known ?? undefined
       if (!base) return
       const last = cursorOf(base)
       const fresh = events.filter((e) => e.i > last)
@@ -230,30 +205,58 @@ export function useThread({
     if (!threadId) return
     let left = false
     let again: ReturnType<typeof setTimeout> | undefined
-    const held = queryClient.getQueryData<HeldLog>(heldLogKey(threadId))
+    /** Draw the thread from what the cache holds. */
+    const draw = () => {
+      const held = heldLogOf(queryClient, threadId)
+      if (left || !held) return
+      setHeld((h) => (h.threadId === threadId && h.held === held ? h : { threadId, held }))
+      setReadFor(threadId)
+    }
+    /**
+     * Draw it from a read that has just answered. A signal that came during that
+     * read found no cursor to read after, so what it told of is asked for now.
+     */
+    const drawRead = () => {
+      draw()
+      if (!left && liveMark(threadId) !== null && !heldIsCurrent(queryClient, threadId)) void utils.thread.events.invalidate({ threadId })
+    }
     const open = () => {
+      const held = heldLogOf(queryClient, threadId)
       const read = held
         ? utils.thread.events.fetch({ threadId, after: cursorOf(held) }, { staleTime: 0 }).then((r) => take(threadId, r.events, held))
         : utils.thread.page.fetch({ threadId }, { staleTime: 0 }).then((page) => {
             // A page fetched while another reopening raced it never replaces what that one holds.
-            if (!queryClient.getQueryData<HeldLog>(heldLogKey(threadId))) hold(threadId, { seed: page.seed, log: page.events })
+            if (!heldLogOf(queryClient, threadId)) hold(threadId, { seed: page.seed, log: page.events })
           })
       read.then(
-        () => {
-          // A read that met a rewind past what is held dropped it to read afresh:
-          // the fresh read, not this one, marks the thread drawn.
-          if (!left && queryClient.getQueryData<HeldLog>(heldLogKey(threadId))) setReadFor(threadId)
-        },
+        // A read that met a rewind past what is held dropped it to read afresh:
+        // the fresh read, not this one, marks the thread drawn.
+        drawRead,
         () => {
           if (left) return
           // A held log shows, marked. With nothing held the thread is unknown, not
           // empty: it stays loading, and is asked again, until a read answers.
-          if (held) setReadFor(threadId)
+          if (held) draw()
           else again = setTimeout(open, OPEN_RETRY_MS)
         },
       )
     }
-    open()
+    // A read made ahead of this opening (chats-open-in-an-instant decision 5)
+    // and still on its way is waited for, never made twice. The click's own read
+    // is this opening's, so it is drawn from whatever happened meanwhile.
+    const ahead = aheadFor(queryClient, threadId)
+    if (ahead) {
+      void ahead.done.then((ok) => {
+        if (left) return
+        if (ok && heldLogOf(queryClient, threadId) && (ahead.byClick || heldIsCurrent(queryClient, threadId))) drawRead()
+        else open()
+      })
+    } else if (heldIsCurrent(queryClient, threadId)) {
+      draw()
+      // The stream's word is a few seconds old at most, not certain: ask behind
+      // the drawn thread, so a connection that has just died cannot leave it old.
+      void utils.thread.events.invalidate({ threadId }, undefined, { cancelRefetch: false })
+    } else open()
     return () => {
       left = true
       clearTimeout(again)
@@ -263,10 +266,12 @@ export function useThread({
   // ---- the part before the one held (chats-open-fast decision 4) ----
   const [olderFor, setOlderFor] = useState<string | null>(null)
   const loadingOlder = olderFor === threadId && !!threadId
-  const hasOlder = !!heldLog?.seed
+  // Said only once the thread is drawn: an empty column sits at its top, which
+  // would ask for the part before a chat nobody has scrolled yet.
+  const hasOlder = enabled && readFor === threadId && !!heldLog?.seed
   const loadOlder = useCallback((): void => {
     if (!threadId || olderFor === threadId) return
-    const before = queryClient.getQueryData<HeldLog>(heldLogKey(threadId))?.seed?.from
+    const before = heldLogOf(queryClient, threadId)?.seed?.from
     if (before === undefined) return
     setOlderFor(threadId)
     utils.thread.page
@@ -274,7 +279,7 @@ export function useThread({
       .then(
         (page) => {
           // Only onto the part it was read against: a reopening meanwhile holds another.
-          const now = queryClient.getQueryData<HeldLog>(heldLogKey(threadId))
+          const now = heldLogOf(queryClient, threadId)
           if (now?.seed?.from === before) hold(threadId, { seed: page.seed, log: [...page.events, ...now.log] })
         },
         () => undefined,
@@ -286,6 +291,14 @@ export function useThread({
     async (at: number, path: string): Promise<DiffLine[] | null> => {
       if (!threadId) return null
       return (await utils.thread.fileDiff.fetch({ threadId, at, path }, { staleTime: Infinity })).lines
+    },
+    [threadId, utils],
+  )
+  // What a call had printed by the event `at` never changes, so it is read once (chats-open-in-an-instant decision 1).
+  const callOutput = useCallback(
+    async (callId: string, at: number): Promise<string | null> => {
+      if (!threadId) return null
+      return (await utils.thread.callOutput.fetch({ threadId, callId, at }, { staleTime: Infinity })).output
     },
     [threadId, utils],
   )
@@ -523,6 +536,7 @@ export function useThread({
     older: { has: hasOlder, loading: loadingOlder, load: loadOlder },
     /** One changed file's diff lines in the changes card of the turn end at `at`; null when they were never kept. */
     fileDiff,
+    callOutput,
     /** Where the composer keeps this thread's draft (`useDraft`). */
     draftAt,
     attachments: attachments as Attachment[],
@@ -603,6 +617,26 @@ export function useFileLookup(threadId: string | null, text: string): string[] {
 }
 
 const NO_FILES: string[] = []
+
+/**
+ * The commands and skills behind the `/` being typed in `text`
+ * (chats-open-in-an-instant decision 4): asked for by `at`, the log event that
+ * holds the newest list, the first time a `/` is typed, then kept. A newer list
+ * replaces the one shown once it is read.
+ */
+export function useCommands(threadId: string | null, at: number | undefined, text: string): SlashCommand[] {
+  const commandsQ = trpc.thread.commands.useQuery(
+    { threadId: threadId ?? '', at: at ?? 0 },
+    {
+      enabled: !!threadId && at !== undefined && SLASH.test(text),
+      staleTime: Infinity,
+      placeholderData: (held, before) => ((before?.queryKey[1] as { input?: { threadId?: string } } | undefined)?.input?.threadId === threadId ? held : undefined),
+    },
+  )
+  return commandsQ.data ?? NO_COMMANDS
+}
+
+const NO_COMMANDS: SlashCommand[] = []
 
 /** A Markdown file's name from a thread's title, without what file systems refuse. */
 export function markdownFileName(title: string): string {

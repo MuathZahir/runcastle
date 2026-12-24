@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { isReadyToTestWhy } from '@runcastle/core'
 import { relTimeAgo } from '../../lib/format'
+import { usePrefetchProps, usePrefetchThreadProps, type PrefetchProps } from '../../lib/prefetch-feature'
 import type { HomeGroup, HomeGroupKey, HomeItem } from '../../lib/home-groups'
 import { IconChevronRight } from '../../icons'
 import { Button, cx } from '../../ui'
@@ -100,12 +101,26 @@ function Cell({
 }
 
 /** One line a row: mark, title, and at its end what it waits on or how old it is. */
-function Row({ mark, title, end, onClick }: { mark?: ReactNode; title: string; end?: ReactNode; onClick: () => void }) {
+function Row({
+  mark,
+  title,
+  end,
+  onClick,
+  prefetch,
+}: {
+  mark?: ReactNode
+  title: string
+  end?: ReactNode
+  onClick: () => void
+  /** What loads the row's chat ahead of the click. */
+  prefetch?: Partial<PrefetchProps>
+}) {
   return (
     <li>
       <button
         type="button"
         onClick={onClick}
+        {...prefetch}
         className="flex h-8 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 text-left text-sm text-text hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
       >
         {mark && <span className="inline-flex size-5 shrink-0 items-center justify-center text-icon">{mark}</span>}
@@ -117,6 +132,8 @@ function Row({ mark, title, end, onClick }: { mark?: ReactNode; title: string; e
 }
 
 function HomeRow({ item, ...open }: { item: HomeItem } & HomeOpeners) {
+  const feature = usePrefetchProps()
+  const thread = usePrefetchThreadProps()
   switch (item.kind) {
     case 'feature':
       return (
@@ -124,6 +141,7 @@ function HomeRow({ item, ...open }: { item: HomeItem } & HomeOpeners) {
           mark={<NeedMark kind={isReadyToTestWhy(item.why) ? 'ready' : 'question'} />}
           title={item.feature.title}
           end={item.why}
+          prefetch={feature(item.feature.id)}
           onClick={() =>
             item.threadId ? open.onOpenFeatureChat(item.feature.id, item.threadId) : open.onOpenFeature(item.feature.id)
           }
@@ -135,6 +153,7 @@ function HomeRow({ item, ...open }: { item: HomeItem } & HomeOpeners) {
           mark={<EpicGlyph small color={item.chat.color} icon={item.chat.icon} />}
           title={item.chat.title}
           end={item.why || (item.chat.lastHumanAt ? relTimeAgo(item.chat.lastHumanAt) : undefined)}
+          prefetch={thread(item.chat.id)}
           onClick={() => open.onOpenChat(item.chat.id)}
         />
       )

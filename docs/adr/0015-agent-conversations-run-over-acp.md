@@ -45,6 +45,11 @@ adapters that Zed, JetBrains and VS Code clients use.
 4. **Processes are lazy and invisible.** A thread's process starts on its first
    prompt and stops after 30 idle minutes, never while the agent waits on the
    human.
+   *Amended 2026-12-23 (`the-agent-is-ready-when-you-send`):* a stopped agent
+   also starts when the human begins typing to it, so its start-up is hidden
+   behind the typing. Opening or looking at a chat still starts nothing. An
+   agent started this way and never written to stops 30 minutes after the last
+   key.
 5. **PTYs remain for program output.** Dev-server panes, the design server's
    output and the Settings flows (`setup-token`, sign-in, image build) stay
    terminals.

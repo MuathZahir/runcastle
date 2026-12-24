@@ -42,6 +42,12 @@ export const ToolCall = z.object({
   status: ToolStatus,
   /** What it printed, for an `execute` or a failure. */
   output: z.string().optional(),
+  /**
+   * The index of the latest event that carried output, on a call sent without
+   * it (chats-open-in-an-instant decision 1): that there is some, and which
+   * version. The text is asked for (`thread.callOutput`) as the row opens.
+   */
+  outputAt: z.number().int().optional(),
   diff: z.object({ path: z.string(), lines: z.array(DiffLine) }).optional(),
 })
 export type ToolCall = z.infer<typeof ToolCall>
@@ -945,6 +951,11 @@ export interface ThreadView {
   /** The model, effort and fast mode the next message runs on. */
   model?: { id: string; label: string; effort?: Effort; fast?: boolean }
   commands: SlashCommand[]
+  /**
+   * The index of the event the commands came in, once one did: a chat is sent
+   * without the list and asks for it by this (`thread.commands`).
+   */
+  commandsAt?: number
   title?: string
   /** The agent's guess at the next message, offered in an empty composer. */
   suggestion?: string
@@ -1561,7 +1572,7 @@ export function foldThread(log: readonly ThreadEvent[], seed?: FoldSeed | null):
 export interface FoldSeed {
   /** The index of the first event folded after it: the cut. */
   from: number
-  view: Pick<ThreadView, 'model' | 'commands' | 'title' | 'suggestion' | 'routing' | 'autoRouted' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
+  view: Pick<ThreadView, 'model' | 'commands' | 'commandsAt' | 'title' | 'suggestion' | 'routing' | 'autoRouted' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
   ask?: LoggedAsk
   listed: BackgroundTask[]
   /** Only those the log after the cut mentions: nothing else asks. */
@@ -1900,6 +1911,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
       view: {
         ...(view.model ? { model: view.model } : {}),
         commands: view.commands,
+        ...(view.commandsAt !== undefined ? { commandsAt: view.commandsAt } : {}),
         ...(view.title !== undefined ? { title: view.title } : {}),
         ...(view.suggestion !== undefined ? { suggestion: view.suggestion } : {}),
         ...(view.routing ? { routing: view.routing } : {}),
@@ -2159,6 +2171,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
       }
       case 'commands':
         view.commands = e.commands
+        view.commandsAt = e.i
         break
       case 'compacted': {
         if (!compactedSincePrompt) {
@@ -2413,6 +2426,37 @@ export function threadPage(log: readonly ThreadEvent[], opts: { before?: number;
 export function withoutDiffLines(e: ThreadEvent): ThreadEvent {
   if (e.type !== 'turn_ended' || !e.files?.some((f) => f.lines !== undefined)) return e
   return { ...e, files: e.files.map(({ lines: _lines, ...f }) => f) }
+}
+
+/**
+ * An event as a chat is sent it (chats-open-in-an-instant decisions 1 and 4):
+ * without what a tool call printed, marked with where it is (`outputAt`), and
+ * without the slash-command list, which the fold already marks (`commandsAt`).
+ * Each is most of a page's weight and shown only when asked for. The event is
+ * copied, never changed.
+ */
+export function withoutBulk(e: ThreadEvent): ThreadEvent {
+  if (e.type === 'commands') return e.commands.length ? { ...e, commands: [] } : e
+  if (e.type !== 'tool' || (!e.call.output && !e.outputAppend)) return e
+  const { outputAppend: _appended, ...rest } = e
+  const { output: _output, ...call } = e.call
+  return { ...rest, call: { ...call, outputAt: e.i } }
+}
+
+/**
+ * What the call had printed as of the event at `at`, put together as the fold
+ * puts it: a whole output replaces, an appended piece adds. Null when the log
+ * holds none for it.
+ */
+export function callOutput(log: readonly ThreadEvent[], callId: string, at: number): string | null {
+  let text: string | null = null
+  for (const e of log) {
+    if (e.i > at) break
+    if (e.type !== 'tool' || e.call.id !== callId) continue
+    if (e.call.output) text = e.call.output
+    if (e.outputAppend) text = (text ?? '') + e.outputAppend
+  }
+  return text
 }
 
 /** Whether two plain values (what a fold makes: objects, arrays, strings, numbers) are the same. */

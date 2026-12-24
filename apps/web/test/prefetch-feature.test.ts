@@ -17,7 +17,7 @@ describe('restingPrefetch', () => {
     const rows = restingPrefetch(fetch)
     rows.props('a').onPointerEnter()
     vi.advanceTimersByTime(REST_MS)
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('a')
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('a', false)
   })
 
   it('loads nothing while the pointer sweeps across the list', () => {
@@ -42,7 +42,16 @@ describe('restingPrefetch', () => {
     rows.props('c').onFocus()
     rows.props('c').onBlur()
     vi.advanceTimersByTime(REST_MS)
-    expect(fetch.mock.calls).toEqual([['b']])
+    expect(fetch.mock.calls).toEqual([['b', false]])
+  })
+
+  it('loads at once on a click, and not a second time for the rest it cut short', () => {
+    const fetch = vi.fn()
+    const rows = restingPrefetch(fetch)
+    rows.props('a').onPointerEnter()
+    rows.props('a').onClickCapture()
+    vi.advanceTimersByTime(REST_MS * 2)
+    expect(fetch.mock.calls).toEqual([['a', true]])
   })
 })
 

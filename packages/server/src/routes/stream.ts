@@ -28,11 +28,14 @@ const stream = new Hono()
 const FLUSH_MS = 120
 
 /**
- * Idle comment interval — keeps proxies from reaping the connection. Exported
- * because `SERVE_IDLE_TIMEOUT_SECONDS` has to stay above it: whichever of the
- * two is smaller decides how long a healthy but quiet stream survives.
+ * How often a quiet stream pings. It keeps proxies from reaping the connection,
+ * and it is how the web knows no news from no connection: a chat is shown at
+ * once on reopening only while pings are recent (`VOUCH_MS` in
+ * apps/web/src/lib/live.ts, which has to stay above this). Exported because
+ * `SERVE_IDLE_TIMEOUT_SECONDS` has to stay above it too: whichever of the two is
+ * smaller decides how long a healthy but quiet stream survives.
  */
-export const HEARTBEAT_MS = 25_000
+export const HEARTBEAT_MS = 5_000
 
 /**
  * What a `live` frame carries: a bus signal, except that an event signal names

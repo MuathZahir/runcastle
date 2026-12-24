@@ -4,7 +4,8 @@
  * routing scenarios share. `prepare` runs on every run to put the repo's
  * branches and checkout in place; `remembered` is the project's stored branch
  * for new work (null for none), written again whenever a fresh card is seeded,
- * so each state can be tried again once its card was accepted.
+ * so each state can be tried again once its card was accepted. `quickOnly`
+ * leaves the epic out, so accepting lands on the quick feature's own page.
  */
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { RoutePiece, ThreadEventBody } from '../../../packages/core/src/thread.ts'
@@ -13,6 +14,7 @@ import { createSessionRow, markSessionEnded, projectSessions } from '../../../pa
 import { seedThreadLog } from '../../../packages/server/src/threads/log.ts'
 import { demoProject, exec, git, MINUTE, MODEL, runScenario, timedLog } from './drive-seed.ts'
 
+const ASKED_QUICK = 'The save button says "Sav".'
 const ASKED = 'Notes should have tags you can filter by. Also the save button says "Sav".'
 
 function piece(id: string, title: string, words: string, home: RoutePiece['home'], why: string): RoutePiece {
@@ -27,14 +29,14 @@ export function branches(project: Project, on: 'dev' | 'main'): void {
 }
 
 /** A New chat (an unnamed project chat) whose one turn ended on a routing card that starts new work. */
-function newChatWithCard(ctx: AppCtx, project: Project, at: number): string {
+function newChatWithCard(ctx: AppCtx, project: Project, at: number, quickOnly: boolean): string {
   const row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: project.repoPath, model: MODEL })
   exec(ctx, 'UPDATE sessions SET created_at = ? WHERE id = ?', at, row.id)
   markSessionEnded(ctx, row.id)
   const bodies: [number, ThreadEventBody][] = [
-    [0, { type: 'prompt', id: 'p_1', text: ASKED, source: 'human' }],
+    [0, { type: 'prompt', id: 'p_1', text: quickOnly ? ASKED_QUICK : ASKED, source: 'human' }],
     [1, { type: 'turn_started' }],
-    [20, { type: 'agent_text', messageId: 'm_1', text: 'Two pieces. Tags are a body of work of their own, so they get an epic. The typo is a quick fix.' }],
+    [20, { type: 'agent_text', messageId: 'm_1', text: quickOnly ? 'One piece: a quick fix.' : 'Two pieces. Tags are a body of work of their own, so they get an epic. The typo is a quick fix.' }],
     [
       21,
       {
@@ -42,7 +44,7 @@ function newChatWithCard(ctx: AppCtx, project: Project, at: number): string {
         routingId: `route_${row.id}`,
         notes: false,
         pieces: [
-          piece('p1', 'Tags', 'Notes should have tags you can filter by.', { kind: 'new' }, 'No open epic covers tags.'),
+          ...(quickOnly ? [] : [piece('p1', 'Tags', 'Notes should have tags you can filter by.', { kind: 'new' }, 'No open epic covers tags.')]),
           piece('p2', 'Fix the save button label', 'The save button says "Sav".', { kind: 'quick' }, 'A one-line fix with no epic.'),
         ],
       },
@@ -60,9 +62,11 @@ export interface BranchCard {
   prepare?: (project: Project) => void
   /** The project's remembered branch for new work; null for none. */
   remembered: string | null
+  /** Only the quick feature on the card, no new epic. */
+  quickOnly?: boolean
 }
 
-export async function branchCardScenario({ name, prepare, remembered }: BranchCard): Promise<void> {
+export async function branchCardScenario({ name, prepare, remembered, quickOnly = false }: BranchCard): Promise<void> {
   await runScenario(name, async (ctx, dataDir) => {
     const project = await demoProject(ctx, dataDir, name)
     prepare?.(project)
@@ -70,7 +74,7 @@ export async function branchCardScenario({ name, prepare, remembered }: BranchCa
     let chat = open?.id
     if (!chat) {
       exec(ctx, 'UPDATE projects SET session_branch = ? WHERE id = ?', remembered, project.id)
-      chat = newChatWithCard(ctx, project, Date.now() - 5 * MINUTE)
+      chat = newChatWithCard(ctx, project, Date.now() - 5 * MINUTE, quickOnly)
     }
     return `/p/${encodeURIComponent(project.id)}/chat?thread=${encodeURIComponent(chat)}`
   })

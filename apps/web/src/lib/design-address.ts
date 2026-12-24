@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 /**
  * Where a design opens (designs-and-the-plan-get-their-own-place decisions 23,
@@ -62,15 +62,17 @@ export type PassReach = 'checking' | 'reachable' | 'unreachable'
  * Whether this browser can reach the pass-through, asked before a design's
  * frame loads, so a port the tunnel does not forward is said in words rather
  * than as a browser's "refused to connect". `retry` asks again. Undefined
- * `passPort` (the status not read yet) stays `checking`.
+ * `passPort` (the status not read yet) stays `checking`. `known` skips the wait
+ * for the first answer, for a page that has already loaded through it.
  */
-export function usePassReachable(passPort: number | undefined): { reach: PassReach; retry: () => void } {
-  const [reach, setReach] = useState<PassReach>('checking')
+export function usePassReachable(passPort: number | undefined, known = false): { reach: PassReach; retry: () => void } {
+  const [reach, setReach] = useState<PassReach>(known ? 'reachable' : 'checking')
+  const skipWait = useRef(known)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (passPort === undefined) return
     let live = true
-    setReach('checking')
+    if (!skipWait.current) setReach('checking')
     fetch(designPingAddress(window.location, passPort), { signal: AbortSignal.timeout(PASS_PROBE_TIMEOUT_MS), cache: 'no-store' })
       .then((res) => {
         if (live) setReach(res.ok ? 'reachable' : 'unreachable')
@@ -82,6 +84,9 @@ export function usePassReachable(passPort: number | undefined): { reach: PassRea
       live = false
     }
   }, [passPort, attempt])
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const retry = useCallback(() => {
+    skipWait.current = false
+    setAttempt((n) => n + 1)
+  }, [])
   return { reach, retry }
 }

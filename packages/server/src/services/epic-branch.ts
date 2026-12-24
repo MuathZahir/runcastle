@@ -125,7 +125,7 @@ async function cutEpicBranch(ctx: AppCtx, project: Project, id: string, from?: s
       .map((r) => r.branch as string),
   )
   const branch =
-    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken)
+    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken, local)
   // A branch cut again (Complete removed it, then the epic was reopened) keeps the base it had.
   const main = row.epicBase ?? from ?? (await epicMain(ctx, project))
   await git.createBranchAt(project.repoPath, branch, main)
@@ -166,23 +166,6 @@ export async function projectChatPlace(ctx: AppCtx, project: Project, row: Sessi
   const worktreePath = await git.ensureNewChatWorktree(project, base)
   moveChatFolder(ctx, row, worktreePath)
   return { worktreePath, branch: null, base }
-}
-
-/**
- * Make the chat an epic now (its routing card accepted, decision 1): cut its
- * branch and give it its folder. A chat whose agent runs elsewhere is stopped
- * first, so the next message opens it in the epic's folder. `from` is the
- * branch the card named for it to start from. Returns the branch.
- */
-export async function becomeEpic(ctx: AppCtx, project: Project, id: string, stop: () => Promise<void>, from?: string): Promise<string> {
-  const branch = await claimEpicBranch(ctx, project, id, from)
-  const row = requireEpicRow(ctx, id)
-  const worktreePath = await git.ensureEpicWorktree(project, branch, await epicBaseOf(ctx, project, row))
-  if (row.worktreePath !== worktreePath) {
-    await stop()
-    moveChatFolder(ctx, requireEpicRow(ctx, id), worktreePath)
-  }
-  return branch
 }
 
 /**

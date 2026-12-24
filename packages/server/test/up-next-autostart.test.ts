@@ -178,7 +178,7 @@ describe('merge starts up-next dependents', () => {
   it('records a failed start and still ships the dependency', async () => {
     const a = await shippable('a')
     const b = waiting('b', [a])
-    vi.spyOn(gitService, 'createFeatureBranch').mockRejectedValue(new Error('git refused'))
+    vi.spyOn(gitService, 'cutFeatureBranch').mockRejectedValue(new Error('git refused'))
 
     const res = await caller.feature.merge({ featureId: a.id })
     await allCleanupsDone()

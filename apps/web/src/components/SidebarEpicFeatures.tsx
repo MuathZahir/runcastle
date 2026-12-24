@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { isReadyToTestWhy, USAGE_LIMIT_WORDS, usageLimitResumes, usageLimitWords } from "@runcastle/core";
 import { cx, DoneDot, UsageLimitMark } from "../ui";
 import type { FeatureListItem } from "../lib/api";
-import { limitHeldUntil, needsMe, triageOf, unseenNeed, upNextProblem } from "../lib/feature-ui";
+import { limitHeldUntil, needsMe, triageOf, unseenNeed, startProblem } from "../lib/feature-ui";
 import { relTimeAgo } from "../lib/format";
 import { UNKNOWN_BASE } from "../lib/base-branch";
 import {
@@ -24,7 +24,7 @@ import {
 import { IconButton } from "../ui";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
 import { openRowMenu, SIDEBAR_CARD, type FeatureWorkers } from "./SidebarParts";
-import { usePrefetchProps } from "../lib/prefetch-feature";
+import { usePrefetchProps, usePrefetchThreadProps } from "../lib/prefetch-feature";
 
 /**
  * The features inside an epic's card (docs/features/a-calmer-sidebar): what
@@ -232,7 +232,7 @@ export function rowDot(f: FeatureListItem, failed: boolean): ReactNode {
     ) : (
       <NeedDot label={NEED_LABEL.question} seen={!!need.seen} />
     );
-  if (failed || upNextProblem(f))
+  if (failed || startProblem(f))
     return (
       <span
         role="img"
@@ -266,7 +266,7 @@ export function featureTooltip(f: FeatureListItem, failed: boolean): string {
   const need = needsMe(f);
   if (need) return `${f.title} — ${need.why} · ${ago}`;
   if (failed) return `${f.title} — a worker failed · ${ago}`;
-  const problem = upNextProblem(f);
+  const problem = startProblem(f);
   if (problem) return `${f.title} — ${problem}`;
   const held = limitHeldUntil(f);
   if (held !== null) return `${f.title} — ${usageLimitWords(held)} · ${ago}`;
@@ -470,6 +470,7 @@ function EpicWorkerRow({
   onSelect: (id: string) => void;
   actions: FeatureAction[];
 }) {
+  const prefetch = usePrefetchThreadProps();
   const asks = w.status === "needs-you";
   const failed = w.status === "failed";
   const menu =
@@ -506,6 +507,7 @@ function EpicWorkerRow({
         aria-label={w.label}
         aria-current={active ? "page" : undefined}
         onClick={() => onSelect(w.id)}
+        {...prefetch(w.id)}
         className="absolute inset-0 cursor-pointer rounded-[inherit]"
       />
       <span className="pointer-events-none inline-flex size-4 shrink-0 items-center justify-center">
@@ -672,7 +674,7 @@ function FoldLine({
   const { working, limit } = counts;
   // Something broke behind the fold (a failed worker, a stuck up-next): the red "!" in front while it is closed.
   const failed = items.some((x) => hasFailedWorker(workersFor?.(x.feature)));
-  const stuck = items.some((x) => upNextProblem(x.feature));
+  const stuck = items.some((x) => startProblem(x.feature));
   const words = countWords(counts);
   return (
     <button
@@ -910,7 +912,7 @@ function motionLane(
   workersFor?: ((f: FeatureListItem) => FeatureWorkers | undefined) | undefined,
 ): MotionLane {
   if (hasFailedWorker(workersFor?.(x.feature))) return "failed";
-  if (upNextProblem(x.feature)) return "stuck";
+  if (startProblem(x.feature)) return "stuck";
   const lane = triageOf(x.feature);
   if (lane === "working") return "working";
   if (limitHeldUntil(x.feature) !== null) return "limit";

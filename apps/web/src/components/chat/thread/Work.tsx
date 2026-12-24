@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { DiffLine, FileChange, ToolCall, ToolKind, WorkStep } from '../../../lib/chat-thread'
 import {
@@ -528,7 +528,7 @@ function CallRow({ call }: { call: ToolCall }) {
   const Icon = KIND_ICON[call.kind]
   const running = call.status === 'in_progress' || call.status === 'pending'
   const failed = call.status === 'failed'
-  const hasDetail = !!call.output || !!call.diff
+  const hasDetail = !!call.output || call.outputAt !== undefined || !!call.diff
   const added = call.diff?.lines.filter((l) => l.op === '+').length ?? 0
   const removed = call.diff?.lines.filter((l) => l.op === '-').length ?? 0
   const text = callText(call, running)
@@ -583,7 +583,12 @@ function CallRow({ call }: { call: ToolCall }) {
         <div className="flex h-7 min-w-0 items-center gap-2">{row}</div>
       )}
       {open && call.diff && <DiffView lines={call.diff.lines} />}
-      {open && call.output && <Output text={call.output} />}
+      {open &&
+        (call.output ? (
+          <Output text={call.output} />
+        ) : (
+          call.outputAt !== undefined && <ReadOutput callId={call.id} at={call.outputAt} />
+        ))}
     </li>
   )
 }
@@ -601,6 +606,67 @@ function Output({ text }: { text: string }) {
     <pre className={cx(INSET, 'm-0 mt-1 mb-2 max-h-64 overflow-auto px-3 py-2 font-mono text-xs leading-[18px] whitespace-pre-wrap text-text-secondary')}>
       {text}
     </pre>
+  )
+}
+
+/**
+ * How an open call's row reads what the call printed (chats-open-in-an-instant
+ * decision 1): the call and the index of the event that last added to it in,
+ * the text up to there out. None outside a thread, where a call carries its own.
+ */
+export type LoadCallOutput = (callId: string, at: number) => Promise<string | null>
+export const CallOutputContext = createContext<LoadCallOutput | null>(null)
+
+/**
+ * What a call printed, read as its row is opened. While the call still prints,
+ * `at` moves on: one read runs at a time, the next asks for the newest text,
+ * and the text shown stays until it lands (decision 3).
+ */
+function ReadOutput({ callId, at }: { callId: string; at: number }) {
+  const load = useContext(CallOutputContext)
+  const [text, setText] = useState<string | null>(null)
+  const [failed, setFailed] = useState(false)
+  const newest = useRef(at)
+  newest.current = at
+  const reading = useRef(false)
+  const shown = useRef(true)
+  useEffect(() => {
+    shown.current = true
+    return () => {
+      shown.current = false
+    }
+  }, [])
+  useEffect(() => {
+    if (!load) return setFailed(true)
+    if (reading.current) return
+    const read = async (): Promise<void> => {
+      reading.current = true
+      for (let asked = -1; shown.current && asked !== newest.current; ) {
+        asked = newest.current
+        const printed = await load(callId, asked).catch(() => null)
+        if (!shown.current) break
+        setFailed(printed === null)
+        if (printed !== null) setText(printed)
+      }
+      reading.current = false
+    }
+    void read()
+  }, [callId, at, load])
+  if (text !== null) return <Output text={text} />
+  return <ReadLine>{failed ? 'This output could not be loaded.' : null}</ReadLine>
+}
+
+/** The line where a row's detail will be: that it is coming, or why it is not. */
+function ReadLine({ children }: { children: string | null }) {
+  return (
+    <p role="status" className="m-0 mt-1 mb-2 flex items-center gap-2 px-2.5 text-xs text-text-tertiary">
+      {children ?? (
+        <>
+          <Spinner />
+          Loading…
+        </>
+      )}
+    </p>
   )
 }
 
@@ -669,18 +735,7 @@ function FileDiff({ file, at }: { file: FileChange; at: number | undefined }) {
     }
   }, [file, at, load])
   if (Array.isArray(read)) return <DiffView lines={read} />
-  return (
-    <p role="status" className="m-0 mt-1 mb-2 flex items-center gap-2 px-2.5 text-xs text-text-tertiary">
-      {read === 'loading' ? (
-        <>
-          <Spinner />
-          Loading…
-        </>
-      ) : (
-        'This diff could not be loaded.'
-      )}
-    </p>
-  )
+  return <ReadLine>{read === 'missing' ? 'This diff could not be loaded.' : null}</ReadLine>
 }
 
 /**

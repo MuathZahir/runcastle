@@ -20,7 +20,7 @@ export type Owner = { featureId: string } | { threadId: string }
 const notes = new Map<string, Busy>()
 const cleanups = new Map<string, Promise<void>>()
 
-const BUSY_WORDS: Record<Busy['kind'], string> = { merging: 'merging', cleaning: 'cleaning up', opening: 'opening a pull request' }
+const BUSY_WORDS: Record<Busy['kind'], string> = { merging: 'merging', cleaning: 'cleaning up', opening: 'opening a pull request', starting: 'starting' }
 
 const keyOf = (o: Owner): string => ('featureId' in o ? `f:${o.featureId}` : `t:${o.threadId}`)
 

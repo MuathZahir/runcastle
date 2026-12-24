@@ -8,6 +8,7 @@ import { ThreadStateMark, threadStateWords } from '../chat/thread/ThreadState'
 import { openRowMenu, SidebarBackdrop } from '../SidebarParts'
 import { EpicGlyph } from '../SidebarEpics'
 import { standingNeed } from '../../lib/feature-ui/sidebar'
+import { usePrefetchThreadProps } from '../../lib/prefetch-feature'
 
 /** The groups a conversation can fall in, in the order they list. */
 type Group = 'Active' | 'Today' | 'Yesterday' | 'This week' | 'This month' | 'Earlier'
@@ -81,6 +82,7 @@ function ConversationRow({
   onToggle: () => void
 }) {
   // A chat its agent says needs you reads so, its line on hover (needs-you decision 6).
+  const prefetch = usePrefetchThreadProps()
   const need = standingNeed(thread.need)
   const state = need ? 'waiting' : thread.state
   const shelf = shelfOf(thread)
@@ -102,6 +104,7 @@ function ConversationRow({
         aria-label={selecting ? `${selected ? 'Untick' : 'Tick'} ${thread.title}` : thread.title}
         disabled={selecting && !!blocked}
         onClick={() => (selecting ? onToggle() : onOpen(thread.id))}
+        {...(selecting ? {} : prefetch(thread.id))}
         className="absolute inset-0 cursor-pointer rounded-[inherit] disabled:cursor-not-allowed"
       />
       {selecting ? (

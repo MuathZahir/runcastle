@@ -24,7 +24,7 @@ import { FeaturesCardItem, RuncastleDisplay, WorkersCardItem } from './FeatureCa
 import { SteeredNote } from './FeatureCards'
 import { RAISED, WELL } from './surfaces'
 import { k } from './ComposerParts'
-import { ChangesCard, FileDiffContext, type LoadFileDiff, WorkBlock, duration } from './Work'
+import { CallOutputContext, ChangesCard, FileDiffContext, type LoadCallOutput, type LoadFileDiff, WorkBlock, duration } from './Work'
 import { SettingsLink } from '../../settings/MessageWithSettingsLink'
 import type { SettingsPage } from '../../../lib/settings'
 import { FeatureSummaryCard } from '../../summary/FeatureSummary'
@@ -68,6 +68,7 @@ export function ChatThread({
   home,
   older,
   loadDiff,
+  loadOutput,
 }: {
   items: ThreadItem[]
   state: ThreadState
@@ -99,6 +100,8 @@ export function ChatThread({
   older?: { has: boolean; loading: boolean; load: () => void }
   /** How a changes card reads a file's lines when it is opened. */
   loadDiff?: LoadFileDiff
+  /** How a call's row reads what the call printed when it is opened. */
+  loadOutput?: LoadCallOutput
 }) {
   const scroller = useRef<HTMLDivElement>(null)
   const foot = useRef<HTMLDivElement>(null)
@@ -280,7 +283,9 @@ export function ChatThread({
                   Loading earlier messages…
                 </p>
               )}
-              <ThreadItems items={items} actions={actions} locked={state !== 'idle'} />
+              <CallOutputContext.Provider value={loadOutput ?? null}>
+                <ThreadItems items={items} actions={actions} locked={state !== 'idle'} />
+              </CallOutputContext.Provider>
             </FileDiffContext.Provider>
           )}
           {tail && items.length > 0 && <div className="mt-3 flex min-w-0 flex-col">{tail}</div>}

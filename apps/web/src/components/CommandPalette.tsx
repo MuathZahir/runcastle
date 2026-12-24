@@ -30,6 +30,7 @@ import {
   IconX,
 } from '../icons'
 import { useFeatureCommands, type FeatureCommand } from '../lib/feature-commands'
+import { usePrefetchProps, usePrefetchThreadProps, type PrefetchProps } from '../lib/prefetch-feature'
 import { EpicGlyph } from './SidebarEpics'
 import { FeatureProgressIcon, featureStateWords } from './SidebarParts'
 
@@ -341,7 +342,14 @@ export function CommandPalette(props: CommandPaletteProps) {
     return r
   }, [commands, epics, filteredFeatures, filteredProjects, actions])
 
+  const featureAhead = usePrefetchProps()
+  const threadAhead = usePrefetchThreadProps()
+
   if (!open) return null
+
+  /** What loads a row's chat ahead: an epic's or a feature's, resting on it or choosing it. */
+  const ahead = (row: Row | undefined): Partial<PrefetchProps> =>
+    row?.kind === 'epic' ? threadAhead(row.epic.id) : row?.kind === 'feature' ? featureAhead(row.feature.id) : {}
 
   const move = (delta: number) => {
     if (rows.length === 0) return
@@ -353,6 +361,8 @@ export function CommandPalette(props: CommandPaletteProps) {
   const activate = (index: number) => {
     const row = rows[index]
     if (!row) return
+    // Enter chooses a row no click reached.
+    ahead(row).onClickCapture?.()
     switch (row.kind) {
       // A disabled action stays listed with its reason, and does nothing.
       case 'command':
@@ -432,6 +442,8 @@ export function CommandPalette(props: CommandPaletteProps) {
       )}
       onMouseMove={() => i !== activeIndex && setActiveIndex(i)}
       onClick={() => activate(i)}
+      onPointerEnter={ahead(rows[i]).onPointerEnter}
+      onPointerLeave={ahead(rows[i]).onPointerLeave}
     >
       {glyph}
       {phone ? (

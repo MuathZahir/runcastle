@@ -71,6 +71,7 @@ import { HistoryView } from './bodies/history/HistoryView'
 import { DesignTab, PhoneDesignView } from './lazy'
 import { ThreadCardsContext, type ThreadCardsTarget } from './design/ThreadCards'
 import { useDesignRecord } from '../lib/use-designs'
+import { useDesignsAhead } from '../lib/use-designs-ahead'
 import { newestDesign, oldestWaiting } from '../lib/feature-ui/designs'
 import { DocReader } from './DocReader'
 import { DetailsView } from './inspector/Inspector'
@@ -95,7 +96,7 @@ import { usePanelShow } from './workspace/use-panel-show'
 import { BlocksLine, DependenciesRow } from './workspace/FeatureDependencies'
 import { FeatureHeader } from './workspace/FeatureHeader'
 import { FeatureSkeleton } from './workspace/FeatureSkeleton'
-import { useStartDraft } from './workspace/use-start-draft'
+import { startingShown, useStartDraft } from './workspace/use-start-draft'
 import { cachedFeatureRow } from '../lib/prefetch-feature'
 import { ACTION_ICON, NextStepBar } from './workspace/NextStepBar'
 import { FeatureStatusLine, StopAgentDialog } from './workspace/FeatureStatusLine'
@@ -178,7 +179,7 @@ export function Workspace({
   const utils = trpc.useUtils()
   const queryClient = useQueryClient()
   const toast = useToast()
-  const q = trpc.feature.get.useQuery({ id: featureId }, { refetchInterval: useLivePoll() })
+  const q = trpc.feature.get.useQuery({ id: featureId }, { refetchInterval: useLivePoll(), select: startingShown })
   const resumeFailed = useResumeFailedAlert(featureId)
   // The merge confirmation has to know two things the feature row cannot tell
   // it: whether a merge conflict is standing (findings F8) and when this
@@ -323,6 +324,14 @@ export function Workspace({
     : []
   const panel = usePanel(requested && views.includes(requested) ? requested : null, onViewChange)
   const tabs = panelTabs(views)
+  // The designs waiting for the human are made ready while they are here (designs-open-ready).
+  useDesignsAhead({
+    featureId,
+    designs: record.designs,
+    active: q.data?.feature.status === 'active',
+    phone,
+    designOpen: panel.state.view === 'design' && panel.state.path !== undefined,
+  })
   // What is new to the human: a design not opened since it was last shown (decision 11).
   const fresh = tabs.filter((v) => v === 'design' && !!record.designs?.some((d) => d.isNew))
   // The agent's `show_panel`, for a view this feature offers.
@@ -563,7 +572,8 @@ export function Workspace({
   const startPurpose = level ? startPurposeFor(level) : undefined
   const asLevel = startPurpose ? { purpose: startPurpose } : {}
   const start = useStartDraft(featureId, { purpose: startPurpose, refresh, report: toast.push })
-  const launchRefusal = start.refusal
+  // So is one refused after Accept answered (features-start-faster decision 2).
+  const launchRefusal = start.refusal ?? (isDraft ? undefined : (q.data?.startFailed ?? undefined))
   // The resolve launch, shared with the conflict card below so the two brief the
   // agent identically (decisions #10) — and so the bar's primary can end a live
   // session on the way in rather than hiding until the human ends it themselves.
@@ -678,6 +688,8 @@ export function Workspace({
   // What the server says a merge or archive is doing, read off the feature so a
   // reload mid-merge still shows it (merge-answers-right-away decisions 2, 3).
   const serverBusy = full.busy
+  // A Start pressed here, or one still running after a routing card's Accept (features-start-faster decision 1).
+  const starting = start.starting || serverBusy?.kind === 'starting'
   const merging = merge.isPending || serverBusy?.kind === 'merging'
   const mergeStep = serverBusy?.kind === 'merging' ? serverBusy.step : 'Merging…'
   const withMergeStep = (a: NextAction): NextAction => (merging && a.kind === 'merge' ? { ...a, label: mergeStep } : a)
@@ -685,6 +697,7 @@ export function Workspace({
     serverBusy?.kind === 'merging' ||
     // While the branch is cut; the lead's launch after it holds only the chat's own Start.
     start.cutting ||
+    serverBusy?.kind === 'starting' ||
     launch.isPending ||
     testDrive.isPending ||
     merge.isPending ||
@@ -952,7 +965,7 @@ export function Workspace({
         selfPlanning:
           (!!liveSession && isSelfPlanRun(liveSession)) ||
           (!!startPurpose &&
-            (start.starting || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
+            (starting || (startChat.isPending && startChat.variables?.purpose === startPurpose))),
         declared,
         limitUntil: full.limitUntil,
       })
@@ -1403,7 +1416,7 @@ export function Workspace({
                   alerts={chatAlerts}
                   standing={standing}
                   hidden={chatHidden}
-                  holdStart={start.starting}
+                  holdStart={starting}
                   start={async ({ holdOpening, pick }) => {
                     // A message sent while Start is still out waits for its launch, then joins that chat.
                     await start.settled()

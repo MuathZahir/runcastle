@@ -115,10 +115,11 @@ const LIST_PATHS = new Set(['feature.list', 'feature.overview', 'feature.listRow
 
 /**
  * Reads moved only by their own signals, never by an event: a thread's log
- * (the `thread` signal), and the two machine-wide reads the stream refetches on
+ * (the `thread` signal), the parts of it read by an index that never change
+ * (one call's output, one `/` list), and the two machine-wide reads the stream refetches on
  * every signal by themselves, so one project's busy feed cannot cancel another's.
  */
-const NOT_SCOPED = new Set(['thread.events', 'thread.working', 'events.needsYou'])
+const NOT_SCOPED = new Set(['thread.events', 'thread.callOutput', 'thread.commands', 'thread.working', 'events.needsYou'])
 
 function hasType(types: ReadonlySet<string> | null, prefixes: readonly string[]): boolean {
   if (!types) return true

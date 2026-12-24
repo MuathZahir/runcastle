@@ -59,6 +59,7 @@ import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
 import { envInt } from '../util/env-int'
+import { gitCause } from '../util/failure-line'
 import { runcastleVersion } from '../version'
 import {
   catalogFromOptions,
@@ -110,7 +111,9 @@ import { snapshotWorktree, worktreeChanges, worktreeRelative, type WorktreeSnaps
  * connection, one ACP adapter process per running thread, and turns all of it
  * into the thread's log. The process is the host's concern only — a thread is
  * its log, a process starts on the first prompt and stops when idle, and the
- * human never sees either happen except as "starting…".
+ * human never sees either happen except as "starting…". A stopped thread's
+ * process may also be started ahead of its prompt, as the human types one
+ * ({@link Host.ready}): it is kept apart, unseen, until a prompt takes it over.
  *
  * The log is written in the order core's `foldThread` reads it: the prompt,
  * the process starting and running, the turn starting, what the agent did and
@@ -579,9 +582,37 @@ function releaseSlot(turn: Turn | null | undefined): void {
   release()
 }
 
+/** Why a start gave up: its thread was stopped meanwhile. Never shown; the stop said what there was to say. */
+const STOPPED_STARTING = 'stopped while it started'
+
+/** What {@link Host.open} opened, as the going-live half needs it. */
+interface Opened {
+  /** The row the session opened for: its followed model, and the folder it opened in. */
+  row: SessionRow
+  /** What the session was meant to run on when it opened. */
+  intended: ConfigChoice
+  /** The fork the session opened from, still to be cleared from disk. */
+  fork: PendingFork['open']
+}
+
+/** A process started ahead of its prompt, until one takes it over (the-agent-is-ready-when-you-send). */
+interface EarlyStart {
+  /** The row it opened for, as its launch left it: a prompt takes the process over only while this still holds. */
+  row: SessionRow
+  /** The model it was launched on; unset until the launch read it. */
+  model?: string
+  /** What the agent said meanwhile, logged as a prompt takes the process over. */
+  held: (() => void)[]
+  opened: Promise<Opened>
+}
+
 interface Thread {
   id: string
   state: 'starting' | 'running' | 'stopped'
+  /** Started as the human types, with no prompt yet: nothing of it shows. */
+  early?: EarlyStart
+  /** Started early and taken over by a prompt: if it fails before it runs, the prompt gets a start of its own. */
+  tookOver?: boolean
   proc?: AgentProcess
   conn?: acp.ClientConnection
   sessionId?: string
@@ -727,13 +758,14 @@ function readsAsSentence(line: string): boolean {
   return (line.match(/[A-Za-z]{2,}/g)?.length ?? 0) >= 2
 }
 
-/** The last line of an adapter's text that reads as a sentence, trimmed for a thread; none when no line does. */
+/**
+ * The last line of an adapter's text that reads as a sentence, trimmed for a
+ * thread; none when no line does. Git's own cause goes first when it is there.
+ */
 function readableReason(text: string): string | undefined {
-  const said = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(readsAsSentence)
-    .at(-1)
+  const lines = text.split(/\r?\n/).map((line) => line.trim())
+  const git = lines.some((line) => line.startsWith('fatal:')) ? gitCause(lines) : undefined
+  const said = git && readsAsSentence(git) ? git : lines.map((line) => line.replace(/^fatal:\s*/, '')).filter(readsAsSentence).at(-1)
   if (!said) return undefined
   return said.length > 200 ? `${said.slice(0, 199)}…` : said.replace(/\.$/, '')
 }
@@ -756,6 +788,16 @@ function failedStartText(err: unknown): string {
 
 class Host implements AgentHost {
   private readonly threads = new Map<string, Thread>()
+  /**
+   * Processes started ahead of a prompt ({@link ready}). Apart from `threads`,
+   * so every reader of "does its agent run?" keeps answering no until a prompt
+   * takes one over ({@link takeEarly}).
+   */
+  private readonly early = new Map<string, Thread>()
+  /** Early processes being dropped: their last hooks may still arrive. */
+  private readonly dropping = new Set<string>()
+  /** Threads whose early start failed: typing does not try again until a prompt started them. */
+  private readonly notEarly = new Set<string>()
   /**
    * Each thread's processes still being stopped: a start waits on its entry, so a
    * conversation never runs in two processes at once (decision 4 of
@@ -840,7 +882,11 @@ class Host implements AgentHost {
     const pending = readPendingFork(threadId)
     const claimed = this.claimedHeld.get(threadId) ?? new Set<string>()
     const carried = (pending.held ?? []).filter((h) => !claimed.has(h.id))
-    const ahead = [...(pending.preface !== undefined ? [pending.preface] : []), ...carried.map((h) => h.text)]
+    const ahead = [
+      ...(pending.preface !== undefined ? [pending.preface] : []),
+      // The same words said again (Start pressed after a start that failed) are said once.
+      ...carried.map((h) => h.text).filter((text) => text !== input.text),
+    ]
     if (pending.preface !== undefined) writePendingFork(threadId, { ...pending, preface: undefined })
     if (carried.length > 0) this.claimedHeld.set(threadId, new Set([...claimed, ...carried.map((h) => h.id)]))
     const item: Queued = {
@@ -981,7 +1027,7 @@ class Host implements AgentHost {
     // An archived thread is done with: nothing wakes it at a usage reset.
     if (reason === 'archived') this.dropLimitHold(threadId)
     const t = this.threads.get(threadId)
-    if (!t) return
+    if (!t) return this.dropEarly(threadId, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
     const turn = t.turn
     // Read before the stop's lifecycle makes the thread the lead's ordinary chat again.
     const planning = turn !== null && this.unattended(t)
@@ -1008,7 +1054,7 @@ class Host implements AgentHost {
     // Only the timers: each wake stays on its row, and the next server arms it again.
     for (const timer of this.resetWakes.values()) clearTimeout(timer)
     this.resetWakes.clear()
-    await Promise.all([...this.threads.keys()].map((id) => this.stop(id, reason)))
+    await Promise.all([...this.threads.keys(), ...this.early.keys()].map((id) => this.stop(id, reason)))
   }
 
   isRunning(threadId: string): boolean {
@@ -1017,6 +1063,47 @@ class Host implements AgentHost {
 
   runningIds(): string[] {
     return [...this.threads.keys()]
+  }
+
+  /**
+   * Start a stopped thread's agent ahead of its prompt, as the human begins
+   * typing one. It is sent nothing, logs nothing and does not run as far as
+   * anyone asks; the next prompt takes it over, and with none it stops after
+   * the idle time. Registered before anything is awaited, so a prompt right
+   * behind finds it. Whether an agent is up or on its way.
+   */
+  ready(threadId: string): boolean {
+    if (this.threads.has(threadId)) return true
+    const waiting = this.early.get(threadId)
+    if (waiting) {
+      this.armEarly(waiting)
+      return true
+    }
+    const row = getSessionRow(this.ctx, threadId)
+    // A first start is a launch, not a return; a pending fork opens another conversation at its prompt.
+    if (!row?.ccSessionId || readPendingFork(threadId).open || this.notEarly.has(threadId)) return false
+    // Over the usage limit the message would fail or wait whatever is up.
+    if ((this.limitedUntil.get(row.runtime ?? DEFAULT_RUNTIME) ?? 0) > Date.now()) return false
+    const t = this.newThread(row)
+    this.early.set(threadId, t)
+    // Deferred one microtask, so `open` finds `t.early` set.
+    const opened = Promise.resolve()
+      .then(() => this.open(t, row))
+      .then((o) => this.preset(t, o))
+    t.early = { row, held: [], opened }
+    this.armEarly(t)
+    opened.catch((err) => {
+      // Taken over meanwhile: the prompt's own start says what went wrong.
+      if (this.early.get(threadId) !== t) return
+      console.error(`thread ${threadId}: its agent could not be started ahead of a message`, err)
+      this.notEarly.add(threadId)
+      void this.dropEarly(threadId)
+    })
+    return true
+  }
+
+  startedEarly(threadId: string): boolean {
+    return this.early.has(threadId) || this.dropping.has(threadId)
   }
 
   // ---- controls ----
@@ -1099,8 +1186,8 @@ class Host implements AgentHost {
         preface: `[runcastle] The human edited an earlier message of theirs and sent the message below in its place. Disregard that earlier message ("${prompt.text}") and everything you did in answer to it.`,
       })
     } else {
-      // The next start opens the forked conversation; a running process would keep the old one.
-      if (t) await this.stop(threadId, 'idle')
+      // The next start opens the forked conversation; a process already up would keep the old one.
+      await this.stop(threadId, 'idle')
       // Held news is still news after the edit: it stays for the next prompt.
       writePendingFork(threadId, {
         held: readPendingFork(threadId).held,
@@ -1456,9 +1543,12 @@ class Host implements AgentHost {
     return row
   }
 
-  /** Begin starting the thread's agent; prompts queue until it runs. */
+  /** Begin starting the thread's agent, or take over the one started as the human typed; prompts queue until it runs. */
   private start(row: SessionRow, startedBy: PromptOptions['source']): Thread {
-    let n = 0
+    this.notEarly.delete(row.id)
+    const early = this.takeEarly(row.id)
+    const t = early?.t ?? this.newThread(row)
+    t.startedBy = startedBy
     const opening = this.hook(() => this.lifecycle.opening?.(row))
     // A lead reopening its conversation: how long it has been quiet, for the resume compaction.
     // The agent's last logged work, not its last finished turn (a crashed turn has none); not a
@@ -1466,7 +1556,50 @@ class Host implements AgentHost {
     // prompt (the one this start is for is already logged, and a prompt is no model call).
     const reopens = row.kind === 'chat' && !!row.featureId && !!row.ccSessionId && !readPendingFork(row.id).open
     const lastActiveAt = reopens ? findLastThreadEvent(row.id, (e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
-    const t: Thread = {
+    if (opening) t.opening = opening
+    if (lastActiveAt !== undefined) t.lastActiveAt = lastActiveAt
+    this.threads.set(t.id, t)
+    appendThreadEvent(t.id, { type: 'process', state: 'starting' })
+    // What the early process said before it had a prompt, now that the log has its start.
+    for (const say of early?.held ?? []) say()
+    if (early) this.whenLive(t, early.opened.then((o) => this.goLive(t, this.asOfNow(o))))
+    else this.whenLive(t, this.open(t, row).then((o) => this.goLive(t, o)))
+    return t
+  }
+
+  private whenLive(t: Thread, live: Promise<void>): void {
+    live.then(
+      () => this.pump(t),
+      (err) => void this.failStart(t, err),
+    )
+  }
+
+  /**
+   * An early process a prompt took over failed before it ran. Nobody asked for
+   * that start, so nothing is said of it: what is queued moves to a start of
+   * its own, once, which says what is wrong if there still is something. All of
+   * it before anything is awaited, so a prompt or a stop meanwhile finds the new one.
+   */
+  private startAgain(t: Thread): void {
+    const queue = t.queue.splice(0)
+    // Still claimed by what is queued.
+    const claimed = this.claimedHeld.get(t.id)
+    this.detach(t)
+    if (claimed) this.claimedHeld.set(t.id, claimed)
+    void this.endProcess(t)
+    const row = this.row(t.id)
+    const fresh = this.newThread(row)
+    fresh.queue = queue
+    fresh.startedBy = t.startedBy
+    if (t.opening) fresh.opening = t.opening
+    if (t.lastActiveAt !== undefined) fresh.lastActiveAt = t.lastActiveAt
+    this.threads.set(fresh.id, fresh)
+    this.whenLive(fresh, this.open(fresh, row).then((o) => this.goLive(fresh, o)))
+  }
+
+  private newThread(row: SessionRow): Thread {
+    let n = 0
+    return {
       id: row.id,
       state: 'starting',
       steering: false,
@@ -1477,22 +1610,93 @@ class Host implements AgentHost {
       tasks: [],
       agents: [],
       subagentsByReport: (row.runtime ?? DEFAULT_RUNTIME) === 'codex',
-      startedBy,
-      ...(opening ? { opening } : {}),
-      ...(lastActiveAt !== undefined ? { lastActiveAt } : {}),
+      startedBy: 'human',
     }
-    this.threads.set(t.id, t)
-    appendThreadEvent(t.id, { type: 'process', state: 'starting' })
-    this.connect(t, row).then(
-      () => this.pump(t),
-      (err) => void this.failStart(t, err),
-    )
-    return t
   }
 
-  private async connect(t: Thread, given: SessionRow): Promise<void> {
+  /**
+   * The thread's early process, for the prompt that takes it over; none when
+   * there is none, or when it no longer fits what the prompt must run in, which
+   * drops it (the start then waits for it to be gone).
+   */
+  private takeEarly(threadId: string): { t: Thread; held: (() => void)[]; opened: Promise<Opened> } | null {
+    const t = this.early.get(threadId)
+    if (!t?.early) return null
+    if (!this.stillFits(t, t.early)) {
+      void this.dropEarly(threadId)
+      return null
+    }
+    const { held, opened } = t.early
+    this.early.delete(threadId)
+    delete t.early
+    t.tookOver = true
+    if (t.idle) clearTimeout(t.idle)
+    return { t, held, opened }
+  }
+
+  /** Whether an early process still opens what the thread's next prompt must run in: the same conversation, folder and errand, on a model it runs or can switch to. */
+  private stillFits(t: Thread, early: EarlyStart): boolean {
+    const row = this.row(t.id)
+    if (row.ccSessionId !== early.row.ccSessionId || row.worktreePath !== early.row.worktreePath || row.purpose !== early.row.purpose) return false
+    if (readPendingFork(t.id).open) return false
+    const wanted = this.pendingConfig.get(t.id)?.model ?? this.intendedConfig(t.id, this.followSettings(row)).model
+    // Its launch has not read the model yet: it will read this one.
+    if (wanted === undefined || early.model === undefined) return true
+    return this.namesSameModel(row, wanted, early.model) || (t.configOptions !== undefined && offersModel(t.configOptions, wanted))
+  }
+
+  /** What an early process opened, with what the thread must run on read again: it may have changed since. */
+  private asOfNow(o: Opened): Opened {
+    const row = { ...this.followSettings(this.row(o.row.id)), worktreePath: o.row.worktreePath }
+    return { ...o, row, intended: this.intendedConfig(row.id, row) }
+  }
+
+  /** Put an early process on its model, effort and fast mode ahead of its prompt, which sets them again: a refusal is that prompt's to say. */
+  private async preset(t: Thread, opened: Opened): Promise<Opened> {
+    if (t.early) await this.configure(t, { ...opened.intended, ...this.pendingConfig.get(t.id) }).catch(() => undefined)
+    return opened
+  }
+
+  /** An early process no prompt took over stops after the idle time, counted from the last key. */
+  private armEarly(t: Thread): void {
+    if (t.idle) clearTimeout(t.idle)
+    t.idle = setTimeout(() => {
+      if (this.early.get(t.id) === t) void this.dropEarly(t.id)
+    }, this.idleMs)
+    t.idle.unref?.()
+  }
+
+  /** End the thread's early process, if it has one: nothing was sent, so nothing is said and no lifecycle runs. */
+  private async dropEarly(threadId: string, graceMs?: number): Promise<void> {
+    const t = this.early.get(threadId)
+    if (!t?.early) return
+    const { opened } = t.early
+    this.detach(t)
+    this.dropping.add(threadId)
+    try {
+      if (t.proc) await this.endProcess(t, graceMs)
+      else {
+        // Not spawned yet: `open` ends the process as it comes, and a new start waits for that.
+        const gone = Promise.all([this.stopping.get(threadId), opened.catch(() => undefined)]).then(() => {})
+        this.holdStarts(threadId, gone)
+        await gone
+      }
+    } finally {
+      this.dropping.delete(threadId)
+    }
+  }
+
+  /**
+   * The first half of a start: the process, its conversation and its settings
+   * as it opened. It touches neither the thread's log nor its row's state, so it
+   * may run ahead of the prompt ({@link ready}).
+   */
+  private async open(t: Thread, given: SessionRow): Promise<Opened> {
+    // Dropped before it began: the hold in `stopping` may be the one that waits for this.
+    if (isStopped(t)) throw new Error(STOPPED_STARTING)
     // The conversation's last process must be gone before this one resumes it.
     await this.stopping.get(t.id)
+    if (isStopped(t)) throw new Error(STOPPED_STARTING)
     const followed = this.followSettings(given)
     // Read before the session opens: the adapter announces its own model as it
     // opens (claude-agent-acp), and that logged announcement is not a pick.
@@ -1505,16 +1709,22 @@ class Host implements AgentHost {
     // would never be switched.
     const launchModel = this.pendingConfig.get(t.id)?.model ?? intended.model
     const launchOn = launchModel && !this.namesSameModel(followed, launchModel, followed.model) ? { ...followed, model: launchModel } : followed
+    if (t.early) t.early.model = launchModel
     const spec = await this.launch(this.ctx, launchOn)
     // The launch may have moved a thread with no conversation yet to its kind's
     // current worktree (`adoptWorktree`): open the process and session there.
     const moved = getSessionRow(this.ctx, t.id)?.worktreePath
     const row = moved && moved !== followed.worktreePath ? { ...followed, worktreePath: moved } : followed
+    // The launch may also have ended an errand that is over (`clearEndedErrand`).
+    if (t.early) t.early.row = this.row(t.id)
     const proc = await this.transport(spec, row)
     t.proc = proc
     void proc.exited.then(({ stderr }) => this.crashed(t, stderr))
     // Stopped while it spawned: the stop found no process to kill, so this one goes now.
-    if (t.state === 'stopped') return void (await this.endProcess(t))
+    if (isStopped(t)) {
+      await this.endProcess(t)
+      throw new Error(STOPPED_STARTING)
+    }
     const app = acp
       .client({ name: 'runcastle' })
       .onNotification(acp.methods.client.session.update, ({ params }) => this.onUpdate(t, params.sessionId, params.update))
@@ -1571,6 +1781,8 @@ class Host implements AgentHost {
       } finally {
         t.loading = false
       }
+      // A new conversation is the prompt's to start: it says so in the thread.
+      if (!loaded && t.early) throw new Error(`conversation ${row.ccSessionId} is gone`)
       opened = loaded ?? (await this.startOver(t, conn, session, row))
     } else {
       const created = await conn.agent.request(acp.methods.agent.session.new, session)
@@ -1592,16 +1804,31 @@ class Host implements AgentHost {
     if (t.modeId) proc.onMode?.(t.modeId)
     if (spec.trustHooks) await this.trustHooks(conn, row.worktreePath)
     this.noteOptions(t, opened.configOptions, true)
+    return { row, intended, fork }
+  }
+
+  /** Set an opened session's model, effort and fast mode; the model stays as launched when its adapter does not list it. */
+  private async configure(t: Thread, chosen: ConfigChoice): Promise<void> {
+    const { model: _, ...rest } = chosen
+    const unlisted = this.unlisted(t, chosen)
+    // Launched on a model its adapter does not list: the session runs it, whatever its options name.
+    if (unlisted) t.offModel = true
+    await this.applyConfig(t, unlisted ? rest : chosen)
+  }
+
+  private unlisted(t: Thread, chosen: ConfigChoice): boolean {
+    return chosen.model !== undefined && !offersModel(t.configOptions, chosen.model)
+  }
+
+  /** The second half of a start, for the prompt that waits on it: the thread's settings, its row, its log and the lifecycle. */
+  private async goLive(t: Thread, { row, intended, fork }: Opened): Promise<void> {
     const pick = this.pendingConfig.get(t.id)
     const chosen = { ...intended, ...pick }
     this.pendingConfig.delete(t.id)
-    // Launched on a model its adapter does not list: the session runs it, whatever its options name.
-    const unlisted = chosen.model !== undefined && !offersModel(t.configOptions, chosen.model)
-    if (unlisted) t.offModel = true
-    const { model: _, ...rest } = chosen
+    const unlisted = this.unlisted(t, chosen)
     let refused = false
     try {
-      await this.applyConfig(t, unlisted ? rest : chosen)
+      await this.configure(t, chosen)
     } catch (err) {
       refused = true
       // Refused as the session opened: the thread runs on what the agent says, and says so once.
@@ -1665,14 +1892,30 @@ class Host implements AgentHost {
 
   private async failStart(t: Thread, err: unknown): Promise<void> {
     if (t.state === 'stopped') return
+    if (t.tookOver && t.state === 'starting') {
+      console.error(`thread ${t.id}: its agent, started ahead of a message, could not open; starting it again`, err)
+      return this.startAgain(t)
+    }
     this.detach(t)
+    this.keepUndelivered(t)
     await this.endProcess(t)
     this.ended(t, 'crashed', failedStartText(err))
   }
 
   private crashed(t: Thread, stderr: string): void {
     if (t.state === 'stopped') return
+    if (t.early) {
+      this.keepStderr(t.id, stderr)
+      this.notEarly.add(t.id)
+      return void this.dropEarly(t.id)
+    }
+    const starting = t.state === 'starting'
+    if (starting && t.tookOver) {
+      this.keepStderr(t.id, stderr)
+      return this.startAgain(t)
+    }
     this.detach(t)
+    if (starting) this.keepUndelivered(t)
     // The adapter is gone, but what it started may not be.
     void this.endProcess(t)
     this.keepStderr(t.id, stderr)
@@ -1735,21 +1978,27 @@ class Host implements AgentHost {
     const proc = t.proc
     if (!proc) return Promise.resolve()
     const ending = proc.kill(graceMs !== undefined ? { graceMs } : undefined).catch((err) => console.error(`thread ${t.id}: stopping its process failed`, err))
-    const all = Promise.all([this.stopping.get(t.id), ending]).then(() => {})
-    this.stopping.set(t.id, all)
-    void all.then(() => {
-      if (this.stopping.get(t.id) === all) this.stopping.delete(t.id)
-    })
+    this.holdStarts(t.id, Promise.all([this.stopping.get(t.id), ending]).then(() => {}))
     return ending
+  }
+
+  /** A new start of the thread waits until `gone`. */
+  private holdStarts(threadId: string, gone: Promise<void>): void {
+    this.stopping.set(threadId, gone)
+    void gone.then(() => {
+      if (this.stopping.get(threadId) === gone) this.stopping.delete(threadId)
+    })
   }
 
   /** Forget the thread's process: no more events from it, no asks left waiting. */
   private detach(t: Thread): void {
     t.state = 'stopped'
     // A queue the stop drops never said what it carried: it goes with the next prompt.
-    this.claimedHeld.delete(t.id)
+    // An early process had none, and the prompt it is dropped for may have just claimed its own.
+    if (!t.early) this.claimedHeld.delete(t.id)
     releaseSlot(t.turn)
     if (this.threads.get(t.id) === t) this.threads.delete(t.id)
+    if (this.early.get(t.id) === t) this.early.delete(t.id)
     if (t.idle) clearTimeout(t.idle)
     if (t.windowEnds) clearTimeout(t.windowEnds)
     this.settleAsk(t, 'cancelled')
@@ -1804,6 +2053,21 @@ class Host implements AgentHost {
     const held = pending.held ?? []
     const entry = { id: newId('held'), text }
     writePendingFork(threadId, { ...pending, held: first ? [entry, ...held] : [...held, entry] })
+  }
+
+  /**
+   * A start that failed sent nothing: what was queued for the agent rides ahead
+   * of the next message, in order (features-start-faster decision 3), with
+   * whatever each was already carrying.
+   */
+  private keepUndelivered(t: Thread): void {
+    for (const item of t.queue.splice(0)) {
+      if (item.hidden || item.compaction) continue
+      this.takeHeld(t.id, item)
+      // Apart, so the same words sent again are known as said ({@link prompt}).
+      if (item.ahead !== undefined) this.keepHeld(t.id, item.ahead)
+      this.keepHeld(t.id, item.text)
+    }
   }
 
   /** The prompt is going to the agent: what it carries is said, so it leaves the disk. */
@@ -2321,6 +2585,10 @@ class Host implements AgentHost {
 
   private onUpdate(t: Thread, sessionId: string, update: acp.SessionUpdate): void {
     if (t.state === 'stopped' || (t.loading && REPLAYED.has(update.sessionUpdate))) return
+    // Settings are the process's and are kept up; the rest is the thread's, and waits for its prompt.
+    if (t.early && update.sessionUpdate !== 'config_option_update' && update.sessionUpdate !== 'current_mode_update') {
+      return void t.early.held.push(() => this.onUpdate(t, sessionId, update))
+    }
     if (TURN_OUTPUT.has(update.sessionUpdate) && t.state === 'running' && !t.loading) {
       const turn = t.turn ?? this.selfTurn(t)
       this.stillTalking(t, turn)
@@ -2389,6 +2657,7 @@ class Host implements AgentHost {
    */
   private onSdkMessage(t: Thread, message: unknown): void {
     if (t.state === 'stopped') return
+    if (t.early) return void t.early.held.push(() => this.onSdkMessage(t, message))
     const mark = thoughtMark(message)
     if (mark) return void appendThreadEvent(t.id, mark)
     if (t.turn?.self && wentIdle(message)) return void this.endSelfTurn(t, t.turn, 'end_turn')
@@ -2419,7 +2688,8 @@ class Host implements AgentHost {
    * by the pre-tool guards.
    */
   private async onPermission(t: Thread, req: acp.RequestPermissionRequest): Promise<acp.RequestPermissionResponse> {
-    const picked = permissionAnswer(req)
+    // Nothing was asked of it yet, so there is nothing to allow.
+    const picked = t.early ? null : permissionAnswer(req)
     if (!picked) return { outcome: { outcome: 'cancelled' } }
     appendThreadEvent(t.id, {
       type: picked.kind.startsWith('allow') ? 'permission_allowed' : 'permission_refused',
@@ -2431,6 +2701,8 @@ class Host implements AgentHost {
   }
 
   private async onElicitation(t: Thread, req: acp.CreateElicitationRequest): Promise<acp.CreateElicitationResponse> {
+    // No prompt was sent yet: a question would show an agent at work.
+    if (t.early) return { action: 'cancel' }
     if (this.unattended(t)) {
       appendThreadEvent(t.id, { type: 'ask_resolved', id: newId('ask'), lines: [UNATTENDED_LINE] })
       return { action: 'decline' }

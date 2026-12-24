@@ -4,6 +4,7 @@ import { designAddress, usePassReachable, type PageAddress } from '../../lib/des
 import { DEFAULT_PREVIEW_WIDTH, frameSize } from '../../lib/preview-width'
 import { useDesignReport } from '../../lib/use-design-report'
 import { useFrameWait } from '../../lib/use-frame-wait'
+import { useReadyDesign, useReadyOffer } from '../../lib/use-ready-design'
 import { useApproveAndNext, useDesignRecord, useMarkSeen } from '../../lib/use-designs'
 import { trpc } from '../../trpc'
 import { Button } from '../../ui'
@@ -59,18 +60,19 @@ export function PhoneDesignView({
   onBack: () => void
 }) {
   const server = useDesignServer(featureId, path)
-  const pass = usePassReachable(server.url ? server.passPort : undefined)
   const utils = trpc.useUtils()
   const { designs } = useDesignRecord(featureId)
   const shownPath = path ?? server.shownPath
   const open = shownPath === undefined ? undefined : designs?.find((d) => d.path === shownPath)
+  const ready = useReadyOffer(featureId, open)
+  const pass = usePassReachable(server.url ? server.passPort : undefined, !!ready)
   const { mutate: markSeen } = trpc.design.seen.useMutation({ onSettled: () => utils.design.list.invalidate({ featureId }) })
   useMarkSeen(open?.id, open?.isNew === true, () => open && markSeen({ designId: open.id }))
   const { approve, approving } = useApproveAndNext(featureId, designs, { onNext: onOpen, onDone: onBack })
   const othersWaiting = designs?.filter((d) => d.state === 'waiting' && d.id !== open?.id).length ?? 0
   // The page's state and tweaks, kept on the design it shows (agents-see-the-tweaks-you-picked decision 5).
   const frame = useRef<HTMLIFrameElement>(null)
-  useDesignReport(frame, open?.id)
+  useDesignReport(frame, open?.id, ready?.page.report)
 
   const [wide, setWide] = useState(true)
   const stage = useRef<HTMLDivElement>(null)
@@ -88,10 +90,29 @@ export function PhoneDesignView({
   const showing = !!server.url && server.passPort !== undefined && pass.reach === 'reachable'
   // The frame mounts only while showing, so each time it comes back its page loads afresh.
   const src = server.passPort === undefined ? '' : phoneDesignSrc(window.location, server.passPort, featureId, server.shownPath)
-  const own = useFrameWait(src, showing ? 'shown' : 'hidden', { frameRef: frame })
+  // Bumped when the page loaded ahead turns out old: the design is loaded afresh.
+  const [generation, setGeneration] = useState(0)
+  const resetKey = `${showing ? 'shown' : 'hidden'}:${generation}`
+  const own = useFrameWait(src, resetKey, { frameRef: frame })
+  const look = {
+    title: 'The design',
+    className: 'absolute top-0 left-0 origin-top-left border-0 bg-surface',
+    style: { width: size.width, height: size.height, transform: `scale(${size.scale})` },
+  }
+  const ahead = useReadyDesign({
+    offer: ready,
+    url: src,
+    resetKey,
+    slotRef: stage,
+    mounted: showing,
+    look,
+    wait: own,
+    onStale: () => setGeneration((g) => g + 1),
+  })
+  const loaded = own.loaded && !ahead.checking
   // Approve is only ever on a design the human can see (decision 8): its page
   // loaded and the loading cover gone, and gone again while it reloads.
-  const onScreen = showing && own.loaded
+  const onScreen = showing && loaded
 
   return (
     <PhoneViewScreen
@@ -118,17 +139,20 @@ export function PhoneDesignView({
       ) : server.url && server.passPort !== undefined ? (
         <>
           <div ref={stage} className="relative min-h-0 flex-1 overflow-hidden bg-fill">
-            <iframe
-              ref={own.ref}
-              title="The design"
-              src={src}
-              className="absolute top-0 left-0 origin-top-left border-0 bg-surface"
-              style={{ width: size.width, height: size.height, transform: `scale(${size.scale})` }}
-              onLoad={own.onLoad}
-            />
-            {!own.loaded && (
+            {!ahead.taken && (
+              <iframe
+                key={generation}
+                ref={own.ref}
+                title={look.title}
+                src={src}
+                className={look.className}
+                style={look.style}
+                onLoad={own.onLoad}
+              />
+            )}
+            {!loaded && (
               <div className="absolute inset-0 z-5 flex bg-surface" data-frame-loading="">
-                <DesignFrameLoading wait={own.wait} url={src} />
+                {!(own.loaded && ahead.quiet) && <DesignFrameLoading wait={own.wait} url={src} />}
               </div>
             )}
           </div>

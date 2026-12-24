@@ -1,5 +1,5 @@
 import type { AppCtx } from '../db/types'
-import { getSessionRow, markSessionEnded } from '../launcher/sessions'
+import { getSessionRow, markSessionEnded, sessionIdsForFeature } from '../launcher/sessions'
 import { stopDesignServerForSession } from '../services/design'
 import { emitForSession } from '../services/events'
 import { agentHost } from '../threads/types'
@@ -25,7 +25,7 @@ export function endSession(
 ): EndSessionResult {
   const host = agentHost(ctx)
   const killed = host.isRunning(sessionId)
-  if (killed) void host.stop(sessionId, 'archived').catch((err) => console.error(`stopping thread ${sessionId} failed`, err))
+  if (killed || host.startedEarly(sessionId)) void host.stop(sessionId, 'archived').catch((err) => console.error(`stopping thread ${sessionId} failed`, err))
 
   const session = markSessionEnded(ctx, sessionId)
   if (!session) return { sessionId, ok: !!getSessionRow(ctx, sessionId), killed }
@@ -36,4 +36,16 @@ export function endSession(
     data: { sessionId, killed },
   })
   return { sessionId, ok: true, killed }
+}
+
+/**
+ * Drop the agents of a feature's chats that were started as the human typed and
+ * never got a message (the-agent-is-ready-when-you-send). Their rows read as
+ * ended, so ending the feature's live sessions misses them, yet each runs in
+ * the feature's folder: called before that folder goes. Resolves once they are gone.
+ */
+export async function dropEarlyAgents(ctx: AppCtx, featureId: string): Promise<void> {
+  const host = agentHost(ctx)
+  const early = sessionIdsForFeature(ctx, featureId).filter((id) => host.startedEarly(id))
+  await Promise.all(early.map((id) => host.stop(id, 'idle')))
 }

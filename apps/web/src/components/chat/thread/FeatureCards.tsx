@@ -22,6 +22,7 @@ import { DoneDot, StatusDot } from '../../../ui/status'
 import type { FeatureListItem } from '../../../lib/api'
 import type { FeatureAction } from '../../../lib/chat-thread'
 import { triageOf } from '../../../lib/feature-ui/sidebar'
+import { usePrefetchProps, type PrefetchProps } from '../../../lib/prefetch-feature'
 import { FeatureProgressIcon, featureStateWords } from '../../SidebarParts'
 import { isReadyToTestWhy, rosterLabel, type Involvement } from '@runcastle/core'
 import { InvolvementSelect } from '../../involvement/Involvement'
@@ -175,6 +176,7 @@ export function FeatureRow({
   detail,
   state,
   onOpen,
+  ahead,
   gone = false,
   control,
 }: {
@@ -185,6 +187,8 @@ export function FeatureRow({
   state?: ReactNode
   /** Open the feature; absent when it cannot be opened from here. */
   onOpen?: () => void
+  /** Loads what the row opens as it is hovered or clicked (chats-open-in-an-instant decision 2). */
+  ahead?: Partial<PrefetchProps>
   /** The feature list no longer holds it: the row is dimmed. */
   gone?: boolean
   /**
@@ -218,6 +222,7 @@ export function FeatureRow({
       type="button"
       aria-label={`Open ${title}`}
       onClick={onOpen}
+      {...ahead}
       className={cx(row, 'cursor-pointer transition-colors duration-(--dur-1) hover:bg-fill')}
     >
       {body}
@@ -285,6 +290,7 @@ export function FeaturesCard({
     onChange: (featureId: string, level: Involvement) => void
   }
 }) {
+  const prefetch = usePrefetchProps()
   const heading = featuresCardHeading(rows)
   return (
     <div className={cx(WELL, '@container/card flex w-full max-w-[520px] min-w-0 flex-col p-1 animate-rise-in')}>
@@ -302,7 +308,7 @@ export function FeaturesCard({
             glyph={<Glyph feature={row.feature} />}
             detail={<ActionDetail row={row} />}
             {...(row.feature && showState(row) && !row.actions.includes('merged') ? { state: <LiveState feature={row.feature} /> } : {})}
-            {...(row.feature ? { onOpen: () => onOpen(row.featureId) } : {})}
+            {...(row.feature ? { onOpen: () => onOpen(row.featureId), ahead: prefetch(row.featureId) } : {})}
             gone={linked && !row.feature}
             control={involvementControl(row)}
           />
@@ -445,6 +451,7 @@ export function NewsBlock({
   linked?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const prefetch = usePrefetchProps()
   return (
     <div className="flex w-full max-w-[520px] min-w-0 flex-col gap-1.5 animate-fade-in">
       <p className="m-0 flex min-w-0 items-center gap-2 text-sm text-text-tertiary">
@@ -467,7 +474,7 @@ export function NewsBlock({
             glyph={<NewsGlyph events={row.events} />}
             detail={<span className="line-clamp-2">{row.events.map((e) => e.words).join(' · ')}</span>}
             {...(row.feature && showState(row) ? { state: <LiveState feature={row.feature} /> } : {})}
-            {...(row.feature ? { onOpen: () => onOpen(row.featureId) } : {})}
+            {...(row.feature ? { onOpen: () => onOpen(row.featureId), ahead: prefetch(row.featureId) } : {})}
             gone={linked && !row.feature}
           />
         ))}
