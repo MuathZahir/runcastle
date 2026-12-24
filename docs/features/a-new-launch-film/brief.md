@@ -1,0 +1,59 @@
+## Purpose
+
+runcastle.dev has no video, and the human says "there needs to be a video". The launch film from October shows a product that no longer exists: tickets, a "Burn 6 tickets" button, and Planning, Build, Review and Shipped steps. Offered that film, or a December demo clip as a stand-in, the human chose "Wait for a new film". This feature makes that film.
+
+It is a visitor's first look at the whole product, so its job is to show how runcastle fits together. The seven sections below it on the page, and the six demo clips, already sell single features.
+
+## Must not swallow
+
+- The landing page. "The film on the landing page" is its own feature and starts by itself when this merges.
+- Deploying the site, or posting the film anywhere. Both need the human's own yes.
+- Changes to the app (`apps/web/src`, `packages/**`) to make it film better.
+- Redoing the six December demo clips, or changing how they look.
+
+## Decided with the human
+
+- **What:** a new film. "Wait for a new film", over using the test drive clip now or the October film as it is.
+- **What it shows:** "One idea, start to finish", over a tour of the features or a short teaser. The option they took read: "A single story through the whole product, about 60 to 75 seconds."
+- **Sound:** "Voice and sound effects". The option they took read: "Same voice as October, with captions."
+- **Where it will be seen:** the landing page of runcastle.dev, in a "Band under the top, click to play". So it plays only when a visitor presses play, and sound is expected.
+- **Who sees it:** visitors to the landing page.
+- **The cut:** the film first, the page part after it. "Yes, start the film now".
+
+The outline shown with the story question, as a starting point and not a settled script: you tell runcastle what you want, it cuts the work into features, it asks its questions while it keeps working, you see the screen before it is built, the agent tests its own work, you test drive it in one click and merge. It opens on the old, painful way, as the test drive clip does. The human was told that the exact scenes and words get settled with them in this chat, before anything is filmed.
+
+## Understood
+
+**Read first:** `.claude/skills/demo-clip/SKILL.md`, and the briefs of `a-recorder-for-demo-clips` and `five-more-demo-clips` in `docs/features/`. They hold the recorder, the approved look and the human's rulings on earlier takes. In short:
+- Explain things plainly; most viewers do not know the product. Go slowly enough to follow.
+- Put a text-only scene between the old way and runcastle, so it is clear when runcastle starts.
+- No purple gradients. The approved look is dark slate, one blue, a grid and dots.
+- The end card sells the whole project, not one feature. The clips end on "Stop babysitting your coding agents."
+- They judge polish hard and have sent back scripts, camera moves and colours. Agree the story and words before filming, and look at frames yourself before showing any.
+
+**The recorder** (`scripts/social-studio/`) films the real app on made-up data and composes the result with Remotion. The filming pages are in `apps/web/preview/`. It was built for silent clips, so sound is new work.
+
+**The voice.** October's mix was called "perfect" after a first one was rejected outright.
+- What failed: the voice read each on-screen line as a separate clip ("like he's reading a list of bullet points").
+- What worked: one connected narration that talks alongside the picture, generated in a single request to ElevenLabs `eleven_v4` with direction tags, then cut at sentence pauses. Voice ID `alFofuDn3cOwyoz1i44T`. Sound effects came from `eleven_text_to_sound_v2`. The master was about -14 LUFS.
+- October's audio scripts were in a Windows temp folder. I did not find them on this Linux machine.
+
+**The ElevenLabs key.** `ELEVENLABS_API_KEY` is not set in the orchestrator's shell on this machine, and a quick look in the usual shell files and two `.env` files did not find it. The human was told they may need to add it here once. Never ask them to paste it in the chat, and never print it or commit it. They agreed to a voice knowing it uses credits on their existing account; anything beyond that account is a new yes.
+
+**The old film** is `site/assets/video/runcastle-demo-1080.mp4` (60 seconds, 1920x1080, 11.6 MB), with a poster and an English captions file beside it. No page links to it.
+
+**What the page part needs from this feature:** the finished film as a web-ready mp4, a still picture for before it plays, and a captions file, all committed. `marketing/` is kept out of git, so they cannot live only there. Cloudflare Pages, which hosts the site, refuses files over 25 MiB.
+
+## Open
+
+- The one idea the film follows and its made-up app. The clips use pagekiln, a writing app, and pixelpond.
+- Every scene, spoken line and on-screen word.
+- Whether there is music. The human was asked only about voice and sound effects.
+- Whether the new files replace the old film under `site/assets/video/` or sit beside it.
+- Whether a tall version for social posts is wanted. Nobody asked for one.
+
+## Ordering
+
+Waits on nothing. "The film on the landing page" waits on this.
+
+Involve me in: Everything
