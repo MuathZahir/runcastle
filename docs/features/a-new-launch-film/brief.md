@@ -91,3 +91,7 @@ Involve me in: Everything
 ### 8. Music
 **Decision:** Quiet tone, no music. A low, steady tone sits under the voice and sound effects, as in the October mix.
 **Why:** It fills the silences without turning the film into an ad, and needs no licence. Chosen over a music track and over voice and effects alone.
+
+### 9. The voice key
+**Decision:** "Yes, use that key": the ElevenLabs key saved for the First It Breaks video studio, in `~/.first-it-breaks.env`. Load it only while generating audio; never print, copy or commit it.
+**Why:** It shares credits with the First It Breaks videos. Chosen over a separate key for runcastle.
