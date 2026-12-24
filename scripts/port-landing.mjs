@@ -6,6 +6,8 @@
 //   <Main.dc.html>  the canvas's page, read from the Design canvas (Artifact read, path project/Main.dc.html)
 //   [head.html]     only when site/index.html has no head block yet; afterwards the hand-written
 //                   <head> between the two "page head" markers in site/index.html is kept as is.
+// The film's section, between the two "film band" markers, is hand-written too: it is kept and put
+// back in front of the orchestrator section. Its styles and code are site/film.css and site/film.js.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -122,6 +124,14 @@ const old = fs.existsSync(path.join(SITE, 'index.html')) ? fs.readFileSync(path.
 if (old.includes(OPEN) && old.includes(CLOSE)) head = old.slice(old.indexOf(OPEN) + OPEN.length, old.indexOf(CLOSE));
 else if (HEAD) head = '\n' + fs.readFileSync(HEAD, 'utf8').trimEnd() + '\n    ';
 else throw new Error('site/index.html has no page head block: pass a head.html');
+if (old) {
+  const FILM = '  <!-- film band: hand-written, kept by scripts/port-landing.mjs -->';
+  const FILM_END = '<!-- end film band -->';
+  const film = FILM + between(old, FILM, FILM_END) + FILM_END + '\n\n';
+  const orc = tpl.lastIndexOf('<section', tpl.indexOf('data-sec="orc"'));
+  const line = tpl.lastIndexOf('\n', orc) + 1;
+  tpl = tpl.slice(0, line) + film + tpl.slice(line);
+}
 const html = `<!doctype html>
 <html lang="en">
   <head>

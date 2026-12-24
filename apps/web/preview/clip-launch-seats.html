@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>pagekiln · Seats</title>
+    <!--
+      pagekiln's Seats page, as the launch film shows it (clip-launch.tsx).
+      Made-up data. The film (scripts/social-studio/launch/film.mjs) answers two
+      addresses with it:
+
+      pagekiln's own is the finished page, which the review and the test drive
+      use. `?scenario=` says where it stands: just you (`fresh`), all seats but
+      one (`one-seat-left`), a card that was declined (`card-declined`), or else
+      every seat taken. "Buy seats" adds one, and Invite invites.
+
+      The design pass-through's is the lead's design of it, with the switcher
+      for its states and a Tweaks menu. The filming page posts
+      { type: 'clip-hot-update', version: 2 } when the lead edits it: the full
+      team's warning turns red and gains its button, in place.
+    -->
+    <style>
+      @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url('/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
+      * { box-sizing: border-box; }
+      body { margin: 0; font: 15px/1.5 'Geist Variable', system-ui, sans-serif; color: #1f2328; background: #faf8f6; }
+      header { display: flex; align-items: center; gap: 10px; padding: 12px 24px; background: #fff; border-bottom: 1px solid #ece6e1; }
+      .mark { width: 18px; height: 18px; border-radius: 5px; background: #d9480f; }
+      header b { font-size: 18px; }
+      .grow { flex: 1; }
+      .pill { padding: 3px 12px; border-radius: 999px; background: #fff0e8; color: #d9480f; font-weight: 700; font-size: 13px; }
+      .who { display: flex; align-items: center; gap: 8px; color: #57606a; font-size: 14px; }
+      .avatar { width: 28px; height: 28px; border-radius: 50%; background: #e9ecef; color: #495057; display: grid; place-items: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+      .wrap { display: flex; gap: 28px; max-width: 920px; margin: 0 auto; padding: 28px 24px 40px; }
+      nav { width: 150px; flex-shrink: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; color: #57606a; }
+      nav .label { font-size: 12px; font-weight: 600; color: #8c959f; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 10px 6px; }
+      nav span { padding: 6px 10px; border-radius: 7px; }
+      nav span.on { background: #fff0e8; color: #b93c0b; font-weight: 600; }
+      main { flex: 1; min-width: 0; }
+      .top { display: flex; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+      h1 { margin: 0; font-size: 24px; letter-spacing: -0.01em; }
+      .sub { margin: 2px 0 0; color: #6e7781; font-size: 14px; }
+      button { font: 600 14px 'Geist Variable', system-ui, sans-serif; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; white-space: nowrap; }
+      .primary { background: #d9480f; color: #fff; }
+      .primary[disabled] { background: #e9ddd6; color: #a3948b; cursor: default; }
+      .ghost { background: #fff; color: #1f2328; border: 1px solid #d0d7de; }
+      .card { background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; }
+      .meter { padding: 16px 18px; margin-bottom: 14px; }
+      .meter .row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+      .meter b { font-size: 17px; }
+      .meter small { color: #6e7781; font-size: 13px; }
+      .bar { display: flex; gap: 4px; margin-top: 10px; }
+      .bar i { flex: 1; height: 8px; border-radius: 4px; background: #ede7e2; }
+      .bar i.on { background: #d9480f; }
+      .bar.full i.on { background: #b35c00; }
+      .bar.full.v2 i.on { background: #c92a2a; }
+      .notice { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 10px; margin-bottom: 14px; font-size: 14px; }
+      .notice .icon { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; flex-shrink: 0; }
+      .notice p { margin: 0; flex: 1; min-width: 0; }
+      .notice.amber { background: #fff7e6; border: 1px solid #f5dca8; color: #7a4a00; }
+      .notice.amber .icon { background: #fde7b8; color: #9a5b00; }
+      .notice.red { background: #fdecec; border: 1px solid #f3b4b4; color: #8f1d1d; }
+      .notice.red .icon { background: #f8caca; color: #c92a2a; }
+      .notice.red button { background: #c92a2a; color: #fff; padding: 8px 14px; }
+      .members { overflow: hidden; }
+      .members .head { display: flex; justify-content: space-between; padding: 10px 18px; font-size: 12px; font-weight: 600; color: #8c959f; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid #eef0f2; }
+      .person { display: flex; align-items: center; gap: 12px; padding: 11px 18px; border-bottom: 1px solid #eef0f2; }
+      .person:last-child { border-bottom: 0; }
+      .person .avatar { width: 34px; height: 34px; font-size: 14px; }
+      .person .name { flex: 1; min-width: 0; }
+      .person .name div { font-weight: 600; font-size: 14px; }
+      .person .name small { display: block; color: #6e7781; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .role { font-size: 13px; color: #57606a; }
+      .tag { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #f1f3f5; color: #57606a; }
+      .tag.pending { background: #fff0e8; color: #b93c0b; }
+      @media (max-width: 720px) {
+        nav { display: none; }
+        .wrap { padding: 22px 16px 40px; }
+        .role { display: none; }
+      }
+      .bar i, .primary { transition: background 240ms ease-out; }
+      .bar i.new { animation: seat 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+      @keyframes seat { from { flex-grow: 0; opacity: 0; } }
+      .notice { overflow: hidden; }
+      .notice.gone { animation: gone 320ms ease-in-out forwards; }
+      .notice { transition: background 420ms ease-out, border-color 420ms ease-out, color 420ms ease-out; }
+      .notice .icon { transition: background 420ms ease-out, color 420ms ease-out; }
+      .notice button { animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .notice.arrive { animation: rise 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .person { animation: rise 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+      .still .person { animation: none; }
+      @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+      .members.cards { background: none; border: 0; border-radius: 0; overflow: visible; }
+      .members.cards .head { display: none; }
+      .members.cards #people { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .members.cards .person { flex-wrap: wrap; padding: 16px 16px 12px; background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; }
+      .members.cards .person .avatar { width: 42px; height: 42px; font-size: 16px; background: #fff0e8; color: #b93c0b; }
+      .members.cards .person .role { flex-basis: 100%; margin-top: 2px; padding-top: 9px; border-top: 1px solid #eef0f2; }
+      .veil { position: fixed; inset: 0; background: rgb(31 35 40 / 0.35); display: grid; place-items: center; z-index: 5; }
+      .dialog { width: 380px; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.18); }
+      .dialog h2 { margin: 0; font-size: 19px; }
+      .dialog .sub { margin-bottom: 16px; }
+      .field { display: block; font-size: 13px; font-weight: 600; color: #57606a; }
+      .input { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 1.5px solid #d9480f; border-radius: 8px; font: 400 14px 'Geist Variable', system-ui, sans-serif; color: #1f2328; box-shadow: 0 0 0 3px #fff0e8; outline: 0; }
+      .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+      /* The design's own controls: styled apart from pagekiln, never part of it. */
+      .studio { position: fixed; right: 14px; bottom: 14px; z-index: 10; width: 306px; border: 1px dashed #4a5160; border-radius: 10px; background: #1f232b; padding: 8px 10px; font-size: 13px; color: #9aa1ad; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+      .studio .title { font-weight: 600; color: #c8cdd6; margin-bottom: 4px; }
+      .studio .line { display: flex; align-items: center; gap: 4px; }
+      .studio .line + .line { margin-top: 3px; }
+      .studio .line + .title { margin-top: 7px; }
+      .studio .line span { width: 92px; }
+      .studio button { height: 24px; border-radius: 6px; background: none; color: #9aa1ad; font-size: 13px; font-weight: 500; padding: 0 8px; transition: background 140ms, color 140ms; }
+      .studio button[aria-pressed='true'] { background: #35507f; color: #fff; }
+      @keyframes gone { to { height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; opacity: 0; border-width: 0; } }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span class="mark"></span><b>pagekiln</b><span class="grow"></span>
+      <span class="pill">Pro</span>
+      <span class="who"><span class="avatar">A</span>Ana</span>
+    </header>
+    <div class="wrap">
+      <nav>
+        <div class="label">Settings</div>
+        <span>Profile</span>
+        <span>Billing</span>
+        <span class="on">Seats</span>
+        <span>Notifications</span>
+      </nav>
+      <main>
+        <div class="top"><div class="grow"><h1>Seats</h1><p class="sub">Everyone on the Inkwell team writes with Pro.</p></div>
+          <button type="button" class="primary" id="invite">Invite</button></div>
+        <div class="card meter" id="meter"><div class="row"><b id="count"></b><small id="price"></small></div><div class="bar" id="bar"></div></div>
+        <div class="card members" id="members"><div class="head"><span>Members</span><span>Role</span></div><div id="people"></div></div>
+      </main>
+    </div>
+    <script>
+      const PEOPLE = [
+        { name: 'Ana Ruiz', email: 'ana@inkwell.example', role: 'Owner', tag: 'You' },
+        { name: 'Theo Marsh', email: 'theo@inkwell.example', role: 'Editor' },
+        { name: 'Priya Nand', email: 'priya@inkwell.example', role: 'Editor' },
+        { name: 'Jonas Feld', email: 'jonas@inkwell.example', role: 'Viewer' },
+        { name: 'Lena Okafor', email: 'lena@inkwell.example', role: 'Editor' },
+      ]
+      const el = (id) => document.getElementById(id)
+      const design = location.port === '4629'
+      const scenario = new URLSearchParams(location.search).get('scenario')
+      let used = { fresh: 1, 'one-seat-left': 4 }[new URLSearchParams(location.search).get('scenario')] ?? 5
+      let seats = 5
+      // The design's: which state it shows, what its Tweaks menu holds, and its version (2 once the warning is red).
+      const STATES = { team: ['A team', 4], full: ['Every seat taken', 5], alone: ['Just you', 1] }
+      const TWEAKS = { Layout: ['List', 'Cards'], 'Price shown': ['Per seat', 'Total'] }
+      const tweaks = { Layout: 'List', 'Price shown': 'Per seat' }
+      let state = 'team'
+      let version = 1
+      if (design) used = STATES[state][1]
+
+      const person = (p, i) => `<div class="person" style="animation-delay: ${i * 35}ms"><span class="avatar">${p.name.split(' ').map((w) => w[0]).join('')}</span>
+          <span class="name"><div>${p.name}</div><small>${p.email}</small></span>
+          ${p.tag ? `<span class="tag ${p.tag === 'You' ? '' : 'pending'}">${p.tag}</span>` : ''}<span class="role">${p.role}</span></div>`
+      const renderPeople = () => (el('people').innerHTML = PEOPLE.slice(0, used).map(person).join(''))
+
+      function render() {
+        const full = used >= seats
+        const loud = !design || version === 2
+        el('count').textContent = `${used} of ${seats} seats used`
+        el('price').textContent = tweaks['Price shown'] === 'Total' ? `$${used * 12} a month, $12 a seat` : '$12 a seat each month'
+        el('invite').disabled = full
+        el('bar').className = `bar ${full ? 'full' : ''} ${loud ? 'v2' : ''}`
+        while (el('bar').children.length < seats) {
+          const seat = document.createElement('i')
+          if (el('bar').children.length >= 5) seat.className = 'new'
+          el('bar').append(seat)
+        }
+        ;[...el('bar').children].forEach((seat, i) => seat.classList.toggle('on', i < used))
+        el('members').classList.toggle('cards', tweaks.Layout === 'Cards')
+
+        // The full team's warning: kept as one element, so its new version arrives in place.
+        if (full && !el('notice')) el('meter').insertAdjacentHTML('afterend', '<div class="notice arrive" id="notice"><span class="icon">!</span><p></p></div>')
+        const notice = el('notice')
+        if (!full && notice && !notice.classList.contains('gone')) notice.remove()
+        if (!full) return
+        const declined = scenario === 'card-declined'
+        notice.classList.toggle('red', loud)
+        notice.classList.toggle('amber', !loud)
+        notice.querySelector('p').innerHTML = declined
+          ? '<b>The card was declined.</b> No seat was added.'
+          : `<b>All 5 seats are in use.</b> ${loud ? 'Buy more to invite someone new.' : 'Remove someone to invite someone new.'}`
+        if (loud && !el('buy')) {
+          notice.insertAdjacentHTML('beforeend', `<button type="button" id="buy">${declined ? 'Update card' : 'Buy seats'}</button>`)
+          el('buy').addEventListener('click', buy)
+        }
+      }
+
+      function buy() {
+        if (design || scenario === 'card-declined') return
+        seats++
+        el('notice').style.height = `${el('notice').offsetHeight}px`
+        el('notice').classList.replace('arrive', 'gone')
+        render()
+      }
+
+      el('invite').addEventListener('click', () => {
+        if (design) return
+        document.body.insertAdjacentHTML('beforeend', `<div class="veil" id="veil"><div class="dialog"><h2>Invite to Inkwell</h2><p class="sub">They join on the team's Pro plan.</p>
+          <label class="field">Email<input class="input" id="email" /></label>
+          <div class="actions"><button type="button" class="ghost">Cancel</button><button type="button" class="primary" id="send">Send invite</button></div></div></div>`)
+        el('email').focus()
+        el('send').addEventListener('click', () => {
+          const email = el('email').value
+          PEOPLE.splice(1, 0, { name: 'Mia Holt', email, role: 'Editor', tag: 'Invited' })
+          used++
+          el('veil').remove()
+          el('people').innerHTML = PEOPLE.slice(0, used).map(person).join('')
+          render()
+        })
+      })
+
+      if (design) {
+        const pressed = (on) => `aria-pressed="${on}"`
+        document.body.insertAdjacentHTML('beforeend', '<div class="studio" id="studio"></div>')
+        const drawStudio = () => {
+          el('studio').innerHTML = `<div class="title">Tweaks</div>${Object.entries(TWEAKS)
+            .map(([name, values]) => `<div class="line"><span>${name}</span>${values.map((v) => `<button type="button" data-tweak="${name}" data-value="${v}" ${pressed(tweaks[name] === v)}>${v}</button>`).join('')}</div>`)
+            .join('')}<div class="title">States</div><div class="line">${Object.entries(STATES)
+            .map(([key, [label]]) => `<button type="button" data-state="${key}" ${pressed(key === state)}>${label}</button>`)
+            .join('')}</div>`
+          window.parent.postMessage({ type: 'runcastle-design-report', state, tweaks }, '*')
+        }
+        document.addEventListener('click', (e) => {
+          const { tweak, value, state: next } = e.target.dataset ?? {}
+          if (tweak) tweaks[tweak] = value
+          if (next) {
+            state = next
+            used = STATES[next][1]
+          }
+          if (!tweak && !next) return
+          if (tweak !== 'Price shown') renderPeople()
+          render()
+          drawStudio()
+        })
+        window.addEventListener('message', (e) => {
+          if (e.data?.type !== 'clip-hot-update') return
+          version = e.data.version
+          render()
+        })
+        drawStudio()
+      }
+
+      renderPeople()
+      document.body.classList.toggle('still', !design)
+      render()
+    </script>
+  </body>
+</html>

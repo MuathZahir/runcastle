@@ -78,13 +78,14 @@ const SOFT = { damping: 200 }
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
 /** Where the app's window sits in each format, in picture pixels. */
-const LAYOUT = {
+export const LAYOUT = {
   wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1536 }, card: 104 },
   tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
 }
 
-function useFonts(base: string) {
+export function useFonts(base: string) {
   const [handle] = useState(() => delayRender('fonts'))
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     const faces = [
       new FontFace('Geist', `url(${base}/geist-latin-wght-normal.woff2)`, { weight: '100 900' }),
@@ -92,8 +93,12 @@ function useFonts(base: string) {
     ]
     Promise.all(faces.map((f) => f.load()))
       .then((loaded) => loaded.forEach((f) => document.fonts.add(f)))
-      .finally(() => continueRender(handle))
-  }, [base, handle])
+      .finally(() => setReady(true))
+  }, [base])
+  // Only once everything is drawn again: whatever measures its words did so with the wrong font before.
+  useEffect(() => {
+    if (ready) continueRender(handle)
+  }, [ready, handle])
 }
 
 /**
@@ -102,7 +107,7 @@ function useFonts(base: string) {
  * one quiet blue light behind the window. The grid drifts slowly, so the
  * picture never sits still.
  */
-function Backdrop() {
+export function Backdrop() {
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
   const t = frame / 60
@@ -139,7 +144,7 @@ function Backdrop() {
 }
 
 /** Words that rise into place one after another. */
-function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
+export function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const lit = new Set((accent ?? '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z']/g, '')).filter(Boolean))
@@ -177,7 +182,7 @@ function Logo({ size }: { size: number }) {
 }
 
 /** A full-picture text card. Rendered inside a Sequence, so frame 0 is its first frame. */
-function TextCard({ card, size, frames }: { card: Card; size: number; frames: number }) {
+export function TextCard({ card, size, frames }: { card: Card; size: number; frames: number }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const out = interpolate(frame, [frames - 14, frames - 2], [0, 1], clamp)
@@ -231,7 +236,7 @@ function camera(track: Track, f: number, fps: number, cut = 0) {
   return cam
 }
 
-function Arrow({ scale }: { scale: number }) {
+export function Arrow({ scale }: { scale: number }) {
   return (
     <svg width={34 * scale} height={34 * scale} viewBox="0 0 32 32" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.5))', overflow: 'visible' }}>
       <path d="M6 3.5 L6 25 L11.4 20.2 L15 28.3 L18.9 26.6 L15.3 18.6 L22.6 18.6 Z" fill="#0b0d12" stroke="#ffffff" strokeWidth="1.9" strokeLinejoin="round" />
@@ -271,8 +276,11 @@ const outerBox = (props: ClipProps, shot: Shot): Box => {
   return { x: box.x - b, y: box.y - b, w: box.w + 2 * b, h: box.h + 2 * b }
 }
 
+/** The edge and shadow of the app's window. */
+export const WINDOW_RING = '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)'
+
 /** The filmed app in its window (or a phone shot in the phone's frame), with the camera, the cursor and the clicks. */
-function AppWindow({ props, f }: { props: ClipProps; f: number }) {
+export function AppWindow({ props, f }: { props: ClipProps; f: number }) {
   const { track, base } = props
   const { fps } = useVideoConfig()
   const at = Math.max(0, Math.min(track.frames - 1, f))
@@ -289,7 +297,7 @@ function AppWindow({ props, f }: { props: ClipProps; f: number }) {
   const c = place(cx, cy)
   const seen = track.cursor.findIndex((p) => p[2] > 0)
   const cursorIn = seen < 0 ? 0 : interpolate(at - seen, [0, 14], [0, 1], clamp)
-  const ring = '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)'
+  const ring = WINDOW_RING
   const screen = (
     <div
       style={{
@@ -338,7 +346,7 @@ function AppWindow({ props, f }: { props: ClipProps; f: number }) {
 }
 
 /** How long a cut to another shot dissolves, in frames. */
-const CUT = 14
+export const CUT = 14
 
 /** The film at frame `f`; just after a cut, the last frame of the shot before dissolves away over it. */
 function Film({ props, f }: { props: ClipProps; f: number }) {
@@ -358,7 +366,7 @@ function Film({ props, f }: { props: ClipProps; f: number }) {
 }
 
 /** The keys being pressed, as caps under the window. */
-function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
+export function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
   const { fps } = useVideoConfig()
   const key = [...track.keys].reverse().find((k) => k.f <= f && f < k.f + k.hold + 16)
   if (!key) return null
@@ -395,7 +403,7 @@ function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
 }
 
 /** The line of words above the window: the newest one the script set. */
-function Caption({ captions, format, f }: { captions: Array<{ f: number; text: string | null }>; format: 'wide' | 'tall'; f: number }) {
+export function Caption({ captions, format, f }: { captions: Array<{ f: number; text: string | null }>; format: 'wide' | 'tall'; f: number }) {
   const C = LAYOUT[format].caption
   const { width } = useVideoConfig()
   const i = captions.findLastIndex((c) => c.f <= f)
@@ -415,7 +423,7 @@ function Caption({ captions, format, f }: { captions: Array<{ f: number; text: s
   )
 }
 
-function Brand({ format }: { format: 'wide' | 'tall' }) {
+export function Brand({ format }: { format: 'wide' | 'tall' }) {
   const { width, height } = useVideoConfig()
   const mark = (size: number): ReactNode => (
     <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.4, fontFamily: SANS, fontSize: size, fontWeight: 600, letterSpacing: '-0.03em', color: TEXT }}>
@@ -465,7 +473,7 @@ function AppScene({ props }: { props: ClipProps }) {
   )
 }
 
-function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
+export function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const big = format === 'wide' ? 120 : 112

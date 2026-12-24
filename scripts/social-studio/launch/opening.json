@@ -1,0 +1,43 @@
+{
+  "seconds": 24.2,
+  "voice": [
+    { "from": 0, "to": 3.45, "at": 1.2, "text": "You start one agent, then another, then four more." },
+    { "from": 3.79, "to": 6.24, "at": 4.95, "text": "One of them needs you, but which one?" },
+    { "from": 6.79, "to": 8.54, "at": 7.95, "text": "It's been waiting since lunch." },
+    { "from": 9.04, "to": 12.19, "at": 9.75, "text": "Another says it's done, so you look, and it isn't." },
+    { "from": 12.5, "to": 15.76, "at": 13.3, "text": "You tell it, it says you're right, and it still isn't." },
+    { "from": 16.29, "to": 19.65, "at": 17.0, "text": "You've been busy all day, and nothing shipped." }
+  ],
+  "beats": {
+    "open": [0.2, 2.6, 3.55, 3.8, 4.2, 4.02],
+    "request": [0.5, 1.85],
+    "onIt": 2.0,
+    "pullOut": 2.3,
+    "ping": 4.9,
+    "wrong": 5.95,
+    "wrongAgain": 6.95,
+    "found": 7.8,
+    "yes": 9.4,
+    "toDone": 9.75,
+    "done": 10.35,
+    "look": 11.15,
+    "send": 12.15,
+    "error": 12.35,
+    "tell": [13.3, 13.8],
+    "right": 14.2,
+    "retry": 14.6,
+    "errorAgain": 14.78,
+    "tellAgain": [15.0, 15.36],
+    "rightAgain": 15.52,
+    "retryAgain": 15.82,
+    "errorThird": 15.98,
+    "tellThird": [16.14, 16.44],
+    "toast": 16.3,
+    "rightThird": 16.58,
+    "pullBack": 16.9,
+    "needsYou": [17.85, 18.15, 17.5, 18.65, 18.42, 18.88],
+    "cut": 20.5,
+    "line": 20.8,
+    "hit": 21.62
+  }
+}
