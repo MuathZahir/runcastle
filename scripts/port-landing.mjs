@@ -136,8 +136,8 @@ const html = `<!doctype html>
 <html lang="en">
   <head>
     ${OPEN}${head}${CLOSE}
-    <link rel="stylesheet" href="landing.css" />
-    <script src="landing.js" defer></script>
+    <link rel="stylesheet" href="/landing.css" />
+    <script src="/landing.js" defer></script>
   </head>
   <body>
 ${tpl.trim()}
