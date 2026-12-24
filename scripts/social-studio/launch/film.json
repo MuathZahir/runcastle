@@ -1,0 +1,50 @@
+{
+  "card": { "seconds": 2.4, "lines": ["Same idea,", "in runcastle."], "accent": "runcastle", "voice": { "from": 20.62, "to": 22.6, "at": 0.4, "text": "Let's try that morning again." } },
+  "scenes": [
+    {
+      "name": "say", "title": "Say it once", "clock": "9:04", "seconds": 7.6,
+      "voice": [
+        { "from": 22.9, "to": 25.1, "at": 0.3, "text": "You say what you want, once." },
+        { "from": 25.2, "to": 28.72, "at": 3.2, "text": "It works out the pieces, and puts an agent on each one." }
+      ]
+    },
+    {
+      "name": "ask", "title": "Answer, and it goes on", "clock": "9:20", "seconds": 8,
+      "voice": [
+        { "from": 28.76, "to": 31.45, "at": 0.3, "text": "When something's yours to decide, it asks." },
+        { "from": 31.52, "to": 34.5, "at": 4.4, "text": "You pick, and the work never stops." }
+      ]
+    },
+    {
+      "name": "design", "title": "See it first", "clock": "9:41", "seconds": 7.4,
+      "voice": [
+        { "from": 34.56, "to": 37.08, "at": 0.3, "text": "Before it builds a screen, it shows you." },
+        { "from": 37.12, "to": 40.02, "at": 3.2, "text": "And there's your answer: buy more seats." }
+      ]
+    },
+    {
+      "name": "review", "title": "It tests itself", "clock": "11:20", "seconds": 7,
+      "voice": [
+        { "from": 40.08, "to": 43.14, "at": 0.3, "text": "Then it builds it, and uses it like a customer would." },
+        { "from": 43.28, "to": 46.55, "at": 3.5, "text": "It fills every seat, just to see what happens." }
+      ]
+    },
+    {
+      "name": "drive", "title": "Try it yourself", "clock": "11:46", "seconds": 7.8,
+      "voice": [
+        { "from": 46.64, "to": 48.44, "at": 0.25, "text": "You don't set anything up." },
+        { "from": 48.48, "to": 51.2, "at": 2.1, "text": "One click, and the team is already full." },
+        { "from": 51.22, "to": 52.74, "at": 5.0, "text": "So you buy a seat." }
+      ]
+    },
+    {
+      "name": "merge", "title": "Merge", "clock": "11:52", "seconds": 2.7,
+      "voice": [{ "from": 52.75, "to": 54.8, "at": 0.25, "text": "It works, so you merge it." }]
+    },
+    {
+      "name": "merged", "clock": "11:52", "seconds": 3.3,
+      "voice": [{ "from": 54.82, "to": 56.24, "at": 0.7, "text": "And it isn't even lunch." }]
+    }
+  ],
+  "end": { "seconds": 4.4, "line": "Stop babysitting your coding agents." }
+}
