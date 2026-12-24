@@ -26,3 +26,13 @@ Check it with a local Pages server (`wrangler pages dev site`): unknown addresse
 ## Open
 
 - The wording of the 404 page. Pick something plain; the human can correct it.
+
+## Decisions
+
+### 1. The 404 page's look and wording
+**Decision:** `site/404.html` uses the docs pages' header, footer and type. It says "Page not found", then "There is nothing at this address. Go to the home page or the docs."
+**Why:** Plain and small; the human approved it in the Design tab.
+
+## Build notes
+
+Cloudflare Pages serves `404.html` with status 404 for unknown addresses once the file exists. The landing page's file links are root-based in both `site/index.html` and `scripts/port-landing.mjs`. `scripts/site-links.test.ts` guards both. The stylesheets keep relative font addresses: those resolve against the stylesheet, which now always loads from the root.
