@@ -6,8 +6,9 @@
 .film .iso{top:52%;transform:rotateX(50deg) rotateZ(45deg);scale:1.18}
 .film .plane{inset:-300px}
 .film .film-slab{left:-56px;top:84px;width:640px;height:360px;--h:44px;color:inherit}
-.film-slab>.f-t{background:#0a0e18;box-shadow:none;outline:1px solid rgba(200,215,255,.2);outline-offset:-1px;transition:filter 1.4s ease}
+.film-slab>.f-t{background:#0a0e18;transition:filter 1.4s ease}
 .film-slab>.f-t img{display:block;width:100%;height:100%;object-fit:cover;opacity:.7}
+.film-slab>.f-t::after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 1px rgba(200,215,255,.2)}
 .film-slab>.f-s{background:linear-gradient(180deg,#131720,#1a1f2c)}
 .film-ink{display:flex;align-items:center;gap:12px;padding:0 18px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text);white-space:nowrap}
 .film-ink em{font-style:normal;font-weight:500;color:var(--text-3)}
@@ -20,7 +21,7 @@
 .film-slab:hover .film-key{--h:38px}
 .film-slab:active .film-key{--h:8px}
 .rc a.film-slab:focus-visible{outline:none}
-.film-slab:focus-visible>.f-t{outline:4px solid var(--accent);outline-offset:-4px}
+.film-slab:focus-visible>.f-t::after{box-shadow:inset 0 0 0 4px var(--accent)}
 /* off until seen, like every other scene (film.js sets and clears .off) */
 .film .plane,.film .scene::before{transition:opacity 1.8s ease}
 .film.off .scene{opacity:.4}
