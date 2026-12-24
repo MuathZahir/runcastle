@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import opening from '../launch/opening.json'
-import { Arrow, Backdrop, Words, useFonts } from './Clip'
+import { Arrow, Words } from './Clip'
 
 /**
  * The launch film's opening: one working day of minding coding agents, acted
@@ -13,7 +13,7 @@ import { Arrow, Backdrop, Words, useFonts } from './Clip'
  * is placed from too (launch/mix.mjs), so picture and sound cannot drift apart.
  */
 const B = opening.beats
-export const openingSeconds = opening.seconds
+const openingSeconds = opening.seconds
 
 const SANS = 'Geist, system-ui, sans-serif'
 const MONO = '"Geist Mono", ui-monospace, monospace'
@@ -213,7 +213,7 @@ function along(moves: Array<{ t: number; d: number; x: number; y: number; z?: nu
 }
 
 /** The time of day on the clock, in minutes, at moments of the film. It runs on between them. */
-const CLOCK: Array<[number, number]> = [
+export const CLOCK: Array<[number, number]> = [
   [0, 544],
   [2.5, 545],
   [4.3, 680],
@@ -225,11 +225,12 @@ const CLOCK: Array<[number, number]> = [
   [B.rightThird, 1058],
   [19, 1127],
 ]
-function Clock({ t }: { t: number }) {
-  const m = Math.floor(interpolate(t, CLOCK.map((c) => c[0]), CLOCK.map((c) => c[1]), clamp))
+/** The time of day in the picture's corner. `minutes` counts from midnight. */
+export function Clock({ minutes, opacity }: { minutes: number; opacity: number }) {
+  const m = Math.floor(minutes)
   const h = Math.floor(m / 60)
   return (
-    <div style={{ position: 'absolute', right: 48, top: 34, padding: '10px 22px', borderRadius: 14, background: 'rgba(14,19,30,0.92)', border: '1px solid rgba(200,215,255,0.14)', fontFamily: MONO, fontSize: 36, fontWeight: 500, color: '#c9d0de', opacity: between(t, 0.1, 0.5) }}>
+    <div style={{ position: 'absolute', right: 48, top: 34, padding: '10px 22px', borderRadius: 14, background: 'rgba(14,19,30,0.92)', border: '1px solid rgba(200,215,255,0.14)', fontFamily: MONO, fontSize: 36, fontWeight: 500, color: '#c9d0de', opacity }}>
       {((h + 11) % 12) + 1}:{String(m % 60).padStart(2, '0')} {h < 12 ? 'AM' : 'PM'}
     </div>
   )
@@ -506,19 +507,17 @@ function Desk({ t }: { t: number }) {
       </div>
       <Toast t={t} from={B.ping} to={B.found} text="An agent needs your input" />
       <Toast t={t} from={B.toast} to={B.pullBack + 0.5} text="3 agents need your input" />
-      <Clock t={t} />
+      <Clock minutes={interpolate(t, CLOCK.map((c) => c[0]), CLOCK.map((c) => c[1]), clamp)} opacity={between(t, 0.1, 0.5)} />
     </>
   )
 }
 
-export function Opening({ base }: { base: string }) {
-  useFonts(base)
+export function Opening() {
   const { fps } = useVideoConfig()
   const t = useCurrentFrame() / fps
   const out = between(t, openingSeconds - 0.25, openingSeconds)
   return (
     <AbsoluteFill>
-      <Backdrop />
       {t < B.cut ? (
         <Desk t={t} />
       ) : (

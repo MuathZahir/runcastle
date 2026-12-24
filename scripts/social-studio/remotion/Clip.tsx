@@ -78,7 +78,7 @@ const SOFT = { damping: 200 }
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 
 /** Where the app's window sits in each format, in picture pixels. */
-const LAYOUT = {
+export const LAYOUT = {
   wide: { x: 192, y: 118, w: 1536, radius: 20, caption: { y: 59, size: 50, width: 1536 }, card: 104 },
   tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
 }
@@ -177,7 +177,7 @@ function Logo({ size }: { size: number }) {
 }
 
 /** A full-picture text card. Rendered inside a Sequence, so frame 0 is its first frame. */
-function TextCard({ card, size, frames }: { card: Card; size: number; frames: number }) {
+export function TextCard({ card, size, frames }: { card: Card; size: number; frames: number }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const out = interpolate(frame, [frames - 14, frames - 2], [0, 1], clamp)
@@ -272,7 +272,7 @@ const outerBox = (props: ClipProps, shot: Shot): Box => {
 }
 
 /** The filmed app in its window (or a phone shot in the phone's frame), with the camera, the cursor and the clicks. */
-function AppWindow({ props, f }: { props: ClipProps; f: number }) {
+export function AppWindow({ props, f }: { props: ClipProps; f: number }) {
   const { track, base } = props
   const { fps } = useVideoConfig()
   const at = Math.max(0, Math.min(track.frames - 1, f))
@@ -338,7 +338,7 @@ function AppWindow({ props, f }: { props: ClipProps; f: number }) {
 }
 
 /** How long a cut to another shot dissolves, in frames. */
-const CUT = 14
+export const CUT = 14
 
 /** The film at frame `f`; just after a cut, the last frame of the shot before dissolves away over it. */
 function Film({ props, f }: { props: ClipProps; f: number }) {
@@ -358,7 +358,7 @@ function Film({ props, f }: { props: ClipProps; f: number }) {
 }
 
 /** The keys being pressed, as caps under the window. */
-function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
+export function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
   const { fps } = useVideoConfig()
   const key = [...track.keys].reverse().find((k) => k.f <= f && f < k.f + k.hold + 16)
   if (!key) return null
@@ -395,7 +395,7 @@ function Keys({ track, f, y }: { track: Track; f: number; y: number }) {
 }
 
 /** The line of words above the window: the newest one the script set. */
-function Caption({ captions, format, f }: { captions: Array<{ f: number; text: string | null }>; format: 'wide' | 'tall'; f: number }) {
+export function Caption({ captions, format, f }: { captions: Array<{ f: number; text: string | null }>; format: 'wide' | 'tall'; f: number }) {
   const C = LAYOUT[format].caption
   const { width } = useVideoConfig()
   const i = captions.findLastIndex((c) => c.f <= f)
@@ -415,7 +415,7 @@ function Caption({ captions, format, f }: { captions: Array<{ f: number; text: s
   )
 }
 
-function Brand({ format }: { format: 'wide' | 'tall' }) {
+export function Brand({ format }: { format: 'wide' | 'tall' }) {
   const { width, height } = useVideoConfig()
   const mark = (size: number): ReactNode => (
     <div style={{ display: 'flex', alignItems: 'center', gap: size * 0.4, fontFamily: SANS, fontSize: size, fontWeight: 600, letterSpacing: '-0.03em', color: TEXT }}>
@@ -465,7 +465,7 @@ function AppScene({ props }: { props: ClipProps }) {
   )
 }
 
-function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
+export function EndCard({ line, format }: { line: string; format: 'wide' | 'tall' }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const big = format === 'wide' ? 120 : 112

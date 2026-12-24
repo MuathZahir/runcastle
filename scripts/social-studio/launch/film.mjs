@@ -84,17 +84,18 @@ const button = (app, name) => app.getByRole('button', { name, exact: true }).fir
 const SCENES = {
   async say({ stage, app, at, look }) {
     const composer = app.getByRole('textbox').first()
-    await look(1.55, 720, 380)
+    await look(1.68, 740, 390)
     await at(0.3)
     await stage.click(composer, { at: { x: 0.34, y: 0.3 }, ms: 500 })
+    await stage.wait(80)
+    stage.hideCursor()
     stage.caption('typing')
     await stage.type('Add team plans: invite people, and pay per seat.', { cps: 36 })
     stage.caption(null)
     await at(2.65)
     await stage.press('Enter', { hold: 500 })
-    stage.hideCursor()
     await at(3.05)
-    await look(1.42, 520, 285)
+    await look(1.5, 480, 290)
   },
 
   async ask({ stage, app, at, look }) {

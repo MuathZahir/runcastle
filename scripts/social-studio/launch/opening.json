@@ -1,12 +1,12 @@
 {
   "seconds": 24.2,
   "voice": [
-    { "from": 0, "to": 3.6, "at": 1.2 },
-    { "from": 3.7, "to": 6.45, "at": 4.95 },
-    { "from": 6.6, "to": 8.55, "at": 7.95 },
-    { "from": 8.8, "to": 12.25, "at": 9.75 },
-    { "from": 12.35, "to": 15.6, "at": 13.3 },
-    { "from": 15.8, "to": 19.04, "at": 17.0 }
+    { "from": 0, "to": 3.5, "at": 1.2, "text": "You start one agent, then another, then four more." },
+    { "from": 3.78, "to": 6.4, "at": 4.95, "text": "One of them needs you, but which one?" },
+    { "from": 6.7, "to": 8.6, "at": 7.95, "text": "It's been waiting since lunch." },
+    { "from": 8.92, "to": 12.3, "at": 9.75, "text": "Another says it's done, so you look, and it isn't." },
+    { "from": 12.47, "to": 15.8, "at": 13.3, "text": "You tell it, it says you're right, and it still isn't." },
+    { "from": 16.13, "to": 19.5, "at": 17.0, "text": "You've been busy all day, and nothing shipped." }
   ],
   "beats": {
     "open": [0.2, 2.6, 3.55, 3.8, 4.2, 4.02],
