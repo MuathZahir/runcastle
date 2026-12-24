@@ -36,3 +36,14 @@ Check it with a local Pages server (`wrangler pages dev site`): unknown addresse
 ## Build notes
 
 Cloudflare Pages serves `404.html` with status 404 for unknown addresses once the file exists. The landing page's file links are root-based in both `site/index.html` and `scripts/port-landing.mjs`. `scripts/site-links.test.ts` guards both. The stylesheets keep relative font addresses: those resolve against the stylesheet, which now always loads from the root.
+
+## Review summary
+
+- Shipped: 2026-12-24
+- 4 commits · 6 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **No scenario reaches the website's pages** (observation, low) — open
