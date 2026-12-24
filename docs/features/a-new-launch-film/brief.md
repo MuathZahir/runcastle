@@ -75,3 +75,7 @@ Involve me in: Everything
 ### 4. Where it is seen, and by whom
 **Decision:** Visitors to runcastle.dev see it in a "Band under the top, click to play". It plays only when pressed, so sound is expected.
 **Why:** Decided with the human. The page part is its own feature.
+
+### 5. The idea the film follows
+**Decision:** Team plans in pagekiln, the made-up writing app from the December clips: "Add team plans: invite people, and pay per seat." It becomes three features (invites, a Seats page, billing per seat). One detail runs through every step: what happens when every seat is taken. The answer, "Let them buy more", shows up in the design, in the agent's own test and in the test drive.
+**Why:** Each step visibly follows from the last, and it reuses screens already filmed. Chosen over paying in installments in Ledgerline, the app drawn on the landing page.
