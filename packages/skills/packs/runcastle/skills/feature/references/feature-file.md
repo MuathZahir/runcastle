@@ -64,7 +64,7 @@ line by line. Start a second review (`verify`) only after a large fix set: more
 than a handful of findings, or fixes that reached code the feature had not
 touched. After a small one, green checks and your skim are enough.
 
-The human sees no findings list: say in your reply what mattered, and name each
+The human sees no findings list: say in your reply what mattered and name each
 real defect left unfixed there and in `leftUndone`.
 
 ## Scenarios
