@@ -53,3 +53,13 @@ Check first: 1, 2
 **Decision:** A click anywhere on the picture plays the film in place, with sound and the browser's own controls. Captions start off and are switched on from those controls. When the film ends, the still and its button come back.
 **Why:** It needs no player of our own, and works the same on a phone. Chosen over opening full screen; the controls have a full screen button.
 **Decided without you.**
+
+## Build notes
+
+- The design is the real page: the band's markup in `site/index.html`, with its own hand-written `site/film.css` and `site/film.js`. After approval, the picked tweaks go into those files and the Tweaks menu goes away.
+- `scripts/port-landing.mjs` rewrites the page's body, so it must learn to keep the block between the two "film band" comments and put it back after the hero. The two file links sit in the hand-written head, which it already keeps.
+- The film, still and captions are live today with October's content under the same names, cached for 4 hours. `scripts/stamp-site.mjs` learns to version links into `assets/video/` as well (by raw bytes, `poster` included), and its existing test covers them.
+- `.runcastle/design.json` must go back to the app's own command before anything is committed.
+- `site/README.md`: list the two new files, say which page links to the film, and correct "loads only `landing.css`".
+- Checks: the stamp test, a port run on a small made-up canvas proving the band survives, and the band driven in a browser. No scenario: the state is on the page's first view, served by any static server.
+- Left out: deploying, and testing seeking on `runcastle.dev`, which is only possible after a deploy.
