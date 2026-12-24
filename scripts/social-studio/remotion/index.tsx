@@ -1,5 +1,6 @@
 import { type CalculateMetadataFunction, Composition, registerRoot } from 'remotion'
 import { Clip, appStart, clipFrames, type ClipProps } from './Clip'
+import { Opening, openingSeconds } from './Opening'
 
 const empty: ClipProps = {
   format: 'wide',
@@ -20,19 +21,22 @@ const metadata: CalculateMetadataFunction<ClipProps> = ({ props }) => ({
   props: { ...props, appStart: appStart(props) },
 })
 
-/** One composition draws every clip: its size and length come from what was filmed (record.mjs). */
+/** `Clip` draws every demo clip: its size and length come from what was filmed (record.mjs). `Opening` is the launch film's first part (launch/). */
 function Root() {
   return (
-    <Composition
-      id="Clip"
-      component={Clip}
-      fps={60}
-      width={1920}
-      height={1080}
-      durationInFrames={60}
-      defaultProps={empty}
-      calculateMetadata={metadata}
-    />
+    <>
+      <Composition
+        id="Clip"
+        component={Clip}
+        fps={60}
+        width={1920}
+        height={1080}
+        durationInFrames={60}
+        defaultProps={empty}
+        calculateMetadata={metadata}
+      />
+      <Composition id="Opening" component={Opening} fps={60} width={1920} height={1080} durationInFrames={Math.round(openingSeconds * 60)} defaultProps={{ base: '' }} />
+    </>
   )
 }
 

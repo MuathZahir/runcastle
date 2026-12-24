@@ -100,3 +100,11 @@ Involve me in: Everything
 **Decision:** "Yes, build this opening first and show me it moving." The approved shots are `prototypes/opening.png`: one working day in about 20 seconds. One agent, then six windows all called "agent"; a ping and the wrong window; the right one, waiting 3h 12m for a yes; a "Done!" that is broken; "You're right! Fixed now." twice; every window wanting you at once. Then everything cuts out for the card "You're not building. You're babysitting."
 **Why:** It is the part that wins or loses the visitor, so it is approved moving before the rest is scripted or filmed. If it feels long, the wrong-window moment goes first.
 **Voice:** "You start one agent, then another, then four more. One of them needs you, but which one? It's been waiting since lunch. Another says it's done, so you look, and it isn't. You tell it, it says you're right, and it still isn't. You've been busy all day, and nothing shipped."
+
+### 11. The right to use the voice
+**Decision:** "I upgraded": the ElevenLabs account went onto a paid plan on 2026-12-24.
+**Why:** ElevenLabs gives commercial rights only to audio made during a paid subscription. The first draft of the opening's voice was made before the upgrade, so it must not ship: generate the final voice again.
+
+## Build notes
+- The opening is drawn in `scripts/social-studio/remotion/Opening.tsx`. Picture and sound both read their times from `launch/opening.json`.
+- `launch/effects.mjs` makes the sound effects, `launch/render.mjs` renders the silent picture, `launch/mix.mjs` adds voice, effects and tone at -14 LUFS.

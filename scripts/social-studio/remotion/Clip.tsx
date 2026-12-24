@@ -83,7 +83,7 @@ const LAYOUT = {
   tall: { x: 60, y: 350, w: 960, radius: 30, caption: { y: 228, size: 74, width: 960 }, card: 96 },
 }
 
-function useFonts(base: string) {
+export function useFonts(base: string) {
   const [handle] = useState(() => delayRender('fonts'))
   useEffect(() => {
     const faces = [
@@ -102,7 +102,7 @@ function useFonts(base: string) {
  * one quiet blue light behind the window. The grid drifts slowly, so the
  * picture never sits still.
  */
-function Backdrop() {
+export function Backdrop() {
   const frame = useCurrentFrame()
   const { width, height } = useVideoConfig()
   const t = frame / 60
@@ -139,7 +139,7 @@ function Backdrop() {
 }
 
 /** Words that rise into place one after another. */
-function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
+export function Words({ text, from = 0, step = 3, accent }: { text: string; from?: number; step?: number; accent?: string }) {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
   const lit = new Set((accent ?? '').toLowerCase().split(/\s+/).map((w) => w.replace(/[^a-z']/g, '')).filter(Boolean))
@@ -231,7 +231,7 @@ function camera(track: Track, f: number, fps: number, cut = 0) {
   return cam
 }
 
-function Arrow({ scale }: { scale: number }) {
+export function Arrow({ scale }: { scale: number }) {
   return (
     <svg width={34 * scale} height={34 * scale} viewBox="0 0 32 32" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.5))', overflow: 'visible' }}>
       <path d="M6 3.5 L6 25 L11.4 20.2 L15 28.3 L18.9 26.6 L15.3 18.6 L22.6 18.6 Z" fill="#0b0d12" stroke="#ffffff" strokeWidth="1.9" strokeLinejoin="round" />
