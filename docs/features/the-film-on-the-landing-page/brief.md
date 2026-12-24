@@ -34,3 +34,22 @@ The human wants a video on the landing page of runcastle.dev: "there needs to be
 Starts by itself when "A new launch film" merges.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 1, 2
+
+### 1. The words on the band
+**Decision:** The still carries one light button in its middle: "Watch the film", with "2 min" beside it. No headline and no line of text.
+**Why:** The human wants the page minimal, and a visitor should know it is a two minute film before pressing. Chosen over a bare play circle and over a headline above the picture; both can be tried on the design's Tweaks menu.
+**Decided without you.**
+
+### 2. The band's size
+**Decision:** The picture is as wide as the rest of the page's content (about 1,140 pixels on a desktop), and runs edge to edge on a phone.
+**Why:** It lines up with the sections around it, and a phone needs every pixel to read the film. Chosen over edge to edge everywhere, which fills a whole desktop screen; that can also be tried on the Tweaks menu.
+**Decided without you.**
+
+### 3. Playing it
+**Decision:** A click anywhere on the picture plays the film in place, with sound and the browser's own controls. Captions start off and are switched on from those controls. When the film ends, the still and its button come back.
+**Why:** It needs no player of our own, and works the same on a phone. Chosen over opening full screen; the controls have a full screen button.
+**Decided without you.**
