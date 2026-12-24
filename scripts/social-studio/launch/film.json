@@ -38,12 +38,12 @@
       ]
     },
     {
-      "name": "merge", "title": "Merge", "clock": "11:52", "seconds": 2.7,
+      "name": "merge", "title": "Merge", "clock": "11:52", "seconds": 2.1,
       "voice": [{ "from": 52.75, "to": 54.68, "at": 0.25, "text": "It works, so you merge it." }]
     },
     {
       "name": "merged", "clock": "11:52", "seconds": 3.3, "sounds": [["pop", 0.6]],
-      "voice": [{ "from": 54.7, "to": 56.24, "at": 0.7, "text": "And it isn't even lunch." }]
+      "voice": [{ "from": 54.7, "to": 56.24, "at": 0.85, "text": "And it isn't even lunch." }]
     }
   ],
   "end": { "seconds": 4.4, "line": "Stop babysitting your coding agents." }

@@ -114,5 +114,8 @@ Involve me in: Everything
 **Why:** The clock shows the difference without claiming it. Chosen over the same scenes without times. The times are made up, like the rest of the story.
 
 ## Build notes
-- The opening is drawn in `scripts/social-studio/remotion/Opening.tsx`. Picture and sound both read their times from `launch/opening.json`.
-- `launch/effects.mjs` makes the sound effects, `launch/render.mjs` renders the silent picture, `launch/mix.mjs` adds voice, effects and tone at -14 LUFS.
+- The opening is drawn (`scripts/social-studio/remotion/Opening.tsx`); the seven scenes after it are the real app, filmed on made-up data from `apps/web/preview/clip-launch.html`. `remotion/Launch.tsx` joins them.
+- All times live in `scripts/social-studio/launch/opening.json` and `film.json`. `launch/timeline.mjs` turns them into one clock that the picture, the sound and the captions all read.
+- To make it again, from `scripts/social-studio/`: start the web dev server (`cd apps/web && bunx vite --port 4613 --strictPort`), then `node launch/film.mjs <scenes>`, `node launch/render.mjs <scenes> <silent.mp4>`, and `node launch/mix.mjs <voice.mp3> <effects> <scenes> <silent.mp4> <out.mp4>`, which also writes the captions. Use node, not bun.
+- The voice and effects files are not in git: they come from ElevenLabs. A new voice take needs its pauses found again and the `from` and `to` times reset.
+- The finished film, its still and its captions are in `site/assets/video/`, in place of October's.
