@@ -109,6 +109,10 @@ Involve me in: Everything
 **Decision:** "Yes pretty good. WE can polish the actual UI. But the story is good." The opening's story, shots and length stand. The look of the windows in it still needs a polish pass.
 **Why:** Seen moving with a draft voice, 24 seconds.
 
+### 13. The rest of the film
+**Decision:** "Yes, film it." The scenes, spoken words and step names in `prototypes/rest.png`, 0:24 to 1:15, with the opening's clock running on through the runcastle part: the old way ends at 6:47 PM with nothing shipped, runcastle ends at 11:52 AM with everything merged.
+**Why:** The clock shows the difference without claiming it. Chosen over the same scenes without times. The times are made up, like the rest of the story.
+
 ## Build notes
 - The opening is drawn in `scripts/social-studio/remotion/Opening.tsx`. Picture and sound both read their times from `launch/opening.json`.
 - `launch/effects.mjs` makes the sound effects, `launch/render.mjs` renders the silent picture, `launch/mix.mjs` adds voice, effects and tone at -14 LUFS.
