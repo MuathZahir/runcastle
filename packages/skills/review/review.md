@@ -46,9 +46,9 @@ report_finding({
 
 ## Hand back
 
-When the review is done, call `hand_back` with your account, and end your turn. Runcastle shows the lead your findings, pictures and walkthrough as the Review Package, led by your account.
+When the review is done, call `hand_back` with your account, and end your turn. Runcastle gives the lead your findings, and shows your account, pictures and walkthrough as the Review Package.
 
-- **Its first line stands alone**: the mode, what the feature delivered, and the counts, e.g. `Drive review: the settings page saves and restores the theme · 2 defects, 1 observation`. No heading, no markdown.
+- **Its first line stands alone**: the mode and what the feature delivered, e.g. `Drive review: the settings page saves and restores the theme`. No counts of defects or observations, no heading, no markdown.
 - **Then roughly 10–15 lines of prose** for a reader with none of your context: what the feature delivered in the language of the product, where it differs from what the human asked for, how each check went, and what deserves the lead's attention. No bullet lists, no tool names, no log of what you did.
 
 If you could not review at all (the branch will not resolve, the repository is unreadable), report nothing and hand back with one line saying `Review could not run:` and why.

@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf8"><title>Opening storyboard</title><style>
+*{box-sizing:border-box;margin:0}body{background:#02040a;color:#eceef4;font:400 20px Geist,Inter,system-ui,sans-serif;width:2000px;padding:32px}
+#g{display:grid;grid-template-columns:1fr 1fr;gap:34px 32px}
+.f{position:relative;height:540px;overflow:hidden;border-radius:14px;border:1px solid #1a2233;background:radial-gradient(circle at 50% 40%,#0b1630,#04060b 72%)}
+.f:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#9ab8ff0a 1px,transparent 1px),linear-gradient(90deg,#9ab8ff0a 1px,transparent 1px);background-size:40px 40px}
+.cap{display:flex;gap:18px;padding:12px 4px 0;font-size:25px;line-height:1.3}.cap b{color:#7aaafa;font:500 20px/33px "Geist Mono",monospace;white-space:nowrap}.cap i{color:#798294;font-style:normal}
+.w{position:absolute;background:#121419;border:1px solid #2a2f3a;border-radius:10px;box-shadow:0 18px 50px #000a;overflow:hidden;font:400 15px/1.55 "Geist Mono",ui-monospace,monospace;color:#c4c9d4}
+.t{height:30px;display:flex;align-items:center;gap:7px;padding:0 12px;background:#1a1d24;color:#8b93a3;font-size:13px}.t u{width:9px;height:9px;border-radius:9px;background:#3a404d}.t span{margin:auto;padding-right:40px}
+.b{padding:12px 16px;white-space:pre-wrap}.d{color:#6d7585}.y{color:#e8b04b}.me{color:#fff}.ok{color:#5fc992}.on{border-color:#4f8ef7;box-shadow:0 0 0 2px #4f8ef755,0 24px 70px #000}
+.dim{opacity:.42}.clk{position:absolute;right:20px;top:14px;font:500 19px "Geist Mono",monospace;color:#a9b1c1}
+.toast{position:absolute;right:20px;top:48px;background:#1d222d;border:1px solid #38425a;border-radius:12px;padding:13px 18px;font-size:19px}.toast em{color:#e8b04b;font-style:normal}
+.cur{position:absolute;width:28px}.app{position:absolute;background:#faf8f6;color:#241d18;border-radius:10px;overflow:hidden;box-shadow:0 18px 50px #000a}
+.app h4{padding:12px 18px;border-bottom:1px solid #e8e2dc;font-size:19px}.app h4 u{display:inline-block;width:14px;height:14px;border-radius:4px;background:#d9480f;margin-right:9px}
+.err{margin:16px 22px;padding:14px 16px;background:#fdeaea;color:#b42318;border-radius:8px;font-size:17px}.err code{font:14px "Geist Mono",monospace}
+.big{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;font-weight:640;font-size:66px;letter-spacing:-.04em;line-height:1.14}.big s{text-decoration:none;color:#7aaafa}
+.tag{position:absolute;right:12px;top:7px;color:#e8b04b;font-size:13px}
+</style><div id="g"></div><script>
+const W=(x,y,w,h,b,c='',tag='')=>`<div class="w ${c}" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><div class="t"><u></u><u></u><u></u><span>agent</span></div>${tag?`<div class="tag">${tag}</div>`:''}<div class="b">${b}</div></div>`
+const cur=(x,y)=>`<svg class="cur" style="left:${x}px;top:${y}px" viewBox="0 0 24 24"><path d="M4 2l15 11-7 1-4 7z" fill="#fff" stroke="#000"/></svg>`
+const clk=t=>`<div class="clk">${t}</div>`
+const T=['<span class="d">Editing src/auth/session.ts\n+ 41  - 12</span>','<span class="d">Running tests…\n128 passed, 3 to go</span>','<span class="d">Reading 14 files</span>','<span class="d">Thinking…</span>','<span class="d">Updating the docs\nEdited README.md</span>','<span class="d">Installing packages…</span>']
+const P=[[34,66,400,190],[300,120,400,190],[520,62,400,190],[70,300,400,190],[330,330,400,180],[560,270,370,200]]
+const wall=(c,ov={})=>P.map((p,i)=>W(...p,ov[i]?.b??T[i],(ov[i]?.c??c),ov[i]?.t??'')).join('')
+const broke=`<h4><u></u>pagekiln</h4><div style="padding:16px 22px 0;font-size:24px;font-weight:700">Invite your team</div><div class="err"><b>Something went wrong.</b><br><code>TypeError: team is undefined</code></div>`
+const F=[
+['0:00','“You start one agent…”','One window, one request. Calm.',clk('9:04 AM')+W(180,120,600,290,'<span class="me">&gt; Add team plans: invite people, and pay per seat.</span>\n\n<span class="d">On it. Reading how accounts work today…</span>')],
+['0:02','“…then another, then four more.”','Windows pile up. Every one is called “agent”.',clk('11:20 AM')+wall('')],
+['0:05','“One of them needs you, but which one?”','A ping. You open one. Wrong one.',clk('3:26 PM')+wall('dim')+W(250,150,470,220,'<span class="d">Running tests…\n128 passed, 3 to go\n\nNothing needed from you.</span>','on')+`<div class="toast"><em>●</em> An agent needs your input</div>`+cur(600,300)],
+['0:08','“It’s been waiting since lunch.”','Found it. It only wanted a yes.',clk('3:27 PM')+wall('dim')+W(200,130,560,250,'<span class="me">Can I run the migration?</span>\n\n  1. Yes\n  2. No\n\n<span class="y">Waiting for you · 3h 12m</span>','on')+cur(290,262)],
+['0:10','“Another says it’s done, so you look, and it isn’t.”','The same request from the first shot.',clk('4:02 PM')+W(40,90,430,330,'<span class="d">&gt; Add team plans: invite people,\n  and pay per seat.</span>\n\n<span class="ok">✓ Done! Team plans are ready.</span>','on')+`<div class="app" style="left:500px;top:90px;width:420px;height:330px">${broke}</div>`+cur(760,330)],
+['0:13','“You tell it, it says you’re right, and it still isn’t.”','Speeds up: reply, reload, same error, twice.',clk('5:38 PM')+W(40,60,430,430,'<span class="ok">✓ Done! Team plans are ready.</span>\n<span class="me">&gt; it’s broken</span>\nYou’re right! Fixed now.\n<span class="me">&gt; still broken</span>\nYou’re right! Fixed now.\n<span class="me">&gt; STILL broken</span>\nYou’re right! …','on')+`<div class="app" style="left:500px;top:90px;width:420px;height:330px">${broke}</div>`+`<div class="toast" style="top:440px"><em>●</em> 3 agents need your input</div>`],
+['0:16','“You’ve been busy all day, and nothing shipped.”','Pull back. Every window wants you now.',clk('6:47 PM')+wall('',Object.fromEntries([0,1,2,3,4,5].map(i=>[i,{b:['Which database should I use?','It’s broken again. Look?','Can I run the tests?','✓ Done! (probably)','I lost the context.\nWhat were we building?','Can I delete this file?'][i],t:'needs you'}])))],
+['0:19','No voice. One low hit.','Everything cuts out. Then runcastle enters.','<div class="big"><div>You’re not building.</div><div>You’re <s>babysitting.</s></div></div>'],
+]
+g.innerHTML=F.map(([t,v,n,h])=>`<div><div class="f">${h}</div><div class="cap"><b>${t}</b><div>${v}<br><i>${n}</i></div></div></div>`).join('')
+</script>

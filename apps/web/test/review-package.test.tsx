@@ -10,18 +10,6 @@ import { atWidth } from './phone-width'
 
 vi.mock('../src/components/Markdown', () => ({ Markdown: ({ source }: { source: string }) => <p>{source}</p> }))
 
-const finding = (over: Partial<ReviewPackage['findings'][number]>): ReviewPackage['findings'][number] => ({
-  id: 'f1',
-  kind: 'defect',
-  severity: 'high',
-  title: 'The table is cut off',
-  location: 'The exported PDF',
-  citation: 'Spec line',
-  detail: 'Two columns are missing.',
-  reproStep: 'Export at A5.',
-  ...over,
-})
-
 const pack = (over: Partial<ReviewPackage> = {}): ReviewPackage => ({
   ticketId: 't1',
   featureId: 'f1',
@@ -43,7 +31,6 @@ const pack = (over: Partial<ReviewPackage> = {}): ReviewPackage => ({
       calls: [],
     },
   ],
-  findings: [finding({}), finding({ id: 'f2', kind: 'observation', severity: 'low', title: 'Spacing is loose', detail: 'Rows sit far apart.', reproStep: '' })],
   empty: null,
   ...over,
 })
@@ -68,8 +55,8 @@ describe('what a package says about itself', () => {
     expect(packageScenarios(pack({ groups })).map((g) => g.file)).toEqual(['a.ts'])
   })
 
-  it('lists one findings stop, however many findings', () => {
-    expect(packageStops(pack()).map((stop) => stop.kind)).toEqual(['video', 'findings', 'shot', 'shot'])
+  it('lists the walkthrough, then the pictures', () => {
+    expect(packageStops(pack()).map((stop) => stop.kind)).toEqual(['video', 'shot', 'shot'])
   })
 })
 
@@ -82,7 +69,7 @@ describe('the card', () => {
   })
 
   it('says why a pass that drove has no pictures', () => {
-    render(<ReviewPackageCard pack={pack({ groups: [], findings: [], hasWalkthrough: false, empty: 'The review took no screenshots.' })} onOpen={() => undefined} />)
+    render(<ReviewPackageCard pack={pack({ groups: [], hasWalkthrough: false, empty: 'The review took no screenshots.' })} onOpen={() => undefined} />)
     expect(screen.getByText('The review took no screenshots.')).toBeTruthy()
   })
 
@@ -106,13 +93,13 @@ describe('the page', () => {
 
   it('opens on the first picture and steps through everything', () => {
     open()
-    expect(stage().getByText('3 of 4')).toBeTruthy()
+    expect(stage().getByText('2 of 3')).toBeTruthy()
     expect(stage().getByRole('img', { name: 'The dialog' })).toBeTruthy()
     fireEvent.click(stage().getByRole('button', { name: 'Next' }))
     expect(stage().getByRole('img', { name: 'The PDF' })).toBeTruthy()
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
     fireEvent.keyDown(window, { key: 'ArrowLeft' })
-    expect(stage().getByText('2 of 4')).toBeTruthy()
+    expect(stage().getByText('1 of 3')).toBeTruthy()
   })
 
   it('names no round, ticket or build in its header', () => {
@@ -125,23 +112,12 @@ describe('the page', () => {
     expect(stage().getByRole('note').textContent).toBe('2 commits since these pictures. They may be out of date.')
   })
 
-  it('shows every finding on one page, in full, defects first', () => {
-    open()
-    fireEvent.click(screen.getByRole('button', { name: /^Findings/ }))
-    const headings = stage().getAllByRole('heading').map((h) => h.textContent)
-    expect(headings).toEqual(['Defects', 'The table is cut off', 'Observations', 'Spacing is loose'])
-    expect(stage().getByText('Two columns are missing.')).toBeTruthy()
-    expect(stage().getByText('Export at A5.')).toBeTruthy()
-  })
-
-  it('on a phone, reaches the walkthrough, the findings and every picture, and closes', () => {
+  it('on a phone, reaches the walkthrough and every picture, and closes', () => {
     atWidth(true)
     const onClose = vi.fn()
     render(<ReviewPackagePage pack={pack()} walkthrough={<div>the video</div>} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: /^Walkthrough/ }))
     expect(stage().getByText('the video')).toBeTruthy()
-    fireEvent.click(stage().getByRole('button', { name: 'Next' }))
-    expect(stage().getByText('Two columns are missing.')).toBeTruthy()
     fireEvent.click(stage().getByRole('button', { name: 'Next' }))
     expect(stage().getByRole('img', { name: 'The dialog' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
@@ -149,7 +125,7 @@ describe('the page', () => {
   })
 
   it('needs no stage for a pass that left only words', () => {
-    open(pack({ hasWalkthrough: false, groups: [], findings: [], empty: 'This review read the code, so it has no screenshots.' }))
+    open(pack({ hasWalkthrough: false, groups: [], empty: 'This review read the code, so it has no screenshots.' }))
     expect(screen.queryByRole('region', { name: 'In front' })).toBeNull()
     expect(screen.getAllByText('This review read the code, so it has no screenshots.')).toHaveLength(1)
   })

@@ -7,6 +7,7 @@ assets, no runtime dependencies.
 index.html          the landing page                      GENERATED, see below
 landing.css         its styles, fonts included            GENERATED
 landing.js          its motion: one clock, eight scenes   GENERATED
+film.css, film.js   the film on the landing page: its block and its pop-up player, written by hand
 404.html            the page for unknown addresses; it makes Pages answer them with status 404
 styles.css          tokens and chrome for docs/ and compare/
 content.css         the reading surface for docs/ and compare/, on top of styles.css
@@ -26,7 +27,7 @@ assets/
   screens/          PNG captures of the app, for the root README
   posts/            the same captures as 1840px WebP, for the compare posts
   docs/app.css      the app's own CSS, for the docs pictures (generated, see below)
-  video/            the launch film; no page links to it since the isometric landing
+  video/            the launch film, its still and its captions; the landing page plays it
 ```
 
 ## The landing page is generated from its design canvas
@@ -42,9 +43,10 @@ node scripts/port-landing.mjs path/to/Main.dc.html
 - **`index.html`** is the artboard's markup, pre-rendered in its switched-off
   first frame, so it reads without JS. Every value the scenes change is a
   `data-b-<attr>` template (class lists, a few positions) or a `data-t` text
-  slot; clicks are `data-on-click`. Only the `<head>` is hand-written: the port
-  keeps whatever sits between the two "page head" comments, so edit titles and
-  social tags there.
+  slot; clicks are `data-on-click`. Two parts are hand-written and the port keeps
+  them as they are: the `<head>`, between the two "page head" comments (edit titles
+  and social tags there), and the film's section, between the two "film band"
+  comments. The canvas does not know the film.
 - **`landing.css`** is the artboard's stylesheet with the self-hosted fonts.
 - **`landing.js`** is the artboard's own component code plus a 30-line binder:
   each tick it re-evaluates the component and patches the bound attributes.
@@ -88,14 +90,15 @@ page and status 200. Links in every page must start from the root (`/docs/`, not
 `docs/`): on a made-up address a relative link makes another made-up address, and
 crawlers follow those without end. `scripts/site-links.test.ts` fails on either.
 
-## CSS and JS links carry a version
+## CSS, JS and film links carry a version
 
-Every page links its CSS and JS as `file.css?v=<hash of its contents>`.
+Every page links its CSS, its JS and the files in `assets/video/` as
+`file.css?v=<hash of its contents>`.
 `runcastle.dev` tells browsers to keep those files for 4 hours, so without a new
 address a returning visitor gets the new page with the old styles. A `_headers`
 rule does not help: the domain's cache setting overrides a shorter one.
 
-After editing any CSS or JS file here, or re-rendering the docs pictures, run:
+After editing any CSS or JS file here, replacing the film, or re-rendering the docs pictures, run:
 
 ```sh
 node scripts/stamp-site.mjs
@@ -123,8 +126,10 @@ npm before a site deploy that changes what they call. See `docs/RELEASE.md`.
 
 ### The film and `Range` requests
 
-`assets/video/` still holds the launch film, though no page links to it now. If it
-comes back, test it on `runcastle.dev`, not `*.pages.dev`: Pages answers every
+`assets/video/` holds the launch film, its still and its captions. How to make it
+again is in `docs/features/a-new-launch-film/brief.md`. The landing page plays it from the
+block under the top, and loads nothing of the film before the click. Test
+seeking on `runcastle.dev`, not `*.pages.dev`: Pages answers every
 `Range` request with `200` and the whole file, so the film cannot seek there.
 Only the proxied apex returns `206`.
 
@@ -202,5 +207,5 @@ shiplog, the README's demo app.
 - **Mono is for strings you could paste into a terminal**: commands and commits.
 - **No scroll listeners.** Lighting is an `IntersectionObserver`, motion is CSS,
   and nothing moves under `prefers-reduced-motion`.
-- **The landing page and the article pages share no CSS.** `index.html` loads only
-  `landing.css`; `docs/` and `compare/` load `styles.css` + `content.css`.
+- **The landing page and the article pages share no CSS.** `index.html` loads
+  `landing.css` and `film.css`; `docs/` and `compare/` load `styles.css` + `content.css`.

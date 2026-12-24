@@ -1,0 +1,90 @@
+{
+  "card": {"seconds": 2.4, "lines": ["Same idea,", "in runcastle."], "accent": "runcastle", "voice": {"from": 20.9, "to": 22.5, "at": 0.4, "text": "Let's try that morning again."}},
+  "scenes": [
+    {
+      "name": "say", "title": "Say it once", "old": "Six windows to manage", "clock": "9:04", "seconds": 7.0, "sounds": [["pop", 3.65], ["pop", 4.3], ["pop", 4.95]],
+      "voice": [
+        {"from": 23.0, "to": 25.04, "at": 0.3, "text": "You say what you want, once."},
+        {"from": 25.24, "to": 28.37, "at": 3.2, "text": "It works out the pieces, and puts an agent on each one."}
+      ]
+    },
+    {
+      "name": "levels", "title": "It knows when to ask", "old": "Interrupted for everything", "clock": "9:05", "seconds": 11.6,
+      "voice": [
+        {"from": 28.55, "to": 30.8, "at": 0.3, "text": "It even picks how much each one needs you."},
+        {"from": 31.11, "to": 33.4, "at": 2.9, "text": "The tricky one asks you everything."},
+        {"from": 33.57, "to": 35.56, "at": 5.4, "text": "This one just shows you the screens."},
+        {"from": 35.67, "to": 36.63, "at": 7.6, "text": "And the small one?"},
+        {"from": 36.74, "to": 39.32, "at": 8.75, "text": "Set it to nothing, and it merges itself."}
+      ]
+    },
+    {
+      "name": "ask", "title": "Answer while it works", "old": "It asks, then it stops", "clock": "9:20", "seconds": 13.4, "sounds": [["ping", 0.45]],
+      "voice": [
+        {"from": 39.71, "to": 43.1, "at": 0.3, "text": "Most agents ask you something, then stop until you're back."},
+        {"from": 43.22, "to": 45.66, "at": 3.85, "text": "This one keeps working while you answer."},
+        {"from": 45.79, "to": 49.16, "at": 6.6, "text": "And every answer brings up the next thing you hadn't thought of."},
+        {"from": 49.33, "to": 52.08, "at": 10.4, "text": "No more doomscrolling between every question."}
+      ]
+    },
+    {
+      "name": "design", "title": "Shape it first", "old": "See it when it's too late", "clock": "9:41", "seconds": 17.9, "sounds": [["pop", 0.2]],
+      "voice": [
+        {"from": 52.36, "to": 56.04, "at": 0.3, "text": "Then you see the screen before it's built, inside your own app."},
+        {"from": 56.2, "to": 57.38, "at": 4.4, "text": "Try another layout."},
+        {"from": 57.54, "to": 58.17, "at": 6.3, "text": "Better."},
+        {"from": 58.3, "to": 60.3, "at": 7.3, "text": "Now look at it when the team is full."},
+        {"from": 60.44, "to": 62.57, "at": 9.7, "text": "That warning's too easy to miss."},
+        {"from": 62.64, "to": 65.69, "at": 12.1, "text": "So you say so, and it changes while you watch."},
+        {"from": 65.82, "to": 68.09, "at": 15.7, "text": "Only when you like it does it get built."}
+      ]
+    },
+    {
+      "name": "review", "title": "It checks itself", "old": "“Done!” (it isn't)", "clock": "11:20", "seconds": 6.6, "sounds": [["pop", 0.55]],
+      "voice": [
+        {"from": 68.24, "to": 72.62, "at": 0.4, "text": "And when it says it's done, it's already used it, and filmed itself doing it."}
+      ]
+    },
+    {
+      "name": "chores", "drawn": true, "title": "Open any moment", "old": "Setup before every test", "swap": 9.6, "clock": "11:46", "seconds": 11.1,
+      "beats": {"heading": 0.5, "rows": [2.0, 3.6, 4.6, 5.55, 7.0, 8.35], "struck": 9.6, "button": 10.1},
+      "voice": [
+        {"from": 72.83, "to": 73.91, "at": 0.3, "text": "Now you try it."},
+        {"from": 74.17, "to": 79.22, "at": 1.7, "text": "To see a full team, you'd normally sign up four more people, and pay for every seat."},
+        {"from": 79.32, "to": 81.78, "at": 6.9, "text": "Or write a script to seed the database."},
+        {"from": 81.93, "to": 83.79, "at": 9.55, "text": "Here, the agent already did."}
+      ]
+    },
+    {
+      "name": "drive", "clock": "11:47", "seconds": 12.2,
+      "voice": [
+        {"from": 83.93, "to": 85.27, "at": 1.5, "text": "Every seat taken."},
+        {"from": 85.4, "to": 86.48, "at": 4.6, "text": "One seat left."},
+        {"from": 86.6, "to": 87.87, "at": 7.4, "text": "Card declined."},
+        {"from": 88.01, "to": 91.37, "at": 8.8, "text": "Every moment that's a pain to reach is one click away."}
+      ]
+    },
+    {
+      "name": "merge", "title": "3 shipped", "old": "Nothing shipped", "swap": 4.95, "clock": "11:52", "seconds": 2.3,
+      "voice": [
+        {"from": 91.52, "to": 92.7, "at": 0.25, "text": "You merge two."}
+      ]
+    },
+    {
+      "name": "merged", "clock": "11:52", "seconds": 4.9, "sounds": [["pop", 0.6]],
+      "voice": [
+        {"from": 92.8, "to": 95.06, "at": 0.25, "text": "The third merged itself an hour ago."},
+        {"from": 95.17, "to": 97.0, "at": 2.75, "text": "And all three are shipped."}
+      ]
+    },
+    {
+      "name": "wall", "drawn": true, "clock": "11:52", "seconds": 8.6,
+      "beats": {"shown": [0.2, 0.55, 0.9, 1.25, 1.6, 1.95], "struck": [3.0, 3.45, 3.9, 4.35, 4.8, 5.25]},
+      "voice": [
+        {"from": 97.19, "to": 99.48, "at": 0.4, "text": "And all the other little things that slow you down?"},
+        {"from": 99.57, "to": 101.5, "at": 3.0, "text": "We went after those, too."}
+      ]
+    }
+  ],
+  "end": {"seconds": 4.4, "line": "Stop babysitting your coding agents."}
+}

@@ -61,6 +61,8 @@
       href="/assets/fonts/geist-latin-wght-normal.woff2" />
     <link rel="preload" as="font" type="font/woff2" crossorigin
       href="/assets/fonts/geist-mono-latin-wght-normal.woff2" />
+    <link rel="stylesheet" href="/film.css?v=9be0b276" />
+    <script src="/film.js?v=e6069326" defer></script>
     <!-- end page head -->
     <link rel="stylesheet" href="/landing.css?v=77e51cd9" />
     <script src="/landing.js?v=397dd5ac" defer></script>
@@ -131,6 +133,35 @@
       </div>
     </div>
   </section>
+
+  <!-- film band: hand-written, kept by scripts/port-landing.mjs -->
+  <section class="film sec" id="film" aria-label="The runcastle film">
+    <div class="wrap">
+      <div class="scene">
+        <div class="iso">
+          <div class="plane"></div>
+          <i class="film-spot"></i>
+          <a class="cube up film-slab" href="/assets/video/runcastle-demo-1080.mp4?v=b38db35c" data-film-open aria-label="Watch the film, 2 minutes">
+            <i class="f-t"><img src="/assets/video/runcastle-demo-poster.webp?v=d5b2baad" alt="" width="1920" height="1080" loading="lazy" /></i>
+            <i class="f-s"><span class="ink-front film-ink">Watch the film<em>2 min</em></span></i>
+            <i class="f-e"></i>
+            <span class="cube up film-key"><i class="f-t"><svg viewBox="0 0 40 44" aria-hidden="true"><path d="M3 3 L37 22 L3 41 Z"></path></svg></i><i class="f-s"></i><i class="f-e"></i></span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+  <dialog class="film-box" aria-label="The runcastle film">
+    <div class="film-frame">
+      <video width="1920" height="1080" preload="none" controls playsinline poster="/assets/video/runcastle-demo-poster.webp?v=d5b2baad">
+        <source src="/assets/video/runcastle-demo-1080.mp4?v=b38db35c" type="video/mp4" />
+        <track kind="captions" src="/assets/video/runcastle-demo.en.vtt?v=d0c7c2f4" srclang="en" label="English" />
+      </video>
+      <button class="btn quiet film-retry">Did not load. Try again</button>
+    </div>
+    <button class="film-close" aria-label="Close the film"><svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"></path></svg></button>
+  </dialog>
+  <!-- end film band -->
 
   <section class="row  sec x-orc " data-b-class="row  sec x-orc [[lit.orc]]" id="pipeline" data-sec="orc">
     <div class="wrap">

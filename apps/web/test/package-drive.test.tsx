@@ -28,7 +28,6 @@ const PACK: ReviewPackage = {
   groups: [
     { id: 'a', name: 'Empty note', file: '.runcastle/scenarios/notes/empty-note.ts', check: 'Export is off.', shots: [], calls: [] },
   ],
-  findings: [],
   empty: 'No pictures.',
 }
 

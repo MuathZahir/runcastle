@@ -131,7 +131,6 @@ describe('a Review worker’s handback in the lead’s chat (burns-become-worker
       commitsSince: 0,
       hasWalkthrough: false,
       groups: [],
-      findings: [],
       empty: 'No pictures.',
     }
     const fetched = vi.fn(async () => new Response(JSON.stringify(pack), { status: 200 }))

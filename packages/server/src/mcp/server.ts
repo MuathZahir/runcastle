@@ -3671,7 +3671,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
                 .describe('What the human got, in a line or two of plain words, e.g. "Deleted notes go to a trash you can restore from."'),
               leftUndone: z
                 .array(z.string().trim().min(1))
-                .describe('What the feature left undone, one plain line each; [] when nothing was.'),
+                .describe('What the feature left undone, one plain line each, with every real defect you did not fix; [] when nothing was.'),
             })
             .describe('Your part of the finished feature\'s summary.'),
         },
@@ -4077,7 +4077,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
       {
         title: 'Show a review package',
         description:
-          'Show the latest review (verdict, screenshots, findings) as one attachment in this chat. ' +
+          'Show the latest review (verdict, screenshots, walkthrough) as one attachment in this chat. ' +
           'Returns `commitsSince`, how far the branch has moved on since.',
         inputSchema: {
           slug: z.string().optional().describe("The feature's slug. A feature's own chats leave it out."),

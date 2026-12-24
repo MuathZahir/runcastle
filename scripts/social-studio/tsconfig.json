@@ -9,6 +9,9 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
+    "resolveJsonModule": true,
+    // launch/timeline.mjs, which the sound mix reads too.
+    "allowJs": true,
     "types": []
   },
   "include": ["remotion"]

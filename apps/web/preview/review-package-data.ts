@@ -134,34 +134,12 @@ const DRIVEN: ReviewPackage = {
   seq: 7,
   round: 2,
   passKind: 'review',
-  verdict: 'Notes export to PDF with their tables and headings intact. 1 defect found.',
+  verdict: 'Notes export to PDF with their tables and headings intact.',
   account:
     'Export notes as PDF now works from a note, keeping its headings, lists and tables. The export dialog opens with the note’s title and the page size from Settings. An empty note cannot be exported and says why. Long tables run past the page edge at A5, which is the one defect. All three checks passed on this build.',
   commitsSince: 0,
   hasWalkthrough: true,
   groups: AT_READY,
-  findings: [
-    {
-      id: 'f1',
-      kind: 'defect',
-      severity: 'high',
-      title: 'A long table runs past the page edge at A5',
-      location: 'Export dialog, then the exported PDF',
-      citation: 'Spec: “tables fit the page at every paper size”',
-      detail: 'I exported the Trip budget note at A5. The table’s last two columns are cut off at the right edge of the page. At A4 the same table fits.',
-      reproStep: 'Open Trip budget, press Export, pick A5, press Export, open the PDF.',
-    },
-    {
-      id: 'f2',
-      kind: 'observation',
-      severity: 'low',
-      title: 'No scenario reaches a note shared by someone else',
-      location: '.runcastle/scenarios/notes/shared-note.ts',
-      citation: 'Acceptance criterion 4',
-      detail: 'The scenario failed before it landed, so I could not check exporting a shared note.',
-      reproStep: '',
-    },
-  ],
   empty: null,
 }
 
@@ -193,10 +171,9 @@ export const STATES: Record<StateKey, { label: string; hint: string; pack: Revie
     hint: 'A review that read the code: no pictures, but the scenarios to drive are still there.',
     pack: {
       ...DRIVEN,
-      verdict: 'The prompts and docs match the spec. No defects found.',
+      verdict: 'The prompts and docs match the spec.',
       hasWalkthrough: false,
       groups: AT_READY.filter((group) => group.file).map((group) => ({ ...group, shots: [], calls: [] })),
-      findings: [],
       empty: 'This review read the code, so it has no screenshots.',
     },
     ready: true,
