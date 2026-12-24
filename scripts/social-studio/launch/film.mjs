@@ -232,7 +232,7 @@ const SCENES = {
     await at(7.4)
     await stage.click(studio('Every seat taken'), { ms: 700 })
     await at(9.4)
-    await look(1.12, 680, 448)
+    await look(1.4, 556, 521)
     await stage.click(app.locator('textarea').last(), { at: { x: 0.3, y: 0.4 }, ms: 800 })
     await stage.wait(60)
     stage.hideCursor()

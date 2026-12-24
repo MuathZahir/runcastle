@@ -7,7 +7,7 @@
  *
  * Run it with node, not bun. CONCURRENCY=2 keeps a small machine from running out of memory.
  */
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -71,5 +71,6 @@ if (times.length && !out.endsWith('.mp4')) {
     ...(process.env.CONCURRENCY ? { concurrency: Number(process.env.CONCURRENCY) } : {}),
   })
 }
+rmSync(serveUrl, { recursive: true, force: true })
 console.log(`${out}: drawn in ${((Date.now() - started) / 1000).toFixed(0)}s`)
 process.exit(0)

@@ -122,7 +122,8 @@ Involve me in: Everything
 **Why:** Each scene opens on an everyday annoyance that is struck out by what runcastle does, and the four things that make runcastle different get about twice the time. The longer film is fine because it plays only when clicked. The last line of the merge now answers the opening's "and nothing shipped". Where this differs from the picture, this wins.
 
 ## Build notes
-- The opening is drawn (`scripts/social-studio/remotion/Opening.tsx`); the seven scenes after it are the real app, filmed on made-up data from `apps/web/preview/clip-launch.html`. `remotion/Launch.tsx` joins them.
+- The opening is drawn (`scripts/social-studio/remotion/Opening.tsx`), and so are the chores and the wall of small annoyances (`remotion/Drawn.tsx`). The eight scenes between and after them are the real app, filmed on made-up data from `apps/web/preview/clip-launch.html`. `remotion/Launch.tsx` joins them.
+- The camera moves of a filmed scene are in its `track.json`, so a closer look can be tried without filming again. Put the same numbers in `launch/film.mjs`.
 - All times live in `scripts/social-studio/launch/opening.json` and `film.json`. `launch/timeline.mjs` turns them into one clock that the picture, the sound and the captions all read.
 - To make it again, from `scripts/social-studio/`: start the web dev server (`cd apps/web && bunx vite --port 4613 --strictPort`), then `node launch/film.mjs <scenes>`, `node launch/render.mjs <scenes> <silent.mp4>`, and `node launch/mix.mjs <voice.mp3> <effects> <scenes> <silent.mp4> <out.mp4>`, which also writes the captions. Use node, not bun.
 - The voice and effects files are not in git: they come from ElevenLabs. A new voice take needs its pauses found again and the `from` and `to` times reset.
