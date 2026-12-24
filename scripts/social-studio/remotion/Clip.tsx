@@ -85,6 +85,7 @@ export const LAYOUT = {
 
 export function useFonts(base: string) {
   const [handle] = useState(() => delayRender('fonts'))
+  const [ready, setReady] = useState(false)
   useEffect(() => {
     const faces = [
       new FontFace('Geist', `url(${base}/geist-latin-wght-normal.woff2)`, { weight: '100 900' }),
@@ -92,8 +93,12 @@ export function useFonts(base: string) {
     ]
     Promise.all(faces.map((f) => f.load()))
       .then((loaded) => loaded.forEach((f) => document.fonts.add(f)))
-      .finally(() => continueRender(handle))
-  }, [base, handle])
+      .finally(() => setReady(true))
+  }, [base])
+  // Only once everything is drawn again: whatever measures its words did so with the wrong font before.
+  useEffect(() => {
+    if (ready) continueRender(handle)
+  }, [ready, handle])
 }
 
 /**
@@ -271,6 +276,9 @@ const outerBox = (props: ClipProps, shot: Shot): Box => {
   return { x: box.x - b, y: box.y - b, w: box.w + 2 * b, h: box.h + 2 * b }
 }
 
+/** The edge and shadow of the app's window. */
+export const WINDOW_RING = '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)'
+
 /** The filmed app in its window (or a phone shot in the phone's frame), with the camera, the cursor and the clicks. */
 export function AppWindow({ props, f }: { props: ClipProps; f: number }) {
   const { track, base } = props
@@ -289,7 +297,7 @@ export function AppWindow({ props, f }: { props: ClipProps; f: number }) {
   const c = place(cx, cy)
   const seen = track.cursor.findIndex((p) => p[2] > 0)
   const cursorIn = seen < 0 ? 0 : interpolate(at - seen, [0, 14], [0, 1], clamp)
-  const ring = '0 0 0 1px rgba(255,255,255,0.11), 0 0 0 9px rgba(255,255,255,0.028), 0 60px 150px rgba(0,0,0,0.7), 0 0 140px rgba(79,142,247,0.1)'
+  const ring = WINDOW_RING
   const screen = (
     <div
       style={{

@@ -1,16 +1,18 @@
+import type { CSSProperties } from 'react'
 import { AbsoluteFill, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from 'remotion'
 import film from '../launch/film.json'
 import opening from '../launch/opening.json'
 import { timeline } from '../launch/timeline.mjs'
-import { AppWindow, Backdrop, Brand, CUT, Caption, EndCard, Keys, LAYOUT, TextCard, useFonts, type ClipProps, type Track } from './Clip'
+import { AppWindow, Backdrop, Brand, CUT, EndCard, Keys, LAYOUT, TextCard, useFonts, Words, type ClipProps, type Track } from './Clip'
+import { Chores, Struck, Wall } from './Drawn'
 import { Ticks } from './OldWay'
 import { CLOCK, Clock, Opening } from './Opening'
 
 /**
  * The launch film: the opening drawn in Opening.tsx, a card, the scenes filmed
- * from the real app (launch/film.mjs) and the end card. The app's window stays
- * where it is while its scenes dissolve into one another, and the opening's
- * clock runs on above it.
+ * from the real app (launch/film.mjs) with two drawn ones between them
+ * (Drawn.tsx), and the end card. The window stays where it is while the scenes
+ * dissolve into one another, and the opening's clock runs on above it.
  */
 const FILM = timeline(opening, film)
 export const launchSeconds = FILM.seconds
@@ -49,6 +51,55 @@ function Footage({ name, base, tracks, f }: LaunchProps & { name: string; f: num
   return <AppWindow props={props} f={f} />
 }
 
+/** What a scene shows at its frame `f`: its footage, or its drawing. */
+function Picture({ name, f, ...props }: LaunchProps & { name: string; f: number }) {
+  const { fps } = useVideoConfig()
+  if (name === 'chores') return <Chores t={f / fps} />
+  if (name === 'wall') return <Wall t={f / fps} />
+  return <Footage {...props} name={name} f={f} />
+}
+
+/** The titles, each until the next scene that has one; the wall of small things needs none. */
+const TITLES = FILM.scenes.flatMap((s) => (s.title ? [{ from: s.at + 0.06, swap: s.at + s.swap, old: s.old!, text: s.title, to: FILM.scenes.find((n) => n.at > s.at && (n.title || n.name === 'wall'))!.at }] : []))
+const TITLE: CSSProperties = { fontFamily: 'Geist, system-ui, sans-serif', fontSize: L.caption.size, fontWeight: 600, letterSpacing: '-0.035em', lineHeight: 1.1, whiteSpace: 'pre' }
+const TITLE_GAP = 40
+/** How wide a title is, to centre it alone first and beside its answer after. */
+function widthOf(text: string) {
+  const pen = document.createElement('canvas').getContext('2d')!
+  pen.font = `600 ${L.caption.size}px Geist`
+  pen.letterSpacing = `${-0.035 * L.caption.size}px`
+  return pen.measureText(text).width
+}
+/** The line above the window: the old annoyance on its own, then struck out with what runcastle does beside it. */
+function Title() {
+  const frame = useCurrentFrame()
+  const { fps, width } = useVideoConfig()
+  const t = frame / fps
+  const title = TITLES.find((x) => t >= x.from && t < x.to)
+  if (!title) return null
+  const swap = Math.round(title.swap * fps)
+  const out = interpolate(t, [title.to - 0.2, title.to - 0.02], [0, 1], clamp)
+  const enter = spring({ frame: frame - title.from * fps, fps, config: { damping: 200, stiffness: 170 } })
+  const struck = spring({ frame: frame - swap, fps, config: { damping: 200, stiffness: 220 } })
+  const make = spring({ frame: frame - swap - 7, fps, config: { damping: 200, stiffness: 150 } })
+  const [old, text] = [widthOf(title.old), widthOf(title.text)]
+  const left = (width - old - make * (TITLE_GAP + text)) / 2
+  return (
+    <div style={{ ...TITLE, position: 'absolute', left: 0, width, top: L.caption.y - L.caption.size * 0.55, color: '#eceef4', opacity: 1 - out, transform: `translateY(${-out * 14}px)`, filter: out > 0 ? `blur(${out * 6}px)` : undefined }}>
+      <div style={{ position: 'absolute', left, opacity: enter * (1 - 0.2 * struck), transform: `translateY(${(1 - enter) * 16}px)`, filter: enter < 0.98 ? `blur(${(1 - enter) * 8}px)` : undefined }}>
+        <Struck p={struck}>{title.old}</Struck>
+      </div>
+      {frame >= swap + 7 ? (
+        <div style={{ position: 'absolute', left: left + old + TITLE_GAP }}>
+          <Sequence from={swap + 7} layout="none">
+            <Words text={title.text} step={2} />
+          </Sequence>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function Scenes(props: LaunchProps) {
   const frame = useCurrentFrame()
   const { fps, height } = useVideoConfig()
@@ -66,15 +117,15 @@ function Scenes(props: LaunchProps) {
     <AbsoluteFill style={{ opacity: 1 - leave, transform: `scale(${1 - leave * 0.05})`, filter: leave > 0 ? `blur(${leave * 14}px)` : undefined }}>
       <div style={{ position: 'absolute', inset: 0, opacity: enter, transform: `translateY(${(1 - enter) * 70}px) scale(${0.94 + 0.06 * enter})`, transformOrigin: `50% ${((L.y + H / 2) / height) * 100}%` }}>
         <Ticks box={{ x: L.x, y: L.y, w: L.w, h: H }} />
-        <Footage {...props} name={scene.name} f={f} />
+        <Picture {...props} name={scene.name} f={f} />
         {before && f < CUT ? (
           <div style={{ position: 'absolute', inset: 0, opacity: 1 - smooth(f / CUT) }}>
-            <Footage {...props} name={before.name} f={Math.round(before.seconds * fps)} />
+            <Picture {...props} name={before.name} f={Math.round(before.seconds * fps)} />
           </div>
         ) : null}
       </div>
       <div style={{ opacity: enter }}>
-        <Caption captions={[...FILM.scenes.flatMap((s) => (s.title ? [{ f: start(s) + 4, text: s.title }] : [])), { f: end, text: null }]} format="wide" f={frame} />
+        <Title />
         <Brand format="wide" />
         {track ? <Keys track={track} f={f} y={L.y + H - 34} /> : null}
       </div>

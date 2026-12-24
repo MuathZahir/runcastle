@@ -1,4 +1,4 @@
-import type { DesignEntry, PushedQuestion, ReviewPackage, ScenarioEntry, ThreadEventBody } from '@runcastle/core'
+import type { DesignEntry, Involvement, PushedQuestion, ReviewPackage, ScenarioEntry, ThreadEventBody } from '@runcastle/core'
 import type { FeatureListItem, RouterOutputs } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import { listItem } from '../test/fixtures'
@@ -7,9 +7,9 @@ import { MODELS, PROJECT_NAME, REPO_PATH } from './clip-renewal-data'
 /**
  * The launch film's sample (clip-launch.tsx): pagekiln, the made-up writing
  * app of the demo clips, getting team plans in one morning. You ask once; it
- * becomes three features; one asks what happens when every seat is taken; the
- * Seats page is shown, built, reviewed, test-driven and merged. Every name,
- * file and line here is made up.
+ * becomes three features, each with how much it will involve you; one asks its
+ * questions while it works; the Seats page is shaped, built, reviewed,
+ * test-driven and merged. Every name, file and line here is made up.
  *
  * To retime a scene, edit its timeline here and its run in
  * scripts/social-studio/launch/film.mjs.
@@ -23,7 +23,7 @@ const DAY = 24 * 60 * MIN
 export { MODELS, PROJECT_NAME, REPO_PATH }
 
 /** The film's scenes that show the app, in order. */
-export const SCENES = ['say', 'ask', 'design', 'review', 'drive', 'merge', 'merged'] as const
+export const SCENES = ['say', 'levels', 'ask', 'design', 'review', 'drive', 'merge', 'merged'] as const
 export type Scene = (typeof SCENES)[number]
 
 export const EPIC = 'chat_team'
@@ -48,12 +48,15 @@ const piece = (key: string, title: string): Piece => ({
 export const INVITE = piece('invite', 'Invite people by email')
 export const SEATS = piece('seats', 'Seats page')
 export const CHARGE = piece('charge', 'Charge per seat')
-export const PIECES = [INVITE, SEATS, CHARGE]
+export const PIECES = [CHARGE, SEATS, INVITE]
+/** How much each one involves you, as the agent sets it: the harder the piece, the more it asks. You then set the invites to "Nothing". */
+export const LEVELS: Record<string, Involvement> = { [CHARGE.id]: 'everything', [SEATS.id]: 'designsAndResult', [INVITE.id]: 'resultOnly' }
 
 /** The feature a scene stands in, or null where it stands in the epic's chat. */
 export const FEATURE_OF: Record<Scene, Piece | null> = {
   say: null,
-  ask: INVITE,
+  levels: null,
+  ask: CHARGE,
   design: SEATS,
   review: SEATS,
   drive: SEATS,
@@ -70,6 +73,8 @@ export interface Beat {
   event: ThreadEventBody
   /** From this line on, this feature exists. */
   made?: string
+  /** The open design draws its new version with this line, as the dev server's hot update does. */
+  hotUpdate?: boolean
 }
 
 /** A chat as its scene opens, each body with how long before the scene it happened. */
@@ -111,44 +116,55 @@ export const PLAN_TIMELINE: Beat[] = [
 ]
 
 // ---------------------------------------------------------------------------
-// Answer, and it goes on: the invites' lead asks, and keeps working.
+// Answer while it works: the billing lead asks, and keeps working under you.
 
-export const QUESTION: PushedQuestion = {
-  id: 'q_full',
-  title: 'No seats left',
-  question: 'What happens when every seat is taken?',
-  context: 'Someone will hit this in their first week. Blocking them loses the sale.',
-  pick: { answer: 'Let them buy more' },
-  options: [{ label: 'Let them buy more' }, { label: 'Turn the invite down' }, { label: 'Put them on a waiting list' }],
-}
+const ask = (id: string, title: string, question: string, context: string, options: string[]): PushedQuestion => ({
+  id,
+  title,
+  question,
+  context,
+  pick: { answer: options[0]! },
+  options: options.map((label) => ({ label })),
+})
+export const Q_FULL = ask('q_full', 'No seats left', 'What happens when every seat is taken?', 'Someone will hit this in their first week. Blocking them loses the sale.', ['Let them buy more', 'Turn the invite down', 'Put them on a waiting list'])
+const Q_WHO = ask('q_who', 'Who buys seats', 'Who can buy more seats?', 'Each seat adds $12 a month to the bill.', ['Only the owner', 'Owner and admins', 'Anyone on the team'])
+const Q_LEAVES = ask('q_leaves', 'An empty seat', 'Someone leaves mid-month. What about their seat?', 'You let teams buy more seats, so some will empty out again.', ['Keep it free for the next person', 'Refund the days left', 'Remove it right away'])
+export const QUESTIONS = [Q_FULL, Q_WHO, Q_LEAVES]
+/** Your answer to one question brings up the next: `at` counts from that answer. */
+export const FOLLOW_UPS: Array<Beat & { after: string }> = [{ after: Q_FULL.id, at: 1500, event: { type: 'question_pushed', ...Q_LEAVES } }]
+
 export const ASK_OPENING: Opening = [
-  ...started(16 * MIN, 'invite', 'Let a team invite people by email.'),
-  [15 * MIN, read('docs/features/invite-people-by-email/brief.md')],
-  [14 * MIN, read('src/team/members.ts')],
-  [12 * MIN, say('Invites need a link that expires, and a seat to land in. Starting with the link.')],
-  [9 * MIN, edit('src/team/invite-link.ts', 42)],
-  [6 * MIN, ran('bun test src/team')],
+  ...started(16 * MIN, 'charge', 'Charge a team for each seat it uses.'),
+  [15 * MIN, read('docs/features/charge-per-seat/brief.md')],
+  [14 * MIN, read('src/billing/plans.ts')],
+  [12 * MIN, say('Each seat goes on one monthly bill. Starting with the price.')],
+  [9 * MIN, edit('src/billing/seat-price.ts', 42)],
+  [6 * MIN, ran('bun test src/billing')],
 ]
-/** The work that never stops: it runs on under the open question and after the answer. */
+/** The work that never stops: it runs on above the open questions, a line about every second. */
+const WORK: ThreadEventBody[] = [
+  read('src/billing/invoice.ts'),
+  edit('src/billing/invoice.ts', 31),
+  ran('bun test src/billing'),
+  edit('src/billing/monthly-bill.ts', 58),
+  ran('bun run typecheck'),
+  say('The monthly bill adds up. Now the day someone joins.'),
+  edit('src/billing/part-month.ts', 47),
+  ran('bun test src/billing'),
+  edit('src/billing/buy-seats.ts', 64),
+  ran('bun test src/billing'),
+  read('src/team/members.ts'),
+  edit('src/team/members.ts', 19),
+  ran('bun run typecheck'),
+]
 export const ASK_TIMELINE: Beat[] = [
-  { at: 200, event: read('src/team/invite.ts') },
-  { at: 900, event: { type: 'question_pushed', ...QUESTION } },
-  { at: 1700, event: edit('src/team/invite.ts', 31) },
-  { at: 2700, event: ran('bun test src/team') },
-  { at: 3700, event: edit('src/team/InviteForm.tsx', 58) },
-  { at: 4700, event: ran('bun run typecheck') },
-]
-/** After your answer, `at` from the answer. */
-export const ANSWERED_TIMELINE: Beat[] = [
-  { at: 450, event: say('Then a full team gets a **Buy seats** button. Adding it now.') },
-  { at: 1150, event: edit('src/team/seat-limit.ts', 24) },
-  { at: 1950, event: ran('bun test src/team') },
-  { at: 2750, event: edit('src/team/InviteForm.tsx', 17) },
-  { at: 3550, event: ran('bun run typecheck') },
+  { at: 450, event: { type: 'question_pushed', ...Q_FULL } },
+  { at: 1000, event: { type: 'question_pushed', ...Q_WHO } },
+  ...WORK.map((event, i) => ({ at: 250 + i * 1000, event })),
 ]
 
 // ---------------------------------------------------------------------------
-// See it first: the Seats page, shown before it is built.
+// Shape it first: the Seats page, shown before it is built.
 
 /** The design pass-through's port, answered by launch/film.mjs with clip-launch-seats.html. */
 export const PASS_PORT = 4629
@@ -167,14 +183,23 @@ export const DESIGN_OPENING: Opening = [
   ...started(37 * MIN, 'seats', 'Build the Seats page: who is on the team, and how many seats are used.'),
   [36 * MIN, read('docs/features/seats-page/brief.md')],
   [30 * MIN, read('src/settings/SettingsLayout.tsx')],
-  [12 * MIN, say('First, what a team sees: who has a seat, and what a full team looks like.')],
+  [12 * MIN, say('Drawing the page in your app first, before any of it is real.')],
   [6 * MIN, edit('src/settings/SeatsPage.design.tsx', 96)],
 ]
 /** The design lands in the chat; the film then opens it. */
 export const DESIGN_TIMELINE: Beat[] = [
   { at: 150, event: { type: 'design_shown', designId: 'dsn_seats', featureId: SEATS.id } },
-  { at: 350, event: say('Before I build, here is the Seats page.\n\nApprove it and I start building, or tell me what to change.') },
+  { at: 350, event: say('Here is the Seats page, before I build it.\n\nI left the layout open: try both in its Tweaks menu.') },
   { at: 500, event: { type: 'turn_ended', reason: 'end_turn' } },
+]
+/** What you ask for once you have seen the team full, and what the agent does about it: `at` counts from your message. */
+export const CHANGE_ASK = 'That warning is too easy to miss. Make it red, with a Buy seats button.'
+export const CHANGE_TIMELINE: Beat[] = [
+  { at: 150, event: { type: 'turn_started' } },
+  { at: 500, event: read('src/settings/SeatsPage.design.tsx') },
+  { at: 1150, event: edit('src/settings/SeatsPage.design.tsx', 14), hotUpdate: true },
+  { at: 1950, event: say('Done. It is red now, and it sells the seat.') },
+  { at: 2100, event: { type: 'turn_ended', reason: 'end_turn' } },
 ]
 export const APPROVED_TIMELINE: Beat[] = [
   { at: 700, event: { type: 'turn_started' } },
@@ -187,11 +212,22 @@ export const APPROVED_TIMELINE: Beat[] = [
 
 /** pagekiln, running on the branch: launch/film.mjs answers this address with clip-launch-seats.html. */
 export const APP_URL = 'http://localhost:3000'
-const scenario = (file: string, name: string): ScenarioEntry => ({ file: `.runcastle/scenarios/seats/${file}`, name, group: 'Seats', own: true, hasCall: false })
-export const FULL = scenario('every-seat-taken.ts', 'Every seat taken')
-export const ONE_LEFT = scenario('one-seat-left.ts', 'One seat left')
-export const SCENARIOS: ScenarioEntry[] = [FULL, ONE_LEFT]
-export const SEED_OUTPUT = [`$ bun ${FULL.file}`, 'creating the team Inkwell … ok', 'filling 5 of 5 seats … ok', 'signing in as the owner … ok']
+const scenario = (slug: string, name: string, order: number, check: string) => ({
+  file: `.runcastle/scenarios/seats/${slug}.ts`,
+  name,
+  group: 'Seats',
+  own: true,
+  hasCall: false,
+  /** The lead handed it to you when it said ready, with the one thing to check there. */
+  handed: { order, check },
+})
+export const FULL = scenario('every-seat-taken', 'Every seat taken', 0, 'Inviting offers to buy more.')
+export const ONE_LEFT = scenario('one-seat-left', 'One seat left', 1, 'The next invite takes the last seat.')
+export const DECLINED = scenario('card-declined', 'Card declined', 2, 'No seat is added, and it says why.')
+export const SCENARIOS = [FULL, ONE_LEFT, DECLINED] satisfies ScenarioEntry[]
+/** Where a scenario's landing opens pagekiln. */
+export const entryUrl = (file: string) => `${APP_URL}/settings/seats?scenario=${/([\w-]+)\.ts$/.exec(file)![1]}`
+export const seedOutput = (file: string) => [`$ bun ${file}`, 'creating the team Inkwell … ok', 'filling its seats … ok', 'signing in as the owner … ok']
 
 /** The review's pictures: screenshots of the Seats page the film takes as it sets up (launch/film.mjs answers these addresses). */
 const shot = (id: string, caption: string) => ({ id, src: `/launch-shots/${id}.png`, caption })
@@ -210,11 +246,12 @@ export const PACKAGE: ReviewPackage = {
       id: 'g1',
       name: FULL.name,
       file: FULL.file,
-      check: 'Inviting asks you to buy more.',
+      check: FULL.handed.check,
       shots: [shot('full', 'Every seat taken'), shot('bought', 'One more seat bought')],
       calls: [],
     },
-    { id: 'g2', name: ONE_LEFT.name, file: ONE_LEFT.file, check: 'Invite still works.', shots: [shot('one-left', 'One seat left')], calls: [] },
+    { id: 'g2', name: ONE_LEFT.name, file: ONE_LEFT.file, check: ONE_LEFT.handed.check, shots: [shot('one-left', 'One seat left')], calls: [] },
+    { id: 'g3', name: DECLINED.name, file: DECLINED.file, check: DECLINED.handed.check, shots: [shot('declined', 'Card declined')], calls: [] },
   ],
   findings: [],
   empty: null,
@@ -233,7 +270,9 @@ export const WALKTHROUGH = {
   videoUrl: '/launch-shots/walkthrough.webm',
   gateRun: null,
 }
-export const REVIEW_LINE = 'It filled every seat and found nothing wrong. Try it yourself.'
+/** The review's own recording, which launch/film.mjs films first: how many pictures a second, and how long the player says it is. */
+export const RECORDING = { fps: 20, seconds: 31, speed: 1.5 }
+export const REVIEW_LINE = 'The review used every part of it and found nothing wrong. Your turn.'
 export const REVIEW_OPENING: Opening = [
   ...started(136 * MIN, 'seats', 'Build the Seats page: who is on the team, and how many seats are used.'),
   [90 * MIN, edit('src/settings/seats-api.ts', 36)],
@@ -246,43 +285,45 @@ export const REVIEW_OPENING: Opening = [
 export const REVIEW_TIMELINE: Beat[] = [
   { at: 100, event: { type: 'prompt', id: 'p_review', source: 'runcastle', text: 'The review finished: verified on a test drive, no defects.' } },
   { at: 200, event: { type: 'turn_started' } },
-  { at: 900, event: { type: 'review_package', ticketId: PACKAGE.ticketId, featureId: SEATS.id } },
-  { at: 1700, event: say(REVIEW_LINE) },
-  { at: 2000, event: { type: 'turn_ended', reason: 'end_turn' } },
+  // The line sits above the package, so it comes first: the package then stays where the film clicks it.
+  { at: 300, event: say(REVIEW_LINE) },
+  { at: 500, event: { type: 'review_package', ticketId: PACKAGE.ticketId, featureId: SEATS.id } },
+  { at: 600, event: { type: 'turn_ended', reason: 'end_turn' } },
 ]
 /** The same chat once that timeline has played, for the scenes after it. */
 export const REVIEWED_OPENING: Opening = [...REVIEW_OPENING, ...REVIEW_TIMELINE.map((b): [number, ThreadEventBody] => [11 * MIN, b.event])]
 
 /** After "Drive": how long the drive spends starting the app, then setting the scenario up. */
-export const DRIVE_STEPS = { starting: 350, seedLine: 260 }
+export const DRIVE_STEPS = { starting: 300, seedLine: 170 }
 
 // ---------------------------------------------------------------------------
 // Merge.
 
-const merged = (p: Piece): ThreadEventBody => ({
+const merged = (p: Piece, by: 'you' | 'runcastle'): ThreadEventBody => ({
   type: 'prompt',
   id: `p_merged_${p.id}`,
   source: 'runcastle',
   text: `[runcastle] ${p.title} merged into ${EPIC_BRANCH}.`,
-  display: { news: [{ featureId: p.id, title: p.title, events: [{ tone: 'done', words: 'Merged by you' }] }] },
+  display: { news: [{ featureId: p.id, title: p.title, events: [{ tone: 'done', words: `Merged by ${by}` }] }] },
 })
-/** The epic's chat at the end of the morning: the other two are in already. */
-export const MERGED_OPENING: Opening = [
-  [168 * MIN, { type: 'model', model: MODEL.id, label: MODEL.label }],
-  [168 * MIN, { type: 'process', state: 'running' }],
-  [168 * MIN, { type: 'prompt', id: 'p_ask', text: ASK, source: 'human' }],
-  [168 * MIN, { type: 'turn_started' }],
-  ...PIECES.map((p): [number, ThreadEventBody] => [168 * MIN, { type: 'feature_acted', featureId: p.id, title: p.title, action: 'created' }]),
-  [168 * MIN, say(PLAN_REPLY)],
-  [168 * MIN, { type: 'turn_ended', reason: 'end_turn' }],
-  [64 * MIN, merged(INVITE)],
-  [31 * MIN, merged(CHARGE)],
+/** The epic's chat once the plan is in, `ago` before the scene. */
+const planned = (ago: number): Opening => [
+  [ago, { type: 'model', model: MODEL.id, label: MODEL.label }],
+  [ago, { type: 'process', state: 'running' }],
+  [ago, { type: 'prompt', id: 'p_ask', text: ASK, source: 'human' }],
+  [ago, { type: 'turn_started' }],
+  ...PIECES.map((p): [number, ThreadEventBody] => [ago, { type: 'feature_acted', featureId: p.id, title: p.title, action: 'created' }]),
+  [ago, say(PLAN_REPLY)],
+  [ago, { type: 'turn_ended', reason: 'end_turn' }],
 ]
+/** The end of the morning: the invites merged themselves an hour ago, and you just merged the billing. */
+export const MERGED_OPENING: Opening = [...planned(168 * MIN), [64 * MIN, merged(INVITE, 'runcastle')], [1 * MIN, merged(CHARGE, 'you')]]
 /** The merge you just made lands. */
-export const MERGED_TIMELINE: Beat[] = [{ at: 550, event: merged(SEATS) }]
+export const MERGED_TIMELINE: Beat[] = [{ at: 550, event: merged(SEATS, 'you') }]
 
 export const OPENING_OF: Record<Scene, Opening> = {
   say: [],
+  levels: planned(1 * MIN),
   ask: ASK_OPENING,
   design: DESIGN_OPENING,
   review: REVIEW_OPENING,
@@ -299,7 +340,7 @@ export const designNeed = (): Need => ({ why: 'Approve the Seats page design, or
 export const readyNeed = (since: number): Need => ({ why: `Ready to test · ${FULL.name}`, since, threadId: SEATS.lead, by: 'agent', seen: true }) as Need
 
 export function row(p: Piece, over: Partial<FeatureListItem>, createdAt = now - 160 * MIN): FeatureListItem {
-  const all = { chatId: EPIC, baseBranch: EPIC_BRANCH, working: true, liveSession: { status: 'live', awaitingInput: false }, createdAt, ...over } as Partial<FeatureListItem>
+  const all = { chatId: EPIC, baseBranch: EPIC_BRANCH, working: true, involvement: LEVELS[p.id], liveSession: { status: 'live', awaitingInput: false }, createdAt, ...over } as Partial<FeatureListItem>
   return { ...listItem({ id: p.id, slug: p.slug, lastActivityAt: now, ...all }), title: p.title, branch: `feature/${p.slug}`, ...all } as FeatureListItem
 }
 /** What pagekiln shipped before. */

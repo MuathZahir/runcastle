@@ -35,8 +35,16 @@ function ffmpeg(args) {
 const peak = (file) => Number(/max_volume: (-?[\d.]+) dB/.exec(ffmpeg(['-i', file, '-af', 'volumedetect', '-f', 'null', '-']))[1])
 
 /** What was clicked, pressed and typed in the filmed scenes, and the sounds film.json asks for, in the film's own seconds. */
-const done = { click: [], enter: [], typed: [], pop: [], ping: [] }
+const done = { click: [], enter: [], typed: [], pop: [], ping: [], shown: [], struck: [] }
 for (const scene of scenes) {
+  // What appears and what is crossed out: the titles, and the drawn scenes' own lines.
+  if (scene.title) done.struck.push(scene.at + scene.swap)
+  if (scene.beats) {
+    done.shown.push(...(scene.beats.rows ?? scene.beats.shown).map((s) => scene.at + s))
+    if (Array.isArray(scene.beats.struck)) done.struck.push(...scene.beats.struck.map((s) => scene.at + s))
+    if (scene.beats.button) done.pop.push(scene.at + scene.beats.button)
+  }
+  if (scene.drawn) continue
   const track = read(join(filmed, scene.name, 'track.json'))
   const at = (f) => scene.at + f / track.fps
   done.click.push(...track.clicks.filter((c) => c.f / track.fps < scene.seconds).map((c) => at(c.f)))
@@ -53,10 +61,10 @@ for (const scene of scenes) {
  */
 const wall = B.needsYou.map((at, i) => ({ at, i })).sort((a, b) => a.at - b.at)
 const PLAN = {
-  pop: { cut: [0, 0.3], db: -19, at: [...B.open.map((at, i) => ({ at, pan: [-0.4, 0, 0.45, -0.4, 0, 0.45][i], pitch: 1 + i * 0.03 })), { at: B.look, pan: 0.3 }, ...done.pop.map((at) => ({ at, add: -2 }))] },
+  pop: { cut: [0, 0.3], db: -19, at: [...B.open.map((at, i) => ({ at, pan: [-0.4, 0, 0.45, -0.4, 0, 0.45][i], pitch: 1 + i * 0.03 })), { at: B.look, pan: 0.3 }, ...done.pop.map((at) => ({ at, add: -2 })), ...done.shown.map((at) => ({ at, add: -8, pitch: 0.8 }))] },
   keys: { cut: [0, 2.4], db: -20, at: [...[B.request, B.tell, B.tellAgain, B.tellThird].map(([from, to], i) => ({ at: from, length: to - from + 0.06, add: i, pan: -0.25 })), ...done.typed.map(([from, to]) => ({ at: from, length: to - from + 0.06 }))] },
   ping: { cut: [0, 0.8], db: -15, at: [{ at: B.ping, pan: 0.4 }, { at: B.toast, pan: 0.4, add: -3 }, ...wall.map(({ at, i }, n) => ({ at, add: -6 + n, pan: [-0.5, 0, 0.5, -0.5, 0, 0.5][i], pitch: 1 + n * 0.045 })), ...done.ping.map((at) => ({ at, add: -7, pitch: 0.84 }))] },
-  click: { cut: [0.07, 0.2], db: -20, at: [...[B.wrong, B.wrongAgain, B.found, B.yes, B.send, B.retry, B.retryAgain, ...done.click].map((at) => ({ at })), ...done.enter.map((at) => ({ at, add: 2, pitch: 0.8 }))] },
+  click: { cut: [0.07, 0.2], db: -20, at: [...[B.wrong, B.wrongAgain, B.found, B.yes, B.send, B.retry, B.retryAgain, ...done.click].map((at) => ({ at })), ...done.enter.map((at) => ({ at, add: 2, pitch: 0.8 })), ...done.struck.map((at) => ({ at, add: -3, pitch: 0.62 }))] },
   error: { cut: [0, 0.4], db: -14, at: [B.error, B.errorAgain, B.errorThird].map((at, n) => ({ at, add: n, pan: 0.2 })) },
   hit: { cut: [0, 3], db: -5, at: [{ at: B.hit - 0.03 }, { at: end.at + 0.24, add: -5 }] },
 }

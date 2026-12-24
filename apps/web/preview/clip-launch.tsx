@@ -13,16 +13,16 @@ import { applyStoredTheme } from '../src/lib/theme'
 import { foldThread, type QuestionAnswer, type ThreadEvent } from '../src/lib/chat-thread'
 import type { FeatureListItem, RouterOutputs } from '../src/lib/api'
 import type { SlotDrive } from '../src/lib/use-project-drive'
-import type { DesignEntry, DriveScenario, ThreadEventBody } from '@runcastle/core'
+import { questionAnswerText, type DesignEntry, type DriveScenario, type Involvement, type ThreadEventBody } from '@runcastle/core'
 import { AppAt } from '../../../.runcastle/preview/app-at'
 import { fakeTrpcFetch, type TrpcFakes } from '../../../.runcastle/preview/fake-api'
 import { PROJECT_ID, project, withShell } from '../../../.runcastle/preview/shell-fakes'
 import { installClipEventSource, pushSignals, type StreamSignal } from './clip-questions-stream'
 import {
-  ANSWERED_TIMELINE,
   APPROVED_TIMELINE,
   APP_URL,
   ASK_TIMELINE,
+  CHANGE_TIMELINE,
   CHARGE,
   DESIGN_PATH,
   DESIGN_TIMELINE,
@@ -30,8 +30,10 @@ import {
   EPIC,
   EPIC_BRANCH,
   FEATURE_OF,
+  FOLLOW_UPS,
   FULL,
   INVITE,
+  LEVELS,
   MERGED_TIMELINE,
   MODELS,
   OPENING_OF,
@@ -40,22 +42,24 @@ import {
   PIECES,
   PLAN_TIMELINE,
   PROJECT_NAME,
-  QUESTION,
+  QUESTIONS,
+  RECORDING,
   REPO_PATH,
   REVIEW_TIMELINE,
   SCENARIOS,
   SCENES,
   SEATS,
-  SEED_OUTPUT,
   SHIPPED,
   WALKTHROUGH,
   design,
   designNeed,
+  entryUrl,
   epicChat,
   featureFull,
   leadChat,
   readyNeed,
   row,
+  seedOutput,
   type Beat,
   type Scene,
 } from './clip-launch-data'
@@ -69,7 +73,8 @@ import {
  * `setTimeout`, so the recorder's stopped clock drives it frame by frame.
  *
  *   window.__clip.start()  plays the scene's own timeline (once)
- *   window.__clip.landed   true once the test drive has landed
+ *   window.__clip.landed   the name of the scenario the test drive last landed on
+ *   window.__recording     the review's own recording, picture by picture (film.mjs sets it)
  *   window.__missing       every read the fakes did not answer
  */
 
@@ -106,8 +111,11 @@ const filled = (body: ThreadEventBody): ThreadEventBody => {
 const log: ThreadEvent[] = OPENING_OF[scene].map(([ago, body], i) => ({ ...filled(body), i, at: opened - ago }) as ThreadEvent)
 
 const made = new Set<string>(scene === 'say' ? [] : PIECES.map((p) => p.id))
-/** The scenes from the review on play once the other two are in. */
-const merged = new Set<string>(['review', 'drive', 'merge', 'merged'].includes(scene) ? [INVITE.id, CHARGE.id] : [])
+/** The invites merge themselves before the review; you merge the billing just before the Seats page. */
+const merged = new Set<string>([...(['review', 'drive', 'merge', 'merged'].includes(scene) ? [INVITE.id] : []), ...(scene === 'merge' || scene === 'merged' ? [CHARGE.id] : [])])
+const levels = new Map(Object.entries(LEVELS))
+// Past the scene where you set it.
+if (scene !== 'say' && scene !== 'levels') levels.set(INVITE.id, 'nothing')
 let approved = scene !== 'design'
 let isNew = true
 let report: DesignEntry['report'] = null
@@ -129,6 +137,7 @@ function play(beats: readonly Beat[]): void {
   for (const beat of beats)
     setTimeout(() => {
       if (beat.made) made.add(beat.made)
+      if (beat.hotUpdate) for (const frame of document.querySelectorAll('iframe')) frame.contentWindow?.postMessage({ type: 'clip-hot-update', version: 2 }, '*')
       append(beat.event)
     }, beat.at)
 }
@@ -140,7 +149,7 @@ const working = () => folded().state === 'working'
 function need(): FeatureListItem['need'] {
   if (scene === 'ask') {
     const open = folded().questions.find((q) => !q.answer)
-    return open ? { why: '1 question', since: open.at, threadId: THREAD, by: 'agent', quiet: true, seen: true } : null
+    return open ? { why: 'Questions', since: open.at, threadId: THREAD, by: 'agent', quiet: true, seen: true } : null
   }
   if (working()) return null
   if (scene === 'design') return approved || !designs().length ? null : designNeed()
@@ -148,9 +157,10 @@ function need(): FeatureListItem['need'] {
 }
 const rows = (): FeatureListItem[] => [
   ...PIECES.filter((p) => made.has(p.id)).map((p) => {
-    if (merged.has(p.id)) return row(p, { status: 'shipped', working: false })
-    if (p.id === feature?.id) return row(p, { working: working() || (scene === 'review' && !need()), need: need() })
-    return row(p, scene === 'merged' ? { working: false } : {})
+    const involvement = levels.get(p.id)!
+    if (merged.has(p.id)) return row(p, { status: 'shipped', working: false, involvement })
+    if (p.id === feature?.id) return row(p, { working: working() || (scene === 'review' && !need()), need: need(), involvement })
+    return row(p, { involvement, ...(scene === 'merged' ? { working: false } : {}) })
   }),
   ...SHIPPED,
 ]
@@ -160,8 +170,13 @@ const designs = () => (log.some((e) => e.type === 'design_shown') ? [design(appr
 // ---------------------------------------------------------------------------
 // What you do, as the server answers it.
 
-/** `thread.send` on the home: your message, then the plan. */
+/** `thread.send`: on the home your message, then the plan; in the Seats page's chat the change you ask for, then the change. */
 function send(text: string): { promptId: string } {
+  if (scene === 'design') {
+    append({ type: 'prompt', id: 'p_change', text, source: 'human' })
+    play(CHANGE_TIMELINE)
+    return { promptId: 'p_change' }
+  }
   append({ type: 'model', model: MODELS.models[0]!.id, label: MODELS.models[0]!.label })
   append({ type: 'process', state: 'running' })
   append({ type: 'prompt', id: 'p_ask', text, source: 'human' })
@@ -171,18 +186,20 @@ function send(text: string): { promptId: string } {
 
 function answerQuestion(input: unknown): { changed: boolean; delivered: boolean } {
   const { questionId, answer } = input as { questionId: string; answer: QuestionAnswer }
+  const question = QUESTIONS.find((q) => q.id === questionId)!
+  const said = answer.kind === 'pick' ? `go with your recommendation ("${question.pick.answer}").` : `${questionAnswerText(question, answer)}.`
+  play(FOLLOW_UPS.filter((f) => f.after === questionId))
   setTimeout(() => {
     append({ type: 'question_answered', id: questionId, answer })
     append({
       type: 'prompt',
       id: `p_${questionId}`,
-      text: `Answer to your question ${questionId} ("${QUESTION.title}"): go with your recommendation ("${QUESTION.pick.answer}").`,
+      text: `Answer to your question ${questionId} ("${question.title}"): ${said}`,
       source: 'human',
       display: { question: { id: questionId } },
       steered: true,
     })
   })
-  play(ANSWERED_TIMELINE)
   return { changed: false, delivered: true }
 }
 
@@ -208,27 +225,33 @@ function setDrive(next: SlotDrive): void {
   drive = next
   signal()
 }
-/** `feature.testDrive`: the app starts, the scenario fills the team, and the drive lands on it. */
-function testDrive(): { ok: true; branch: string } {
-  const { file, name } = FULL
-  setTimeout(() => setDrive({ ...serving, state: 'starting', devUrl: undefined, devReady: false } as SlotDrive))
-  SEED_OUTPUT.forEach((_, i) => {
-    const running: DriveScenario = { file, name, status: 'running', output: SEED_OUTPUT.slice(0, i + 1).join('\n') }
-    setTimeout(() => setDrive({ ...serving, scenario: running }), DRIVE_STEPS.starting + i * DRIVE_STEPS.seedLine)
+/** A scenario run on the drive, `from` milliseconds from now: it sets the state up, and the drive lands on it. */
+function run(file: string, from: number): void {
+  const { name } = SCENARIOS.find((s) => s.file === file)!
+  const lines = seedOutput(file)
+  lines.forEach((_, i) => {
+    const running: DriveScenario = { file, name, status: 'running', output: lines.slice(0, i + 1).join('\n') }
+    setTimeout(() => setDrive({ ...serving, scenario: running }), from + i * DRIVE_STEPS.seedLine)
   })
   setTimeout(
     () => {
-      setDrive({ ...serving, scenario: { file, name, status: 'landed', entryUrl: `${APP_URL}/settings/seats?scenario=every-seat-taken`, landingId: 'land_1' } })
-      clip.landed = true
+      setDrive({ ...serving, scenario: { file, name, status: 'landed', entryUrl: entryUrl(file), landingId: `land_${file}` } })
+      clip.landed = name
     },
-    DRIVE_STEPS.starting + SEED_OUTPUT.length * DRIVE_STEPS.seedLine,
+    from + lines.length * DRIVE_STEPS.seedLine,
   )
+}
+/** `feature.testDrive`: the app starts, then the scenario runs. */
+function testDrive(): { ok: true; branch: string } {
+  setTimeout(() => setDrive({ ...serving, state: 'starting', devUrl: undefined, devReady: false } as SlotDrive))
+  run(FULL.file, DRIVE_STEPS.starting)
   return { ok: true, branch: serving.branch! }
 }
 
 const clip = {
   started: false,
-  landed: false,
+  /** The scenario the drive last landed on. */
+  landed: '',
   start(): void {
     if (clip.started) return
     clip.started = true
@@ -258,10 +281,20 @@ const fakes: TrpcFakes = withShell({
     get: () => featureFull(one()),
     overview: () => ({ total: rows().length, shipped: SHIPPED.length + merged.size, active: rows(), chatsNeedYou: 0, chatsWorking: false }) as never,
     readyDeclarations: () =>
-      (feature?.id === SEATS.id && log.some((e) => e.type === 'review_package') ? [{ id: 'rd1', featureId: SEATS.id, runId: null, scenario: FULL.name, scenarios: null, createdAt: opened }] : []) as never,
+      (feature?.id === SEATS.id && log.some((e) => e.type === 'review_package') ? [{ id: 'rd1', featureId: SEATS.id, runId: null, scenario: FULL.name, scenarios: SCENARIOS.map((s) => ({ file: s.file, name: s.name, check: s.handed.check })), createdAt: opened }] : []) as never,
     driveInfo: () => drive as never,
     driveScenarios: () => ({ scenarios: feature?.id === SEATS.id ? SCENARIOS : [], runnerConfigured: true, handedAtReady: true }) as never,
     testDrive,
+    runScenario: (input) => {
+      run((input as { file: string }).file, 0)
+      return { ok: true } as never
+    },
+    setInvolvement: (input) => {
+      const { featureId, level } = input as { featureId: string; level: Involvement }
+      levels.set(featureId, level)
+      signal()
+      return { ok: true } as never
+    },
     sessions: () => [] as never,
     mergeDelta: () => ({ commits: 14, files: 9, base: EPIC_BRANCH }) as never,
     commitCount: () => ({ count: 14 }) as never,
@@ -349,6 +382,51 @@ window.fetch = (input, init) => {
   return realFetch(input, init)
 }
 
+/**
+ * The review's recording plays in the app's own player, but a browser plays a
+ * video on the real clock, which stands still here. So the player's element is
+ * driven by hand: its time moves with `setTimeout`, and a picture of the
+ * recording at that time lies over it.
+ */
+if (scene === 'review') {
+  const pictures = () => (window as unknown as { __recording?: string[] }).__recording ?? []
+  let time = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const draw = (video: HTMLVideoElement) => {
+    const all = pictures()
+    if (!all.length) return
+    let cover = video.parentElement!.querySelector<HTMLImageElement>('img[data-recording]')
+    if (!cover) {
+      cover = new Image()
+      cover.dataset.recording = ''
+      cover.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none'
+      video.after(cover)
+    }
+    cover.src = all[Math.min(all.length - 1, Math.floor(time * RECORDING.fps))]!
+  }
+  Object.defineProperties(HTMLMediaElement.prototype, {
+    duration: { get: () => RECORDING.seconds },
+    currentTime: {
+      get: () => time,
+      set(this: HTMLVideoElement, t: number) {
+        time = t
+        draw(this)
+        this.dispatchEvent(new Event('timeupdate'))
+      },
+    },
+    paused: { get: () => timer === undefined },
+  })
+  HTMLMediaElement.prototype.play = function () {
+    const step = () => {
+      this.currentTime = time + 1 / RECORDING.fps
+      timer = setTimeout(step, 1000 / RECORDING.fps / RECORDING.speed)
+    }
+    timer = setTimeout(step, 1000 / RECORDING.fps / RECORDING.speed)
+    this.dispatchEvent(new Event('play'))
+    return Promise.resolve()
+  }
+}
+
 /** `AppAt` clears storage as it mounts; the sidebar is folded straight after, so the film shows one thing at a time. */
 const clearStorage = localStorage.clear.bind(localStorage)
 localStorage.clear = () => {
@@ -373,7 +451,7 @@ function Root() {
         <TooltipProvider>
           <ToastProvider>
             <GlossaryProvider>
-              <AppAt path={feature ? `/p/${PROJECT_ID}/f/${feature.slug}` : `/p/${PROJECT_ID}${scene === 'merged' ? `/chat?thread=${EPIC}` : ''}`} />
+              <AppAt path={feature ? `/p/${PROJECT_ID}/f/${feature.slug}` : `/p/${PROJECT_ID}${scene === 'merged' || scene === 'levels' ? `/chat?thread=${EPIC}` : ''}`} />
             </GlossaryProvider>
           </ToastProvider>
         </TooltipProvider>

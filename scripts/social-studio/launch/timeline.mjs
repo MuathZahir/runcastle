@@ -11,7 +11,8 @@ export function timeline(opening, film) {
   const card = { ...film.card, at: opening.seconds }
   let at = card.at + card.seconds
   const scenes = film.scenes.map((scene) => {
-    const placed = { ...scene, at }
+    // A scene's title is what used to go wrong, struck out for what happens now: `swap` seconds in.
+    const placed = { ...scene, at, swap: scene.swap ?? 1.3 }
     at += scene.seconds
     return placed
   })

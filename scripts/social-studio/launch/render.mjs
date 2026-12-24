@@ -60,7 +60,7 @@ if (times.length && !out.endsWith('.mp4')) {
     codec: 'h264',
     ...(to ? { frameRange: [from, Math.min(last, to - 1)] } : {}),
     // Under the 25 MiB the site's host allows for one file, with the small text still sharp.
-    crf: 20,
+    crf: 22,
     x264Preset: 'slow',
     colorSpace: 'bt709',
     pixelFormat: 'yuv420p',

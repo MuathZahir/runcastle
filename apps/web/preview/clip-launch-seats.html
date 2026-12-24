@@ -5,12 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>pagekiln · Seats</title>
     <!--
-      pagekiln's Seats page, as the launch film shows it (clip-launch.tsx): the
-      design the lead shows, the review's pictures and the page the test drive
-      lands on. Made-up data. `?scenario=` says how many seats are taken: just
-      you (`fresh`), all but one (`one-seat-left`), or else every one, and then
-      "Buy seats" adds one. The film (scripts/social-studio/launch/film.mjs)
-      answers pagekiln's own address and the design pass-through's with it.
+      pagekiln's Seats page, as the launch film shows it (clip-launch.tsx).
+      Made-up data. The film (scripts/social-studio/launch/film.mjs) answers two
+      addresses with it:
+
+      pagekiln's own is the finished page, which the review and the test drive
+      use. `?scenario=` says where it stands: just you (`fresh`), all seats but
+      one (`one-seat-left`), a card that was declined (`card-declined`), or else
+      every seat taken. "Buy seats" adds one, and Invite invites.
+
+      The design pass-through's is the lead's design of it, with the switcher
+      for its states and a Tweaks menu. The filming page posts
+      { type: 'clip-hot-update', version: 2 } when the lead edits it: the full
+      team's warning turns red and gains its button, in place.
     -->
     <style>
       @font-face { font-family: 'Geist Variable'; font-weight: 100 900; src: url('/node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2'); }
@@ -65,7 +72,7 @@
       .role { font-size: 13px; color: #57606a; }
       .tag { font-size: 12px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: #f1f3f5; color: #57606a; }
       .tag.pending { background: #fff0e8; color: #b93c0b; }
-      @media (max-width: 620px) {
+      @media (max-width: 720px) {
         nav { display: none; }
         .wrap { padding: 22px 16px 40px; }
         .role { display: none; }
@@ -75,6 +82,35 @@
       @keyframes seat { from { flex-grow: 0; opacity: 0; } }
       .notice { overflow: hidden; }
       .notice.gone { animation: gone 320ms ease-in-out forwards; }
+      .notice { transition: background 420ms ease-out, border-color 420ms ease-out, color 420ms ease-out; }
+      .notice .icon { transition: background 420ms ease-out, color 420ms ease-out; }
+      .notice button { animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .notice.arrive { animation: rise 320ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .person { animation: rise 340ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+      .still .person { animation: none; }
+      @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+      .members.cards { background: none; border: 0; border-radius: 0; overflow: visible; }
+      .members.cards .head { display: none; }
+      .members.cards #people { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+      .members.cards .person { flex-wrap: wrap; padding: 16px 16px 12px; background: #fff; border: 1px solid #e3e6ea; border-radius: 12px; }
+      .members.cards .person .avatar { width: 42px; height: 42px; font-size: 16px; background: #fff0e8; color: #b93c0b; }
+      .members.cards .person .role { flex-basis: 100%; margin-top: 2px; padding-top: 9px; border-top: 1px solid #eef0f2; }
+      .veil { position: fixed; inset: 0; background: rgb(31 35 40 / 0.35); display: grid; place-items: center; z-index: 5; }
+      .dialog { width: 380px; background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.18); }
+      .dialog h2 { margin: 0; font-size: 19px; }
+      .dialog .sub { margin-bottom: 16px; }
+      .field { display: block; font-size: 13px; font-weight: 600; color: #57606a; }
+      .input { display: block; width: 100%; margin-top: 5px; padding: 9px 12px; border: 1.5px solid #d9480f; border-radius: 8px; font: 400 14px 'Geist Variable', system-ui, sans-serif; color: #1f2328; box-shadow: 0 0 0 3px #fff0e8; outline: 0; }
+      .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+      /* The design's own controls: styled apart from pagekiln, never part of it. */
+      .studio { position: fixed; right: 14px; bottom: 14px; z-index: 10; width: 306px; border: 1px dashed #4a5160; border-radius: 10px; background: #1f232b; padding: 8px 10px; font-size: 13px; color: #9aa1ad; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+      .studio .title { font-weight: 600; color: #c8cdd6; margin-bottom: 4px; }
+      .studio .line { display: flex; align-items: center; gap: 4px; }
+      .studio .line + .line { margin-top: 3px; }
+      .studio .line + .title { margin-top: 7px; }
+      .studio .line span { width: 92px; }
+      .studio button { height: 24px; border-radius: 6px; background: none; color: #9aa1ad; font-size: 13px; font-weight: 500; padding: 0 8px; transition: background 140ms, color 140ms; }
+      .studio button[aria-pressed='true'] { background: #35507f; color: #fff; }
       @keyframes gone { to { height: 0; padding-top: 0; padding-bottom: 0; margin-bottom: 0; opacity: 0; border-width: 0; } }
     </style>
   </head>
@@ -95,9 +131,8 @@
       <main>
         <div class="top"><div class="grow"><h1>Seats</h1><p class="sub">Everyone on the Inkwell team writes with Pro.</p></div>
           <button type="button" class="primary" id="invite">Invite</button></div>
-        <div class="card meter"><div class="row"><b id="count"></b><small>$12 a seat each month</small></div><div class="bar" id="bar"></div></div>
-        <div class="notice red" id="notice"><span class="icon">!</span><p><b>All 5 seats are in use.</b> Buy more to invite someone new.</p><button type="button" id="buy">Buy seats</button></div>
-        <div class="card members"><div class="head"><span>Members</span><span>Role</span></div><div id="people"></div></div>
+        <div class="card meter" id="meter"><div class="row"><b id="count"></b><small id="price"></small></div><div class="bar" id="bar"></div></div>
+        <div class="card members" id="members"><div class="head"><span>Members</span><span>Role</span></div><div id="people"></div></div>
       </main>
     </div>
     <script>
@@ -109,36 +144,113 @@
         { name: 'Lena Okafor', email: 'lena@inkwell.example', role: 'Editor' },
       ]
       const el = (id) => document.getElementById(id)
-      const used = { fresh: 1, 'one-seat-left': 4 }[new URLSearchParams(location.search).get('scenario')] ?? 5
+      const design = location.port === '4629'
+      const scenario = new URLSearchParams(location.search).get('scenario')
+      let used = { fresh: 1, 'one-seat-left': 4 }[new URLSearchParams(location.search).get('scenario')] ?? 5
       let seats = 5
+      // The design's: which state it shows, what its Tweaks menu holds, and its version (2 once the warning is red).
+      const STATES = { team: ['A team', 4], full: ['Every seat taken', 5], alone: ['Just you', 1] }
+      const TWEAKS = { Layout: ['List', 'Cards'], 'Price shown': ['Per seat', 'Total'] }
+      const tweaks = { Layout: 'List', 'Price shown': 'Per seat' }
+      let state = 'team'
+      let version = 1
+      if (design) used = STATES[state][1]
+
+      const person = (p, i) => `<div class="person" style="animation-delay: ${i * 35}ms"><span class="avatar">${p.name.split(' ').map((w) => w[0]).join('')}</span>
+          <span class="name"><div>${p.name}</div><small>${p.email}</small></span>
+          ${p.tag ? `<span class="tag ${p.tag === 'You' ? '' : 'pending'}">${p.tag}</span>` : ''}<span class="role">${p.role}</span></div>`
+      const renderPeople = () => (el('people').innerHTML = PEOPLE.slice(0, used).map(person).join(''))
 
       function render() {
         const full = used >= seats
+        const loud = !design || version === 2
         el('count').textContent = `${used} of ${seats} seats used`
+        el('price').textContent = tweaks['Price shown'] === 'Total' ? `$${used * 12} a month, $12 a seat` : '$12 a seat each month'
         el('invite').disabled = full
-        el('bar').className = full ? 'bar full v2' : 'bar'
+        el('bar').className = `bar ${full ? 'full' : ''} ${loud ? 'v2' : ''}`
         while (el('bar').children.length < seats) {
           const seat = document.createElement('i')
           if (el('bar').children.length >= 5) seat.className = 'new'
           el('bar').append(seat)
         }
         ;[...el('bar').children].forEach((seat, i) => seat.classList.toggle('on', i < used))
+        el('members').classList.toggle('cards', tweaks.Layout === 'Cards')
+
+        // The full team's warning: kept as one element, so its new version arrives in place.
+        if (full && !el('notice')) el('meter').insertAdjacentHTML('afterend', '<div class="notice arrive" id="notice"><span class="icon">!</span><p></p></div>')
+        const notice = el('notice')
+        if (!full && notice && !notice.classList.contains('gone')) notice.remove()
+        if (!full) return
+        const declined = scenario === 'card-declined'
+        notice.classList.toggle('red', loud)
+        notice.classList.toggle('amber', !loud)
+        notice.querySelector('p').innerHTML = declined
+          ? '<b>The card was declined.</b> No seat was added.'
+          : `<b>All 5 seats are in use.</b> ${loud ? 'Buy more to invite someone new.' : 'Remove someone to invite someone new.'}`
+        if (loud && !el('buy')) {
+          notice.insertAdjacentHTML('beforeend', `<button type="button" id="buy">${declined ? 'Update card' : 'Buy seats'}</button>`)
+          el('buy').addEventListener('click', buy)
+        }
       }
-      el('people').innerHTML = PEOPLE.slice(0, used)
-        .map((p) => `<div class="person"><span class="avatar">${p.name.split(' ').map((w) => w[0]).join('')}</span>
-          <span class="name"><div>${p.name}</div><small>${p.email}</small></span>
-          ${p.tag ? `<span class="tag">${p.tag}</span>` : ''}<span class="role">${p.role}</span></div>`)
-        .join('')
-      if (used < seats) el('notice').remove()
-      el('buy')?.addEventListener('click', () => {
+
+      function buy() {
+        if (design || scenario === 'card-declined') return
         seats++
         el('notice').style.height = `${el('notice').offsetHeight}px`
-        el('notice').classList.add('gone')
+        el('notice').classList.replace('arrive', 'gone')
         render()
+      }
+
+      el('invite').addEventListener('click', () => {
+        if (design) return
+        document.body.insertAdjacentHTML('beforeend', `<div class="veil" id="veil"><div class="dialog"><h2>Invite to Inkwell</h2><p class="sub">They join on the team's Pro plan.</p>
+          <label class="field">Email<input class="input" id="email" /></label>
+          <div class="actions"><button type="button" class="ghost">Cancel</button><button type="button" class="primary" id="send">Send invite</button></div></div></div>`)
+        el('email').focus()
+        el('send').addEventListener('click', () => {
+          const email = el('email').value
+          PEOPLE.splice(1, 0, { name: 'Mia Holt', email, role: 'Editor', tag: 'Invited' })
+          used++
+          el('veil').remove()
+          el('people').innerHTML = PEOPLE.slice(0, used).map(person).join('')
+          render()
+        })
       })
+
+      if (design) {
+        const pressed = (on) => `aria-pressed="${on}"`
+        document.body.insertAdjacentHTML('beforeend', '<div class="studio" id="studio"></div>')
+        const drawStudio = () => {
+          el('studio').innerHTML = `<div class="title">Tweaks</div>${Object.entries(TWEAKS)
+            .map(([name, values]) => `<div class="line"><span>${name}</span>${values.map((v) => `<button type="button" data-tweak="${name}" data-value="${v}" ${pressed(tweaks[name] === v)}>${v}</button>`).join('')}</div>`)
+            .join('')}<div class="title">States</div><div class="line">${Object.entries(STATES)
+            .map(([key, [label]]) => `<button type="button" data-state="${key}" ${pressed(key === state)}>${label}</button>`)
+            .join('')}</div>`
+          window.parent.postMessage({ type: 'runcastle-design-report', state, tweaks }, '*')
+        }
+        document.addEventListener('click', (e) => {
+          const { tweak, value, state: next } = e.target.dataset ?? {}
+          if (tweak) tweaks[tweak] = value
+          if (next) {
+            state = next
+            used = STATES[next][1]
+          }
+          if (!tweak && !next) return
+          if (tweak !== 'Price shown') renderPeople()
+          render()
+          drawStudio()
+        })
+        window.addEventListener('message', (e) => {
+          if (e.data?.type !== 'clip-hot-update') return
+          version = e.data.version
+          render()
+        })
+        drawStudio()
+      }
+
+      renderPeople()
+      document.body.classList.toggle('still', !design)
       render()
-      // The design bridge's report, so the Design tab knows the page is up.
-      if (window.parent !== window) window.parent.postMessage({ type: 'runcastle-design-report', state: 'limit', tweaks: {} }, '*')
     </script>
   </body>
 </html>
