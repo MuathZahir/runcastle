@@ -57,3 +57,21 @@ The outline shown with the story question, as a starting point and not a settled
 Waits on nothing. "The film on the landing page" waits on this.
 
 Involve me in: Everything
+
+## Decisions
+
+### 1. A new film
+**Decision:** Make a new film. "Wait for a new film".
+**Why:** Chosen over using the test drive clip now or the October film as it is.
+
+### 2. One idea, start to finish
+**Decision:** "A single story through the whole product, about 60 to 75 seconds."
+**Why:** Chosen over a tour of the features or a short teaser.
+
+### 3. Voice and sound effects
+**Decision:** "Same voice as October, with captions."
+**Why:** Decided with the human.
+
+### 4. Where it is seen, and by whom
+**Decision:** Visitors to runcastle.dev see it in a "Band under the top, click to play". It plays only when pressed, so sound is expected.
+**Why:** Decided with the human. The page part is its own feature.
