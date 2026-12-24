@@ -1,0 +1,51 @@
+/* The film on the landing page: a block lying on the grid that lifts and turns into a player.
+   Written by hand: the design canvas does not know it, so scripts/port-landing.mjs leaves this
+   file alone. Colours, .scene, .iso, .plane and .cube come from landing.css. */
+.film{overflow:hidden}
+.film .scene{height:660px;perspective:none;transition:opacity 2.4s cubic-bezier(.25,.6,.2,1)}
+.film .iso{top:52%;transform:rotateX(50deg) rotateZ(45deg);scale:1.18}
+.film .plane{inset:-300px}
+.film .film-slab{left:-56px;top:84px;width:640px;height:360px;--h:44px;color:inherit}
+.film-slab>.f-t{background:linear-gradient(rgba(10,14,24,.3),rgba(10,14,24,.3)),url(assets/video/runcastle-demo-poster.webp) center/cover;box-shadow:inset 0 0 0 1px rgba(200,215,255,.2);transition:filter 1.4s ease,box-shadow .2s}
+.film-slab>.f-s{background:linear-gradient(180deg,#131720,#1a1f2c)}
+.film-ink{display:flex;align-items:center;gap:12px;padding:0 18px;font-size:17px;font-weight:600;letter-spacing:-.01em;color:var(--text);white-space:nowrap}
+.film-ink em{font-style:normal;font-weight:500;color:var(--text-3)}
+/* the raised play key, standing on the still */
+.film-slab .film-key{left:262px;top:122px;width:116px;height:116px;--h:26px;transform:translateZ(44px);transition:--h .25s cubic-bezier(.2,.8,.2,1)}
+.film-key .f-t{display:grid;place-items:center;background:linear-gradient(135deg,#fff,#d5dae6);box-shadow:none}
+.film-key .f-s{background:#9aa2b5}
+.film-key .f-e{background:#767e92}
+.film-key svg{width:46px;height:50px;margin-left:8px;fill:#0a0c11;stroke:#0a0c11;stroke-width:3;stroke-linejoin:round}
+.film-slab:hover .film-key{--h:38px}
+.film-slab:active .film-key{--h:8px}
+.rc a.film-slab:focus-visible{outline:none}
+.film-slab:focus-visible>.f-t{box-shadow:inset 0 0 0 4px var(--accent)}
+/* off until seen, like every other scene (film.js sets and clears .off) */
+.film .plane,.film .scene::before{transition:opacity 1.8s ease}
+.film.off .scene{opacity:.4}
+.film.off .plane,.film.off .scene::before{opacity:0}
+.film.off .film-slab>.f-t{filter:brightness(.15)}
+/* while the film is up, its place on the grid stays outlined */
+.film-spot{position:absolute;left:-56px;top:84px;width:640px;height:360px;border:1px dashed rgba(122,170,250,.45);background:rgba(79,142,247,.035)}
+.film-slab.open{visibility:hidden}
+
+/* the player */
+.film-box{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:none;color:var(--text);overflow:hidden}
+.film-box[open]{display:grid;place-items:center}
+.film-box::backdrop{background:rgba(6,8,12,.86);transition:opacity .35s}
+.film-box.closing::backdrop{opacity:0}
+.film-frame{position:relative;width:min(1280px,100vw - 48px,(100vh - 128px)*16/9);aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#0c0e14;box-shadow:0 0 0 1px var(--border),0 60px 120px -40px #000}
+.film-frame video{display:block;width:100%;height:100%}
+.film-box .film-retry{display:none;position:absolute;left:50%;top:50%;translate:-50% -50%}
+.film-box.failed .film-retry{display:inline-flex}
+.film-box.failed video{opacity:.35;pointer-events:none}
+.film-close{position:absolute;right:12px;top:12px;width:44px;height:44px;display:grid;place-items:center;border-radius:8px;color:var(--text-2);transition:background .15s,color .15s}
+.film-close:hover{background:var(--hover);color:var(--text)}
+@media (max-width:980px){.film .scene{height:520px}.film .iso{scale:.88}}
+@media (max-width:640px){
+  .film .scene{height:330px}
+  .film .iso{scale:.5;top:50%}
+  .film-ink{font-size:26px}
+  .film-frame{width:min(100vw,(100vh - 128px)*16/9);border-radius:0}
+}
+@media (prefers-reduced-motion:reduce){.film *,.film .scene::before,.film-box::backdrop{transition:none!important}}
