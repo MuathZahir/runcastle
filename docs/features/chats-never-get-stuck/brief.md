@@ -75,11 +75,34 @@ Check first: 4, 5, 6
 **Decided without you.** Alternative: keep the message waiting until the agent says it is idle, with a time limit.
 
 ### 6. A project's lists come before its git details
-**Decision:** Switching to a project asks for its chats and features first. The branch names and the drive scenarios are asked for once those are in.
-**Why:** The git reads take the longest and slowed the lists down, though the first screen can be drawn without them.
+**Decision:** Switching to a project asks for its chats and features first. The branch names, the drive scenarios and the setup check are asked for once those are in. The other projects' marks no longer hold them up either.
+**Why:** The git reads take the longest and slowed the lists down, though the first screen can be drawn without them. Right after a restart, the project you opened also waited until every other project's chats were read.
 **Decided without you.** Alternative: ask for everything at once, as before.
 
 ### 7. Resting on a chat still loads it
 **Decision:** Pointing at a chat for a moment keeps loading it ahead of the click, also when its log is large.
 **Why:** The read itself no longer holds up anything else, so there is no reason to lose the faster opening.
 **Decided without you.** Alternative: skip the early load for chats not in memory.
+
+## Build notes
+
+**Stuck messages.** A note about a helper that already finished no longer opens a turn, and the queue is sent in the same step in which the agent goes live. A turn the agent started by itself gives way to a message. Every chat turn has a silence limit, and what the stopped process never read goes to the next one.
+
+**Freezes.** Logs load off the main thread in short slices before anything reads them. The chats of the project on screen load first, the other projects' one at a time behind them.
+
+**Project switch.** Git reads wait for the lists, and the marks on the other projects travel in a request of their own. The features list no longer reads a project's whole timeline to find what only its drafts need, and what an epic has that main lacks is worked out without holding the server.
+
+**Measured** in a browser on 2026-12-25, on a copy of the live data with 40 ms added to each request, 11 projects, before and after this feature, on a busy machine:
+
+| | before | after |
+|---|---|---|
+| Switch, chats in memory: features list, median | 390-440 ms | 220-270 ms |
+| Same, slowest | 820-1,035 ms | 370-480 ms |
+| First open after a restart: both lists | 8.4 s and 15.0 s | 5.1 s and 5.6 s |
+| Same, longest time nothing else was answered | 5.1 s and 9.6 s | 0.8 s and 1.3 s |
+
+**Not explained.** No switch with chats in memory took the 2-3 seconds the human sees. One in the seconds after a restart does. The human's own SSH tunnel and phone were not measured.
+
+**Tested at** the agent host with a fake agent, the log loader, and the web's request links and project page.
+
+**Left out.** The first open after a restart still reads every chat of the project; keeping a summary of each chat on disk would end that, and is a feature of its own.
