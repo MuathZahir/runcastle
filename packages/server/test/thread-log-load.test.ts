@@ -3,7 +3,11 @@ import { dirname } from 'node:path'
 import { newId, type ThreadEvent } from '@runcastle/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cachedThreadLogs, loadThreadLog, seedThreadLog, setThreadLogCache, threadLogEvents, threadLogPath } from '../src/threads/log'
+import { loadProject, loadProjectsBehind } from '../src/threads/read'
+import { createSessionRow } from '../src/launcher/sessions'
 import { appendThreadEvent, readThreadEvents } from '../src/threads/types'
+import { makeTestCtx } from './helpers/db'
+import { seedProject } from './helpers/fixtures'
 
 /**
  * Loading a chat never freezes the server (chats-never-get-stuck): a log is
@@ -89,5 +93,31 @@ describe('loading a log ahead of its reader', () => {
 
   it('answers for a log that is not there', async () => {
     await loadThreadLog(newId('sess'))
+  })
+})
+
+describe('the chats of the project a page shows', () => {
+  it("load before every other project's, whose loads were asked for first", async () => {
+    const ctx = await makeTestCtx()
+    const chats = (n: number) => {
+      const projectId = seedProject(ctx).id
+      const paths = Array.from({ length: n }, () => {
+        const { id } = createSessionRow(ctx, { projectId, kind: 'project', worktreePath: '/nowhere' })
+        mkdirSync(dirname(threadLogPath(id)), { recursive: true })
+        writeFileSync(threadLogPath(id), lines(many(2000)))
+        return threadLogPath(id)
+      })
+      return { projectId, paths }
+    }
+    const others = [chats(3), chats(3)]
+    const shown = chats(2)
+    const behind = Promise.all(others.map((p) => loadProjectsBehind(ctx, p.projectId)))
+    await loadProject(ctx, shown.projectId)
+    const held = cachedThreadLogs()
+    for (const path of shown.paths) expect(held).toContain(path)
+    // At most the one already under way.
+    expect(others.flatMap((p) => p.paths).filter((path) => held.includes(path)).length).toBeLessThanOrEqual(1)
+    await behind
+    for (const path of others.flatMap((p) => p.paths)) expect(cachedThreadLogs()).toContain(path)
   })
 })

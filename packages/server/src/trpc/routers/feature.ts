@@ -13,7 +13,7 @@ import { getFeatureRow, projectForFeature, tryGetFeature } from '../../services/
 import { reconcileStandingConflict } from '../../services/resolved-merge'
 import { routedStartDone } from '../../services/routing'
 import { listRounds } from '../../services/runs'
-import { loadLeads, loadListed, loadProjects } from '../../threads/read'
+import { loadLeads, loadListed, loadProjectsBehind } from '../../threads/read'
 import { startDriveWorker } from '../../workers/drive'
 import { publicProcedure, router } from '../context'
 
@@ -97,7 +97,8 @@ export const featureRouter = router({
   overview: publicProcedure
     .input(z.object({ projectId: z.string() }))
     .query(async ({ ctx, input }) => {
-      await loadProjects(ctx, input.projectId)
+      // The rail asks this of every project: the one on screen loads first.
+      await loadProjectsBehind(ctx, input.projectId)
       return features.overview(ctx, input.projectId)
     }),
 

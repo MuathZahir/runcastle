@@ -19,7 +19,7 @@ import { and, desc, eq, inArray, isNotNull, like, or } from 'drizzle-orm'
 import { features, readyDeclarations, sessions, workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { featureSessions, getSessionRow, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
-import { leadAnsweredHuman, leadLastError, loadProjects, threadBusy, threadNeed } from '../threads/read'
+import { leadAnsweredHuman, leadLastError, loadProjectsBehind, threadBusy, threadNeed } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { accountHolds } from './account-holds'
 import { classifyAgentError, isLoginError } from './agent-errors'
@@ -322,7 +322,7 @@ export function startQuietWatch(ctx: AppCtx, opts: QuietWatchOptions = {}): Quie
     checking = true
     try {
       for (const project of listProjects(ctx)) {
-        await loadProjects(ctx, project.id)
+        await loadProjectsBehind(ctx, project.id)
         if (stopped) return
         check(project.id)
       }

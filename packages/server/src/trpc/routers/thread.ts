@@ -31,7 +31,7 @@ import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog, loadThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, loadListed, loadProjects, loadRunning, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, loadList, loadProject, loadProjectsBehind, loadRunning, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, getWorker, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -98,7 +98,7 @@ export const threadRouter = router({
    * `readOnlyTranscript` until they are continued.
    */
   list: publicProcedure.input(scope).query(async ({ ctx, input }): Promise<ThreadEntry[]> => {
-    await loadListed(ctx, input)
+    await loadList(ctx, input)
     return listThreads(ctx, input)
   }),
 
@@ -265,7 +265,7 @@ export const threadRouter = router({
   waitingQuestions: publicProcedure
     .input(z.object({ projectId: z.string().optional() }))
     .query(async ({ ctx, input }): Promise<WaitingQuestion[]> => {
-      await loadProjects(ctx, input.projectId)
+      await (input.projectId !== undefined ? loadProject(ctx, input.projectId) : loadProjectsBehind(ctx))
       return waitingQuestions(ctx, input.projectId)
     }),
 

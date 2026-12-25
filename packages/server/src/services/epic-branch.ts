@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { projectWorktreesDir } from '@runcastle/core/paths'
@@ -327,19 +327,55 @@ function targetSync(project: Project, row: SessionRow): string {
 
 /** {@link offMainFields}'s counts, from the cache when neither tip moved. */
 export function offMainNow(ctx: AppCtx, project: Project, row: SessionRow): OffMain {
+  const ask = offMainAsk(ctx, project, row)
+  if (!ask) return NONE_OFF_MAIN
+  const hit = offMainCache.get(row.id)
+  if (hit?.key === ask.key) return hit.value
+  const log = (args: string[]) => {
+    const out = spawnSync('git', args, { encoding: 'utf8', timeout: 10_000, windowsHide: true })
+    return out.status === 0 ? out.stdout : null
+  }
+  // What a merged request carried is on the base already; a commit git no longer has (pruned) is left out of the exclusion.
+  const text = log(ask.args(ask.landed)) ?? (ask.landed.length > 0 ? log(ask.args([])) : null)
+  const value = countOffMain(ctx, row.id, ask.branch, text)
+  offMainCache.set(row.id, { key: ask.key, value })
+  return value
+}
+
+/**
+ * Work out {@link offMainNow} for these epics ahead of a list that reads it of
+ * each, with the server answering meanwhile (chats-never-get-stuck). An epic
+ * whose tips stayed put costs no git.
+ */
+export async function loadOffMain(ctx: AppCtx, project: Project, rows: readonly SessionRow[]): Promise<void> {
+  const log = (args: string[]) =>
+    new Promise<string | null>((resolve) => execFile('git', args, { encoding: 'utf8', timeout: 10_000, windowsHide: true }, (err, out) => resolve(err ? null : out)))
+  await Promise.all(
+    rows.map(async (row) => {
+      if (row.kind !== 'project' || row.closedAt !== undefined) return
+      const ask = offMainAsk(ctx, project, row)
+      if (!ask || offMainCache.get(row.id)?.key === ask.key) return
+      const text = (await log(ask.args(ask.landed))) ?? (ask.landed.length > 0 ? await log(ask.args([])) : null)
+      offMainCache.set(row.id, { key: ask.key, value: countOffMain(ctx, row.id, ask.branch, text) })
+    }),
+  )
+}
+
+/** What {@link offMainNow} asks git of an epic, and the key its answer is kept under; null when either branch is not there. */
+function offMainAsk(ctx: AppCtx, project: Project, row: SessionRow): { key: string; branch: string; landed: string[]; args: (landed: readonly string[]) => string[] } | null {
   const branch = row.epicBranch
-  if (!branch) return NONE_OFF_MAIN
+  if (!branch) return null
   const main = targetSync(project, row)
   const mainSha = refSha(project.repoPath, main)
   const branchSha = refSha(project.repoPath, branch)
-  if (!mainSha || !branchSha) return NONE_OFF_MAIN
+  if (!mainSha || !branchSha) return null
   const landed = landedByRequest(ctx, row.id)
-  const key = `${main}:${mainSha}:${branchSha}:${landed.join(',')}`
-  const hit = offMainCache.get(row.id)
-  if (hit?.key === key) return hit.value
-  const value = countOffMain(ctx, project.repoPath, row.id, branch, main, landed)
-  offMainCache.set(row.id, { key, value })
-  return value
+  return {
+    key: `${main}:${mainSha}:${branchSha}:${landed.join(',')}`,
+    branch,
+    landed,
+    args: (without) => ['-C', project.repoPath, 'log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, ...without.map((sha) => `^${sha}`), '--'],
+  }
 }
 
 /** The project's base branch, read without a git process: the stored session branch, else the detected main line. */
@@ -365,22 +401,13 @@ function landedByRequest(ctx: AppCtx, id: string): string[] {
 }
 
 /**
- * Count it: the epic's features merged into its branch whose merge commit is
+ * Count it off its `git log`: the epic's features merged into its branch whose merge commit is
  * on the branch's own line and not on main, and whether any plain commit on
  * that line is the epic's own (not a feature's outcome record).
  */
-function countOffMain(ctx: AppCtx, repoPath: string, id: string, branch: string, main: string, landed: readonly string[]): OffMain {
-  const log = (extra: readonly string[]) =>
-    spawnSync('git', ['-C', repoPath, 'log', '--first-parent', '--format=%H %P%x09%s', `${main}..${branch}`, ...extra, '--'], {
-      encoding: 'utf8',
-      timeout: 10_000,
-      windowsHide: true,
-    })
-  // What a merged request carried is on the base already; a commit git no longer has (pruned) is left out of the exclusion.
-  let out = log(landed.map((sha) => `^${sha}`))
-  if (out.status !== 0 && landed.length > 0) out = log([])
-  if (out.status !== 0) return NONE_OFF_MAIN
-  const line = out.stdout
+function countOffMain(ctx: AppCtx, id: string, branch: string, log: string | null): OffMain {
+  if (log === null) return NONE_OFF_MAIN
+  const line = log
     .split('\n')
     .filter(Boolean)
     .map((l) => {

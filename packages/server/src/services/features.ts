@@ -596,9 +596,9 @@ export function getFeatureFull(ctx: AppCtx, id: string): FeatureFull {
     dependsOn: dependsOnOf(ctx, id),
     blocks: blocksOf(ctx, id),
     upNextProblem: feature.upNext && feature.status === 'draft'
-      ? (upNextProblems(ctx, feature.projectId).get(id) ?? null)
+      ? (upNextProblems(ctx, [id]).get(id) ?? null)
       : null,
-    startFailed: startFailedOf(feature, busy, () => startFailures(ctx, { featureId: id })),
+    startFailed: startFailedOf(feature, busy, () => startFailures(ctx, [id])),
     working: feature.status === 'active' && featureWorking(ctx, feature.id, lead),
     need: needOf(ctx, feature),
     limitUntil: feature.status === 'active' ? (limitHoldsByFeature(ctx, [id]).get(id) ?? null) : null,
@@ -646,8 +646,9 @@ export function list(
   const lastActivity = latestTsByFeature(ctx, projectId)
   // Blocks and satisfied marks read every feature of the project, not only the listed ones.
   const deps = dependencyMaps(ctx, projectId, projectFeatures)
-  const problems = upNextProblems(ctx, projectId)
-  const failures = listed.some((f) => f.status === 'draft') ? startFailures(ctx, { projectId }) : new Map<string, string>()
+  const drafts = listed.filter((f) => f.status === 'draft')
+  const problems = upNextProblems(ctx, drafts.filter((f) => f.upNext).map((f) => f.id))
+  const failures = startFailures(ctx, drafts.map((f) => f.id))
   const ticketStatuses = ticketStatusCounts(ctx, projectId)
   const workerShares = workerProgressByFeature(ctx, projectId)
   const active = listed.filter((f) => f.status === 'active').map((f) => f.id)
