@@ -46,3 +46,40 @@ On 2026-12-25 the human accepted my pick: "Yes, start it now at Result only". Wh
 Nothing must merge before it. `finished-chats-start-early-too` waits for it, since both change how an agent starts.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 4, 5, 6
+
+### 1. The fix delivers the message anyway
+**Decision:** The human's message is delivered whatever the agent was doing, and no turn may show "Working" for hours with nothing happening.
+**Why:** The human accepted this on 2026-12-25.
+
+### 2. Loading a chat stops freezing everything else
+**Decision:** While one chat's page is read, the rest of runcastle keeps answering.
+**Why:** The human accepted this on 2026-12-25.
+
+### 3. Slow opening is measured first
+**Decision:** Opening and switching projects is timed in a browser before and after the change. What the timings do not explain is said, not guessed.
+**Why:** The human accepted measuring first, and later added: "The project switching takes more than 2-3 seconds sometimes for some reason..."
+
+### 4. A silent chat is stopped after 30 or 60 minutes
+**Decision:** When nothing at all is heard from a chat's agent for 30 minutes, runcastle stops that turn and says so in the chat. While a command or a helper runs, it waits 60 minutes. If the agent ignores the stop, runcastle starts it again, and messages it never read are sent to the new one.
+**Why:** Until now only workers had such a limit, so a chat could show "Working" for ever. Any output starts the count again, so long work that says something now and then is never cut.
+**Decided without you.** Alternative: only show that the chat is quiet, and leave stopping it to you.
+**Worth knowing:** a command in a chat that prints nothing for a whole hour is stopped.
+
+### 5. Your message ends a turn the agent started by itself
+**Decision:** An agent sometimes starts working by itself, for example when a background command finishes. A message you send then goes to it at once, instead of waiting for it to finish. Such a turn also ends by itself after 10 silent minutes, or 60 while one of its commands runs. Ending it does not stop the agent.
+**Why:** This is where the stuck message waited. The agent takes both, one after the other.
+**Decided without you.** Alternative: keep the message waiting until the agent says it is idle, with a time limit.
+
+### 6. A project's lists come before its git details
+**Decision:** Switching to a project asks for its chats and features first. The branch names and the drive scenarios are asked for once those are in.
+**Why:** The git reads take the longest and slowed the lists down, though the first screen can be drawn without them.
+**Decided without you.** Alternative: ask for everything at once, as before.
+
+### 7. Resting on a chat still loads it
+**Decision:** Pointing at a chat for a moment keeps loading it ahead of the click, also when its log is large.
+**Why:** The read itself no longer holds up anything else, so there is no reason to lose the faster opening.
+**Decided without you.** Alternative: skip the early load for chats not in memory.

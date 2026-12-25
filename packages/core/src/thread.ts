@@ -2071,7 +2071,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
           if (e.status !== undefined) known.status = e.status
         } else {
           const running = e.status === 'in_progress' || e.status === 'pending'
-          if (!running && (shownSubagents.has(e.id) || !e.title)) break
+          // Between turns it is an old note, and opens none: nothing would end it.
+          if (!running && (!turn || shownSubagents.has(e.id) || !e.title)) break
           const t = openTurn(e)
           const seg: Extract<Segment, { kind: 'subagent' }> = { kind: 'subagent', id: e.id, title: e.title ?? 'Subagent', status: e.status ?? 'in_progress', calls: [], at: e.at }
           shownSubagents.add(e.id)
