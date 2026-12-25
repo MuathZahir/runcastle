@@ -19,7 +19,7 @@ import { answeredAndStopped } from '../_fixtures/real-agent.ts'
 
 await runScenario('stopped-for-silence', async (ctx) => {
   const { chat, page } = await answeredAndStopped(ctx, process.env.SCENARIO_PROJECT || 'runcastle-demo', 'Ready.')
-  const why = 'no progress for 30 minutes'
+  const why = 'no progress for 30 min'
   appendThreadEvent(chat.id, { type: 'prompt', id: 'p_silent', text: 'Which features are waiting on me?', source: 'human' })
   appendThreadEvent(chat.id, { type: 'process', state: 'starting' })
   appendThreadEvent(chat.id, { type: 'process', state: 'running' })
