@@ -25,7 +25,7 @@ import {
   withoutBulk,
   withoutDiffLines,
 } from '@runcastle/core'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { features, projects, sessions, workers } from '../db/schema'
 import { GateError } from '../errors'
@@ -33,7 +33,7 @@ import { featureSessions, getLimitHold, getSessionRow, projectSessions, setSessi
 import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
-import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
+import { appendThreadEvent, breathe, hasThreadLog, loadThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { seenAtOf, waitOf } from '../services/waits'
@@ -243,6 +243,62 @@ function foldedLog(threadId: string): { view: FoldedView; events: readonly Threa
   const { items: _items, ...view } = foldThread(events)
   folds.set(threadId, { key, view })
   return { view, events }
+}
+
+/**
+ * Load these threads' logs and fold them ahead of a list that reads them all,
+ * one at a time and letting the server answer in between
+ * (chats-never-get-stuck). What is held already costs next to nothing.
+ */
+export async function loadThreads(ids: readonly string[]): Promise<void> {
+  let slice = performance.now()
+  for (const id of ids) {
+    if (!hasThreadLog(id)) continue
+    await loadThreadLog(id)
+    try {
+      foldedLog(id)
+    } catch (err) {
+      // Its own reader says what is wrong with it.
+      console.error(`thread ${id}: could not be read ahead`, err)
+    }
+    if (performance.now() - slice < 8) continue
+    await breathe()
+    slice = performance.now()
+  }
+}
+
+/** Load the logs {@link listThreads} reads for `scope`. */
+export function loadListed(ctx: AppCtx, scope: { featureId: string } | { projectId: string }): Promise<void> {
+  const rows =
+    'featureId' in scope
+      ? featureSessions(ctx, scope.featureId, FEATURE_THREAD_KINDS)
+      : PROJECT_THREAD_KINDS.flatMap((kind) => projectSessions(ctx, scope.projectId, kind))
+  return loadThreads(rows.filter((row) => !row.hidden).map((row) => row.id))
+}
+
+/** Load the logs a project's features are listed from: the chats of those in flight. */
+export function loadLeads(ctx: AppCtx, projectId: string): Promise<void> {
+  const rows = ctx.db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .innerJoin(features, eq(features.id, sessions.featureId))
+    .where(and(eq(features.projectId, projectId), eq(features.status, 'active'), eq(sessions.kind, 'chat')))
+    .all()
+  return loadThreads(rows.map((row) => row.id))
+}
+
+/** Load both of a project's lists, or of every open project's in turn. */
+export async function loadProjects(ctx: AppCtx, projectId?: string): Promise<void> {
+  const ids = projectId !== undefined ? [projectId] : ctx.db.select({ id: projects.id }).from(projects).where(isNull(projects.closedAt)).all().map((p) => p.id)
+  for (const id of ids) {
+    await loadLeads(ctx, id)
+    await loadListed(ctx, { projectId: id })
+  }
+}
+
+/** Load the log of every thread whose process runs. */
+export function loadRunning(ctx: AppCtx): Promise<void> {
+  return loadThreads(agentHost(ctx).runningIds())
 }
 
 function titleFrom(row: SessionRow, said: string[]): string | null {

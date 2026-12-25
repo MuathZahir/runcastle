@@ -19,7 +19,7 @@ import { and, desc, eq, inArray, isNotNull, like, or } from 'drizzle-orm'
 import { features, readyDeclarations, sessions, workers } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { featureSessions, getSessionRow, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
-import { leadAnsweredHuman, leadLastError, threadBusy, threadNeed } from '../threads/read'
+import { leadAnsweredHuman, leadLastError, loadProjects, threadBusy, threadNeed } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { accountHolds } from './account-holds'
 import { classifyAgentError, isLoginError } from './agent-errors'
@@ -313,8 +313,24 @@ export function startQuietWatch(ctx: AppCtx, opts: QuietWatchOptions = {}): Quie
     }
   }
 
-  function checkAll(): void {
-    for (const project of listProjects(ctx)) check(project.id)
+  let checking = false
+  let stopped = false
+
+  /** Every project in turn. The first pass after a start reads every open chat, so each project's are loaded without holding the server up. */
+  async function checkAll(): Promise<void> {
+    if (checking) return
+    checking = true
+    try {
+      for (const project of listProjects(ctx)) {
+        await loadProjects(ctx, project.id)
+        if (stopped) return
+        check(project.id)
+      }
+    } catch (err) {
+      console.error('quiet watch failed', err)
+    } finally {
+      checking = false
+    }
   }
 
   function flush(): void {
@@ -346,12 +362,13 @@ export function startQuietWatch(ctx: AppCtx, opts: QuietWatchOptions = {}): Quie
       console.error('quiet watch failed', err)
     }
   })
-  const tick = setInterval(checkAll, opts.tickMs ?? QUIET_TICK_MS)
+  const tick = setInterval(() => void checkAll(), opts.tickMs ?? QUIET_TICK_MS)
   tick.unref?.()
 
   return {
     check,
     stop() {
+      stopped = true
       unsubscribe()
       clearInterval(tick)
       if (settle) clearTimeout(settle)

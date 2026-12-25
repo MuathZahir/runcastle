@@ -6,7 +6,7 @@ import { askWorkerToHandBack, listLiveWorkers, listProjectWorkers, listWorkers, 
 import { workerPreviewPath } from '../../routes/design-pass-paths'
 import { phoneDesignPort } from '../../services/phone-link'
 import { publicProcedure, router } from '../context'
-import { threadNeed } from '../../threads/read'
+import { loadThreads, threadNeed } from '../../threads/read'
 import { getLimitHold } from '../../launcher/sessions'
 
 /** A worker as the web lists it: its row, its preview's entry path and port, any account hold it waits behind, and when the usage limit lets its chat carry on. */
@@ -27,6 +27,12 @@ function listed(ctx: AppCtx, w: WorkerRow): ListedWorker {
   }
 }
 
+/** The rows as the web lists them, their chats' logs loaded first so a long one never holds the server up. */
+async function listedAll(ctx: AppCtx, rows: WorkerRow[]): Promise<ListedWorker[]> {
+  await loadThreads(rows.map((w) => w.id))
+  return rows.map((w) => listed(ctx, w))
+}
+
 /**
  * Interactive workers as the web drives them (docs/features/interactive-workers):
  * the feature's worker rows nested under its sidebar row, the project-wide live
@@ -44,7 +50,7 @@ export const workerRouter = router({
    */
   list: publicProcedure
     .input(z.object({ featureId: z.string() }))
-    .query(({ ctx, input }): ListedWorker[] => listWorkers(ctx, input.featureId).map((w) => listed(ctx, w))),
+    .query(({ ctx, input }): Promise<ListedWorker[]> => listedAll(ctx, listWorkers(ctx, input.featureId))),
 
   /**
    * The project's own workers, owned by no feature: a project drive's Scenarios
@@ -52,7 +58,7 @@ export const workerRouter = router({
    */
   listProject: publicProcedure
     .input(z.object({ projectId: z.string() }))
-    .query(({ ctx, input }): ListedWorker[] => listProjectWorkers(ctx, input.projectId).map((w) => listed(ctx, w))),
+    .query(({ ctx, input }): Promise<ListedWorker[]> => listedAll(ctx, listProjectWorkers(ctx, input.projectId))),
 
   /**
    * Every feature's live workers in the project — not handed back, landed or
@@ -61,7 +67,7 @@ export const workerRouter = router({
    */
   listLive: publicProcedure
     .input(z.object({ projectId: z.string() }))
-    .query(({ ctx, input }): ListedWorker[] => listLiveWorkers(ctx, input.projectId).map((w) => listed(ctx, w))),
+    .query(({ ctx, input }): Promise<ListedWorker[]> => listedAll(ctx, listLiveWorkers(ctx, input.projectId))),
 
   /**
    * A worker's feature (id and slug), so a `worker:<id>` link in a chat can
