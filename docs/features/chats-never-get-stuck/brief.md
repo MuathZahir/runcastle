@@ -86,7 +86,7 @@ Check first: 4, 5, 6
 
 ## Build notes
 
-**Stuck messages.** A note about a helper that already finished no longer opens a turn, and the queue is sent in the same step in which the agent goes live. A turn the agent started by itself gives way to a message. Every chat turn has a silence limit, and what the stopped process never read goes to the next one.
+**Stuck messages.** A note about a helper that already finished no longer opens a turn, and the queue is sent in the same step in which the agent goes live. A turn the agent started by itself gives way to a message. Every chat turn has a silence limit, and what the stopped process never read goes to the next one. A command that still runs when the agent's own turn gives way stays on its row as running, and the next turn's limit counts it.
 
 **Freezes.** Logs load off the main thread in short slices before anything reads them. The chats of the project on screen load first, the other projects' one at a time behind them.
 
