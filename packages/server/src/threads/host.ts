@@ -662,6 +662,8 @@ interface Thread {
   loading: boolean
   /** The model the agent's latest reply came from, as it named it (`answeredOn`). */
   answeredOn?: string
+  /** The tool calls a turn that gave way left running, for the next turn's watch. */
+  stillOpen?: Map<string, number>
   turn: Turn | null
   queue: Queued[]
   ask?: {
@@ -2345,7 +2347,8 @@ class Host implements AgentHost {
     const bounds = slotRow ? this.stallBounds(slotRow) : undefined
     // A worker's compaction is not its lead's to retry; a chat's is watched like any turn, its bounds being far past one.
     if (bounds && (!item.compaction || bounds.sinceOutput)) {
-      turn.watch = { bounds, open: new Map(), source: item.source }
+      turn.watch = { bounds, open: t.stillOpen ?? new Map(), source: item.source }
+      t.stillOpen = undefined
       this.armStall(t, turn)
     }
     turn.prompted = true
@@ -2593,7 +2596,8 @@ class Host implements AgentHost {
     this.pump(t)
   }
 
-  private async endSelfTurn(t: Thread, turn: Turn, reason: 'end_turn' | 'cancelled'): Promise<void> {
+  /** `gaveWay`: the human's message takes its place while the agent works on, so what it runs is the next turn's to watch. */
+  private async endSelfTurn(t: Thread, turn: Turn, reason: 'end_turn' | 'cancelled', gaveWay = false): Promise<void> {
     if (t.turn !== turn) return
     if (turn.quiet) clearTimeout(turn.quiet)
     endWatch(turn)
@@ -2601,7 +2605,8 @@ class Host implements AgentHost {
     // Ended meanwhile: by the stop that closed it, or by another end signal.
     if (isStopped(t) || t.turn !== turn) return
     t.turn = null
-    this.logAwaits(t.id, { type: 'turn_ended', reason, ...(files.length ? { files } : {}) })
+    t.stillOpen = gaveWay ? turn.watch?.open : undefined
+    this.logAwaits(t.id, { type: 'turn_ended', reason, ...(files.length ? { files } : {}), ...(gaveWay ? { gaveWay: true as const } : {}) })
     markAwaitingInput(this.ctx, t.id)
     t.turnEndedAt = Date.now()
     this.watchWindow(t)
@@ -2645,7 +2650,7 @@ class Host implements AgentHost {
 
   /** A human's message waits: a turn the agent started by itself gives way to it, unless the agent asks them something. */
   private yieldSelfTurn(t: Thread): void {
-    if (t.turn?.self && !t.ask) void this.endSelfTurn(t, t.turn, 'end_turn')
+    if (t.turn?.self && !t.ask) void this.endSelfTurn(t, t.turn, 'end_turn', true)
   }
 
   /**

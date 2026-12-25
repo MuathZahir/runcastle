@@ -627,6 +627,32 @@ describe('foldThread: subagents across turns and late updates', () => {
     expect(work(v).steps).toMatchObject([{ kind: 'tools', calls: [{ status: 'completed' }] }])
   })
 
+  describe('a turn that gave way to a message while its command runs', () => {
+    const gaveWay: ThreadEventBody[] = [
+      { type: 'process', state: 'running' },
+      { type: 'turn_started', source: 'agent' },
+      { type: 'tool', call: { id: 'c1', kind: 'execute', title: 'sleep 75', status: 'in_progress' } },
+      prompt('p1', 'And this?', { steered: true }),
+      { type: 'turn_ended', reason: 'end_turn', gaveWay: true },
+      { type: 'turn_started' },
+    ]
+    const command = (...more: ThreadEventBody[]) => {
+      const v = foldThread(log(...gaveWay, ...more))
+      expect(v.items.filter((x) => x.kind === 'work')).toHaveLength(1)
+      return work(v).steps
+    }
+
+    it('leaves the command running on its row until it ends', () => {
+      expect(command()).toMatchObject([{ calls: [{ status: 'in_progress' }] }])
+      expect(command({ type: 'tool', call: { id: 'c1', status: 'completed', output: 'ok' } })).toMatchObject([{ calls: [{ status: 'completed', output: 'ok' }] }])
+    })
+
+    it('ends it with the next turn, or with the process', () => {
+      expect(command({ type: 'turn_ended', reason: 'end_turn' })).toMatchObject([{ calls: [{ status: 'completed' }] }])
+      expect(command({ type: 'process', state: 'stopped' })).toMatchObject([{ calls: [{ status: 'failed' }] }])
+    })
+  })
+
   it('an untitled update for a call of an earlier turn shows nothing and leaves the answer alone', () => {
     const v = foldThread(
       log(

@@ -147,6 +147,25 @@ describe('a turn the agent starts by itself', () => {
     })
   }
 
+  it('leaves its command running when it gives way, and the next turn waits for that command', async () => {
+    const answer = new Promise<void>(() => {})
+    let turns = 0
+    const { id, later } = await afterATurn({ stallBounds: () => ({ silenceMs: 40, commandMs: 60_000, killGraceMs: 30, sinceOutput: true }) })
+    fake.script.turn = () => (turns++ === 0 ? answer : Promise.resolve())
+    await later.update({ sessionUpdate: 'tool_call', toolCallId: 'b1', title: 'sleep 75', kind: 'execute', status: 'in_progress' })
+    await logUntil(id, turnsStarted(2))
+    await host.prompt(id, { text: 'What now?' }, { source: 'human' })
+    await logUntil(id, turnsStarted(3))
+    await wait(150)
+    const events = readThreadEvents(id)
+    expect(events.filter((e) => e.type === 'turn_ended')).toHaveLength(2)
+    expect(events.some((e) => e.type === 'notice')).toBe(false)
+    expect(foldThread(events).items.find((x) => x.kind === 'work')).toMatchObject({ steps: [{ calls: [{ title: 'sleep 75', status: 'in_progress' }] }] })
+    // Once it is done, silence counts as silence again.
+    await later.update({ sessionUpdate: 'tool_call_update', toolCallId: 'b1', status: 'completed' })
+    await logUntil(id, (e) => e.some((x) => x.type === 'notice'))
+  })
+
   it('ends once it goes silent, without stopping the agent, and what waited goes', async () => {
     const { id, later } = await afterATurn({ selfTurnStall: { silenceMs: 60, commandMs: 60_000, sinceOutput: true } })
     await later.say('The build finished.')
