@@ -17,7 +17,7 @@
  *   and merged. Green check.
  *
  * The tab counts five of these (Search, Exports, Font size, Invoices, Reports), beside whatever
- * waits in the drive's other projects. On Home, Search, Exports and Reports each have a
+ * waits in the drive's other projects. On Home, Search, Exports, Invoices and Reports each have a
  * "Ready to complete" line; opening Search from it takes its mark off the rail. Nothing runs. A second run seeds nothing twice.
  */
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
