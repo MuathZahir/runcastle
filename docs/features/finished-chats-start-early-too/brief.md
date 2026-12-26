@@ -30,3 +30,36 @@ They have not been asked about the level. I set "Result only" to match this epic
 Starts by itself once `chats-never-get-stuck` merges: both change how an agent starts in `threads/host.ts`.
 
 Involve me in: Result only
+
+## Decisions
+
+Check first: 2, 3
+
+### 1. Typing readies a finished chat, and only sending reopens it
+**Decision:** "Yes, prepare it while I type and reopen only when I send". Typing in a chat whose work is finished gets its folder and agent ready. Until a message is sent it stays completed or archived, no branch is made and nothing on screen changes.
+**Why:** the human chose it (2026-12-25), over leaving finished chats to start only on send. It replaces the part of decision 8 of `the-agent-is-ready-when-you-send` that left finished work out.
+
+### 2. Every finished chat that can still take a message counts, but for workers that had their own folder
+**Decision:** completed and archived epics, merged and archived features, and finished workers that built in the feature's folder. A finished worker that had a folder and branch of its own starts nothing: both were removed when it finished.
+**Why:** the human named a completed epic as the example, and the wait is the same in the others. A worker whose branch is gone has nowhere to work.
+**Decided without you.**
+
+### 3. What was prepared goes 30 minutes after the last key
+**Decision:** when nothing is sent, the folder goes together with the agent, at the same 30 minutes. If runcastle restarts first, an epic's or merged feature's folder goes at the next start. A folder that was already there stays, and so does one that somebody changed something in.
+**Why:** one time to know, the human's own, and nobody's work is ever removed. Removing it sooner would make a pause in typing slow again.
+**Worth knowing:** each finished chat you type in and leave holds a copy of the project's files as well as the agent's 500 MB for those 30 minutes.
+**Decided without you.**
+
+### 4. While a finished chat is still being cleaned up, typing starts nothing
+**Decision:** right after Complete, a merge or an archive, runcastle takes the old folder away. Typing prepares nothing until that is done.
+**Why:** the two would work on the same folder at once. It lasts seconds, and the next bit of typing starts the agent.
+**Decided without you.**
+
+## Build notes
+
+- A prepared folder stands on the commit its branch has, or would be cut from, and on no branch. An epic's folder is the one its branch will name, worked out by the same rule that cuts it.
+- When a message takes the agent over, the ordinary placing of that chat runs first: it cuts the branch when there is none and checks it out in that same folder. If it would now work in another folder (another epic took the name meanwhile), the message gets a start of its own, as after any early start that failed.
+- Being on no branch is also what says nobody uses it. The folder is removed only while it is on no branch, at the commit it was made on, with nothing changed, and when no other chat's early agent stands in it.
+- Preparing, using and removing one folder wait for each other, so a removal never meets a start.
+- Tested on real git folders with the fake agent, at the host, and at the router.
+- Left out: any mark on screen, a cap on early agents, a change to the idle stop.
