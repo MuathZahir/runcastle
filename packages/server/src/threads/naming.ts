@@ -89,11 +89,16 @@ export interface GivenNames {
  * with its parent's, whose names are the parent's.
  */
 export function givenNames(events: readonly ThreadEvent[]): GivenNames {
-  const branchAt = events.map((e) => e.type).lastIndexOf('branched')
-  const own = events.slice(branchAt + 1)
-  const titles = own.flatMap((e) => (e.type === 'title' ? [e] : []))
-  const renamed = titles.findLast((e) => e.renamed)?.title
-  const epicName = titles.findLast((e) => e.by === 'orchestrator')?.title
+  let renamed: string | undefined
+  let epicName: string | undefined
+  // From the end, copying nothing: a list asks this of every chat, and a long log holds a hundred thousand events.
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]!
+    if (e.type === 'branched') break
+    if (e.type !== 'title') continue
+    if (e.renamed) renamed ??= e.title
+    if (e.by === 'orchestrator') epicName ??= e.title
+  }
   return { ...(renamed ? { renamed } : {}), ...(epicName ? { epicName } : {}) }
 }
 
@@ -112,10 +117,9 @@ export function threadName(row: SessionRow, events: readonly ThreadEvent[], abou
   const { renamed, epicName } = givenNames(events)
   if (renamed) return renamed
   if (epicName) return epicName
-  const branchAt = events.map((e) => e.type).lastIndexOf('branched')
-  const own = events.slice(branchAt + 1)
+  const branchAt = events.findLastIndex((e) => e.type === 'branched')
   const branched = events[branchAt]
-  if (branched?.type === 'branched') return firstMessage(row, own) ?? `Branch of ${branched.from}`
+  if (branched?.type === 'branched') return firstMessage(row, events.slice(branchAt + 1)) ?? `Branch of ${branched.from}`
   const mayName = runtimeMayName(row, events)
   const generated = events.flatMap((e) => (e.type === 'title' ? [e.title] : []))
   if (row.title && (!generated.includes(row.title) || (mayName && namesItsSubject(row, row.title)))) return row.title

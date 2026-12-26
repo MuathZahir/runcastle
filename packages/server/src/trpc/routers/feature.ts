@@ -13,6 +13,7 @@ import { getFeatureRow, projectForFeature, tryGetFeature } from '../../services/
 import { reconcileStandingConflict } from '../../services/resolved-merge'
 import { routedStartDone } from '../../services/routing'
 import { listRounds } from '../../services/runs'
+import { loadLeads, loadListed, loadProjectsBehind } from '../../threads/read'
 import { startDriveWorker } from '../../workers/drive'
 import { publicProcedure, router } from '../context'
 
@@ -78,18 +79,28 @@ export const featureRouter = router({
 
   list: publicProcedure
     .input(z.object({ projectId: z.string() }))
-    .query(({ ctx, input }) => features.list(ctx, input.projectId)),
+    .query(async ({ ctx, input }) => {
+      await loadLeads(ctx, input.projectId)
+      return features.list(ctx, input.projectId)
+    }),
 
   // Some rows of the list, computed as the list computes them: what a live
   // update that moved only those features fetches to patch the list in place.
   listRows: publicProcedure
     .input(z.object({ projectId: z.string(), ids: z.array(z.string()).max(200) }))
-    .query(({ ctx, input }) => features.list(ctx, input.projectId, { ids: input.ids })),
+    .query(async ({ ctx, input }) => {
+      await loadLeads(ctx, input.projectId)
+      return features.list(ctx, input.projectId, { ids: input.ids })
+    }),
 
   // A project at a glance, for the screens that show every open project.
   overview: publicProcedure
     .input(z.object({ projectId: z.string() }))
-    .query(({ ctx, input }) => features.overview(ctx, input.projectId)),
+    .query(async ({ ctx, input }) => {
+      // The rail asks this of every project: the one on screen loads first.
+      await loadProjectsBehind(ctx, input.projectId)
+      return features.overview(ctx, input.projectId)
+    }),
 
   get: publicProcedure
     .input(z.object({ id: z.string() }))
@@ -97,6 +108,7 @@ export const featureRouter = router({
       // Reading the feature is when a stale conflict card would be seen, so a
       // merge committed outside any hook (by hand, or in a chat still live)
       // retires it here. Only on an active feature, where a conflict can stand.
+      await loadListed(ctx, { featureId: input.id })
       const feature = tryGetFeature(ctx, input.id)
       if (feature?.status === 'active') await reconcileStandingConflict(ctx, feature)
       return features.getFeatureFull(ctx, input.id)

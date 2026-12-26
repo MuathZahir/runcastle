@@ -29,6 +29,17 @@ function rows(calls: ToolCall[]): string[] {
   return screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
 }
 
+describe('a settled run of work', () => {
+  const steps = (status: ToolCall['status']) => [{ kind: 'tools' as const, id: 's', calls: [call('Read a.ts', 'read'), call('sleep 75', 'execute', status)] }]
+
+  it('names a command that still runs after a message went in below it, and counts it once it ends', () => {
+    const { rerender } = render(<WorkBlock seconds={24} steps={steps('in_progress')} />)
+    expect(screen.getByRole('button').textContent).toBe('Runningsleep 75')
+    rerender(<WorkBlock seconds={24} steps={steps('completed')} />)
+    expect(screen.getByRole('button').textContent).toContain('Ran 1 command, read 1 file')
+  })
+})
+
 describe('a tool row', () => {
   it('says one verb, even when the title opens with its own', () => {
     expect(

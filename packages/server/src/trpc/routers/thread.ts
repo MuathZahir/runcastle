@@ -29,9 +29,9 @@ import type { AppCtx } from '../../db/types'
 import { threadMarkdown } from '../../threads/controls'
 import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
-import { hasThreadLog } from '../../threads/log'
+import { hasThreadLog, loadThreadLog } from '../../threads/log'
 import { threadModels } from '../../threads/model-catalog'
-import { listThreads, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
+import { listThreads, loadList, loadProject, loadProjectsBehind, loadRunning, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { beforeWorkerTurn, getWorker, workerPrompted, workerTypedTo } from '../../workers/service'
@@ -78,6 +78,17 @@ function startsAsTheHumanTypes(ctx: AppCtx, row: SessionRow): boolean {
   return worker?.status !== 'landed' && worker?.status !== 'dropped' && !driveWorkerBetweenDrives(ctx, row)
 }
 
+/**
+ * A procedure on one thread, whose log is loaded before it runs, so reading a
+ * long chat never holds up everything else (chats-never-get-stuck). Two calls on
+ * one thread wait for the same load and go on in the order they came.
+ */
+const threadProcedure = publicProcedure.use(async ({ getRawInput, next }) => {
+  const parsed = threadId.safeParse(await getRawInput())
+  if (parsed.success) await loadThreadLog(parsed.data.threadId)
+  return next()
+})
+
 export const threadRouter = router({
   /**
    * The header's thread list: every conversation thread of the feature (its
@@ -86,10 +97,13 @@ export const threadRouter = router({
    * Terminal-era conversations are listed once per agent conversation, with
    * `readOnlyTranscript` until they are continued.
    */
-  list: publicProcedure.input(scope).query(({ ctx, input }): ThreadEntry[] => listThreads(ctx, input)),
+  list: publicProcedure.input(scope).query(async ({ ctx, input }): Promise<ThreadEntry[]> => {
+    await loadList(ctx, input)
+    return listThreads(ctx, input)
+  }),
 
   /** One project chat by id, a hidden routed New chat included: what opens it from its address or its feature's Details. */
-  entry: publicProcedure
+  entry: threadProcedure
     .input(z.object({ projectId: z.string(), threadId: z.string() }))
     .query(({ ctx, input }): ThreadEntry | null => projectThreadEntry(ctx, input.projectId, input.threadId)),
 
@@ -98,10 +112,13 @@ export const threadRouter = router({
    * across every project, longest-running first: the sidebar foot's count and
    * list (no-worker-limit-and-the-foot-shows-everyone-working decisions 2, 4, 5).
    */
-  working: publicProcedure.query(({ ctx }) => workingAgents(ctx)),
+  working: publicProcedure.query(async ({ ctx }) => {
+    await loadRunning(ctx)
+    return workingAgents(ctx)
+  }),
 
   /** A thread folded to what the column renders: the first paint, before `events` catches up. */
-  view: publicProcedure.input(threadId).query(({ ctx, input }): ThreadView => threadView(ctx, input.threadId)),
+  view: threadProcedure.input(threadId).query(({ ctx, input }): ThreadView => threadView(ctx, input.threadId)),
 
   /**
    * The thread's log after `after` (all of it when omitted). The web folds it
@@ -109,7 +126,7 @@ export const threadRouter = router({
    * when to read again. A terminal-era thread with no log answers with its
    * transcript's turns as `prompt` and `agent_text` events.
    */
-  events: publicProcedure
+  events: threadProcedure
     .input(threadId.extend({ after: z.number().int().optional() }))
     .query(({ ctx, input }): { events: ThreadEvent[] } => ({ events: threadEvents(ctx, input.threadId, input.after) })),
 
@@ -119,7 +136,7 @@ export const threadRouter = router({
    * `seed` its fold starts from (null when the part is the thread's start).
    * New events then come by `events` after the last one held.
    */
-  page: publicProcedure
+  page: threadProcedure
     .input(threadId.extend({ before: z.number().int().optional() }))
     .query(({ ctx, input }): ThreadPage => threadPageRead(ctx, input.threadId, input.before)),
 
@@ -128,7 +145,7 @@ export const threadRouter = router({
    * turn end at index `at`, the file as the card names it. Null when they were
    * never kept.
    */
-  fileDiff: publicProcedure
+  fileDiff: threadProcedure
     .input(threadId.extend({ at: z.number().int(), path: z.string() }))
     .query(({ ctx, input }): { lines: DiffLine[] | null } => ({ lines: threadFileDiff(ctx, input.threadId, input.at, input.path) })),
 
@@ -136,12 +153,12 @@ export const threadRouter = router({
    * What one tool call printed (chats-open-in-an-instant decision 1), as of the
    * event its row was sent with (`outputAt`). Null when there is none.
    */
-  callOutput: publicProcedure
+  callOutput: threadProcedure
     .input(threadId.extend({ callId: z.string(), at: z.number().int() }))
     .query(({ ctx, input }): { output: string | null } => ({ output: threadCallOutput(ctx, input.threadId, input.callId, input.at) })),
 
   /** The commands and skills behind `/` (chats-open-in-an-instant decision 4), from the event a view names (`commandsAt`). */
-  commands: publicProcedure
+  commands: threadProcedure
     .input(threadId.extend({ at: z.number().int() }))
     .query(({ ctx, input }): SlashCommand[] => threadCommands(ctx, input.threadId, input.at)),
 
@@ -152,7 +169,7 @@ export const threadRouter = router({
   route: publicProcedure.input(RouteInput).mutation(({ ctx, input }): Promise<RouteResult> => routeCard(ctx, input)),
 
   /** Send the human's message. Starts the agent when none runs; joins a running turn. */
-  send: publicProcedure
+  send: threadProcedure
     .input(
       threadId.extend({
         text: z.string(),
@@ -195,7 +212,7 @@ export const threadRouter = router({
    * sent nothing and shows nowhere. Never an error: where it would not help
    * (decision 8) `ok` is false and sending starts the agent as before.
    */
-  ready: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => {
+  ready: threadProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => {
     const row = getSessionRow(ctx, input.threadId)
     return { ok: !!row && startsAsTheHumanTypes(ctx, row) && agentHost(ctx).ready(row.id) }
   }),
@@ -205,7 +222,7 @@ export const threadRouter = router({
    * tells `seen` again when it moves, so a need runcastle raises on a chat the
    * human is reading (the quiet alert, a failed wake) never dots it.
    */
-  need: publicProcedure.input(threadId).query(({ ctx, input }): { since: number } | null => {
+  need: threadProcedure.input(threadId).query(({ ctx, input }): { since: number } | null => {
     const need = waitOf(ctx, input.threadId)
     return need ? { since: need.since } : null
   }),
@@ -214,10 +231,10 @@ export const threadRouter = router({
    * 5, 6): what it waits on them for is seen, so its dots go up the tree. It
    * answers nothing: the need stands until the agent or the human ends it.
    */
-  seen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => ({ ok: markSeen(ctx, input.threadId) })),
+  seen: threadProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => ({ ok: markSeen(ctx, input.threadId) })),
 
   /** Stop the running turn (Stop, Esc). */
-  stop: publicProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
+  stop: threadProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
     const row = threadRow(ctx, input.threadId)
     // The human's Stop answers what the chat waited on them for (needs-you decisions 7, 10).
     clearWait(ctx, row.id, 'stopped')
@@ -227,7 +244,7 @@ export const threadRouter = router({
   }),
 
   /** Answer the open approval or question. */
-  answer: publicProcedure
+  answer: threadProcedure
     .input(threadId.extend({ askId: z.string(), answer: AskAnswer }))
     .mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
       threadRow(ctx, input.threadId)
@@ -247,9 +264,12 @@ export const threadRouter = router({
    */
   waitingQuestions: publicProcedure
     .input(z.object({ projectId: z.string().optional() }))
-    .query(({ ctx, input }): WaitingQuestion[] => waitingQuestions(ctx, input.projectId)),
+    .query(async ({ ctx, input }): Promise<WaitingQuestion[]> => {
+      await (input.projectId !== undefined ? loadProject(ctx, input.projectId) : loadProjectsBehind(ctx))
+      return waitingQuestions(ctx, input.projectId)
+    }),
 
-  answerQuestion: publicProcedure
+  answerQuestion: threadProcedure
     .input(threadId.extend({ questionId: z.string(), answer: QuestionAnswer }))
     .mutation(({ ctx, input }): Promise<{ changed: boolean; delivered: boolean }> => answerQuestion(ctx, input)),
 
@@ -275,7 +295,7 @@ export const threadRouter = router({
    * chat) is asked for by where it would start, and is on the
    * model runcastle would start it on.
    */
-  models: publicProcedure
+  models: threadProcedure
     .input(z.union([threadId, z.object({ featureId: z.string() }), z.object({ projectId: z.string(), kind: z.enum(['project']) })]))
     .query(({ ctx, input }): ThreadModels => {
       if ('threadId' in input) {
@@ -297,7 +317,7 @@ export const threadRouter = router({
     }),
 
   /** Change the model, effort and fast mode the next message runs on. */
-  setModel: publicProcedure
+  setModel: threadProcedure
     .input(threadId.extend({ model: z.string(), effort: Effort.optional(), fast: z.boolean().optional() }))
     .mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
       const { threadId: id, model, effort, fast } = input
@@ -307,7 +327,7 @@ export const threadRouter = router({
     }),
 
   /** Rewind to just before `promptId` and send `text` in its place. `undoFiles` is honoured on Claude only. */
-  edit: publicProcedure
+  edit: threadProcedure
     .input(threadId.extend({ promptId: z.string(), text: z.string().min(1), undoFiles: z.boolean().default(false) }))
     .mutation(async ({ ctx, input }): Promise<{ promptId: string }> => {
       threadRow(ctx, input.threadId)
@@ -317,30 +337,30 @@ export const threadRouter = router({
     }),
 
   /** A new project chat carrying the conversation up to (and including) the turn of `promptId`; a feature's chat is not branched (its other conversations are workers). */
-  branch: publicProcedure.input(threadId.extend({ promptId: z.string() })).mutation(({ ctx, input }): Promise<{ threadId: string }> => {
+  branch: threadProcedure.input(threadId.extend({ promptId: z.string() })).mutation(({ ctx, input }): Promise<{ threadId: string }> => {
     threadRow(ctx, input.threadId)
     return agentHost(ctx).fork(input.threadId, input.promptId, { into: 'new' })
   }),
 
   /** Compact the conversation (the context meter's Compact now). Refused while a turn runs. */
-  compact: publicProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
+  compact: threadProcedure.input(threadId).mutation(async ({ ctx, input }): Promise<{ ok: true }> => {
     threadRow(ctx, input.threadId)
     await agentHost(ctx).compact(input.threadId)
     return { ok: true }
   }),
 
   /** The account's usage limits and plan (the context meter's popover). */
-  usage: publicProcedure.input(threadId).query(({ ctx, input }): Promise<UsageReport> => {
+  usage: threadProcedure.input(threadId).query(({ ctx, input }): Promise<UsageReport> => {
     threadRow(ctx, input.threadId)
     return agentHost(ctx).usage(input.threadId)
   }),
 
   /** The worktree's files for `@`, matching `query` (fuzzy), at most `limit`. */
-  files: publicProcedure
+  files: threadProcedure
     .input(threadId.extend({ query: z.string().default(''), limit: z.number().int().min(1).max(50).default(8) }))
     .query(({ ctx, input }): Promise<string[]> => matchWorktreeFiles(threadRow(ctx, input.threadId).worktreePath, input.query, input.limit)),
 
-  rename: publicProcedure.input(threadId.extend({ title: z.string().min(1).max(200) })).mutation(({ ctx, input }): { ok: true } => {
+  rename: threadProcedure.input(threadId.extend({ title: z.string().min(1).max(200) })).mutation(({ ctx, input }): { ok: true } => {
     threadRow(ctx, input.threadId)
     setSessionTitle(ctx, input.threadId, input.title)
     appendThreadEvent(input.threadId, { type: 'title', title: input.title, renamed: true })
@@ -353,7 +373,7 @@ export const threadRouter = router({
    * orchestrator's `name_epic` never changes again. Emits an event, so the
    * lists read it at once.
    */
-  setLook: publicProcedure
+  setLook: threadProcedure
     .input(threadId.extend({ color: z.enum(EPIC_COLORS).optional(), icon: z.enum(EPIC_ICON_IDS).optional() }))
     .mutation(({ ctx, input }): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman'> =>
       setEpicLook(ctx, input.threadId, {
@@ -371,7 +391,7 @@ export const threadRouter = router({
    * a conflict is aborted and answers `kind: 'conflict'`. Nothing ahead of main
    * answers `merged: false`.
    */
-  mergeToMain: publicProcedure.input(threadId).mutation(({ ctx, input }): Promise<EpicMainMerge> => mergeEpicToMain(ctx, input.threadId)),
+  mergeToMain: threadProcedure.input(threadId).mutation(({ ctx, input }): Promise<EpicMainMerge> => mergeEpicToMain(ctx, input.threadId)),
 
   /**
    * What pointing the epic at `branch` brings along: commits its current
@@ -399,7 +419,7 @@ export const threadRouter = router({
     .mutation(({ ctx, input }): Promise<CompleteResult> => completeEpics(ctx, input.threadIds)),
 
   /** Open a completed epic again ("Reopen"). */
-  reopen: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
+  reopen: threadProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
     reopenEpic(ctx, input.threadId)
     return { ok: true }
   }),
@@ -418,13 +438,13 @@ export const threadRouter = router({
     .mutation(({ ctx, input }): { unarchived: string[] } => unarchiveEpics(ctx, input.threadIds)),
 
   /** "Not now" on the close offer's card: the card goes until the epic's agent offers again. */
-  dismissCloseOffer: publicProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
+  dismissCloseOffer: threadProcedure.input(threadId).mutation(({ ctx, input }): { ok: true } => {
     dismissCloseOffer(ctx, input.threadId)
     return { ok: true }
   }),
 
   /** The thread as Markdown, for Copy / Save. */
-  export: publicProcedure.input(threadId).query(({ ctx, input }): { markdown: string } => {
+  export: threadProcedure.input(threadId).query(({ ctx, input }): { markdown: string } => {
     const row = threadRow(ctx, input.threadId)
     const view = threadView(ctx, input.threadId)
     return { markdown: threadMarkdown(view, row.title ?? view.title ?? 'Thread') }

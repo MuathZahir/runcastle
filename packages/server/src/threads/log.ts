@@ -1,4 +1,5 @@
 import { appendFileSync, closeSync, copyFileSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
+import { open as openAsync } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { DiffLine, ThreadEvent, type ThreadEventBody } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
@@ -186,6 +187,8 @@ export function seedThreadLog(threadId: string, events: readonly ThreadEvent[], 
   writeFileSync(path, events.map((e, i) => `${JSON.stringify({ ...e, i })}\n`).join(''))
   states().set(threadId, { next: events.length })
   tails().delete(path)
+  // A load under way read the file this one replaced.
+  loads().delete(path)
   publishLive({ kind: 'thread', threadId })
 }
 
@@ -307,6 +310,127 @@ function loggedEvents(threadId: string): readonly ThreadEvent[] {
   if (end > 0) evictTails(path)
   const last = end < added.length ? parseLine(added.toString('utf8', end)) : null
   return last ? [...tail.events, last] : tail.events
+}
+
+/** How much of a log is read from disk at a time while it loads. */
+const LOAD_CHUNK = 1024 * 1024
+
+/** Less than this left to read is read in place: it takes a few milliseconds. */
+const LOAD_ABOVE = 64 * 1024
+
+/** How long a load parses before it lets the server do something else. */
+const LOAD_SLICE_MS = 8
+
+const LOADS_KEY = Symbol.for('runcastle.threads.log.loads')
+type GlobalWithLoads = typeof globalThis & { [LOADS_KEY]?: Map<string, Promise<void>> }
+
+/** The loads under way, by path. */
+function loads(): Map<string, Promise<void>> {
+  const g = globalThis as GlobalWithLoads
+  if (!g[LOADS_KEY]) g[LOADS_KEY] = new Map()
+  return g[LOADS_KEY]
+}
+
+/** Lets the server answer whatever waits. */
+export const breathe = (): Promise<void> => new Promise((r) => setImmediate(r))
+
+/**
+ * Bring a thread's log into the cache without holding the server up
+ * (chats-never-get-stuck): read off the main thread and parsed in short
+ * slices, so a reader of it afterwards finds it there and reads only what was
+ * added since. A log of tens of megabytes read in place stops everything for
+ * as long as it takes, seconds on a busy disk. Never fails: a log that will
+ * not load is left to its reader.
+ */
+export function loadThreadLog(threadId: string): Promise<void> {
+  const path = threadLogPath(threadId)
+  const under = loads().get(path)
+  if (under) return under
+  const tail = tails().get(path)
+  let size: number
+  try {
+    size = statSync(path).size
+  } catch {
+    return Promise.resolve()
+  }
+  // The file shrank: it starts over, as a read does.
+  if (tail && size < tail.offset) tails().delete(path)
+  const from = tail && size >= tail.offset ? tail : { events: [], offset: 0, readAt: 0 }
+  if (size - from.offset < LOAD_ABOVE) return Promise.resolve()
+  const load: Promise<void> = loadFrom(path, from, () => loads().get(path) === load)
+    .catch((err) => console.error(`thread ${threadId}: its log could not be loaded ahead`, err))
+    .finally(() => {
+      if (loads().get(path) === load) loads().delete(path)
+    })
+  loads().set(path, load)
+  return load
+}
+
+/** A line this long is parsed in steps of its own: old turn ends hold their files' whole diffs, tens of megabytes. */
+const LONG_LINE = 1024 * 1024
+
+/** {@link parseLine}, letting the server answer between its steps. */
+async function parseLongLine(line: Buffer): Promise<ThreadEvent | null> {
+  await breathe()
+  const text = line.toString('utf8')
+  await breathe()
+  try {
+    const value: unknown = JSON.parse(text)
+    await breathe()
+    const parsed = ThreadEvent.safeParse(value)
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
+}
+
+/** Read the whole lines after `tail`, then add them to it; not when a reader got further meanwhile, nor once it no longer `stands`. */
+async function loadFrom(path: string, tail: Tail, stands: () => boolean): Promise<void> {
+  const start = tail.offset
+  const events: ThreadEvent[] = []
+  let offset = start
+  /** The pieces of a line whose end is not read yet. */
+  let carry: Buffer[] = []
+  let slice = performance.now()
+  const rest = async () => {
+    if (performance.now() - slice < LOAD_SLICE_MS) return
+    await breathe()
+    slice = performance.now()
+  }
+  const file = await openAsync(path, 'r')
+  try {
+    for (let pos = start; ; ) {
+      const chunk = Buffer.allocUnsafe(LOAD_CHUNK)
+      const { bytesRead } = await file.read(chunk, 0, LOAD_CHUNK, pos)
+      if (bytesRead === 0) break
+      slice = performance.now()
+      let at = 0
+      for (let end: number; (end = chunk.subarray(0, bytesRead).indexOf(0x0a, at)) >= 0; at = end + 1) {
+        const piece = chunk.subarray(at, end)
+        const line = carry.length ? Buffer.concat([...carry, piece]) : piece
+        carry = []
+        const event = line.length > LONG_LINE ? await parseLongLine(line) : parseLine(line.toString('utf8'))
+        if (event) events.push(event)
+        await rest()
+      }
+      // After the last newline is a line still being written, or one the next chunk ends.
+      if (at > 0) offset = pos + at
+      if (at < bytesRead) carry.push(chunk.subarray(at, bytesRead))
+      pos += bytesRead
+    }
+  } finally {
+    await file.close()
+  }
+  if (!stands()) return
+  const held = tails().get(path)
+  if (held && held.offset !== start) return
+  const now = held ?? { events: tail.events, offset: start, readAt: 0 }
+  for (const e of events) now.events.push(e)
+  now.offset = offset
+  now.readAt = Date.now()
+  tails().delete(path)
+  tails().set(path, now)
+  evictTails(path)
 }
 
 /**

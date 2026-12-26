@@ -31,10 +31,12 @@ export interface WorktreeSnapshot {
 /** Past this a file's lines are not diffed: the card names it without them. */
 const MAX_DIFF_BYTES = 512 * 1024
 const GIT_MAX_BUFFER = 64 * 1024 * 1024
+/** A git that never answers counts as one that failed: a turn waits for its snapshot before its prompt goes. */
+const GIT_TIMEOUT_MS = 2 * 60_000
 
 function git(cwd: string, args: string[]): Promise<Buffer | null> {
   return new Promise((resolve) => {
-    execFile('git', args, { cwd, encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER, windowsHide: true }, (err, stdout) => resolve(err ? null : stdout))
+    execFile('git', args, { cwd, encoding: 'buffer', maxBuffer: GIT_MAX_BUFFER, timeout: GIT_TIMEOUT_MS, windowsHide: true }, (err, stdout) => resolve(err ? null : stdout))
   })
 }
 
