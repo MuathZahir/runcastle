@@ -106,3 +106,16 @@ Check first: 4, 5, 6
 **Tested at** the agent host with a fake agent, the log loader, and the web's request links and project page.
 
 **Left out.** The first open after a restart still reads every chat of the project; keeping a summary of each chat on disk would end that, and is a feature of its own.
+
+## Review summary
+
+- Shipped: 2026-12-26
+- 10 commits · 30 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Sending into a self-started turn makes the still-running command show as finished** (defect, low) — fixed: Fixed in d4ea493a: the row stays "Running sleep 40" with a spinner until the command ends, and the next turn's silence limit counts it. Repeated the repro in a browser with a real agent.
+- **Opening an 82 MB chat still pauses other requests for up to about 1.3 s on a busy machine** (observation, low) — open
+- **No scenario reaches a silent turn, so the 30/60 and 10 minute stops were not driven** (observation, low) — open
