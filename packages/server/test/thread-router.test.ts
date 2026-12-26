@@ -569,7 +569,7 @@ describe('ready: the human began typing (the-agent-is-ready-when-you-send)', () 
     expect(fake.processes).toHaveLength(1)
   })
 
-  it('starts nothing, and refuses nothing, where a message would not help or the work is over', async () => {
+  it('starts nothing, and refuses nothing, where a message would not help, and starts finished work', async () => {
     const old = (['side', 'scenario', 'drive-fix'] as const).map((kind) => stopped(kind))
     const epic = (values: Partial<typeof sessions.$inferInsert>) => {
       const id = createSessionRow(ctx, { projectId, kind: 'project', worktreePath: '/wt' }).id
@@ -578,18 +578,19 @@ describe('ready: the human began typing (the-agent-is-ready-when-you-send)', () 
       if (Object.keys(values).length) ctx.db.update(sessions).set(values).where(eq(sessions.id, id)).run()
       return id
     }
-    const none = [...old, epic({ closedAt: 1 }), epic({ archivedAt: 1 }), 'no-such-thread']
+    const none = [...old, 'no-such-thread']
     for (const threadId of none) expect(await caller.thread.ready({ threadId })).toEqual({ ok: false })
     const lead = stopped()
-    for (const status of ['shipped', 'archived'] as const) {
-      ctx.db.update(features).set({ status }).where(eq(features.id, featureId)).run()
-      expect(await caller.thread.ready({ threadId: lead })).toEqual({ ok: false })
-    }
+    ctx.db.update(features).set({ status: 'draft' }).where(eq(features.id, featureId)).run()
+    expect(await caller.thread.ready({ threadId: lead })).toEqual({ ok: false })
     expect(fake.processes).toHaveLength(0)
+    // What a finished chat's start does to its folder is finished-chats-start-early.test.ts's.
+    ctx.db.update(features).set({ status: 'shipped' }).where(eq(features.id, featureId)).run()
+    for (const threadId of [lead, epic({ closedAt: 1 }), epic({ archivedAt: 1 })]) expect(await caller.thread.ready({ threadId })).toEqual({ ok: true })
     expect(await caller.thread.ready({ threadId: epic({}) })).toEqual({ ok: true })
   })
 
-  it('leaves a landed or dropped worker’s chat alone, and starts a handed-back one', async () => {
+  it('leaves a landed or dropped worker with no folder alone, and starts a handed-back one', async () => {
     const worker = (status: 'landed' | 'dropped' | 'handed-back') => {
       const id = createSessionRow(ctx, { featureId, kind: 'worker', worktreePath: '/wt' }).id
       markSessionLive(ctx, id, { ccSessionId: `acp-${id}` })

@@ -1,14 +1,16 @@
 import { eq } from 'drizzle-orm'
-import { DEFAULT_RUNTIME, resolvePreparedSettings, type ModelPick, type ModelRun, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
+import { DEFAULT_RUNTIME, resolvePreparedSettings, type Feature, type ModelPick, type ModelRun, type ModelStep, type Project, type SessionRow } from '@runcastle/core'
 import { sessions } from '../db/schema'
+import { getSessionRow } from '../launcher/sessions'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { serverUrlFor } from '../launcher/artifacts'
-import { ensureFeatureWorktree } from '../launcher/launcher'
+import { ensureFeatureWorktree, preparedFeatureFolder } from '../launcher/launcher'
 import { runtimeAdapterFor } from '../launcher/runtimes'
 import type { AcpLaunchSpec, RuntimeLaunchInput } from '../launcher/runtimes/types'
-import { projectChatPlace } from '../services/epic-branch'
+import { preparedChatPlace, projectChatPlace } from '../services/epic-branch'
 import { featurePick, modelRunFor } from '../services/model-settings'
+import { preparedFolderOf, releaseFolder } from '../services/prepared-folders'
 import { openCount as openProjectNoteCount } from '../services/project-notes'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { listScenarioPaths } from '../services/scenarios'
@@ -23,13 +25,14 @@ import { driveWorkerBriefing, driveWorkerOf } from '../workers/drive'
  * for the row, briefed as the terminal launch briefed the same kind. The brief
  * is written each time the thread's process starts, so it carries the state of
  * that moment (the feature, the failing drive, the open notes) rather than the
- * state of the click that created the row.
+ * state of the click that created the row. `early`: it starts as the human types,
+ * with nothing sent, so finished work must stay as it is ({@link workFinished}).
  */
-export async function acpLaunchFor(ctx: AppCtx, row: SessionRow): Promise<AcpLaunchSpec> {
+export async function acpLaunchFor(ctx: AppCtx, row: SessionRow, early = false): Promise<AcpLaunchSpec> {
   const runtime = runtimeAdapterFor(row.runtime ?? DEFAULT_RUNTIME)
   const ready = runtime.checkReady()
   if (!ready.ok) throw new GateError(`${ready.reason}. ${ready.doctorHint}`)
-  const input = await acpLaunchInput(ctx, row)
+  const input = await acpLaunchInput(ctx, row, early)
   adoptWorktree(ctx, row, input.worktreePath)
   return runtime.acpLaunch(input)
 }
@@ -45,6 +48,32 @@ export async function acpLaunchFor(ctx: AppCtx, row: SessionRow): Promise<AcpLau
 function adoptWorktree(ctx: AppCtx, row: SessionRow, worktreePath: string): void {
   if (row.ccSessionId || row.worktreePath === worktreePath) return
   ctx.db.update(sessions).set({ worktreePath }).where(eq(sessions.id, row.id)).run()
+}
+
+/** Whether the chat's work is over: a completed or archived epic, a merged or archived feature. */
+export function workFinished(ctx: AppCtx, row: SessionRow): boolean {
+  if (!row.featureId) return row.closedAt !== undefined || row.archivedAt !== undefined
+  const { status } = getFeatureRow(ctx, row.featureId)
+  return status === 'shipped' || status === 'archived'
+}
+
+/**
+ * A message takes over an agent that opened in a finished chat's prepared
+ * folder: the chat is placed as any launch places it, which checks the branch
+ * out in that folder (cutting it first for an epic just reopened). Throws when
+ * the chat now works in another folder, so the message gets a start of its own.
+ * Nothing for any other chat.
+ */
+export async function settlePreparedFolder(ctx: AppCtx, thread: SessionRow): Promise<void> {
+  const opened = preparedFolderOf(thread.id)
+  if (opened === undefined) return
+  const row = getSessionRow(ctx, thread.id) ?? thread
+  const project = rowProject(ctx, row)
+  const now = row.featureId
+    ? await ensureFeatureWorktree(ctx, project, getFeatureRow(ctx, row.featureId))
+    : (await projectChatPlace(ctx, project, row)).worktreePath
+  if (now !== opened) throw new Error(`it opened in ${opened}, but the chat now works in ${now}`)
+  await releaseFolder(row.id)
 }
 
 function rowProject(ctx: AppCtx, row: SessionRow): Project {
@@ -117,11 +146,14 @@ export const OLD_SIDE_CHAT_READ_ONLY =
  * today's launchers wrote it, and the kind's permission posture (which
  * `acpLaunch` turns into the session mode).
  */
-export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<RuntimeLaunchInput> {
+export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow, early = false): Promise<RuntimeLaunchInput> {
   // An errand that is over is not handed on (`honest-token-counts` decision 12).
   const row = clearEndedErrand(ctx, thread)
   const runtime = row.runtime ?? DEFAULT_RUNTIME
   const project = rowProject(ctx, row)
+  const prepares = early && workFinished(ctx, row)
+  const featureFolder = (feature: Feature) =>
+    prepares ? preparedFeatureFolder(project, feature, row.id) : ensureFeatureWorktree(ctx, project, feature)
   const base = {
     session: row,
     project,
@@ -138,7 +170,7 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
       return {
         ...base,
         // The talk worktree may have gone since the row was made (an archive, a merge).
-        worktreePath: await ensureFeatureWorktree(ctx, project, feature),
+        worktreePath: await featureFolder(feature),
         feature,
         ...(row.purpose ? { purpose: row.purpose } : {}),
         // The feature's lead works while the human is away, and an approval
@@ -178,7 +210,7 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
       // the feature's own, or a worktree of its own (decisions 2, 3, 9).
       if (w && w.folder !== null) {
         // The feature's folder may have gone since (an archive); it comes back where it was.
-        const folder = w.branch ? w.folder : await ensureFeatureWorktree(ctx, project, feature)
+        const folder = w.branch ? w.folder : await featureFolder(feature)
         const place = hostWorkerPlace(ctx, { ...w, folder })
         const briefing =
           w.kind === 'review'
@@ -195,7 +227,7 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow): Promise<R
     }
     case 'project': {
       // An epic in its own folder on its branch; a New chat still routing on main, detached (an-epic-has-its-own-branch decision 1).
-      const { worktreePath, branch, base: branchBase } = await projectChatPlace(ctx, project, row)
+      const { worktreePath, branch, base: branchBase } = await (prepares ? preparedChatPlace : projectChatPlace)(ctx, project, row)
       return {
         ...base,
         worktreePath,

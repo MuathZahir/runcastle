@@ -795,18 +795,40 @@ export async function ensureDetachedTalkWorktree(
   feature: Feature,
 ): Promise<{ worktreePath: string; added: boolean }> {
   const worktreePath = featureWorktreeDir(project.id, feature)
-  const g = git(project.repoPath)
-  if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
-    return { worktreePath, added: false }
-  }
+  return { worktreePath, added: await addDetachedFolder(project.repoPath, worktreePath, [featureBranch(feature.slug)]) }
+}
+
+/**
+ * A folder at `path` on no branch, at the first of the local branches `refs`
+ * that exists; one git already tracks there is left as it stands. Returns
+ * whether it was added.
+ */
+export async function addDetachedFolder(repoPath: string, path: string, refs: readonly string[]): Promise<boolean> {
+  const g = git(repoPath)
+  if (await worktreeAt(g, path)) return false
+  let from: string | undefined
+  for (const ref of refs) if (!from && (await headSha(repoPath, `refs/heads/${ref}`))) from = ref
+  if (!from) throw new InvalidInputError(`could not create the folder at ${path}: ${refs.join(' and ')} do not exist`)
   try {
     await g.raw(['worktree', 'prune'])
   } catch {
     // best-effort — the add below surfaces whatever is still in the way
   }
-  mkdirSync(dirname(worktreePath), { recursive: true })
-  await g.raw([...WORKTREE_ADD, '--detach', worktreePath, featureBranch(feature.slug)])
-  return { worktreePath, added: true }
+  mkdirSync(dirname(path), { recursive: true })
+  await g.raw([...WORKTREE_ADD, '--detach', path, from])
+  return true
+}
+
+/** Whether removing the folder at `path` loses nothing and takes it from nobody: on no branch, nothing uncommitted, its commit on some branch. */
+export async function holdsNothing(path: string): Promise<boolean> {
+  if ((await worktreeState(path)) !== 'clean') return false
+  try {
+    const g = git(path)
+    if ((await g.revparse(['--abbrev-ref', 'HEAD'])).trim() !== 'HEAD') return false
+    return (await g.raw(['for-each-ref', '--count=1', '--contains', 'HEAD', 'refs/heads'])).trim() !== ''
+  } catch {
+    return false
+  }
 }
 
 /**

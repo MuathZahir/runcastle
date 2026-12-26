@@ -21,6 +21,7 @@ import { busyOf, cleanupDone, whileMerging } from './busy'
 import { agentHost } from '../threads/types'
 import { mainBranchSync, refSha } from './git-refs'
 import { openRequestFor, refuseWhileRequestOpen } from './pull-request-rows'
+import { prepareFolder, useFolder } from './prepared-folders'
 
 /**
  * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
@@ -113,19 +114,8 @@ export function claimEpicBranch(ctx: AppCtx, project: Project, id: string, from?
 
 async function cutEpicBranch(ctx: AppCtx, project: Project, id: string, from?: string): Promise<string> {
   const row = requireEpicRow(ctx, id)
-  const local = new Set(await git.localBranches(project.repoPath))
-  if (row.epicBranch && local.has(row.epicBranch)) return row.epicBranch
-  const taken = new Set(
-    ctx.db
-      .select({ branch: sessions.epicBranch, id: sessions.id })
-      .from(sessions)
-      .where(and(eq(sessions.projectId, project.id), isNotNull(sessions.epicBranch)))
-      .all()
-      .filter((r) => r.id !== id)
-      .map((r) => r.branch as string),
-  )
-  const branch =
-    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, id)), taken, local)
+  const { branch, exists } = await epicBranchName(ctx, project, row)
+  if (exists) return branch
   // A branch cut again (Complete removed it, then the epic was reopened) keeps the base it had.
   const main = row.epicBase ?? from ?? (await epicMain(ctx, project))
   await git.createBranchAt(project.repoPath, branch, main)
@@ -136,6 +126,24 @@ async function cutEpicBranch(ctx: AppCtx, project: Project, id: string, from?: s
     data: { sessionId: id, branch, base: main },
   })
   return branch
+}
+
+/** The epic's branch: the stored one, or the name it would be cut under now; and whether the repo has it. */
+async function epicBranchName(ctx: AppCtx, project: Project, row: SessionRow): Promise<{ branch: string; exists: boolean }> {
+  const local = new Set(await git.localBranches(project.repoPath))
+  if (row.epicBranch && local.has(row.epicBranch)) return { branch: row.epicBranch, exists: true }
+  const taken = new Set(
+    ctx.db
+      .select({ branch: sessions.epicBranch, id: sessions.id })
+      .from(sessions)
+      .where(and(eq(sessions.projectId, project.id), isNotNull(sessions.epicBranch)))
+      .all()
+      .filter((r) => r.id !== row.id)
+      .map((r) => r.branch as string),
+  )
+  const branch =
+    row.epicBranch && !taken.has(row.epicBranch) ? row.epicBranch : await git.uniqueEpicBranch(project.repoPath, slugOf(chatNameOf(ctx, row.id)), taken, local)
+  return { branch, exists: false }
 }
 
 /** Where a project chat works, and on what: its folder, its epic branch (null for a New chat still routing), and main. */
@@ -158,7 +166,7 @@ export async function projectChatPlace(ctx: AppCtx, project: Project, row: Sessi
   if (row.epicBranch || isEpic(ctx, row.id)) {
     const branch = await claimEpicBranch(ctx, project, row.id)
     const base = await epicBaseOf(ctx, project, requireEpicRow(ctx, row.id))
-    const worktreePath = await git.ensureEpicWorktree(project, branch, base)
+    const worktreePath = await useFolder(git.epicFolder(project.id, branch), () => git.ensureEpicWorktree(project, branch, base))
     moveChatFolder(ctx, row, worktreePath)
     return { worktreePath, branch, base }
   }
@@ -166,6 +174,22 @@ export async function projectChatPlace(ctx: AppCtx, project: Project, row: Sessi
   const worktreePath = await git.ensureNewChatWorktree(project, base)
   moveChatFolder(ctx, row, worktreePath)
   return { worktreePath, branch: null, base }
+}
+
+/**
+ * Where a completed or archived epic's agent opens as the human types
+ * (finished-chats-start-early-too decision 1): the folder {@link projectChatPlace}
+ * will give the message, made on no branch when it is not there, so the epic
+ * stays finished. No branch is cut; the answer names the one that will be.
+ */
+export async function preparedChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
+  if (!row.epicBranch && !isEpic(ctx, row.id)) return projectChatPlace(ctx, project, row)
+  const { branch } = await epicBranchName(ctx, project, row)
+  const base = await epicBaseOf(ctx, project, row)
+  const worktreePath = git.epicFolder(project.id, branch)
+  await prepareFolder(row.id, project.repoPath, worktreePath, [branch, base])
+  moveChatFolder(ctx, row, worktreePath)
+  return { worktreePath, branch, base }
 }
 
 /**
