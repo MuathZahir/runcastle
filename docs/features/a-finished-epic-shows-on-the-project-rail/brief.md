@@ -38,3 +38,38 @@ Read in the code of `epic/instant-runcastle`, not run:
 Waits on nothing, cut from main. `epic/instant-runcastle` is not in main yet and also changed `services/features.ts` and how the web asks for the other projects' marks, so expect a small conflict with whichever merges second.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. A finished epic counts in all four places
+**Decision:** An epic that is ready to complete counts as waiting for you on the project rail, in the number in the browser tab, on the project's card on Home, and in desktop notifications. It shows the green check, or amber when something else in that project has a question. The mark leaves the rail once you open the epic, and the project you are in shows none.
+**Why:** An epic finished and nothing outside its own project said so.
+
+### 2. The offer stops counting when it no longer holds
+**Decision:** "Not now", completing or archiving the epic removes it everywhere. So does a feature of the epic being in progress again, until that feature is done. An epic that also has a question you have not opened counts once, as the question.
+**Why:** The Complete card is hidden while a feature is in progress, so a mark then would lead to nothing. Alternative: count every offer until it is dismissed.
+**Decided without you.**
+
+### 3. Home keeps the line until you act
+**Decision:** On Home the epic is a line like a waiting feature's: its name, the green check and "Ready to complete". It opens the epic. It stays after you have opened the epic, until you complete it or say "Not now".
+**Why:** Features on Home already work this way. Alternative: drop it once opened, as the rail does.
+**Decided without you.**
+
+### 4. One notification each time the mark lights up
+**Decision:** An offer notifies once. The agent offering again before you have opened the epic does not notify again; offering again after you opened it, or after "Not now", does.
+**Why:** The notification then matches the mark: a new one comes exactly when the mark comes back.
+**Decided without you.**
+
+### 5. Your phone is notified too
+**Decision:** The same notification goes to a subscribed phone, as it does for a feature that is ready to test.
+**Why:** Desktop and phone share one rule so they never disagree. Alternative: desktop only, which needs a second kind of notification.
+**Decided without you.**
+**Worth knowing:** A finished epic also pings your phone, not only the desktop; you had agreed to desktop, and keeping the phone out would have split a rule the two share.
+
+## Build notes
+
+The project overview (`feature.overview`) gains the project's standing offers, each with its chat, name and whether it is unseen; seen and busy are read by the rule every need uses. The offer stays out of the chat's own need, so the sidebar, the epic's count and what agents read do not change. The rail, tab and Home derive from the overview in the existing pure functions. The ping is a `feature.needs_you` event from the offer itself.
+
+Left alone: the quiet alert, since an offer must not silence it when another feature has stopped; and the catch-up panel, which lists merges.
+
+Tested at the overview and offer services, and at the web's pure functions and the Home card. A scenario holds projects where only an epic waits. The lead builds it alone; one drive review.
