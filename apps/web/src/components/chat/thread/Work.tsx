@@ -194,7 +194,9 @@ function Fold({
  *
  * While a subagent it started still runs (`running`), the fold stays closed
  * but its line says so, with a spinner: "Subagent running · <title>"
- * (the-status-tells-the-truth decision 4). Background commands never change it.
+ * (the-status-tells-the-truth decision 4). A call still in flight when a
+ * message went in below it is named the same way: "Running bun test".
+ * Background commands never change it.
  */
 export function WorkBlock({
   steps,
@@ -213,12 +215,15 @@ export function WorkBlock({
   if (thoughts.length === steps.length && thoughts.length > 0) {
     return <Thought seconds={Math.max(1, seconds)} text={thoughts.map((t) => t.text.trim()).join('\n\n')} />
   }
+  const inFlight = steps.flatMap((s) => (s.kind === 'tools' ? s.calls : [])).findLast((c) => isRunning(c) && !foldedAway(c))
   return (
     <Fold
       open={open}
       onToggle={() => setOpen(!open)}
       head={
-        running && running.count > 0 ? (
+        inFlight ? (
+          <CallInFlight call={inFlight} />
+        ) : running && running.count > 0 ? (
           <>
             <Spinner size="sm" />
             <span className="min-w-0 truncate">{stillRunning(running)}</span>
@@ -249,6 +254,18 @@ function WorkHead({ summary, seconds }: { summary: string; seconds: number }) {
         · {duration(seconds)}
       </span>
     </span>
+  )
+}
+
+/** A fold's line while a call from it runs, worded as the call's own row: "Running bun test". */
+function CallInFlight({ call }: { call: ToolCall }) {
+  const { verb, target, mono } = callText(call, true)
+  return (
+    <>
+      <Spinner size="sm" />
+      {verb && <span className="shrink-0">{verb}</span>}
+      {target && <span className={cx('min-w-0 truncate', mono && 'font-mono text-xs')}>{target}</span>}
+    </>
   )
 }
 

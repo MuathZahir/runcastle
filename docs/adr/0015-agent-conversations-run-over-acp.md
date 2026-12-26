@@ -50,6 +50,11 @@ adapters that Zed, JetBrains and VS Code clients use.
    behind the typing. Opening or looking at a chat still starts nothing. An
    agent started this way and never written to stops 30 minutes after the last
    key.
+   *Amended 2026-12-26 (`finished-chats-start-early-too`,
+   `chats-never-get-stuck`):* typing readies a finished chat too, on a folder
+   with no branch; only sending reopens it, and an unused folder goes with the
+   agent. A turn that says nothing for 30 minutes, or 60 while a command or
+   helper runs, is stopped, and the chat says so.
 5. **PTYs remain for program output.** Dev-server panes, the design server's
    output and the Settings flows (`setup-token`, sign-in, image build) stay
    terminals.

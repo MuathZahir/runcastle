@@ -124,7 +124,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // the project workspace and both "talk it through" doors.
   const talk = useProjectTalk(projectId)
   // Whether the repo is born empty: Start the project's line, and no drive door.
-  const prep = trpc.project.prep.useQuery({ projectId }) as { data?: PrepView }
+  // It runs git, so it lets the project's features answer first (chats-never-get-stuck decision 6).
+  const prep = trpc.project.prep.useQuery({ projectId }, { enabled: !list.isPending }) as { data?: PrepView }
   const empty = prep.data?.empty ?? true
   // The one drive query every drive surface polls, read for the titlebar pill.
   const slot = trpc.feature.driveInfo.useQuery({ projectId }, { refetchInterval: useLivePoll() }).data

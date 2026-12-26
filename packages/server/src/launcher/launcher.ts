@@ -12,6 +12,7 @@ import type {
   SessionRow,
 } from '@runcastle/core'
 import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
+import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { runtimeAdapterFor } from './runtimes'
 import { chatKickoffFor, projectTriageKickoffFor, routedEpicKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
@@ -32,6 +33,7 @@ import { hasThreadLog } from '../threads/log'
 import { assignEpicColor } from '../threads/epic-look'
 import { agentHost, appendThreadEvent } from '../threads/types'
 import { cleanupDone } from '../services/busy'
+import { prepareFolder, useFolder } from '../services/prepared-folders'
 import {
   createSessionRow,
   getSessionRow,
@@ -163,14 +165,27 @@ function modelStamp(row: SessionRow): { model: string | null; runtime: AgentRunt
 export async function ensureFeatureWorktree(ctx: AppCtx, project: Project, feature: Feature): Promise<string> {
   // An archive's cleanup still removing this folder finishes first, so the two never fight over it.
   await cleanupDone({ featureId: feature.id })
-  return git.activeTestDriveFeatureId(project.id) === feature.id
-    ? await ensureTalkWorktreeDuringDrive(ctx, project, feature)
-    : await git.ensureTalkWorktree(project, feature, () =>
-        emit(ctx, feature.id, {
-          type: 'repo.head_healed',
-          message: 'created runcastle: initial commit so branches can be cut',
-        }),
-      )
+  return useFolder(featureWorktreeDir(project.id, feature), () =>
+    git.activeTestDriveFeatureId(project.id) === feature.id
+      ? ensureTalkWorktreeDuringDrive(ctx, project, feature)
+      : git.ensureTalkWorktree(project, feature, () =>
+          emit(ctx, feature.id, {
+            type: 'repo.head_healed',
+            message: 'created runcastle: initial commit so branches can be cut',
+          }),
+        ),
+  )
+}
+
+/**
+ * The feature's folder for the agent of one of its chats, `threadId`, that opens
+ * as the human types though the feature is merged or archived
+ * (finished-chats-start-early-too): made on no branch when it is not there.
+ */
+export async function preparedFeatureFolder(project: Project, feature: Feature, threadId: string): Promise<string> {
+  const path = featureWorktreeDir(project.id, feature)
+  await prepareFolder(threadId, project.repoPath, path, [feature.branch, ...(feature.baseBranch ? [feature.baseBranch] : [])])
+  return path
 }
 
 /**

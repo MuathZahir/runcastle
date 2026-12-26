@@ -14,6 +14,7 @@ import {
   outsideCompactions,
   READY_TO_COMPLETE_WHY,
   threadActivity,
+  type Project,
   type SessionKind,
   type SessionRow,
   type SlashCommand,
@@ -26,7 +27,7 @@ import {
   withoutBulk,
   withoutDiffLines,
 } from '@runcastle/core'
-import { eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { features, projects, sessions, workers } from '../db/schema'
 import { GateError } from '../errors'
@@ -34,13 +35,13 @@ import { featureSessions, getLimitHold, getSessionRow, projectSessions, setSessi
 import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
-import { appendThreadEvent, hasThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
+import { appendThreadEvent, breathe, hasThreadLog, loadThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
 import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { seenAtOf, waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
-import { baseBranchSync, offMainFields } from '../services/epic-branch'
-import { requestViewFor } from '../services/pull-request-rows'
+import { baseBranchSync, loadOffMain, offMainFields } from '../services/epic-branch'
+import { latestRequestsOf, requestView, type PullRequestRow } from '../services/pull-request-rows'
 import { getProjectById } from '../services/repo'
 import { busyOf } from '../services/busy'
 
@@ -244,6 +245,108 @@ function foldedLog(threadId: string): { view: FoldedView; events: readonly Threa
   const { items: _items, ...view } = foldThread(events)
   folds.set(threadId, { key, view })
   return { view, events }
+}
+
+/** How many loads for a page the human waits on run now, and what tells the ones behind them that none does. */
+let ahead = 0
+let clear: (() => void)[] = []
+/** The loads behind, one at a time. */
+let behind: Promise<void> = Promise.resolve()
+
+/** Load one thread's log and fold it. */
+async function loadThread(id: string): Promise<void> {
+  if (!hasThreadLog(id)) return
+  await loadThreadLog(id)
+  try {
+    foldedLog(id)
+  } catch (err) {
+    // Its own reader says what is wrong with it.
+    console.error(`thread ${id}: could not be read ahead`, err)
+  }
+}
+
+/**
+ * Load these threads' logs and fold them ahead of a list that reads them all,
+ * one at a time and letting the server answer in between
+ * (chats-never-get-stuck). What is held already costs next to nothing.
+ */
+export async function loadThreads(ids: readonly string[]): Promise<void> {
+  ahead++
+  try {
+    let slice = performance.now()
+    for (const id of ids) {
+      await loadThread(id)
+      if (performance.now() - slice < 8) continue
+      await breathe()
+      slice = performance.now()
+    }
+  } finally {
+    if (--ahead === 0) for (const go of clear.splice(0)) go()
+  }
+}
+
+/**
+ * {@link loadThreads} for what no page waits on: the other projects' marks. One
+ * thread at a time however many ask, and none starts while a page's own load
+ * runs, so the project just opened never waits for every other one's chats.
+ */
+async function loadThreadsBehind(ids: readonly string[]): Promise<void> {
+  for (const id of ids) {
+    const turn = behind.then(async () => {
+      while (ahead > 0) await new Promise<void>((go) => clear.push(go))
+      const from = performance.now()
+      await loadThread(id)
+      if (performance.now() - from > 1) await breathe()
+    })
+    behind = turn
+    await turn
+  }
+}
+
+/** Load what {@link listThreads} reads for `scope`: its threads' logs, and what git says of a project's epics. */
+export async function loadList(ctx: AppCtx, scope: { featureId: string } | { projectId: string }): Promise<void> {
+  const project = 'projectId' in scope ? getProjectById(ctx, scope.projectId) : null
+  await Promise.all([loadListed(ctx, scope), project ? loadOffMain(ctx, project, projectSessions(ctx, project.id, 'project')) : undefined])
+}
+
+/** Load the logs of the threads listed for `scope`. */
+export function loadListed(ctx: AppCtx, scope: { featureId: string } | { projectId: string }, load = loadThreads): Promise<void> {
+  const rows =
+    'featureId' in scope
+      ? featureSessions(ctx, scope.featureId, FEATURE_THREAD_KINDS)
+      : PROJECT_THREAD_KINDS.flatMap((kind) => projectSessions(ctx, scope.projectId, kind))
+  return load(rows.filter((row) => !row.hidden).map((row) => row.id))
+}
+
+/** Load the logs a project's features are listed from: the chats of those in flight. */
+export function loadLeads(ctx: AppCtx, projectId: string, load = loadThreads): Promise<void> {
+  const rows = ctx.db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .innerJoin(features, eq(features.id, sessions.featureId))
+    .where(and(eq(features.projectId, projectId), eq(features.status, 'active'), eq(sessions.kind, 'chat')))
+    .all()
+  return load(rows.map((row) => row.id))
+}
+
+/** Load both lists of the project a page shows. */
+export async function loadProject(ctx: AppCtx, projectId: string): Promise<void> {
+  await loadLeads(ctx, projectId)
+  await loadListed(ctx, { projectId })
+}
+
+/** Load both lists of a project, or of every open one, behind the project a page shows. */
+export async function loadProjectsBehind(ctx: AppCtx, projectId?: string): Promise<void> {
+  const ids = projectId !== undefined ? [projectId] : ctx.db.select({ id: projects.id }).from(projects).where(isNull(projects.closedAt)).all().map((p) => p.id)
+  for (const id of ids) {
+    await loadLeads(ctx, id, loadThreadsBehind)
+    await loadListed(ctx, { projectId: id }, loadThreadsBehind)
+  }
+}
+
+/** Load the log of every thread whose process runs. */
+export function loadRunning(ctx: AppCtx): Promise<void> {
+  return loadThreads(agentHost(ctx).runningIds())
 }
 
 function titleFrom(row: SessionRow, said: string[]): string | null {
@@ -513,14 +616,25 @@ export function epicLookOf(
   }
 }
 
+/** What every epic of one project is listed with, read once for the whole list. */
+interface EpicHome {
+  project: Project
+  requests: Map<string, PullRequestRow>
+}
+
+function epicHome(ctx: AppCtx, projectId: string): EpicHome | null {
+  const project = getProjectById(ctx, projectId)
+  return project ? { project, requests: latestRequestsOf(ctx, projectId) } : null
+}
+
 /** The entry with what of the epic's branch main lacks (an-epic-has-its-own-branch decision 4), for an open epic with a branch. */
-function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry): ThreadEntry {
-  if (row.kind !== 'project' || !row.projectId) return entry
-  const project = getProjectById(ctx, row.projectId)
-  if (!project) return entry
+function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry, home: EpicHome | null): ThreadEntry {
+  if (row.kind !== 'project' || !home) return entry
+  const { project, requests } = home
   const off = offMainFields(ctx, row, project)
   // The branch the work reaches (an epic's own target, else the project's base), and the epic's pull request when it has one (open-a-pull-request-instead-of-merging decisions 1, 6).
-  const pullRequest = requestViewFor(ctx, project.repoPath, row.id)
+  const request = requests.get(row.id)
+  const pullRequest = request ? requestView(project.repoPath, request) : null
   return { ...entry, baseBranch: baseBranchSync(project), ...off, ...(pullRequest ? { pullRequest } : {}) }
 }
 
@@ -603,6 +717,7 @@ export function projectThreadEntry(ctx: AppCtx, projectId: string, threadId: str
     ctx,
     row,
     hasThreadLog(row.id) ? loggedEntry(ctx, row, about) : source ? transcriptEntry(ctx, row, source) : freshEntry(ctx, row, about),
+    epicHome(ctx, projectId),
   )
   return row.hidden ? { ...entry, hidden: true } : entry
 }
@@ -613,6 +728,7 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
       ? featureSessions(ctx, scope.featureId, FEATURE_THREAD_KINDS)
       : PROJECT_THREAD_KINDS.flatMap((kind) => projectSessions(ctx, scope.projectId, kind))
   const about = threadAbout(ctx, 'featureId' in scope ? scope.featureId : null)
+  const home = 'projectId' in scope ? epicHome(ctx, scope.projectId) : null
   const conversations = new Set<string>()
   const entries: ThreadEntry[] = []
   for (const row of rows) {
@@ -621,12 +737,12 @@ export function listThreads(ctx: AppCtx, scope: { featureId: string } | { projec
     if (row.ccSessionId && conversations.has(row.ccSessionId)) continue
     if (row.ccSessionId) conversations.add(row.ccSessionId)
     if (hasThreadLog(row.id)) {
-      entries.push(withOffMain(ctx, row, loggedEntry(ctx, row, about)))
+      entries.push(withOffMain(ctx, row, loggedEntry(ctx, row, about), home))
       continue
     }
     const source = transcriptRow(ctx, row)
-    if (source) entries.push(withOffMain(ctx, row, transcriptEntry(ctx, row, source)))
-    else if (row.status !== 'ended') entries.push(withOffMain(ctx, row, freshEntry(ctx, row, about)))
+    if (source) entries.push(withOffMain(ctx, row, transcriptEntry(ctx, row, source), home))
+    else if (row.status !== 'ended') entries.push(withOffMain(ctx, row, freshEntry(ctx, row, about), home))
   }
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
 }

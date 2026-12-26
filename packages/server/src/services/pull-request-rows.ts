@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { mediaFolderUrl, githubRepoOf, type PullRequestView } from '@runcastle/core'
-import { and, desc, eq } from 'drizzle-orm'
+import { and, asc, desc, eq } from 'drizzle-orm'
 import { pullRequests } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
@@ -26,6 +26,12 @@ export function openRequestFor(ctx: AppCtx, targetId: string): PullRequestRow | 
 /** The newest request opened for the feature or epic, whatever became of it. */
 export function latestRequestFor(ctx: AppCtx, targetId: string): PullRequestRow | undefined {
   return ctx.db.select().from(pullRequests).where(eq(pullRequests.targetId, targetId)).orderBy(desc(pullRequests.openedAt)).limit(1).get()
+}
+
+/** The newest request of each feature and epic of a project that has one: {@link latestRequestFor} for a whole list in one read. */
+export function latestRequestsOf(ctx: AppCtx, projectId: string): Map<string, PullRequestRow> {
+  const rows = ctx.db.select().from(pullRequests).where(eq(pullRequests.projectId, projectId)).orderBy(asc(pullRequests.openedAt)).all()
+  return new Map(rows.map((row) => [row.targetId, row]))
 }
 
 /** A project's open requests. */

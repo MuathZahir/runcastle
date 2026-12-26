@@ -578,6 +578,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     error: z.string().optional(),
     /** A server shutdown cut it off: it reads {@link RESTART_INTERRUPTED}, not "Stopped by you". */
     restarted: z.literal(true).optional(),
+    /** It gave way to the human's message while the agent works on: its unfinished calls still run, and end by themselves or with the next turn. */
+    gaveWay: z.literal(true).optional(),
   }),
   /** A chunk of the agent's words; consecutive chunks with one `messageId` join. */
   z.object({ type: z.literal('agent_text'), messageId: z.string(), text: z.string() }),
@@ -1622,6 +1624,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
   const workStart = new WeakMap<ThreadItem, number>()
   /** The calls under such a card, by id, for their updates. */
   const heldCalls = new Map<string, ToolCall>()
+  /** The calls a turn that gave way left running, until they or the next turn end. */
+  let leftRunning: ToolCall[] = []
   const isListed = (cardId: string): boolean => listed.some((a) => sameSubagent(cardId, a.id))
   const unfinished = (s: { status: ToolStatus }): boolean => s.status === 'in_progress' || s.status === 'pending'
   /** The card of a subagent an earlier turn left running, outside the open turn. */
@@ -1828,10 +1832,23 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
     if (t.regionStart >= 0) for (const x of items.slice(t.regionStart)) settledIds.add(x.id)
   }
 
-  const closeTurn = (e: ThreadEvent, reason: TurnEnd | 'restarted', files?: FileChange[], error?: string) => {
+  const endLeftRunning = (as: ToolStatus) => {
+    for (const c of leftRunning) if (unfinished(c)) c.status = as
+    leftRunning = []
+  }
+
+  const closeTurn = (e: ThreadEvent, reason: TurnEnd | 'restarted', files?: FileChange[], error?: string, gaveWay = false) => {
     if (turn) {
       const t: Turn = turn
-      for (const c of t.calls.values()) if (c.status === 'in_progress' || c.status === 'pending') c.status = reason === 'end_turn' ? 'completed' : 'failed'
+      if (gaveWay) {
+        const open = [...t.calls.values()].filter(unfinished)
+        for (const c of open) heldCalls.set(c.id, c)
+        leftRunning.push(...open)
+      } else {
+        const as = reason === 'end_turn' ? 'completed' : 'failed'
+        for (const c of t.calls.values()) if (unfinished(c)) c.status = as
+        endLeftRunning(as)
+      }
       // A subagent still listed as running runs on past its turn: its card ends when the list drops it.
       for (const s of t.subagents.values()) {
         if ((s.status === 'in_progress' || s.status === 'pending') && !isListed(s.id)) s.status = reason === 'end_turn' ? 'completed' : 'failed'
@@ -1903,8 +1920,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
     ...(e.into ? { into: e.into } : {}),
   })
 
-  /** Between turns, with no card of before still running: a cut may fall here. */
-  const safe = (): boolean => !turn && ![...subagentCards.values()].some(unfinished)
+  /** Between turns, with no card or call of before still running: a cut may fall here. */
+  const safe = (): boolean => !turn && ![...subagentCards.values()].some(unfinished) && !leftRunning.some(unfinished)
   const seedHere = (): SeedAt => ({
     base: {
       from: -1,
@@ -1980,6 +1997,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
           const before = listed
           listed = []
           endUnlisted(before, 'failed')
+          endLeftRunning('failed')
           if (turn) closeTurn(e, e.error ? 'error' : e.restarted ? 'restarted' : 'cancelled', undefined, e.error)
           sync()
           if (e.error && !items.some((x) => x.id === `error:${e.i}`)) items.push({ kind: 'error', id: `error:${e.i}`, message: e.error })
@@ -1998,7 +2016,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         openTurn(e)
         break
       case 'turn_ended':
-        closeTurn(e, e.restarted ? 'restarted' : e.reason, e.files, e.error)
+        closeTurn(e, e.restarted ? 'restarted' : e.reason, e.files, e.error, e.gaveWay)
         // Every pushed question answered or skipped, and the agent's turn over:
         // the round is done and leaves the sheet; its lines stay in the chat
         // (questions-arrive-while-the-agent-works decision 11).
@@ -2071,7 +2089,8 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
           if (e.status !== undefined) known.status = e.status
         } else {
           const running = e.status === 'in_progress' || e.status === 'pending'
-          if (!running && (shownSubagents.has(e.id) || !e.title)) break
+          // Between turns it is an old note, and opens none: nothing would end it.
+          if (!running && (!turn || shownSubagents.has(e.id) || !e.title)) break
           const t = openTurn(e)
           const seg: Extract<Segment, { kind: 'subagent' }> = { kind: 'subagent', id: e.id, title: e.title ?? 'Subagent', status: e.status ?? 'in_progress', calls: [], at: e.at }
           shownSubagents.add(e.id)

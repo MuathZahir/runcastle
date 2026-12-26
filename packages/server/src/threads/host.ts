@@ -55,6 +55,7 @@ import {
 import { OWN_GROUP, stopProcessTree } from '../pty/kill-tree'
 import { emitForSession } from '../services/events'
 import { rosterConfig } from '../services/model-discovery'
+import { releaseFolder } from '../services/prepared-folders'
 import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
@@ -96,7 +97,7 @@ import { permissionAnswer } from './permission-policy'
 import { forgetWorktreeFiles } from './files'
 import { saveThreadImage } from './images'
 import { workerStallBounds, workerTurnSlot } from '../workers/service'
-import { acpLaunchFor, resolvedThreadRun } from './launch'
+import { acpLaunchFor, resolvedThreadRun, settlePreparedFolder } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, findLastThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
@@ -143,8 +144,10 @@ export interface AgentHostDeps {
   ctx: AppCtx
   /** How a process starts; the adapter as a child process by default. */
   transport?: AgentTransport
-  /** How a thread's launch is described; its runtime's `acpLaunch` by default. */
-  launch?: (ctx: AppCtx, row: SessionRow) => Promise<AcpLaunchSpec>
+  /** How a thread's launch is described; its runtime's `acpLaunch` by default. `early`: it starts as the human types ({@link AgentHost.ready}). */
+  launch?: (ctx: AppCtx, row: SessionRow, early?: boolean) => Promise<AcpLaunchSpec>
+  /** What a finished chat's folder, prepared for an early start, goes through: `settle` as a message takes the start over, `release` once its process is gone without one. */
+  preparedFolders?: { settle: (ctx: AppCtx, row: SessionRow) => Promise<void>; release: (threadId: string) => Promise<void> }
   /** How long a process with no turn and no open ask lives on. */
   idleMs?: number
   /** What the rest of the server does as a thread's process starts, works and stops. */
@@ -179,6 +182,10 @@ export interface AgentHostDeps {
    * `commandMs`, is cancelled and ends as an error that says it stalled.
    */
   stallBounds?: (row: SessionRow) => StallBounds | undefined
+  /** The bounds of a turn the agent started by itself; {@link SELF_TURN_STALL} by default. */
+  selfTurnStall?: StallBounds
+  /** How long a start may take; {@link START_LIMIT_MS} by default. */
+  startLimitMs?: number
   /** When a feature lead is compacted at a quiet moment; {@link AUTOCOMPACT} by default. */
   autoCompact?: Partial<AutoCompactPolicy>
 }
@@ -231,12 +238,35 @@ export interface StallBounds {
   silenceMs: number
   /** One tool call open for this long. */
   commandMs: number
+  /**
+   * Count `commandMs` from the agent's last output instead of from when the
+   * call opened, and hold it for background work too: a chat's command or
+   * helper may run for hours as long as something is heard of it.
+   */
+  sinceOutput?: boolean
   /** How long a stalled turn's agent has to end it after its cancel before its process is killed; {@link STALL_KILL_GRACE_MS} by default. */
   killGraceMs?: number
 }
 
 /** How long a stalled turn's agent has to honour its cancel before runcastle kills its process. */
 export const STALL_KILL_GRACE_MS = 60_000
+
+/**
+ * A chat turn's stall bounds (chats-never-get-stuck): nothing from the agent
+ * for half an hour, or for an hour while a command or a helper runs. A worker's
+ * are tighter, and its lead's to retry (`WORKER_STALL`).
+ */
+export const CHAT_STALL: StallBounds = { silenceMs: 30 * 60_000, commandMs: 60 * 60_000, sinceOutput: true }
+
+/**
+ * When a turn the agent started by itself, on a runtime that says when it goes
+ * idle, is over though that never came. Ending it stops nothing: what the
+ * agent says next opens another.
+ */
+export const SELF_TURN_STALL: StallBounds = { silenceMs: 10 * 60_000, commandMs: 60 * 60_000, sinceOutput: true }
+
+/** How long a process may take to open before its start counts as failed, and its message waits for the next. */
+export const START_LIMIT_MS = 10 * 60_000
 
 /** codex-acp's hook-trust extension: the session's hooks, and trusting them. */
 const CODEX_HOOKS_LIST = '_codex/hooks/list'
@@ -406,6 +436,16 @@ const REPLAYED = new Set(['user_message_chunk', 'agent_message_chunk', 'agent_th
 /** Updates that are the agent doing a turn's work: with no turn running, the agent started one itself. */
 const TURN_OUTPUT = new Set(['agent_message_chunk', 'agent_thought_chunk', 'tool_call', 'tool_call_update', 'plan', 'subagent_update'])
 
+/**
+ * Whether an update with no turn running means the agent started one. A note
+ * that a helper is done is not that: claude-agent-acp says it again for every
+ * old helper just after a conversation loads, and nothing follows it.
+ */
+function opensTurn(update: acp.SessionUpdate): boolean {
+  if (update.sessionUpdate !== 'subagent_update') return TURN_OUTPUT.has(update.sessionUpdate)
+  return update.state?.state === 'running' || update.state?.state === 'requires_action'
+}
+
 /** The adapter's messages as the ACP client reads them: subagents in the RFD's form ({@link rfdSubagentMessage}). */
 function inRfdForm(stream: acp.Stream): acp.Stream {
   return { writable: stream.writable, readable: stream.readable.pipeThrough(new TransformStream({ transform: (m, out) => out.enqueue(rfdSubagentMessage(m)) })) }
@@ -551,8 +591,10 @@ interface Turn {
   unheardCancel?: boolean
   /** Stops a turn still waiting to start from waiting. */
   withdraw?: AbortController
-  /** The stall watch on a prompted turn ({@link AgentHostDeps.stallBounds}). */
+  /** The stall watch: on a prompted turn ({@link AgentHostDeps.stallBounds}), and on one the agent started by itself. */
   watch?: StallWatch
+  /** Messages steered into it that the agent has shown no sign of since: a process that dies first never read them. */
+  steered?: Queued[]
 }
 
 interface StallWatch {
@@ -623,6 +665,8 @@ interface Thread {
   loading: boolean
   /** The model the agent's latest reply came from, as it named it (`answeredOn`). */
   answeredOn?: string
+  /** The tool calls a turn that gave way left running, for the next turn's watch. */
+  stillOpen?: Map<string, number>
   turn: Turn | null
   queue: Queued[]
   ask?: {
@@ -806,7 +850,8 @@ class Host implements AgentHost {
   private readonly stopping = new Map<string, Promise<void>>()
   private readonly ctx: AppCtx
   private readonly transport: AgentTransport
-  private readonly launch: (ctx: AppCtx, row: SessionRow) => Promise<AcpLaunchSpec>
+  private readonly launch: NonNullable<AgentHostDeps['launch']>
+  private readonly preparedFolders: NonNullable<AgentHostDeps['preparedFolders']>
   private readonly idleMs: number
   private readonly lifecycle: ThreadLifecycle
   private readonly readUsage: (runtime: AgentRuntime) => Promise<unknown>
@@ -818,6 +863,8 @@ class Host implements AgentHost {
   private readonly usageRetryMs: number
   private readonly turnSlot: NonNullable<AgentHostDeps['turnSlot']>
   private readonly stallBounds: NonNullable<AgentHostDeps['stallBounds']>
+  private readonly selfTurnStall: StallBounds
+  private readonly startLimitMs: number
   private readonly autoCompact: AutoCompactPolicy
   /** A model, effort or fast mode chosen while no session could take it, applied when one opens. */
   private readonly pendingConfig = new Map<string, ConfigChoice>()
@@ -843,6 +890,7 @@ class Host implements AgentHost {
     this.ctx = deps.ctx
     this.transport = deps.transport ?? spawnAdapter
     this.launch = deps.launch ?? acpLaunchFor
+    this.preparedFolders = deps.preparedFolders ?? { settle: settlePreparedFolder, release: releaseFolder }
     this.idleMs = deps.idleMs ?? IDLE_STOP_MS
     this.lifecycle = deps.lifecycle ?? {}
     this.readUsage = deps.readUsage ?? readUsageOf
@@ -854,6 +902,8 @@ class Host implements AgentHost {
     this.usageRetryMs = deps.usageRetryMs ?? USAGE_RETRY_MS
     this.turnSlot = deps.turnSlot ?? (() => undefined)
     this.stallBounds = deps.stallBounds ?? (() => undefined)
+    this.selfTurnStall = deps.selfTurnStall ?? SELF_TURN_STALL
+    this.startLimitMs = deps.startLimitMs ?? START_LIMIT_MS
     this.autoCompact = { ...AUTOCOMPACT, ...deps.autoCompact }
   }
 
@@ -923,6 +973,7 @@ class Host implements AgentHost {
     }
     this.logPrompt(threadId, item)
     this.enqueue(t ?? this.start(row, opts.source), item)
+    if (t) this.yieldSelfTurn(t)
     return { promptId: item.id }
   }
 
@@ -1032,10 +1083,12 @@ class Host implements AgentHost {
     // Read before the stop's lifecycle makes the thread the lead's ordinary chat again.
     const planning = turn !== null && this.unattended(t)
     this.detach(t)
+    // What a restart catches still waiting goes with the message that wakes the chat. A worker's is sent again at boot (`resumeCaughtWorkers`).
+    const caught = reason === 'shutdown' && getSessionRow(this.ctx, t.id)?.kind !== 'worker' && this.keepUnheard(t)
     await this.endProcess(t, reason === 'shutdown' ? SHUTDOWN_GRACE_MS : undefined)
     // A shutdown cut the turn off: the next boot wakes the chat to carry on (a-restart-wakes-the-chats-it-cut-off).
     // A turn still waiting to start never reached the agent: the boot resends its message instead.
-    const cutOff = turn !== null && !turn.waiting && reason === 'shutdown'
+    const cutOff = caught || (turn !== null && !turn.waiting && reason === 'shutdown')
     if (turn) {
       // The turn is over, and says so: "Stopped by you" (or the restart, for a shutdown), with what it changed by then.
       if (turn.quiet) clearTimeout(turn.quiet)
@@ -1562,16 +1615,16 @@ class Host implements AgentHost {
     appendThreadEvent(t.id, { type: 'process', state: 'starting' })
     // What the early process said before it had a prompt, now that the log has its start.
     for (const say of early?.held ?? []) say()
-    if (early) this.whenLive(t, early.opened.then((o) => this.goLive(t, this.asOfNow(o))))
+    if (early) this.whenLive(t, early.opened.then((o) => this.goLiveFromEarly(t, o)))
     else this.whenLive(t, this.open(t, row).then((o) => this.goLive(t, o)))
     return t
   }
 
+  /** Follow a start to its end; one that never ends is a failed one, so its prompt is not left behind it. */
   private whenLive(t: Thread, live: Promise<void>): void {
-    live.then(
-      () => this.pump(t),
-      (err) => void this.failStart(t, err),
-    )
+    const limit = setTimeout(() => void this.failStart(t, new Error(`it was still opening after ${spanText(this.startLimitMs)}`)), this.startLimitMs)
+    limit.unref?.()
+    live.catch((err) => this.failStart(t, err)).finally(() => clearTimeout(limit))
   }
 
   /**
@@ -1586,7 +1639,9 @@ class Host implements AgentHost {
     const claimed = this.claimedHeld.get(t.id)
     this.detach(t)
     if (claimed) this.claimedHeld.set(t.id, claimed)
-    void this.endProcess(t)
+    // The fresh start waits for the old process, and takes the folder prepared for it unless it works elsewhere.
+    const before = this.stopping.get(t.id)
+    this.holdStarts(t.id, Promise.all([before, this.endProcess(t)]).then(() => this.preparedFolders.release(t.id)))
     const row = this.row(t.id)
     const fresh = this.newThread(row)
     fresh.queue = queue
@@ -1645,6 +1700,13 @@ class Host implements AgentHost {
     return this.namesSameModel(row, wanted, early.model) || (t.configOptions !== undefined && offersModel(t.configOptions, wanted))
   }
 
+  /** Go live on what an early process opened, its folder made ready to work in first when the chat's work was finished. */
+  private async goLiveFromEarly(t: Thread, opened: Opened): Promise<void> {
+    await this.preparedFolders.settle(this.ctx, this.row(t.id))
+    if (isStopped(t)) return
+    await this.goLive(t, this.asOfNow(opened))
+  }
+
   /** What an early process opened, with what the thread must run on read again: it may have changed since. */
   private asOfNow(o: Opened): Opened {
     const row = { ...this.followSettings(this.row(o.row.id)), worktreePath: o.row.worktreePath }
@@ -1666,21 +1728,21 @@ class Host implements AgentHost {
     t.idle.unref?.()
   }
 
-  /** End the thread's early process, if it has one: nothing was sent, so nothing is said and no lifecycle runs. */
+  /** End the thread's early process, if it has one, and the folder brought back for it: nothing was sent, so nothing is said and no lifecycle runs. */
   private async dropEarly(threadId: string, graceMs?: number): Promise<void> {
     const t = this.early.get(threadId)
-    if (!t?.early) return
+    // Being dropped already: over once its process and folder are gone.
+    if (!t?.early) return this.dropping.has(threadId) ? this.stopping.get(threadId) : undefined
     const { opened } = t.early
     this.detach(t)
     this.dropping.add(threadId)
     try {
-      if (t.proc) await this.endProcess(t, graceMs)
-      else {
-        // Not spawned yet: `open` ends the process as it comes, and a new start waits for that.
-        const gone = Promise.all([this.stopping.get(threadId), opened.catch(() => undefined)]).then(() => {})
-        this.holdStarts(threadId, gone)
-        await gone
-      }
+      const before = this.stopping.get(threadId)
+      // Not spawned yet: `open` ends the process as it comes. A new start waits for either, and for the folder.
+      const ended = t.proc ? this.endProcess(t, graceMs) : opened.then(() => {}, () => {})
+      const gone = Promise.all([before, ended]).then(() => this.preparedFolders.release(threadId))
+      this.holdStarts(threadId, gone)
+      await gone
     } finally {
       this.dropping.delete(threadId)
     }
@@ -1710,7 +1772,7 @@ class Host implements AgentHost {
     const launchModel = this.pendingConfig.get(t.id)?.model ?? intended.model
     const launchOn = launchModel && !this.namesSameModel(followed, launchModel, followed.model) ? { ...followed, model: launchModel } : followed
     if (t.early) t.early.model = launchModel
-    const spec = await this.launch(this.ctx, launchOn)
+    const spec = await this.launch(this.ctx, launchOn, t.early !== undefined)
     // The launch may have moved a thread with no conversation yet to its kind's
     // current worktree (`adoptWorktree`): open the process and session there.
     const moved = getSessionRow(this.ctx, t.id)?.worktreePath
@@ -1852,6 +1914,9 @@ class Host implements AgentHost {
     appendThreadEvent(t.id, { type: 'process', state: 'running' })
     if (model && (!pick || refused)) appendThreadEvent(t.id, model)
     this.hook(() => this.lifecycle.started?.(live ?? row, t.startedBy))
+    // In the same breath as it went running: a note from the agent handled in
+    // between would open a turn of the agent's own, and the prompt would wait behind it.
+    this.pump(t)
   }
 
   /**
@@ -1915,7 +1980,7 @@ class Host implements AgentHost {
       return this.startAgain(t)
     }
     this.detach(t)
-    if (starting) this.keepUndelivered(t)
+    this.keepUnheard(t)
     // The adapter is gone, but what it started may not be.
     void this.endProcess(t)
     this.keepStderr(t.id, stderr)
@@ -2056,9 +2121,9 @@ class Host implements AgentHost {
   }
 
   /**
-   * A start that failed sent nothing: what was queued for the agent rides ahead
-   * of the next message, in order (features-start-faster decision 3), with
-   * whatever each was already carrying.
+   * A process that is gone was never sent what was queued for it (a start that
+   * failed was sent nothing): it rides ahead of the next message, in order
+   * (features-start-faster decision 3), with whatever each was already carrying.
    */
   private keepUndelivered(t: Thread): void {
     for (const item of t.queue.splice(0)) {
@@ -2068,6 +2133,14 @@ class Host implements AgentHost {
       if (item.ahead !== undefined) this.keepHeld(t.id, item.ahead)
       this.keepHeld(t.id, item.text)
     }
+  }
+
+  /** {@link keepUndelivered}, with what was steered into the turn and never read; says whether there was any. */
+  private keepUnheard(t: Thread): boolean {
+    t.queue.unshift(...(t.turn?.steered?.splice(0) ?? []))
+    const any = t.queue.length > 0
+    this.keepUndelivered(t)
+    return any
   }
 
   /** The prompt is going to the agent: what it carries is said, so it leaves the disk. */
@@ -2252,13 +2325,7 @@ class Host implements AgentHost {
     t.queue = []
     await this.stop(t.id, 'idle')
     // A message sent while it stopped already started the new process: the queue goes ahead of it.
-    const started = this.threads.get(t.id)
-    if (started) {
-      started.queue.unshift(...queue)
-      return this.pump(started)
-    }
-    const fresh = this.start(this.row(t.id), next.source)
-    fresh.queue.push(...queue)
+    this.sendOn(t.id, queue)
   }
 
   private async runTurn(t: Thread, item: Queued): Promise<void> {
@@ -2291,9 +2358,11 @@ class Host implements AgentHost {
     if (t.turn !== turn || isStopped(t)) return releaseSlot(turn)
     if (turn.unheardCancel) return this.endUnheardTurn(t, turn, item)
     // Watched from when the agent hears the prompt: the snapshot is no silence of its.
-    const bounds = item.compaction || !slotRow ? undefined : this.stallBounds(slotRow)
-    if (bounds) {
-      turn.watch = { bounds, open: new Map(), source: item.source }
+    const bounds = slotRow ? this.stallBounds(slotRow) : undefined
+    // A worker's compaction is not its lead's to retry; a chat's is watched like any turn, its bounds being far past one.
+    if (bounds && (!item.compaction || bounds.sinceOutput)) {
+      turn.watch = { bounds, open: t.stillOpen ?? new Map(), source: item.source }
+      t.stillOpen = undefined
       this.armStall(t, turn)
     }
     turn.prompted = true
@@ -2394,17 +2463,21 @@ class Host implements AgentHost {
   /**
    * Arm the watch's one timer (decision 9): with no tool call open, for the
    * silence bound from now; with one open, for the command ceiling from when
-   * the oldest opened, however much it says meanwhile.
+   * the oldest opened, however much it says meanwhile, or from now for bounds
+   * that count from the last output.
    */
   private armStall(t: Thread, turn: Turn): void {
     const watch = turn.watch
     // A stalled turn's timer is its kill: output while it winds down does not put it off.
     if (!watch || watch.stalled) return
     if (watch.timer) clearTimeout(watch.timer)
-    const oldest = Math.min(...watch.open.values())
-    const [ms, why] = watch.open.size
-      ? [oldest + watch.bounds.commandMs - Date.now(), `one command ran past ${spanText(watch.bounds.commandMs)}`]
-      : [watch.bounds.silenceMs, `no progress for ${spanText(watch.bounds.silenceMs)}`]
+    const { silenceMs, commandMs, sinceOutput } = watch.bounds
+    const [ms, why] =
+      sinceOutput && (watch.open.size > 0 || t.agents.length > 0 || t.tasks.length > 0)
+        ? [commandMs, `no progress for ${spanText(commandMs)}`]
+        : watch.open.size > 0
+          ? [Math.min(...watch.open.values()) + commandMs - Date.now(), `one command ran past ${spanText(commandMs)}`]
+          : [silenceMs, `no progress for ${spanText(silenceMs)}`]
     watch.timer = setTimeout(() => void this.stall(t, turn, why), Math.max(0, ms))
     watch.timer.unref?.()
   }
@@ -2414,6 +2487,8 @@ class Host implements AgentHost {
     const watch = turn.watch
     if (!watch || t.turn !== turn || isStopped(t)) return
     if (t.ask) return this.armStall(t, turn)
+    // One the agent started by itself asked for nothing: it is over, with nothing to cancel.
+    if (turn.self) return this.endSelfTurn(t, turn, 'end_turn')
     watch.stalled = `stalled: ${why}`
     appendThreadEvent(t.id, { type: 'notice', text: `Runcastle stopped this turn as stalled: ${why}.` })
     watch.timer = setTimeout(
@@ -2428,25 +2503,43 @@ class Host implements AgentHost {
    * A stalled turn whose agent ignored the cancel past the grace: kill its
    * process. The turn ends as the stall error, so the lifecycle's retry step
    * (a worker's, decision 8) prompts again, which resumes the conversation in
-   * a fresh process.
+   * a fresh process. What was sent to it meanwhile, and what still waited, goes
+   * to that process too, or to one started for it.
    */
   private async killStalled(t: Thread, turn: Turn): Promise<void> {
     const watch = turn.watch
     if (!watch?.stalled || t.turn !== turn || isStopped(t)) return
     const error = `${watch.stalled}, and its agent ignored the cancel`
     appendThreadEvent(t.id, { type: 'notice', text: 'The agent did not stop the stalled turn, so runcastle stopped its process.' })
+    const undelivered = [...(turn.steered?.splice(0) ?? []), ...t.queue.splice(0)]
+    // Still claimed by what goes on to the next process.
+    const claimed = this.claimedHeld.get(t.id)
     this.detach(t)
+    if (claimed && undelivered.length) this.claimedHeld.set(t.id, claimed)
     await this.endProcess(t)
     if (turn.quiet) clearTimeout(turn.quiet)
     const files = await this.turnFiles(t, turn)
     appendThreadEvent(t.id, { type: 'turn_ended', reason: 'error', error, ...(files.length ? { files } : {}) })
     // A prompt already started the conversation again: its retry is done, and the rest is the new process's.
-    if (this.superseded(t)) return
-    appendThreadEvent(t.id, { type: 'process', state: 'stopped' })
-    const row = markSessionEnded(this.ctx, t.id)
-    if (!row) return
-    this.hook(() => this.lifecycle.turnEnded?.(row, watch.source, { reason: 'error', error }))
-    this.hook(() => this.lifecycle.stopped?.(row, 'stalled', t.startedBy))
+    if (!this.superseded(t)) {
+      appendThreadEvent(t.id, { type: 'process', state: 'stopped' })
+      const row = markSessionEnded(this.ctx, t.id)
+      // A compaction is no turn of the feature's (decision 14).
+      if (row && !turn.compaction) this.hook(() => this.lifecycle.turnEnded?.(row, watch.source, { reason: 'error', error, ...(undelivered.length ? { queued: true } : {}) }))
+      if (row) this.hook(() => this.lifecycle.stopped?.(row, 'stalled', t.startedBy))
+    }
+    this.sendOn(t.id, undelivered)
+  }
+
+  /** Send what one process of the thread was never sent to the one that runs now, ahead of what waits there; none runs: start one. */
+  private sendOn(threadId: string, undelivered: Queued[]): void {
+    if (undelivered.length === 0) return
+    const running = this.threads.get(threadId)
+    if (running) {
+      running.queue.unshift(...undelivered)
+      return this.pump(running)
+    }
+    this.start(this.row(threadId), undelivered[0].source).queue.push(...undelivered)
   }
 
   /**
@@ -2468,7 +2561,8 @@ class Host implements AgentHost {
    * (Claude Code answering a background command that finished). It is wrapped
    * in a turn like any other, ended by Claude's session going idle
    * ({@link onSdkMessage}) or, on a runtime that has no such signal, by going
-   * quiet for {@link SELF_TURN_QUIET_MS}.
+   * quiet for {@link SELF_TURN_QUIET_MS}. The signal may never come, so the
+   * first kind is watched too ({@link SELF_TURN_STALL}).
    */
   private selfTurn(t: Thread): Turn {
     if (t.idle) clearTimeout(t.idle)
@@ -2476,6 +2570,10 @@ class Host implements AgentHost {
     t.turn = turn
     markAgentWorking(this.ctx, t.id)
     appendThreadEvent(t.id, { type: 'turn_started', source: 'agent' })
+    if (this.saysWhenIdle(t)) {
+      turn.watch = { bounds: this.selfTurnStall, open: new Map(), source: 'runcastle' }
+      this.armStall(t, turn)
+    }
     return turn
   }
 
@@ -2512,14 +2610,17 @@ class Host implements AgentHost {
     this.pump(t)
   }
 
-  private async endSelfTurn(t: Thread, turn: Turn, reason: 'end_turn' | 'cancelled'): Promise<void> {
+  /** `gaveWay`: the human's message takes its place while the agent works on, so what it runs is the next turn's to watch. */
+  private async endSelfTurn(t: Thread, turn: Turn, reason: 'end_turn' | 'cancelled', gaveWay = false): Promise<void> {
     if (t.turn !== turn) return
     if (turn.quiet) clearTimeout(turn.quiet)
+    endWatch(turn)
     const files = await this.turnFiles(t, turn)
     // Ended meanwhile: by the stop that closed it, or by another end signal.
     if (isStopped(t) || t.turn !== turn) return
     t.turn = null
-    this.logAwaits(t.id, { type: 'turn_ended', reason, ...(files.length ? { files } : {}) })
+    t.stillOpen = gaveWay ? turn.watch?.open : undefined
+    this.logAwaits(t.id, { type: 'turn_ended', reason, ...(files.length ? { files } : {}), ...(gaveWay ? { gaveWay: true as const } : {}) })
     markAwaitingInput(this.ctx, t.id)
     t.turnEndedAt = Date.now()
     this.watchWindow(t)
@@ -2536,9 +2637,16 @@ class Host implements AgentHost {
     this.pump(t)
   }
 
-  /** Steer a human prompt (or a runcastle one sent with `steer`) into the running turn; when the turn has just ended, it is the next prompt. */
+  /**
+   * Steer a human prompt (or a runcastle one sent with `steer`) into the running
+   * turn; when the turn has just ended, it is the next prompt. An agent takes
+   * none into a turn it started by itself (claude-agent-acp): that turn ends
+   * here, so the message goes now and not when the agent next goes idle.
+   */
   private async steer(t: Thread, item: Queued): Promise<void> {
     this.takeHeld(t.id, item)
+    const turn = t.turn
+    if (turn) (turn.steered ??= []).push(item)
     try {
       const res = await t.conn!.agent.request<{ outcome?: string }>(STEER_METHOD, {
         sessionId: t.sessionId,
@@ -2549,7 +2657,14 @@ class Host implements AgentHost {
     } catch {
       if (t.state === 'stopped') return
     }
+    if (turn?.steered) turn.steered = turn.steered.filter((x) => x !== item)
     this.enqueue(t, item)
+    this.yieldSelfTurn(t)
+  }
+
+  /** A human's message waits: a turn the agent started by itself gives way to it, unless the agent asks them something. */
+  private yieldSelfTurn(t: Thread): void {
+    if (t.turn?.self && !t.ask) void this.endSelfTurn(t, t.turn, 'end_turn', true)
   }
 
   /**
@@ -2590,8 +2705,10 @@ class Host implements AgentHost {
       return void t.early.held.push(() => this.onUpdate(t, sessionId, update))
     }
     if (TURN_OUTPUT.has(update.sessionUpdate) && t.state === 'running' && !t.loading) {
-      const turn = t.turn ?? this.selfTurn(t)
-      this.stillTalking(t, turn)
+      const turn = t.turn ?? (opensTurn(update) ? this.selfTurn(t) : null)
+      if (turn) this.stillTalking(t, turn)
+      // It speaks or acts after what was steered in: it works on, so the message is with it.
+      if (turn && update.sessionUpdate !== 'tool_call_update' && update.sessionUpdate !== 'subagent_update') turn.steered = undefined
     }
     if (t.turn?.watch && TURN_OUTPUT.has(update.sessionUpdate) && !t.loading) this.noteProgress(t, t.turn, sessionId, update)
     // A subagent's file changes are the turn's too.
@@ -2668,6 +2785,8 @@ class Host implements AgentHost {
     if (!tasks && sameWork(agents, t.agents)) return
     t.tasks = tasks ?? t.tasks
     t.agents = agents
+    // What it runs in the background moved, and with it which bound its turn is held to.
+    if (t.turn) this.armStall(t, t.turn)
     this.logWork(t)
   }
 
@@ -2774,12 +2893,13 @@ type GlobalWithHost = typeof globalThis & { [HOST_KEY]?: AgentHost }
 /** The process-wide host, pinned on `globalThis` so a `bun --hot` reload keeps its processes. */
 export function processAgentHost(ctx: AppCtx): AgentHost {
   const g = globalThis as GlobalWithHost
+  const workerBounds = workerStallBounds()
   if (!g[HOST_KEY]) g[HOST_KEY] = createAgentHost({
       ctx,
       lifecycle: threadLifecycle(ctx),
       transport: spawnAdapter,
       turnSlot: workerTurnSlot(ctx),
-      stallBounds: workerStallBounds(),
+      stallBounds: (row) => workerBounds(row) ?? CHAT_STALL,
     })
   return g[HOST_KEY]
 }

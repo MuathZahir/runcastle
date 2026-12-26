@@ -26,6 +26,8 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   'project.newWorkBranch',
   // Staleness of every prep finding: detectMainBranch plus a rev-list per sha.
   'project.prep',
+  // Lists the scenario files with git: the project's feature list shared its batch, and waited for it.
+  'feature.driveScenarios',
   'feature.mergeDelta',
   'feature.commitCount',
   // A runtime's usage limits start a process of their own.
@@ -45,14 +47,26 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   'design.start',
 ])
 
-/** The client's links: one batch for the fast reads, a lone request per slow one. */
+/**
+ * What the rail and the All projects page ask of every project at once. They
+ * share a batch of their own: on a project just opened its features list went
+ * out beside them, and so came back only once every other project's chats were
+ * read (chats-never-get-stuck).
+ */
+export const EVERY_PROJECT_PATHS: ReadonlySet<string> = new Set(['feature.overview'])
+
+/** The client's links: one batch for the fast reads, one for every project's marks, a lone request per slow one. */
 export function trpcLinks(url: string, fetchImpl?: typeof fetch): TRPCLink<AppRouter>[] {
   const opts = { url, ...(fetchImpl ? { fetch: fetchImpl } : {}) }
   return [
     splitLink({
       condition: (op) => UNBATCHED_PATHS.has(op.path),
       true: httpLink(opts),
-      false: httpBatchLink(opts),
+      false: splitLink({
+        condition: (op) => EVERY_PROJECT_PATHS.has(op.path),
+        true: httpBatchLink(opts),
+        false: httpBatchLink(opts),
+      }),
     }),
   ]
 }

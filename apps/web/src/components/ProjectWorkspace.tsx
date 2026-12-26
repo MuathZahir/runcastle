@@ -140,17 +140,8 @@ export function ProjectWorkspace({
   // Same query key the nav already polls, so this costs no extra fetch.
   const projectsQ = trpc.project.list.useQuery()
   const project = projectsQ.data?.find((p) => p.id === projectId)
-  const branchesQ = trpc.project.branches.useQuery({ projectId, includeFeatureBranches: true })
   const projectDrive = useProjectDrive(projectId)
   const drive = projectDrive.drive
-  // What a project drive can land on (drive-scenarios decision 7): every
-  // scenario at the checked-out HEAD. A project with no dev command drives a
-  // bare checkout with no URL to land on, so it offers none.
-  const scenariosQ = trpc.feature.driveScenarios.useQuery({ projectId })
-  const startScenarios = scenarioMenu(scenariosQ.data?.scenarios ?? [], {
-    withOwnSection: false,
-    runnerConfigured: (scenariosQ.data?.runnerConfigured ?? false) && !!project?.devCommand?.trim(),
-  })
   // Every chat of the project, finished ones included (chat-as-web-components
   // decision 7) — the sidebar and the Conversations page both read it, so both show
   // the same names and states (decision 14). Invalidated by every `thread`
@@ -167,6 +158,19 @@ export function ProjectWorkspace({
   const workers = useProjectWorkers(projectId)
   // Same key the sidebar polls: a chat holding features counts as active.
   const featuresQ = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
+  // Both of these run git, the slowest reads of a project switch, and the first
+  // screen is drawn without them: they are asked for once the lists have
+  // answered (chats-never-get-stuck decision 6).
+  const listsAnswered = !listQ.isPending && !featuresQ.isPending
+  const branchesQ = trpc.project.branches.useQuery({ projectId, includeFeatureBranches: true }, { enabled: listsAnswered })
+  // What a project drive can land on (drive-scenarios decision 7): every
+  // scenario at the checked-out HEAD. A project with no dev command drives a
+  // bare checkout with no URL to land on, so it offers none.
+  const scenariosQ = trpc.feature.driveScenarios.useQuery({ projectId }, { enabled: listsAnswered })
+  const startScenarios = scenarioMenu(scenariosQ.data?.scenarios ?? [], {
+    withOwnSection: false,
+    runnerConfigured: (scenariosQ.data?.runnerConfigured ?? false) && !!project?.devCommand?.trim(),
+  })
   // What merged without the human since they last marked it caught up (a-catch-up-after-time-away).
   const catchUpQ = trpc.project.catchUp.useQuery({ projectId }, { refetchInterval: useLivePoll() })
   const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })

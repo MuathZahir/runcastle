@@ -48,6 +48,12 @@ const threadExport = vi.fn((_input: unknown) => ({ markdown: '# Audit the journa
 let threads: ThreadEntry[] = []
 /** Whether `thread.list` has answered yet. */
 let threadsAnswered = true
+/** The git reads the page asked for, in order: the branch names and the scenarios. */
+let gitReads: string[] = []
+/** A read that runs git, noted when the page asks for it. */
+const gitRead = (name: string, opts?: { enabled?: boolean }): void => {
+  if (opts?.enabled !== false) gitReads.push(name)
+}
 /** The project's own workers: a project drive's Scenarios worker. */
 let projectWorkers: WorkerListRow[] = []
 /** What `feature.list` answers for the project. */
@@ -164,7 +170,12 @@ vi.mock('../src/trpc', () => {
         },
         list: { useQuery: () => ({ data: [project] }) },
         prep: { useQuery: () => ({ data: undefined }) },
-        branches: { useQuery: () => ({ data: { current: 'main', detected: 'main', branches: [] } }) },
+        branches: {
+          useQuery: (_input: unknown, opts?: { enabled?: boolean }) => {
+            gitRead('branches', opts)
+            return { data: { current: 'main', detected: 'main', branches: [] } }
+          },
+        },
         conversationTranscript: {
           useQuery: () => ({
             isPending: false,
@@ -197,7 +208,12 @@ vi.mock('../src/trpc', () => {
       feature: {
         list: { useQuery: () => ({ data: featureRows }) },
         driveInfo: { useQuery: () => ({ data: slot }) },
-        driveScenarios: { useQuery: () => ({ data: scenarios }) },
+        driveScenarios: {
+          useQuery: (_input: unknown, opts?: { enabled?: boolean }) => {
+            gitRead('scenarios', opts)
+            return { data: scenarios }
+          },
+        },
         runScenario: {
           useMutation: () => ({ isPending: false, mutate: (input: unknown) => runScenario(input) }),
         },
@@ -284,6 +300,7 @@ beforeEach(() => {
   slot = null
   launching = false
   threadsAnswered = true
+  gitReads = []
   testDriveResult = { ok: true }
   scenarios = { runnerConfigured: false, scenarios: [] }
   project = {
@@ -627,6 +644,16 @@ describe('opening the Orchestrator', () => {
     threadsAnswered = true
     rerender()
     expect(chatInFront()?.dataset.thread).toBe('sess_a')
+  })
+
+  it('asks for the branch names and the scenarios only once the lists have answered (chats-never-get-stuck decision 6)', () => {
+    threads = [entry('sess_a', 'Plan the audit')]
+    threadsAnswered = false
+    const { rerender } = mount()
+    expect(gitReads).toEqual([])
+    threadsAnswered = true
+    rerender()
+    expect(new Set(gitReads)).toEqual(new Set(['branches', 'scenarios']))
   })
 
   it('opens on Start the project on a project with none, writing nothing', () => {

@@ -86,6 +86,8 @@ export interface AgentHost {
    * mostly over by the time they send (the-agent-is-ready-when-you-send). It is
    * sent nothing and shows nowhere: `isRunning` stays false until a prompt takes
    * it over. With none it stops after the idle time, counted from the last call.
+   * A chat whose work is finished stays finished meanwhile: its folder is brought
+   * back on no branch, and goes with the agent (finished-chats-start-early-too).
    * False when nothing was started: a thread with no conversation yet, a
    * pending fork, the usage limit, or an early start that failed before.
    */

@@ -4,10 +4,11 @@ import type { Feature, FeatureStatus, Project } from '@runcastle/core'
 import { worktreeDir, featureWorktreeDir, featureFolderName, worktreesRoot } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { features } from '../db/schema'
-import { activeSessionsForFeature } from '../launcher/sessions'
+import { activeSessionsForFeature, projectSessions } from '../launcher/sessions'
 import { dropEarlyAgents } from '../pty/end-session'
 import { emit } from './events'
 import * as git from './git'
+import { removeLeftFolder } from './prepared-folders'
 import { allProjects, hasActiveRun } from './repo'
 
 /**
@@ -121,7 +122,9 @@ export interface WorktreeSweep {
  * - A feature's folder (its stored `folder`, else its slug) goes when its feature is shipped (in any state — the branch
  *   is merged, so ship would have force-removed it too), or when its feature is
  *   archived or no feature row matches and it is clean or not a git checkout.
- * - `_`-prefixed slugs (the orchestrator's `__project`) and features that
+ * - A completed epic's folder goes when it is one prepared as the human typed and
+ *   never released ({@link leftByCompletedEpic}).
+ * - Other `_`-prefixed slugs (the orchestrator's `__project`) and features that
  *   are still active or parked are never touched. A leading `_` on a PROJECT id
  *   means nothing — `newId` can mint one.
  *
@@ -153,7 +156,13 @@ export async function sweepFeatureWorktrees(ctx: AppCtx): Promise<WorktreeSweep>
       continue
     }
     for (const name of subdirs(join(root, projectId))) {
-      if (name.startsWith('_')) continue
+      if (name.startsWith('_')) {
+        const epicFolder = worktreeDir(projectId, name)
+        if (!leftByCompletedEpic(ctx, projectId, epicFolder)) continue
+        const gone = await removeLeftFolder(project.repoPath, epicFolder)
+        if (gone !== null) sweep[gone ? 'removed' : 'failed']++
+        continue
+      }
       const status = statusByFolder.get(`${projectId}/${name}`)
       if (status === 'active' || status === 'draft') continue
 
@@ -169,6 +178,18 @@ export async function sweepFeatureWorktrees(ctx: AppCtx): Promise<WorktreeSweep>
     }
   }
   return sweep
+}
+
+/**
+ * Whether `path` is a completed epic's folder that no other epic works in. Complete removes it, so one that stands was brought back as the
+ * human typed, by a server that ended before it could go
+ * (finished-chats-start-early-too decision 3).
+ */
+function leftByCompletedEpic(ctx: AppCtx, projectId: string, path: string): boolean {
+  const here = projectSessions(ctx, projectId, 'project').filter(
+    (s) => s.worktreePath === path || (s.epicBranch && git.epicFolder(projectId, s.epicBranch) === path),
+  )
+  return here.length > 0 && here.every((s) => s.closedAt !== undefined)
 }
 
 /**

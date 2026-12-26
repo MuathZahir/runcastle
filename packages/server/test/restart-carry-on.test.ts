@@ -285,7 +285,7 @@ describe('after a normal stop and start', { timeout: 20_000 }, () => {
     expect(said(id)).toHaveLength(1)
 
     // Its woken turn ends; a second restart finds nothing cut off.
-    await vi.waitFor(() => expect(foldThread(readThreadEvents(id)).state).toBe('idle'))
+    await vi.waitFor(() => expect(readThreadEvents(id).filter((e) => e.type === 'turn_ended')).toHaveLength(2))
     await restart()
     expect(said(id)).toHaveLength(1)
   })

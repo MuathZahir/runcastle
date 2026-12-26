@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { SessionRow } from '@runcastle/core'
 import { AUTOSTART_FAILED, AUTOSTART_SKIPPED, EventRow, FEATURE_NEEDS_YOU, FEATURE_STARTING, START_FAILED, UPNEXT_CHANGED } from '@runcastle/core'
-import { and, asc, desc, eq, gt, inArray, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, gt, inArray, sql, type SQL } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
 import { events, features } from '../db/schema'
 import { NotFoundError } from '../errors'
@@ -239,21 +239,26 @@ export function latestTsByFeature(ctx: AppCtx, projectId: string): Map<string, n
 }
 
 /**
- * Why each up-next draft in a project did not start by itself, keyed by feature
- * id: the message of its newest autostart skipped/failed event that came after
- * its newest up-next change. One query for the whole project (the list is
- * polled); features without a problem are absent.
+ * These features' events of the given types, by a seek on the `(feature_id, id)`
+ * index: the unary `+` keeps SQLite off the type and project indexes, which read
+ * a busy project's whole timeline for a handful of drafts.
  */
-export function upNextProblems(ctx: AppCtx, projectId: string): Map<string, string> {
+function ofFeatures(featureIds: readonly string[], types: readonly string[]): SQL | undefined {
+  return and(inArray(events.featureId, [...featureIds]), inArray(sql`+${events.type}`, [...types]))
+}
+
+/**
+ * Why each of these up-next drafts did not start by itself, keyed by feature
+ * id: the message of its newest autostart skipped/failed event that came after
+ * its newest up-next change. One query for them all (the list is polled);
+ * features without a problem are absent.
+ */
+export function upNextProblems(ctx: AppCtx, featureIds: readonly string[]): Map<string, string> {
+  if (featureIds.length === 0) return new Map()
   const rows = ctx.db
     .select({ featureId: events.featureId, type: events.type, message: events.message })
     .from(events)
-    .where(
-      and(
-        eq(events.projectId, projectId),
-        inArray(events.type, [UPNEXT_CHANGED, AUTOSTART_SKIPPED, AUTOSTART_FAILED]),
-      ),
-    )
+    .where(ofFeatures(featureIds, [UPNEXT_CHANGED, AUTOSTART_SKIPPED, AUTOSTART_FAILED]))
     .orderBy(asc(events.id))
     .all()
 
@@ -274,18 +279,14 @@ export const START_CUT_OFF = 'runcastle stopped before it was ready'
  * id (features-start-faster decision 2): the reason of its newest failed start,
  * or that the start was cut off, unless it has started, or its agent launched,
  * since. A start still running reads as cut off here; the caller knows better
- * (`busyOf`). One query for the whole project, or for just one feature.
+ * (`busyOf`). One query for all of `featureIds`.
  */
-export function startFailures(ctx: AppCtx, scope: { projectId: string } | { featureId: string }): Map<string, string> {
+export function startFailures(ctx: AppCtx, featureIds: readonly string[]): Map<string, string> {
+  if (featureIds.length === 0) return new Map()
   const rows = ctx.db
     .select({ featureId: events.featureId, type: events.type, data: events.data })
     .from(events)
-    .where(
-      and(
-        'featureId' in scope ? eq(events.featureId, scope.featureId) : eq(events.projectId, scope.projectId),
-        inArray(events.type, [FEATURE_STARTING, START_FAILED, 'feature.started', 'session.launching']),
-      ),
-    )
+    .where(ofFeatures(featureIds, [FEATURE_STARTING, START_FAILED, 'feature.started', 'session.launching']))
     .orderBy(asc(events.id))
     .all()
 
