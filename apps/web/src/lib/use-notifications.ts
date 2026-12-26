@@ -103,8 +103,8 @@ function useNotificationsDriver(): NotificationsControl {
 
     const away = document.hidden || !document.hasFocus()
     if (initialized.current && Notification.permission === 'granted' && away) {
-      for (const { event, feature } of batch) {
-        const notification = eventToNotification(event, feature?.title)
+      for (const { event, feature, chatName } of batch) {
+        const notification = eventToNotification(event, feature?.title, chatName)
         const path = needPath(event, feature)
         if (notification && path) fire(notification, () => goToPath(path))
       }

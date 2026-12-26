@@ -2,6 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { epicIsOpen, FEATURE_NEEDS_YOU, type Project, type SessionRow } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
+import { eq } from 'drizzle-orm'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { features } from '../src/db/schema'
@@ -319,6 +320,22 @@ describe('the close offer (decision 8)', () => {
       offerCloseEpic(ctx, e.id)
       seedFeature(ctx, project.id, { slug: 'more', chatId: e.id, status: 'active' })
       expect(offers()).toEqual([])
+    })
+
+    it('hands the desktop ping the epic’s name', async () => {
+      const e = epic('Payments')
+      offerCloseEpic(ctx, e.id)
+      const pings = await caller().events.needsYou({ afterId: 0 })
+      expect(pings.map((p) => [p.feature, p.chatName])).toEqual([[null, 'Payments']])
+    })
+
+    it('comes back once the epic’s new feature is done', () => {
+      const e = epic('Payments')
+      offerCloseEpic(ctx, e.id)
+      const more = seedFeature(ctx, project.id, { slug: 'more', chatId: e.id, status: 'active' })
+      expect(offers()).toEqual([])
+      ctx.db.update(features).set({ status: 'shipped' }).where(eq(features.id, more.id)).run()
+      expect(offers()).toHaveLength(1)
     })
 
     it('pings once per offer, and again only after it was opened or set aside', async () => {
