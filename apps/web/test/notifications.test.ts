@@ -40,9 +40,10 @@ describe('eventToNotification (needs-you-is-the-agent-s-call decision 14)', () =
     expect(eventToNotification(ev({ data: lead }))).toEqual({ title: 'Needs you · Plan ready for your yes', body: 'your feature' })
   })
 
-  it('names an epic’s chat for a need with no feature', () => {
-    const n = eventToNotification(ev({ featureId: undefined, data: { ...lead, featureId: null } }))
-    expect(n).toEqual({ title: 'Needs you · Plan ready for your yes', body: 'An epic’s chat' })
+  it('names the epic for a need with no feature', () => {
+    const own = ev({ featureId: undefined, data: { ...lead, featureId: null } })
+    expect(eventToNotification(own, undefined, 'Search')).toEqual({ title: 'Needs you · Plan ready for your yes', body: 'Search' })
+    expect(eventToNotification(own)?.body).toBe('An epic’s chat')
   })
 
   it('stays quiet for a malformed one', () => {
@@ -95,6 +96,10 @@ describe('tabTitle', () => {
   it('counts each project’s epic chats waiting unseen (decision 11)', () => {
     expect(tabTitle([[feature(plan)], []], [1, 2])).toBe('(4) runcastle')
     expect(tabTitle([[], []], [0, 0])).toBe('runcastle')
+  })
+
+  it('counts each project’s epics ready to complete (a-finished-epic-shows-on-the-project-rail)', () => {
+    expect(tabTitle([[feature(plan)], []], [1, 0], [0, 2])).toBe('(4) runcastle')
   })
 
   it('reads plain at zero', () => {

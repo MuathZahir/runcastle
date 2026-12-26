@@ -59,7 +59,7 @@ const onOpenFeature = vi.fn()
 function card(features: FeatureListItem[] = [waits('Voice notes'), runs('Faster start'), titled('Idle', {})]) {
   return render(
     <ToastProvider>
-      <ProjectCard entry={entryOf(features)} onOpen={onOpen} onOpenFeature={onOpenFeature} />
+      <ProjectCard entry={entryOf(features)} onOpen={onOpen} onOpenFeature={onOpenFeature} onOpenEpic={vi.fn()} />
     </ToastProvider>,
   )
 }

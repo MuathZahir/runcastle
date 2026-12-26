@@ -137,22 +137,28 @@ function unseenByYou(f: FeatureListItem): boolean {
 
 /**
  * Whether anything in a project waits on the human unseen — a feature, or one
- * of its epic chats (`chatsNeedYou`, the server's count): the project rail's
- * amber dot.
+ * of its epic chats (`chatsNeedYou`, the server's count), or an epic ready to
+ * complete (`offers`, {@link unseenOffers}): the project rail's dot.
  */
-export function projectNeedsYou(features: readonly FeatureListItem[], chatsNeedYou = 0): boolean {
-  return chatsNeedYou > 0 || features.some(unseenByYou)
+export function projectNeedsYou(features: readonly FeatureListItem[], chatsNeedYou = 0, offers = 0): boolean {
+  return chatsNeedYou > 0 || offers > 0 || features.some(unseenByYou)
 }
 
 /**
  * Whether everything in a project that waits on the human unseen is a ready to
- * test (a-green-dot-when-work-is-done decision 5): the rail's dot is the green
- * done mark instead of amber. An epic chat's own wait is always a question.
+ * test (a-green-dot-when-work-is-done decision 5) or an epic ready to complete:
+ * the rail's dot is the green done mark instead of amber. An epic chat's own
+ * wait is always a question.
  */
-export function projectAllDone(features: readonly FeatureListItem[], chatsNeedYou = 0): boolean {
+export function projectAllDone(features: readonly FeatureListItem[], chatsNeedYou = 0, offers = 0): boolean {
   if (chatsNeedYou > 0) return false
   const waiting = features.filter(unseenByYou)
-  return waiting.length > 0 && waiting.every((f) => isReadyToTestWhy(f.need?.why ?? ''))
+  return (waiting.length > 0 || offers > 0) && waiting.every((f) => isReadyToTestWhy(f.need?.why ?? ''))
+}
+
+/** How many of a project's epics are ready to complete and not opened since (a-finished-epic-shows-on-the-project-rail). */
+export function unseenOffers(overview: ProjectOverview | undefined): number {
+  return overview?.epicOffers.filter((o) => o.unseen).length ?? 0
 }
 
 /** Coarse health lens for a portfolio card, most-urgent first. */
@@ -160,7 +166,7 @@ export type ProjectHealth = 'attention' | 'working' | 'steady' | 'empty'
 
 export interface ProjectStats {
   total: number
-  /** Features waiting on a human (needs-me). */
+  /** Features waiting on a human (needs-me), and epics ready to complete. */
   needsYou: number
   /** Features an agent works on (the server's `working`). */
   working: number
@@ -178,6 +184,7 @@ export function overviewOf(features: readonly FeatureListItem[]): ProjectOvervie
     shipped: features.filter((f) => f.status === 'shipped').length,
     active: features.filter((f) => f.status === 'active'),
     chatsNeedYou: 0,
+    epicOffers: [],
     chatsWorking: false,
   }
 }
@@ -195,13 +202,13 @@ export function projectWorking(overview: ProjectOverview | undefined): boolean {
  */
 export function projectStats(overview: ProjectOverview): ProjectStats {
   const working = overview.active.filter((f) => f.working).length
-  const needsYou = overview.active.filter(waitsOnYou).length
+  const needsYou = overview.active.filter(waitsOnYou).length + overview.epicOffers.length
   const { shipped, total } = overview
   const health: ProjectHealth =
-    total === 0
-      ? 'empty'
-      : needsYou > 0
-        ? 'attention'
+    needsYou > 0
+      ? 'attention'
+      : total === 0
+        ? 'empty'
         : working > 0
           ? 'working'
           : 'steady'
@@ -213,13 +220,13 @@ export const APP_TITLE = 'runcastle'
 
 /**
  * The browser tab's title (you-always-know-what-s-waiting decision 13): "(2)
- * runcastle" with the features under Needs you across every open project
- * counted, plain "runcastle" when none are — a pinned tab shows it unasked.
+ * runcastle" with the features under Needs you, the epic chats that ask and the
+ * epics ready to complete across every open project counted, plain "runcastle" when none are — a pinned tab shows it unasked.
  */
-export function tabTitle(featureLists: FeatureListItem[][], chatsNeedYou: readonly number[] = []): string {
+export function tabTitle(featureLists: FeatureListItem[][], chatsNeedYou: readonly number[] = [], offers: readonly number[] = []): string {
   const count =
     featureLists.reduce((n, features) => n + features.filter(unseenByYou).length, 0) +
-    chatsNeedYou.reduce((n, chats) => n + chats, 0)
+    [...chatsNeedYou, ...offers].reduce((n, chats) => n + chats, 0)
   return count > 0 ? `(${count}) ${APP_TITLE}` : APP_TITLE
 }
 

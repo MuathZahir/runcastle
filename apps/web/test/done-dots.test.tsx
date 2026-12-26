@@ -9,7 +9,7 @@ import { DoneDot } from '../src/ui'
 import type { FeatureListItem, Project } from '../src/lib/api'
 import type { ThreadEntry } from '../src/lib/chat-thread'
 import { epicsFrom, type Epic } from '../src/lib/feature-ui/epics'
-import { projectAllDone } from '../src/lib/projects'
+import { overviewOf, projectAllDone, unseenOffers } from '../src/lib/projects'
 import { railTiles } from '../src/lib/project-rail'
 import { listItem, need } from './fixtures'
 
@@ -128,6 +128,24 @@ describe('the rail and other places (decision 5)', () => {
       [true, false],
       [false, false],
     ])
+  })
+
+  it('lights for an epic ready to complete: green alone, amber beside a question, none in front (a-finished-epic-shows-on-the-project-rail)', () => {
+    const projects = ['p1', 'p2', 'p3', 'p4', 'p5'].map(project)
+    const tiles = railTiles(projects, [[], [ready('a', null)], [asks('b', null)], [], []], 'p5', [0, 0, 0, 1, 0], [], [1, 1, 1, 1, 1])
+    expect(tiles.map((t) => [t.needsYou, !!t.done])).toEqual([
+      [true, true],
+      [true, true],
+      [true, false],
+      [true, false],
+      [false, false],
+    ])
+  })
+
+  it('counts only the offers not opened since', () => {
+    const offer = (threadId: string, unseen: boolean) => ({ threadId, title: threadId, unseen })
+    expect(unseenOffers({ ...overviewOf([]), epicOffers: [offer('a', true), offer('b', false)] })).toBe(1)
+    expect(unseenOffers(undefined)).toBe(0)
   })
 
   it('gives the phone bar the done tone for ready to test', () => {

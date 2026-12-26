@@ -400,6 +400,9 @@ export function ProjectWorkspace({
     setFront(threadRequest)
     setPeek(threadRequest)
     setListing(false)
+    // The landing may have opened the home already: the chat asked for takes its place.
+    setDrafting(false)
+    setRouted(null)
     onConsumeThreadRequest?.()
   }, [threadRequest, onConsumeThreadRequest, setFront])
   // Capture's View: the inbox is the panel's Notes; the card scrolls itself in.

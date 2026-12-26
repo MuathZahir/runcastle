@@ -417,11 +417,13 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
       selectProject()
     }
   }
-  // An epic's chat asked for from the portfolio's queue: open it once landed.
+  // An epic's chat asked for from the portfolio (its queue, a card's line): open
+  // it once landed, in place of the home the landing asked for.
   useEffect(() => {
     if (!landed) return
     const asked = takePendingThread(projectId)
     if (asked) {
+      setHomeRequest(false)
       setThreadRequest(asked)
       selectProject()
     }

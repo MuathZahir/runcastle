@@ -47,7 +47,7 @@ vi.mock('../src/lib/live', () => ({
 vi.mock('../src/trpc', () => ({
   trpc: {
     useQueries: (build: (t: unknown) => unknown[]) =>
-      build({ feature: { overview: () => undefined } }).map(() => ({ data: { total: 0, shipped: 0, active: [] } })),
+      build({ feature: { overview: () => undefined } }).map(() => ({ data: { total: 0, shipped: 0, active: [], epicOffers: [] } })),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
       // The catch-up panel: nothing merged while away here.

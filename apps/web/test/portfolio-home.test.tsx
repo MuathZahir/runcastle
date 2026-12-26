@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PortfolioHome } from '../src/components/PortfolioHome'
+import { takePendingThread } from '../src/lib/pending-worker'
 import { ToastProvider } from '../src/lib/toast'
 import { listItem, need } from './fixtures'
 import { atWidth } from './phone-width'
@@ -17,7 +18,7 @@ import type { ProjectNavApi } from '../src/lib/use-project-nav'
  */
 
 /** Each project's features, in the order the projects are listed; its overview is built from them. */
-const stub = vi.hoisted(() => ({ features: [] as unknown[][] }))
+const stub = vi.hoisted(() => ({ features: [] as unknown[][], offers: [] as unknown[][] }))
 
 vi.mock('../src/lib/live', () => ({ useLivePoll: () => false as const, useLiveStatus: () => 'live' }))
 
@@ -26,7 +27,7 @@ vi.mock('../src/trpc', () => ({
     useQueries: (build: (t: unknown) => unknown[]) =>
       build({ feature: { overview: () => undefined } }).map((_, i) => {
         const features = (stub.features[i] ?? []) as { status: string }[]
-        return { data: { total: features.length, shipped: 0, active: features.filter((f) => f.status === 'active') } }
+        return { data: { total: features.length, shipped: 0, active: features.filter((f) => f.status === 'active'), epicOffers: stub.offers[i] ?? [] } }
       }),
     useUtils: () => ({ project: { list: { invalidate: async () => undefined } } }),
     project: {
@@ -89,6 +90,7 @@ describe('PortfolioHome', () => {
     vi.mocked(nav.enterProject).mockClear()
     vi.mocked(nav.showOpen).mockClear()
     stub.features = []
+    stub.offers = []
   })
   afterEach(cleanup)
 
@@ -162,6 +164,20 @@ describe('PortfolioHome', () => {
     expect(nav.enterProject).toHaveBeenLastCalledWith('p3', 'lesson-streaks')
   })
 
+  it('lists an epic ready to complete with the green check, and opens it (a-finished-epic-shows-on-the-project-rail)', () => {
+    stub.offers = [[], [{ threadId: 'pay', title: 'Payments', unseen: true }]]
+    page()
+
+    const line = within(busy()).getByTitle('Open Payments')
+    expect(line.textContent).toContain('Ready to complete')
+    expect(line.querySelector('.bg-success')).toBeTruthy()
+    expect(document.body.textContent).toContain('1needs you')
+
+    fireEvent.click(line)
+    expect(nav.enterProject).toHaveBeenLastCalledWith('p2')
+    expect(takePendingThread('p2')).toBe('pay')
+  })
+
   it('with nothing waiting or running, says so and lists every project as a quiet line', () => {
     page()
 
@@ -199,6 +215,7 @@ describe('PortfolioHome on a phone', () => {
 
   it('is the page alone, and a line opens its project', () => {
     stub.features = []
+    stub.offers = []
     atWidth(true)
     page()
     expect(screen.queryByRole('navigation', { name: 'Projects' })).toBeNull()

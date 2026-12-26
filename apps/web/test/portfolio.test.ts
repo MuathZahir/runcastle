@@ -65,6 +65,7 @@ describe('cardLines', () => {
   it('lists up to three waiting features, then how many more, and no running ones', () => {
     const lines = cardLines({
       waiting: ['1', '2', '3', '4', '5'].map((id) => ({ feature: waits(id), words: 'x' })),
+      offers: [],
       running: [runs('r')],
     })
     expect(lines.waiting.map((w) => w.feature.id)).toEqual(['1', '2', '3'])
@@ -73,9 +74,38 @@ describe('cardLines', () => {
   })
 
   it('lists up to three running features where nothing waits', () => {
-    const lines = cardLines({ waiting: [], running: ['1', '2', '3', '4'].map(runs) })
+    const lines = cardLines({ waiting: [], offers: [], running: ['1', '2', '3', '4'].map(runs) })
     expect(lines.running.map((f) => f.id)).toEqual(['1', '2', '3'])
     expect(lines.moreWaiting).toBe(0)
+  })
+})
+
+/** a-finished-epic-shows-on-the-project-rail: an epic ready to complete waits on Home like a feature. */
+describe('an epic ready to complete', () => {
+  const offer = (threadId: string, unseen = true) => ({ threadId, title: threadId, unseen })
+
+  it('makes a card, and counts, opened or not (decision 3)', () => {
+    const entries = entriesOf([project('a'), project('b')], [
+      { ...overviewOf([]), epicOffers: [offer('pay')] },
+      { ...overviewOf([runs('r')]), epicOffers: [offer('exp', false)] },
+    ])
+    expect(entries.map((e) => [e.kind, e.stats.needsYou, e.stats.health])).toEqual([
+      ['card', 1, 'attention'],
+      ['card', 1, 'attention'],
+    ])
+    expect(portfolioTotals(entries).waiting).toBe(2)
+  })
+
+  it('shares the card’s three lines with the features, after them, and hides what runs', () => {
+    const lines = cardLines({
+      waiting: ['1', '2'].map((id) => ({ feature: waits(id), words: 'x' })),
+      offers: [offer('pay'), offer('exp')],
+      running: [runs('r')],
+    })
+    expect(lines.waiting).toHaveLength(2)
+    expect(lines.offers.map((o) => o.threadId)).toEqual(['pay'])
+    expect(lines.moreWaiting).toBe(1)
+    expect(lines.running).toEqual([])
   })
 })
 

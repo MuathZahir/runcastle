@@ -70,14 +70,15 @@ export function notifyButton(input: {
  * The notification a polled event should fire, or `null` to ignore it: every
  * well-formed `feature.needs_you` pings (needs-you-is-the-agent-s-call decision
  * 14, the shared {@link needPings} rule), titled with the agent's line and
- * naming its feature, or an epic's chat when it has none.
+ * naming its feature, or the epic whose chat it is when it has none.
  */
 export function eventToNotification(
   event: EventRow,
   featureTitle?: string,
+  epicName?: string | null,
 ): DesktopNotification | null {
   if (event.type !== FEATURE_NEEDS_YOU || !needPings(event.data)) return null
-  const where = event.data.featureId === null ? 'An epic’s chat' : (featureTitle ?? 'your feature')
+  const where = event.data.featureId === null ? (epicName ?? 'An epic’s chat') : (featureTitle ?? 'your feature')
   return { title: `Needs you · ${event.data.why}`, body: where }
 }
 

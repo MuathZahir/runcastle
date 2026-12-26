@@ -323,6 +323,7 @@ function mount(
   props: {
     driveRequest?: number
     threadRequest?: string
+    homeRequest?: boolean
     conversations?: boolean
     onOpenConversations?: () => void
     onCloseConversations?: () => void
@@ -1147,6 +1148,13 @@ describe('the Features panel on an epic’s page', () => {
     width = 1_400
     mount()
     expect(front()).toBe('Features')
+  })
+
+  it('opens the chat asked for on arrival over the home the landing opened (a-finished-epic-shows-on-the-project-rail)', () => {
+    const { rerender } = mount(undefined, { homeRequest: true })
+    expect(chatInFront()?.dataset.thread).not.toBe('sess_2')
+    rerender({ homeRequest: false, threadRequest: 'sess_2' })
+    expect(chatInFront()?.dataset.thread).toBe('sess_2')
   })
 
   it('does not follow you over the next epic’s chat in a narrow window', () => {
