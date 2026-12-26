@@ -73,3 +73,15 @@ The project overview (`feature.overview`) gains the project's standing offers, e
 Left alone: the quiet alert, since an offer must not silence it when another feature has stopped; and the catch-up panel, which lists merges.
 
 Tested at the overview and offer services, and at the web's pure functions and the Home card. A scenario holds projects where only an epic waits. The lead builds it alone; one drive review.
+
+## Review summary
+
+- Shipped: 2026-12-26
+- 8 commits · 33 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **The desktop notification for a finished epic says "An epic’s chat", not which epic or project** (defect, medium) — fixed: Fixed in 0bb0bfea: the desktop notification's body is now the epic's name, the same name the phone uses. Covered by tests on the events router and the notification mapping.
+- **No scenario reaches an epic with both a question and an offer, or an offer returning after its feature is done** (observation, low) — open
