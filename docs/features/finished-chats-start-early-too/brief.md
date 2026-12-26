@@ -59,7 +59,8 @@ Check first: 2, 3
 
 - A prepared folder stands on the commit its branch has, or would be cut from, and on no branch. An epic's folder is the one its branch will name, worked out by the same rule that cuts it.
 - When a message takes the agent over, the ordinary placing of that chat runs first: it cuts the branch when there is none and checks it out in that same folder. If it would now work in another folder (another epic took the name meanwhile), the message gets a start of its own, as after any early start that failed.
-- Being on no branch is also what says nobody uses it. The folder is removed only while it is on no branch, at the commit it was made on, with nothing changed, and when no other chat's early agent stands in it.
+- Being on no branch is also what says nobody uses it. The folder is removed only while it is on no branch, with nothing uncommitted, its commit on some branch, and when no other chat's early agent stands in it.
 - Preparing, using and removing one folder wait for each other, so a removal never meets a start.
 - Tested on real git folders with the fake agent, at the host, and at the router.
 - Left out: any mark on screen, a cap on early agents, a change to the idle stop.
+- Measured on 2026-12-26 with a real agent (Haiku, a short conversation) in a completed epic of a copy of this repo, two runs each: the reply began 2.6 and 3.2 s after sending with no typing first, 1.1 and 1.6 s after ten seconds of typing. The brief's 18 s did not show up here, and making the folder alone takes 0.3 to 1.3 s, so what those 11 s went to is still unknown.
