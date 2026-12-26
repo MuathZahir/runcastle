@@ -1,11 +1,11 @@
-import { epicBlockedReason, type SessionRow } from '@runcastle/core'
+import { epicBlockedReason, FEATURE_NEEDS_YOU, type NeedsYouData, READY_TO_COMPLETE_WHY, type SessionRow } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
 import { features, sessions } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { getSessionRow } from '../launcher/sessions'
 import { chatNameOf } from '../threads/chat-name'
-import { threadListWorking } from '../threads/read'
+import { closeOfferNeed, threadListWorking } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { mergeEpicToMain, removeEpicBranch, requireEpicRow } from './epic-branch'
 import { type EpicParked, epicParked } from './epic-siblings'
@@ -230,12 +230,16 @@ export function reopenIfClosed(ctx: AppCtx, id: string | null | undefined): void
  * close-and-delete-epics; the card is Complete's): refused while it is
  * completed or one of its features is in progress. Parked features do not
  * refuse it; they come back as `notBuilt`. Emits
- * `thread.close_offered`; the web draws the card while the offer stands.
+ * `thread.close_offered`; the web draws the card while the offer stands. Pings
+ * the human too (`feature.needs_you`), unless an offer they have not opened
+ * stands already: one offer made twice is one ping
+ * (a-finished-epic-shows-on-the-project-rail decision 4).
  */
 export function offerCloseEpic(ctx: AppCtx, id: string): { offeredAt: number; notBuilt: EpicParked[] } {
   const row = requireEpicRow(ctx, id)
   const blocked = offerBlocked(ctx, row)
   if (blocked) throw new GateError(`You cannot offer to complete this epic: ${blocked}.`)
+  const standing = closeOfferNeed(ctx, row)
   const at = Date.now()
   ctx.db.update(sessions).set({ closeOfferedAt: at }).where(eq(sessions.id, id)).run()
   emitForSession(ctx, row, {
@@ -243,6 +247,10 @@ export function offerCloseEpic(ctx: AppCtx, id: string): { offeredAt: number; no
     message: `the epic "${chatNameOf(ctx, id)}" offered to complete`,
     data: { sessionId: id, offeredAt: at },
   })
+  if (!standing || standing.seen) {
+    const data: NeedsYouData = { why: READY_TO_COMPLETE_WHY, threadId: id, by: 'agent', featureId: null }
+    emitForSession(ctx, row, { type: FEATURE_NEEDS_YOU, message: `needs you · ${READY_TO_COMPLETE_WHY}`, data })
+  }
   return { offeredAt: at, notBuilt: epicParked(ctx, id) }
 }
 

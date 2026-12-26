@@ -75,7 +75,8 @@ import {
 } from './repo'
 import { activeSessionsForFeature, featureSessions, limitHoldsByFeature, newestThread, projectSessions } from '../launcher/sessions'
 import { dropEarlyAgents, endSession } from '../pty/end-session'
-import { leadState, seedFromTranscript, threadListWorking, threadNeed } from '../threads/read'
+import { chatNameOf } from '../threads/chat-name'
+import { closeOfferNeed, leadState, seedFromTranscript, threadListWorking, threadNeed } from '../threads/read'
 import { appendThreadEvent } from '../threads/log'
 import { agentHost } from '../threads/types'
 import { listByFeature, ticketStatusCounts } from './tickets'
@@ -147,6 +148,15 @@ export interface FeatureListItem extends Omit<Feature, FeatureColumnsNotListed> 
   limitUntil: number | null
 }
 
+/** An epic ready to complete, as the rail, the tab title and the Projects home show it. */
+export interface EpicOffer {
+  /** The epic's chat. */
+  threadId: string
+  title: string
+  /** Not opened since the offer, its chat's turn over, and no unseen question of its own (that one is in `chatsNeedYou`). */
+  unseen: boolean
+}
+
 /**
  * A project at a glance, for the screens that show every open project at once
  * (the tab title, the project rail, the Projects home): its counts, and the
@@ -166,6 +176,12 @@ export interface FeatureOverview {
    * light for these as for a feature.
    */
   chatsNeedYou: number
+  /**
+   * Its epics that are ready to complete (a-finished-epic-shows-on-the-project-rail):
+   * the offer stands and none of the epic's features is in progress. Apart from
+   * `chatsNeedYou`, which holds only questions: these show the green check.
+   */
+  epicOffers: EpicOffer[]
   /**
    * Whether one of its epic chats is working, by the sidebar's own rule. Kept
    * apart from the features' own `working`, whose rows the browser swaps in one
@@ -698,14 +714,19 @@ export function overview(ctx: AppCtx, projectId: string): FeatureOverview {
     .where(eq(features.projectId, projectId))
     .get()
   const chats = projectSessions(ctx, projectId, 'project').filter((row) => !row.hidden && !row.archivedAt)
+  const active = list(ctx, projectId, { activeOnly: true })
+  const unseen = (need: Need | null) => !!need && !need.seen && !need.busy
+  const asking = new Set(chats.filter((row) => unseen(threadNeed(ctx, row))).map((row) => row.id))
   return {
     total: Number(counts?.total ?? 0),
     shipped: Number(counts?.shipped ?? 0),
-    active: list(ctx, projectId, { activeOnly: true }),
-    chatsNeedYou: chats.filter((row) => {
-      const need = threadNeed(ctx, row)
-      return !!need && !need.seen && !need.busy
-    }).length,
+    active,
+    chatsNeedYou: asking.size,
+    epicOffers: chats.flatMap((row) => {
+      const offer = closeOfferNeed(ctx, row)
+      if (!offer || active.some((f) => f.chatId === row.id)) return []
+      return [{ threadId: row.id, title: chatNameOf(ctx, row.id), unseen: unseen(offer) && !asking.has(row.id) }]
+    }),
     chatsWorking: chats.some((row) => threadListWorking(ctx, row.id)),
   }
 }

@@ -102,7 +102,7 @@ function Screen({ home, framed, icons }: { home: boolean; framed: boolean; icons
     [s, order, currentId],
   )
   const name = s.tiles.find((t) => t.id === currentId)?.name ?? ''
-  const all = <PortfolioContent entries={s.entries} faces={s.faces} nav={{ enterProject: setCurrent, showOpen: noop }} phone={phone} queueLine={null} catchUp={null} />
+  const all = <PortfolioContent entries={s.entries} faces={s.faces} nav={{ enterProject: setCurrent, showOpen: noop }} onOpenEpic={setCurrent} phone={phone} queueLine={null} catchUp={null} />
   const phoneScreen = currentId ? (
     <List name={name} phone />
   ) : (

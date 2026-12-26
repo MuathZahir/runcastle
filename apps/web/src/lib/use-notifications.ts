@@ -3,7 +3,7 @@ import type { Project, ProjectOverview } from './api'
 import { trpc } from '../trpc'
 import { useLivePoll } from './live'
 import { eventToNotification, needPath, type DesktopNotification } from './notifications'
-import { tabTitle } from './projects'
+import { tabTitle, unseenOffers } from './projects'
 import { goToPath } from './use-history-sync'
 
 /**
@@ -179,6 +179,7 @@ export function useNeedsYouTitle(overviews: (ProjectOverview | undefined)[]): vo
   const title = tabTitle(
     overviews.map((o) => o?.active ?? []),
     overviews.map((o) => o?.chatsNeedYou ?? 0),
+    overviews.map(unseenOffers),
   )
   useEffect(() => {
     document.title = title

@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { epicIsOpen, type Project, type SessionRow } from '@runcastle/core'
+import { epicIsOpen, FEATURE_NEEDS_YOU, type Project, type SessionRow } from '@runcastle/core'
 import { sessionDir } from '@runcastle/core/paths'
 import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,7 +25,7 @@ import {
   THREAD_UNARCHIVED,
 } from '../src/services/epic-close'
 import { listByProject } from '../src/services/events'
-import { list as listFeatures, startDraft } from '../src/services/features'
+import { list as listFeatures, overview, startDraft } from '../src/services/features'
 import { __resetTestDriveState } from '../src/services/git'
 import { openProject } from '../src/services/projects'
 import { openEpics } from '../src/services/routing'
@@ -281,6 +281,66 @@ describe('the close offer (decision 8)', () => {
     await new Promise((r) => setTimeout(r, 2))
     offerCloseEpic(ctx, e.id)
     expect(entry(e.id)?.closeOfferSeen).toBeUndefined()
+  })
+
+  describe('on the project overview (a-finished-epic-shows-on-the-project-rail)', () => {
+    const offers = () => overview(ctx, project.id).epicOffers
+    const tick = () => new Promise((r) => setTimeout(r, 2))
+
+    it('is listed until dismissed or completed, unseen until opened', async () => {
+      const e = epic('Payments')
+      expect(offers()).toEqual([])
+      offerCloseEpic(ctx, e.id)
+      expect(offers()).toEqual([{ threadId: e.id, title: 'Payments', unseen: true }])
+      expect(overview(ctx, project.id).chatsNeedYou).toBe(0)
+      await tick()
+      markSeen(ctx, e.id)
+      expect(offers()).toMatchObject([{ unseen: false }])
+      await tick()
+      dismissCloseOffer(ctx, e.id)
+      expect(offers()).toEqual([])
+      await tick()
+      offerCloseEpic(ctx, e.id)
+      expect(offers()).toMatchObject([{ unseen: true }])
+      await completeEpics(ctx, [e.id])
+      expect(offers()).toEqual([])
+    })
+
+    it('leaves the count to the epic’s own unseen question', async () => {
+      const e = epic('Payments')
+      offerCloseEpic(ctx, e.id)
+      await tick()
+      setWait(ctx, e.id, 'Which first?')
+      expect(overview(ctx, project.id)).toMatchObject({ chatsNeedYou: 1, epicOffers: [{ unseen: false }] })
+    })
+
+    it('is not listed while a feature of the epic is in progress again', () => {
+      const e = epic('Payments')
+      offerCloseEpic(ctx, e.id)
+      seedFeature(ctx, project.id, { slug: 'more', chatId: e.id, status: 'active' })
+      expect(offers()).toEqual([])
+    })
+
+    it('pings once per offer, and again only after it was opened or set aside', async () => {
+      const e = epic('Payments')
+      offerCloseEpic(ctx, e.id)
+      expect(eventsOf(FEATURE_NEEDS_YOU).map((ev) => ev.data)).toEqual([
+        { why: 'Ready to complete', threadId: e.id, by: 'agent', featureId: null },
+      ])
+      await tick()
+      offerCloseEpic(ctx, e.id)
+      expect(eventsOf(FEATURE_NEEDS_YOU)).toHaveLength(1)
+      await tick()
+      markSeen(ctx, e.id)
+      await tick()
+      offerCloseEpic(ctx, e.id)
+      expect(eventsOf(FEATURE_NEEDS_YOU)).toHaveLength(2)
+      await tick()
+      dismissCloseOffer(ctx, e.id)
+      await tick()
+      offerCloseEpic(ctx, e.id)
+      expect(eventsOf(FEATURE_NEEDS_YOU)).toHaveLength(3)
+    })
   })
 
   it('goes when the epic closes, and does not come back on reopening', async () => {

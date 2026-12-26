@@ -75,6 +75,7 @@ export function ProjectRailProvider({
   nav,
   lists,
   chatsNeedYou,
+  offers,
   working,
   children,
 }: {
@@ -83,13 +84,15 @@ export function ProjectRailProvider({
   lists: readonly (FeatureListItem[] | undefined)[]
   /** `nav.projects`' epic chats waiting on the human unseen, in the same order. */
   chatsNeedYou: readonly (number | undefined)[]
+  /** `nav.projects`' epics ready to complete and not opened since, in the same order. */
+  offers: readonly number[]
   /** Whether something works in each of `nav.projects`, in the same order. */
   working: readonly boolean[]
   children: ReactNode
 }) {
   const projects = nav.projects
   const currentId = nav.currentProjectId
-  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou, working), [projects, lists, currentId, chatsNeedYou, working])
+  const tiles = useMemo(() => railTiles(projects ?? [], lists, currentId, chatsNeedYou, working, offers), [projects, lists, currentId, chatsNeedYou, working, offers])
 
   const queryClient = useOptimisticCache()
   // The drop in flight's change, to put back if the server refuses it.

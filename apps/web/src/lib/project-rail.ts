@@ -33,9 +33,9 @@ export interface RailTile {
   icon?: string | null
   /** Something is working here: a small spinner in the corner, unless the dot is there. */
   working?: boolean
-  /** A feature here waits on the human (never true for the project in front). */
+  /** Something here waits on the human (never true for the project in front). */
   needsYou: boolean
-  /** Everything here that waits on the human is ready to test: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
+  /** Everything here that waits on the human is ready to test or to complete: the dot is the green done mark (a-green-dot-when-work-is-done decision 5). */
   done?: boolean
   /** The Alt+digit that reaches it (1–9), or null past the ninth tile. */
   shortcut: number | null
@@ -71,9 +71,11 @@ export function railTiles(
   chatsNeedYou: readonly (number | undefined)[] = [],
   /** Whether something works in `projects[i]`; shown on the project in front too. */
   working: readonly boolean[] = [],
+  /** `projects[i]`'s epics ready to complete and not opened since. */
+  offers: readonly number[] = [],
 ): RailTile[] {
   return projects.map((p, i) => {
-    const needsYou = p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0)
+    const needsYou = p.id !== currentProjectId && projectNeedsYou(featureLists[i] ?? [], chatsNeedYou[i] ?? 0, offers[i] ?? 0)
     return {
       id: p.id,
       name: p.name,
@@ -81,7 +83,7 @@ export function railTiles(
       icon: iconSrc(p),
       working: working[i] ?? false,
       needsYou,
-      ...(needsYou && projectAllDone(featureLists[i] ?? [], chatsNeedYou[i] ?? 0) ? { done: true } : {}),
+      ...(needsYou && projectAllDone(featureLists[i] ?? [], chatsNeedYou[i] ?? 0, offers[i] ?? 0) ? { done: true } : {}),
       shortcut: i < RAIL_SHORTCUTS ? i + 1 : null,
     }
   })

@@ -67,10 +67,13 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
   const merged = trpc.project.catchUp.useQuery({}, { refetchInterval: useLivePoll() }).data ?? []
   const markCaughtUp = trpc.project.markCaughtUp.useMutation({ onSuccess: () => utils.project.catchUp.invalidate() })
   useQueueShortcut(openQuestions)
+  const openEpic = (projectId: string, threadId: string) => {
+    setPendingThread({ projectId, threadId })
+    nav.enterProject(projectId)
+  }
   const openQuestionChat = (q: WaitingQuestion) => {
     if (q.home.kind === 'feature') return nav.enterProject(q.projectId, q.home.slug)
-    setPendingThread({ projectId: q.projectId, threadId: q.home.threadId })
-    nav.enterProject(q.projectId)
+    openEpic(q.projectId, q.home.threadId)
   }
 
   const content = questions ? (
@@ -80,6 +83,7 @@ export function PortfolioHome({ nav }: { nav: ProjectNavApi }) {
       entries={entries}
       faces={faces}
       nav={nav}
+      onOpenEpic={openEpic}
       phone={phone}
       queueLine={waiting.length > 0 && <QuestionsCard questions={waiting} onOpen={openQuestions} phone={phone} everyProject />}
       catchUp={
@@ -140,6 +144,7 @@ export function PortfolioContent({
   entries,
   faces = {},
   nav,
+  onOpenEpic,
   phone,
   queueLine,
   catchUp,
@@ -148,6 +153,7 @@ export function PortfolioContent({
   /** Each project's icon and whether something works there, by project id. */
   faces?: Record<string, ProjectFace>
   nav: Pick<ProjectNavApi, 'enterProject' | 'showOpen'>
+  onOpenEpic: (projectId: string, threadId: string) => void
   phone: boolean
   queueLine: ReactNode
   catchUp: ReactNode
@@ -184,6 +190,7 @@ export function PortfolioContent({
               face={faces[e.project.id]}
               onOpen={() => nav.enterProject(e.project.id)}
               onOpenFeature={(slug) => nav.enterProject(e.project.id, slug)}
+              onOpenEpic={(threadId) => onOpenEpic(e.project.id, threadId)}
             />
           ))}
         </section>

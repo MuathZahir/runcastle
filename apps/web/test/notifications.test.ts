@@ -97,6 +97,10 @@ describe('tabTitle', () => {
     expect(tabTitle([[], []], [0, 0])).toBe('runcastle')
   })
 
+  it('counts each project’s epics ready to complete (a-finished-epic-shows-on-the-project-rail)', () => {
+    expect(tabTitle([[feature(plan)], []], [1, 0], [0, 2])).toBe('(4) runcastle')
+  })
+
   it('reads plain at zero', () => {
     expect(tabTitle([[feature(null)], []])).toBe('runcastle')
     expect(tabTitle([])).toBe('runcastle')

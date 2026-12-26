@@ -279,7 +279,7 @@ const fakes: TrpcFakes = withShell({
     list: () => rows(),
     listRows: (input) => rows().filter((f) => (input as { ids: string[] }).ids.includes(f.id)),
     get: () => featureFull(one()),
-    overview: () => ({ total: rows().length, shipped: SHIPPED.length + merged.size, active: rows(), chatsNeedYou: 0, chatsWorking: false }) as never,
+    overview: () => ({ total: rows().length, shipped: SHIPPED.length + merged.size, active: rows(), chatsNeedYou: 0, epicOffers: [], chatsWorking: false }) as never,
     readyDeclarations: () =>
       (feature?.id === SEATS.id && log.some((e) => e.type === 'review_package') ? [{ id: 'rd1', featureId: SEATS.id, runId: null, scenario: FULL.name, scenarios: SCENARIOS.map((s) => ({ file: s.file, name: s.name, check: s.handed.check })), createdAt: opened }] : []) as never,
     driveInfo: () => drive as never,

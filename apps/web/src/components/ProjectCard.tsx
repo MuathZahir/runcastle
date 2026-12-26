@@ -6,7 +6,7 @@ import { useIsPhone } from '../lib/use-phone'
 import { cardLines, type PortfolioEntry } from '../lib/portfolio'
 import { initialsOf } from '../lib/project-rail'
 import type { Project } from '../lib/api'
-import { isReadyToTestWhy } from '@runcastle/core'
+import { isReadyToTestWhy, READY_TO_COMPLETE_WHY } from '@runcastle/core'
 import { Button, cx, DoneDot, ListRow, MetaLine, StatusDot, TEXT_INPUT } from '../ui'
 import { IconTrash } from '../icons'
 import { FeatureActionsMenu } from './FeatureActionsMenu'
@@ -30,6 +30,9 @@ import { usePrefetchProps } from '../lib/prefetch-feature'
  */
 
 const RENAME_INPUT = `${TEXT_INPUT} h-7 w-full font-medium`
+
+/** One thing that waits, on a card: a feature, or an epic ready to complete. */
+const WAITING_LINE = 'group/line pointer-events-auto flex min-w-0 cursor-pointer items-center gap-2 text-left text-sm'
 
 const SIZE = {
   /** Beside a name in a quiet line: 20px. */
@@ -205,11 +208,13 @@ export function ProjectCard({
   face,
   onOpen,
   onOpenFeature,
+  onOpenEpic,
 }: {
   entry: PortfolioEntry
   face?: ProjectFace
   onOpen: () => void
   onOpenFeature: (featureSlug: string) => void
+  onOpenEpic: (threadId: string) => void
 }) {
   const { project, stats } = entry
   const { renaming, nameInput, question, menu } = useProjectActions(project)
@@ -253,11 +258,24 @@ export function ProjectCard({
             title={`Open ${feature.title}`}
             onClick={() => onOpenFeature(feature.slug)}
             {...prefetch(feature.id)}
-            className="group/line pointer-events-auto flex min-w-0 cursor-pointer items-center gap-2 text-left text-sm"
+            className={WAITING_LINE}
           >
             {isReadyToTestWhy(feature.need?.why ?? '') ? <DoneDot /> : <StatusDot tone="warning" />}
             <span className="min-w-0 truncate text-text-secondary group-hover/line:text-text">{feature.title}</span>
             <span className="ml-auto shrink-0 text-xs text-text-tertiary">{words}</span>
+          </button>
+        ))}
+        {lines.offers.map((epic) => (
+          <button
+            key={epic.threadId}
+            type="button"
+            title={`Open ${epic.title}`}
+            onClick={() => onOpenEpic(epic.threadId)}
+            className={WAITING_LINE}
+          >
+            <DoneDot />
+            <span className="min-w-0 truncate text-text-secondary group-hover/line:text-text">{epic.title}</span>
+            <span className="ml-auto shrink-0 text-xs text-text-tertiary">{READY_TO_COMPLETE_WHY}</span>
           </button>
         ))}
         {lines.moreWaiting > 0 && (

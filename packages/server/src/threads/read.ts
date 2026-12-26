@@ -12,6 +12,7 @@ import {
   type Need,
   openQuestions,
   outsideCompactions,
+  READY_TO_COMPLETE_WHY,
   threadActivity,
   type SessionKind,
   type SessionRow,
@@ -527,6 +528,17 @@ function withOffMain(ctx: AppCtx, row: SessionRow, entry: ThreadEntry): ThreadEn
 export function closeOfferStands(row: Pick<SessionRow, 'closedAt' | 'closeOfferedAt' | 'closeOfferDismissedAt'>): boolean {
   if (row.closeOfferedAt === undefined || row.closedAt !== undefined) return false
   return row.closeOfferDismissedAt === undefined || row.closeOfferedAt > row.closeOfferDismissedAt
+}
+
+/**
+ * The epic's standing close offer in a need's shape, so whether the human has
+ * opened it reads by the rule every need has ({@link needLook}); null when none
+ * stands. Kept out of {@link threadNeed}: an offer is not a question, and
+ * nothing that reads the chat's need should take it for one.
+ */
+export function closeOfferNeed(ctx: AppCtx, row: SessionRow): Need | null {
+  if (!closeOfferStands(row) || row.closeOfferedAt === undefined) return null
+  return needLook(ctx, { why: READY_TO_COMPLETE_WHY, since: row.closeOfferedAt, threadId: row.id, by: 'agent' })
 }
 
 /** A thread nothing has been said in yet. */
