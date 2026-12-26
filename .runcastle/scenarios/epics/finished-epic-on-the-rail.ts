@@ -12,8 +12,9 @@
  * - **rail-busy-again**: **Payments** offered, then its feature **Refunds**
  *   started. No mark.
  *
- * The tab reads "(3)". On Home, Search and Exports each have a "Ready to
- * complete" line. Nothing runs. A second run seeds nothing twice.
+ * The tab counts three of these (Search, Exports, Font size), beside whatever
+ * waits in the drive's other projects. On Home, Search and Exports each have a
+ * "Ready to complete" line; opening Search from it takes its mark off the rail. Nothing runs. A second run seeds nothing twice.
  */
 import type { EpicColor, EpicIconId } from '../../../packages/core/src/epic-look.ts'
 import type { Project } from '../../../packages/core/src/schemas.ts'

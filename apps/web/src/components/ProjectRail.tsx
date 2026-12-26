@@ -203,7 +203,7 @@ function RailTileFace({ tile, size, current, lit }: { tile: RailTile; size: keyo
       </WorkingFace>
       {!current && tile.needsYou &&
         (tile.done ? (
-          <DoneDot label="Ready to test" className="absolute -top-0.5 -right-0.5 animate-fade-in ring-2 ring-canvas" />
+          <DoneDot label="Ready for you" className="absolute -top-0.5 -right-0.5 animate-fade-in ring-2 ring-canvas" />
         ) : (
           <span role="img" aria-label="Needs you" className="absolute -top-0.5 -right-0.5 size-2.5 animate-fade-in rounded-full bg-warning ring-2 ring-canvas" />
         ))}
