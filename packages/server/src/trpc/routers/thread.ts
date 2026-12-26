@@ -8,6 +8,7 @@ import {
   EPIC_ICON_IDS,
   Effort,
   modelRoster,
+  workerPlacement,
   type DiffLine,
   type SlashCommand,
   type ThreadEntry,
@@ -20,7 +21,8 @@ import {
 import * as z from 'zod'
 import { createProjectThread, kickoffFor, openingSummary } from '../../launcher/launcher'
 import { GateError } from '../../errors'
-import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY } from '../../threads/launch'
+import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY, workFinished } from '../../threads/launch'
+import { busyOf } from '../../services/busy'
 import { getSessionRow, setSessionTitle } from '../../launcher/sessions'
 import { rosterConfig } from '../../services/model-discovery'
 import { featurePick, modelRunFor } from '../../services/model-settings'
@@ -34,6 +36,7 @@ import { threadModels } from '../../threads/model-catalog'
 import { listThreads, loadList, loadProject, loadProjectsBehind, loadRunning, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
 import { driveWorkerBetweenDrives } from '../../workers/drive'
+import { isHostReview } from '../../workers/review'
 import { beforeWorkerTurn, getWorker, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait, markSeen, waitOf } from '../../services/waits'
 import { routeCard } from '../../services/routing'
@@ -64,18 +67,21 @@ const image = z.object({
 
 /**
  * Whether typing in this chat starts its stopped agent
- * (the-agent-is-ready-when-you-send decision 8). Not in a chat that takes no
- * message, nor where the work is over: a start there would bring back a folder
- * that was cleaned up, for a message that may never come. The host turns down
- * the rest (never run, over the usage limit, already failed).
+ * (the-agent-is-ready-when-you-send decision 8), finished work included: its
+ * launch prepares a folder and reopens nothing (finished-chats-start-early-too
+ * decisions 1, 2, 4). Not in a chat that takes no message, one whose folder is
+ * still being cleaned up, or a finished worker whose own folder and branch are
+ * gone. The host turns down the rest (never run, over the usage limit, already failed).
  */
 function startsAsTheHumanTypes(ctx: AppCtx, row: SessionRow): boolean {
   if (row.kind === 'side' || row.kind === 'drive-fix' || row.kind === 'scenario') return false
-  if (row.closedAt !== undefined || row.archivedAt !== undefined) return false
-  if (row.featureId && getFeatureRow(ctx, row.featureId).status !== 'active') return false
+  if (busyOf(row.featureId ? { featureId: row.featureId } : { threadId: row.id })?.kind === 'cleaning') return false
+  if (row.featureId && getFeatureRow(ctx, row.featureId).status === 'draft') return false
   if (row.kind !== 'worker') return true
   const worker = getWorker(ctx, row.id)
-  return worker?.status !== 'landed' && worker?.status !== 'dropped' && !driveWorkerBetweenDrives(ctx, row)
+  if (driveWorkerBetweenDrives(ctx, row)) return false
+  const settled = worker?.status === 'landed' || worker?.status === 'dropped' || workFinished(ctx, row)
+  return !settled || (!!worker && workerPlacement(worker) === 'feature-folder' && !isHostReview(worker))
 }
 
 /**
@@ -210,7 +216,7 @@ export const threadRouter = router({
    * The human began typing: start the chat's stopped agent now, so its start is
    * mostly over by the time they send (the-agent-is-ready-when-you-send). It is
    * sent nothing and shows nowhere. Never an error: where it would not help
-   * (decision 8) `ok` is false and sending starts the agent as before.
+   * (`startsAsTheHumanTypes`) `ok` is false and sending starts the agent as before.
    */
   ready: threadProcedure.input(threadId).mutation(({ ctx, input }): { ok: boolean } => {
     const row = getSessionRow(ctx, input.threadId)

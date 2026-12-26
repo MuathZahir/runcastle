@@ -55,6 +55,7 @@ import {
 import { OWN_GROUP, stopProcessTree } from '../pty/kill-tree'
 import { emitForSession } from '../services/events'
 import { rosterConfig } from '../services/model-discovery'
+import { releaseFolder } from '../services/prepared-folders'
 import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
@@ -96,7 +97,7 @@ import { permissionAnswer } from './permission-policy'
 import { forgetWorktreeFiles } from './files'
 import { saveThreadImage } from './images'
 import { workerStallBounds, workerTurnSlot } from '../workers/service'
-import { acpLaunchFor, resolvedThreadRun } from './launch'
+import { acpLaunchFor, resolvedThreadRun, settlePreparedFolder } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, findLastThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
@@ -143,8 +144,10 @@ export interface AgentHostDeps {
   ctx: AppCtx
   /** How a process starts; the adapter as a child process by default. */
   transport?: AgentTransport
-  /** How a thread's launch is described; its runtime's `acpLaunch` by default. */
-  launch?: (ctx: AppCtx, row: SessionRow) => Promise<AcpLaunchSpec>
+  /** How a thread's launch is described; its runtime's `acpLaunch` by default. `early`: it starts as the human types ({@link AgentHost.ready}). */
+  launch?: (ctx: AppCtx, row: SessionRow, early?: boolean) => Promise<AcpLaunchSpec>
+  /** What a finished chat's folder, prepared for an early start, goes through: `settle` as a message takes the start over, `release` once its process is gone without one. */
+  preparedFolders?: { settle: (ctx: AppCtx, row: SessionRow) => Promise<void>; release: (threadId: string) => Promise<void> }
   /** How long a process with no turn and no open ask lives on. */
   idleMs?: number
   /** What the rest of the server does as a thread's process starts, works and stops. */
@@ -847,7 +850,8 @@ class Host implements AgentHost {
   private readonly stopping = new Map<string, Promise<void>>()
   private readonly ctx: AppCtx
   private readonly transport: AgentTransport
-  private readonly launch: (ctx: AppCtx, row: SessionRow) => Promise<AcpLaunchSpec>
+  private readonly launch: NonNullable<AgentHostDeps['launch']>
+  private readonly preparedFolders: NonNullable<AgentHostDeps['preparedFolders']>
   private readonly idleMs: number
   private readonly lifecycle: ThreadLifecycle
   private readonly readUsage: (runtime: AgentRuntime) => Promise<unknown>
@@ -886,6 +890,7 @@ class Host implements AgentHost {
     this.ctx = deps.ctx
     this.transport = deps.transport ?? spawnAdapter
     this.launch = deps.launch ?? acpLaunchFor
+    this.preparedFolders = deps.preparedFolders ?? { settle: settlePreparedFolder, release: releaseFolder }
     this.idleMs = deps.idleMs ?? IDLE_STOP_MS
     this.lifecycle = deps.lifecycle ?? {}
     this.readUsage = deps.readUsage ?? readUsageOf
@@ -1610,7 +1615,7 @@ class Host implements AgentHost {
     appendThreadEvent(t.id, { type: 'process', state: 'starting' })
     // What the early process said before it had a prompt, now that the log has its start.
     for (const say of early?.held ?? []) say()
-    if (early) this.whenLive(t, early.opened.then((o) => this.goLive(t, this.asOfNow(o))))
+    if (early) this.whenLive(t, early.opened.then((o) => this.goLiveFromEarly(t, o)))
     else this.whenLive(t, this.open(t, row).then((o) => this.goLive(t, o)))
     return t
   }
@@ -1634,7 +1639,9 @@ class Host implements AgentHost {
     const claimed = this.claimedHeld.get(t.id)
     this.detach(t)
     if (claimed) this.claimedHeld.set(t.id, claimed)
-    void this.endProcess(t)
+    // The fresh start waits for the old process, and takes the folder prepared for it unless it works elsewhere.
+    const before = this.stopping.get(t.id)
+    this.holdStarts(t.id, Promise.all([before, this.endProcess(t)]).then(() => this.preparedFolders.release(t.id)))
     const row = this.row(t.id)
     const fresh = this.newThread(row)
     fresh.queue = queue
@@ -1693,6 +1700,13 @@ class Host implements AgentHost {
     return this.namesSameModel(row, wanted, early.model) || (t.configOptions !== undefined && offersModel(t.configOptions, wanted))
   }
 
+  /** Go live on what an early process opened, its folder made ready to work in first when the chat's work was finished. */
+  private async goLiveFromEarly(t: Thread, opened: Opened): Promise<void> {
+    await this.preparedFolders.settle(this.ctx, this.row(t.id))
+    if (isStopped(t)) return
+    await this.goLive(t, this.asOfNow(opened))
+  }
+
   /** What an early process opened, with what the thread must run on read again: it may have changed since. */
   private asOfNow(o: Opened): Opened {
     const row = { ...this.followSettings(this.row(o.row.id)), worktreePath: o.row.worktreePath }
@@ -1714,21 +1728,21 @@ class Host implements AgentHost {
     t.idle.unref?.()
   }
 
-  /** End the thread's early process, if it has one: nothing was sent, so nothing is said and no lifecycle runs. */
+  /** End the thread's early process, if it has one, and the folder brought back for it: nothing was sent, so nothing is said and no lifecycle runs. */
   private async dropEarly(threadId: string, graceMs?: number): Promise<void> {
     const t = this.early.get(threadId)
-    if (!t?.early) return
+    // Being dropped already: over once its process and folder are gone.
+    if (!t?.early) return this.dropping.has(threadId) ? this.stopping.get(threadId) : undefined
     const { opened } = t.early
     this.detach(t)
     this.dropping.add(threadId)
     try {
-      if (t.proc) await this.endProcess(t, graceMs)
-      else {
-        // Not spawned yet: `open` ends the process as it comes, and a new start waits for that.
-        const gone = Promise.all([this.stopping.get(threadId), opened.catch(() => undefined)]).then(() => {})
-        this.holdStarts(threadId, gone)
-        await gone
-      }
+      const before = this.stopping.get(threadId)
+      // Not spawned yet: `open` ends the process as it comes. A new start waits for either, and for the folder.
+      const ended = t.proc ? this.endProcess(t, graceMs) : opened.then(() => {}, () => {})
+      const gone = Promise.all([before, ended]).then(() => this.preparedFolders.release(threadId))
+      this.holdStarts(threadId, gone)
+      await gone
     } finally {
       this.dropping.delete(threadId)
     }
@@ -1758,7 +1772,7 @@ class Host implements AgentHost {
     const launchModel = this.pendingConfig.get(t.id)?.model ?? intended.model
     const launchOn = launchModel && !this.namesSameModel(followed, launchModel, followed.model) ? { ...followed, model: launchModel } : followed
     if (t.early) t.early.model = launchModel
-    const spec = await this.launch(this.ctx, launchOn)
+    const spec = await this.launch(this.ctx, launchOn, t.early !== undefined)
     // The launch may have moved a thread with no conversation yet to its kind's
     // current worktree (`adoptWorktree`): open the process and session there.
     const moved = getSessionRow(this.ctx, t.id)?.worktreePath
