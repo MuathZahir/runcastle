@@ -64,3 +64,15 @@ Check first: 2, 3
 - Tested on real git folders with the fake agent, at the host, and at the router.
 - Left out: any mark on screen, a cap on early agents, a change to the idle stop.
 - Measured on 2026-12-26 with a real agent (Haiku, a short conversation) in a completed epic of a copy of this repo, two runs each: the reply began 2.6 and 3.2 s after sending with no typing first, 1.1 and 1.6 s after ten seconds of typing. The brief's 18 s did not show up here, and making the folder alone takes 0.3 to 1.3 s, so what those 11 s went to is still unknown.
+
+## Review summary
+
+- Shipped: 2026-12-26
+- 6 commits · 13 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Removal after 30 minutes, restart cleanup, typing during cleanup and finished workers were not driven live** (observation, low) — open
+- **Sending in an archived feature answers but leaves it Archived; only completed epics reopen** (observation, low) — open
