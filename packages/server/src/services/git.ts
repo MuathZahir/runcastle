@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -11,6 +12,7 @@ import {
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import type {
   DriveDenial,
   DriveDenialCode,
@@ -375,6 +377,80 @@ async function readHealedBranches(repoPath: string, onHealed?: HeadHealedReporte
   return readBranches(g)
 }
 
+/** A remote-tracking branch's own name: `dev` for `origin/dev`. */
+const remoteShortName = (ref: string): string => ref.replace(/^[^/]+\//, '')
+
+/**
+ * The remote-tracking branches with no local branch of the same name, as
+ * `<remote>/<name>`, `origin/HEAD` left out. As this machine last fetched them:
+ * see {@link fetchRemotes}. None when the repo cannot be read.
+ */
+async function remoteOnlyBranches(g: SimpleGit, local: readonly string[]): Promise<string[]> {
+  const out = await g.raw(['for-each-ref', '--format=%(refname)', 'refs/remotes']).catch(() => '')
+  const known = new Set(local)
+  return out
+    .split('\n')
+    .map((line) => line.trim().replace(/^refs\/remotes\//, ''))
+    .filter((r) => r && !r.endsWith('/HEAD') && !known.has(remoteShortName(r)))
+}
+
+/** The fetches running now, by repo: a menu opened twice asks the remotes once. */
+const fetching = new Map<string, Promise<void>>()
+
+/**
+ * Ask every remote for branches pushed since the last fetch. Never throws and
+ * never asks for a password: offline, or with a login git would have to ask
+ * for, the branches already known stay as they are. It moves only the
+ * remote-tracking branches: FETCH_HEAD is left for the human's own `git pull`,
+ * nothing is pruned, and `origin/HEAD` is not made, as {@link detectMainBranch}
+ * reads the main line off it.
+ */
+export function fetchRemotes(project: Project): Promise<void> {
+  const { repoPath } = project
+  const running = fetching.get(repoPath)
+  if (running) return running
+  const run = fetchEachRemote(repoPath)
+    .catch(() => undefined)
+    .finally(() => fetching.delete(repoPath))
+  fetching.set(repoPath, run)
+  return run
+}
+
+async function fetchEachRemote(repoPath: string): Promise<void> {
+  const g = git(repoPath)
+  const remotes = (await g.getRemotes()).map((r) => r.name)
+  if (remotes.length === 0) return
+  const ssh = process.env.GIT_SSH_COMMAND || (await g.raw(['config', '--get', 'core.sshCommand']).catch(() => '')).trim() || 'ssh'
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+    // Set but empty: no password window from git, nor from the credential manager.
+    GIT_ASKPASS: '',
+    GCM_INTERACTIVE: 'never',
+    // A human's own GIT_SSH program may not take OpenSSH's options.
+    ...(process.env.GIT_SSH ? {} : { GIT_SSH_COMMAND: `${ssh} -o BatchMode=yes` }),
+  }
+  await Promise.allSettled(
+    remotes.map((remote) =>
+      promisify(execFile)(
+        'git',
+        [
+          '-c',
+          `remote.${remote}.followRemoteHEAD=never`,
+          'fetch',
+          '--quiet',
+          '--no-tags',
+          '--no-prune',
+          '--no-write-fetch-head',
+          '--no-recurse-submodules',
+          remote,
+        ],
+        { cwd: repoPath, env, timeout: 30_000, windowsHide: true },
+      ),
+    ),
+  )
+}
+
 // --- repo detection ---------------------------------------------------------
 
 /** Assert `repoPath` is a git repository (else throw `InvalidInputError`). */
@@ -540,6 +616,11 @@ export interface NewWorkBranch {
   checkout: string
   /** The branches the menu offers: every local one runcastle did not make. */
   branches: string[]
+  /**
+   * The branches only a remote has, as `origin/<name>`, runcastle's own left
+   * out. The menu offers them too; accepting one makes its local branch.
+   */
+  remoteBranches: string[]
 }
 
 /**
@@ -548,11 +629,14 @@ export interface NewWorkBranch {
  * the checkout's branch: one candidate is the answer, two leave it to the human.
  */
 export async function newWorkBranch(project: Project): Promise<NewWorkBranch> {
+  const g = git(project.repoPath)
   // An unborn or unreadable repo has no branch to offer yet.
-  return newWorkBranchAmong(project, await readBranches(git(project.repoPath)).catch(() => ({ all: [], current: '' })))
+  const local = await readBranches(g).catch(() => ({ all: [], current: '' }))
+  const [view, remote] = await Promise.all([newWorkBranchAmong(project, local), remoteOnlyBranches(g, local.all)])
+  return { ...view, remoteBranches: remote.filter((r) => !isOwnBranch(remoteShortName(r))) }
 }
 
-async function newWorkBranchAmong(project: Project, { all, current }: LocalBranches): Promise<NewWorkBranch> {
+async function newWorkBranchAmong(project: Project, { all, current }: LocalBranches): Promise<Omit<NewWorkBranch, 'remoteBranches'>> {
   const stored = project.sessionBranch?.trim() || null
   const detected = await detectMainBranch(project.repoPath, all)
   const branches = all.filter((n) => !isOwnBranch(n))
@@ -674,22 +758,7 @@ export async function listBranches(
   const local = await readBranches(g)
   const branches = local.all.filter((name) => options.includeFeatureBranches || !name.startsWith('feature/'))
 
-  const localSet = new Set(local.all)
-  let remoteBranches: string[] = []
-  try {
-    const remote = await g.branch(['-r'])
-    remoteBranches = remote.all
-      // Drop symbolic refs like `origin/HEAD -> origin/main`.
-      .filter((r) => !r.includes(' -> ') && !r.endsWith('/HEAD'))
-      // Remote-only: strip the `<remote>/` prefix and keep those with no local
-      // twin and not a talk branch.
-      .filter((r) => {
-        const short = r.replace(/^[^/]+\//, '')
-        return !short.startsWith('feature/') && !localSet.has(short)
-      })
-  } catch {
-    // No remotes (or a bare/odd repo) — remote picks simply aren't offered.
-  }
+  const remoteBranches = (await remoteOnlyBranches(g, local.all)).filter((r) => !remoteShortName(r).startsWith('feature/'))
 
   const detected = await detectMainBranch(project.repoPath, local.all)
   return { current: local.current, detected, branches, remoteBranches }
@@ -1047,6 +1116,11 @@ export function isEpicBranch(branch: string | null | undefined): branch is strin
 /** The repository's local branch names. */
 export async function localBranches(repoPath: string): Promise<string[]> {
   return (await readBranches(git(repoPath))).all
+}
+
+/** Whether `ref` (`origin/dev`) is a branch a remote had when it was last fetched. */
+export async function isRemoteBranch(repoPath: string, ref: string): Promise<boolean> {
+  return (await remoteOnlyBranches(git(repoPath), [])).includes(ref)
 }
 
 /** Create `branch` at `from` (`git branch`); one that exists already is left where it is. */

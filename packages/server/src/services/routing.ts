@@ -225,13 +225,15 @@ export async function routeCard(
 /**
  * The branch the card's new work starts from: the one it sent, else the
  * project's own when there is exactly one. Refused when a pick is owed, or the
- * branch is no local branch of the repo. Stored as the project's branch for new
- * work when it is not that already (decision 7: the pick is saved at accept).
+ * branch is neither a local branch of the repo nor one its remote has. A pick
+ * only the remote has (`origin/dev`) gets its local branch here, and that is
+ * what everything after works with. Stored as the project's branch for new work
+ * when it is not that already (decision 7: the pick is saved at accept).
  */
 async function startBranch(ctx: AppCtx, project: Project, sent: string | undefined): Promise<string> {
   const view = await git.newWorkBranch(project)
-  const from = sent?.trim() || view.value
-  if (!from) {
+  const picked = sent?.trim() || view.value
+  if (!picked) {
     throw new GateError(
       view.gone
         ? `\`${view.gone}\` no longer exists in this repo. Pick the branch this work starts from on the card.`
@@ -239,12 +241,17 @@ async function startBranch(ctx: AppCtx, project: Project, sent: string | undefin
     )
   }
   // The view lists every branch runcastle did not make, so only another one needs a second look.
-  const known = from === view.value || view.branches.includes(from)
-  if (!known && !(await git.localBranches(project.repoPath)).includes(from)) {
-    throw new InvalidInputError(`\`${from}\` is not a branch of this repo. Pick another on the card.`)
-  }
+  const known = picked === view.value || view.branches.includes(picked)
+  const from = known ? picked : await localBranchOf(project, picked)
+  if (!from) throw new InvalidInputError(`\`${picked}\` is not a branch of this repo. Pick another on the card.`)
   if (view.stored !== from) updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: from })
   return from
+}
+
+/** The local branch a pick stands for, made when only a remote has it; null when the repo has no such branch. */
+async function localBranchOf(project: Project, picked: string): Promise<string | null> {
+  if ((await git.localBranches(project.repoPath)).includes(picked)) return picked
+  return (await git.isRemoteBranch(project.repoPath, picked)) ? git.resolveBaseBranch(project, picked) : null
 }
 
 /** The routing cards whose accept is running, by routing id: one accept per card. */

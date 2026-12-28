@@ -421,6 +421,7 @@ describe("the orchestrator's landing branch", () => {
       detected: 'main',
       checkout: 'main',
       branches: ['develop', 'main'],
+      remoteBranches: [],
     })
 
     // The checkout on another branch: two candidates, so the human owes a pick.

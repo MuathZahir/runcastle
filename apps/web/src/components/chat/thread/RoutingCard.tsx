@@ -213,10 +213,16 @@ export interface RouteBranch {
   gone?: string
   /** Every local branch, or undefined while the list is in flight. */
   branches: string[] | undefined
+  /** Branches only a remote has, as `origin/<name>`: accepting one makes its local branch. */
+  remoteBranches?: string[]
   /** The repo's main line. */
   detected?: string
   /** The branch the human's checkout is on, when it is one a human works on. */
   checkout?: string
+  /** The menu is opening: read the branches again. */
+  onOpen?: () => void
+  /** The remote is being asked for newer branches. */
+  checking?: boolean
 }
 
 /** Whether a card starts new work: a new epic or a quick feature. Only then does a branch matter. */
@@ -234,11 +240,13 @@ export function startsWork(pieces: readonly RoutePiece[], homes: Readonly<Record
  * warning colour and the card cannot be accepted.
  */
 function RouteBranchMenu({ branch, value, onPick }: { branch: RouteBranch; value: string | null; onPick: (b: string) => void }) {
+  // Work merges back to the local branch a remote pick makes.
+  const local = value && branch.remoteBranches?.includes(value) ? value.replace(/^[^/]+\//, '') : value
   return (
     <span
       data-route-branch
       className="flex min-w-0 shrink items-center"
-      title={value ? `Starts from ${value}, merges back to ${value}` : branch.gone ? `${branch.gone} no longer exists` : 'Pick the branch this starts from and merges back to'}
+      title={value ? `Starts from ${value}, merges back to ${local}` : branch.gone ? `${branch.gone} no longer exists` : 'Pick the branch this starts from and merges back to'}
     >
       <BranchMenu
         prefix="from"
@@ -246,6 +254,9 @@ function RouteBranchMenu({ branch, value, onPick }: { branch: RouteBranch; value
         {...(value ? {} : { label: branch.gone ? `${branch.gone} is gone. Pick a branch` : 'Pick a branch' })}
         value={value}
         branches={branch.branches}
+        {...(branch.remoteBranches ? { remoteBranches: branch.remoteBranches } : {})}
+        {...(branch.onOpen ? { onOpen: branch.onOpen } : {})}
+        checking={branch.checking ?? false}
         {...(branch.detected ? { detected: branch.detected } : {})}
         checkout={branch.checkout ?? ''}
         missing={!value}

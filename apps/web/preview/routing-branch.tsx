@@ -23,7 +23,7 @@ import { EPICS, PROMPT, STATES, type State } from './routing-branch-data'
  * pick is owed the card cannot be accepted. The real RoutingCard and
  * BranchMenu over sample data, docked under a New chat.
  *
- * States: ?state=remembered | must-pick | one-candidate | changed | several | gone | open-epic.
+ * States: ?state=remembered | must-pick | one-candidate | changed | several | gone | remote | open-epic.
  */
 
 applyStoredTheme()

@@ -24,7 +24,9 @@ import {
   commitDocs,
   createFeatureBranch,
   docsCommitMessage,
+  fetchRemotes,
   listBranches,
+  newWorkBranch,
   makeInitialCommit,
   detachWorktree,
   dryRunDrive,
@@ -297,6 +299,62 @@ describe('createFeatureBranch', () => {
     await expect(createFeatureBranch(project, 'bad-base', 'nope')).rejects.toThrow(/"nope"/)
     const branches = await simpleGit(project.repoPath).branchLocal()
     expect(branches.all).not.toContain('feature/bad-base')
+  })
+})
+
+describe('the remote branches new work can start from', () => {
+  let project: Project
+  let remote: string
+  const g = () => simpleGit(project.repoPath)
+  const offered = async () => (await newWorkBranch(project)).remoteBranches
+
+  beforeEach(async () => {
+    const ctx = await makeTestCtx()
+    const repo = mkTmp('rc-newwork-')
+    await initRepo(repo)
+    remote = mkTmp('rc-newwork-remote-')
+    await simpleGit(remote).init(true)
+    project = seedProject(ctx, repo)
+    await g().addRemote('origin', remote)
+    await g().push('origin', 'main')
+  })
+
+  /** Pushed from another machine: this repo has not heard of it. */
+  const pushedElsewhere = (branch: string) => simpleGit(remote).raw(['branch', branch, 'main'])
+
+  it('offers one only the remote has, never one runcastle made or one with a local twin', async () => {
+    for (const b of ['dev', 'feature/x', 'epic/y', 'runcastle/z']) await pushedElsewhere(b)
+    await g().fetch('origin')
+    expect(await offered()).toEqual(['origin/dev'])
+    // The suggestion is not moved by what the remote has.
+    expect(await newWorkBranch(project)).toMatchObject({ value: 'main', branches: ['main'] })
+
+    await g().raw(['branch', '--track', 'dev', 'origin/dev'])
+    expect(await offered()).toEqual([])
+  })
+
+  it('finds one pushed since the last fetch, and leaves origin/HEAD and FETCH_HEAD alone', async () => {
+    await pushedElsewhere('dev')
+    expect(await offered()).toEqual([])
+
+    await Promise.all([fetchRemotes(project), fetchRemotes(project)])
+
+    expect(await offered()).toEqual(['origin/dev'])
+    expect((await g().raw(['for-each-ref', '--format=%(refname)', 'refs/remotes'])).trim().split('\n')).toEqual([
+      'refs/remotes/origin/dev',
+      'refs/remotes/origin/main',
+    ])
+    expect(existsSync(join(project.repoPath, '.git', 'FETCH_HEAD'))).toBe(false)
+  })
+
+  it('keeps the known list when the remote cannot be reached', async () => {
+    await pushedElsewhere('dev')
+    await fetchRemotes(project)
+    await g().remote(['set-url', 'origin', join(remote, 'gone')])
+
+    await fetchRemotes(project)
+
+    expect(await offered()).toEqual(['origin/dev'])
   })
 })
 

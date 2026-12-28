@@ -55,7 +55,7 @@ export const PROMPT: Record<'one' | 'several' | 'epic', string> = {
 }
 
 export interface State {
-  key: 'remembered' | 'must-pick' | 'one-candidate' | 'changed' | 'several' | 'gone' | 'open-epic'
+  key: 'remembered' | 'must-pick' | 'one-candidate' | 'changed' | 'several' | 'gone' | 'remote' | 'open-epic'
   label: string
   hint: string
   pieces: RoutePiece[]
@@ -114,6 +114,14 @@ export const STATES: State[] = [
     pieces: [SHARED, TYPOS],
     branch: { value: null, gone: 'dev', branches: BRANCHES.filter((b) => b !== 'dev'), detected: 'main', checkout: 'main' },
     prompt: 'several',
+  },
+  {
+    key: 'remote',
+    label: 'Only on the remote',
+    hint: 'Open the menu: origin/dev is under its own heading, and picking it creates a local dev',
+    pieces: [SHARED],
+    branch: { value: 'aws_prod', branches: ['aws_prod'], remoteBranches: ['origin/dev', 'origin/staging'], detected: 'aws_prod', checkout: 'aws_prod' },
+    prompt: 'one',
   },
   {
     key: 'open-epic',

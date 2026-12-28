@@ -403,6 +403,9 @@ export function startLiveSync(handlers: LiveSyncHandlers): () => void {
  * {@link useLiveSync} invalidates, plus the thread reads the `thread` signal
  * moves. Keep it in step with that list. A dotted entry is one procedure; a bare
  * one is a whole router.
+ *
+ * `project.newWorkBranch` is invalidated there and still left out: a `git
+ * switch` in a terminal moves it with no event, so coming back must reread it.
  */
 export const LIVE_COVERED_PATHS: readonly string[] = [
   'events',
@@ -428,7 +431,6 @@ export const LIVE_COVERED_PATHS: readonly string[] = [
   'findings',
   'project.prep',
   'project.list',
-  'project.newWorkBranch',
   'project.projectSession',
   'project.conversations',
   'docs',

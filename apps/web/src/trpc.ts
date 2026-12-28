@@ -24,6 +24,8 @@ export const UNBATCHED_PATHS: ReadonlySet<string> = new Set([
   'system.checkUpdate',
   'project.branches',
   'project.newWorkBranch',
+  // Waits on the remote.
+  'project.fetchBranches',
   // Staleness of every prep finding: detectMainBranch plus a rev-list per sha.
   'project.prep',
   // Lists the scenario files with git: the project's feature list shared its batch, and waited for it.

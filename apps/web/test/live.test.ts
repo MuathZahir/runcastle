@@ -178,6 +178,8 @@ describe('startLiveSync', () => {
     expect(liveCovers(covered.queryKey)).toBe(true)
     expect(liveCovers(router.queryKey)).toBe(true)
     expect(liveCovers(uncovered.queryKey)).toBe(false)
+    // A `git switch` in a terminal sends no event, so the branches are reread on return.
+    expect(liveCovers([['project', 'newWorkBranch'], { type: 'query' }])).toBe(false)
 
     start()
     expect(refetchOnFocus(covered)).toBe(true)

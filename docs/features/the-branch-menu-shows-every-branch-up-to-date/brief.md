@@ -35,3 +35,23 @@ This reverses one earlier choice. `you-choose-the-branch-when-work-starts` left 
 ## Ordering
 
 Waits on nothing; nothing waits on it.
+
+## Decisions
+
+### 1. Branches that exist only on origin can be picked
+**Decision:** A branch that exists only on origin can be found and picked in the routing card's branch menu.
+**Why:** The human could not pick `dev`, which was on origin. It reverses the earlier choice to leave such branches out as "a long list for a rare need", made without them.
+
+### 2. The menu follows a git switch
+**Decision:** After `git switch` in a terminal, the menu shows the new branch and the new checkout.
+**Why:** The human ran `git switch dev` and the menu still showed `aws_prod`.
+
+## Build notes
+
+The project's branch-for-new-work read (`newWorkBranch`) also lists the branches only a remote has, runcastle's own left out; the suggestion ignores them. Accepting one makes the local tracking branch first, and everything after works with the local name.
+
+Opening the menu shows the known list at once, rereads the branches, and asks the remotes in the background (`project.fetchBranches`). That fetch never asks for a password, never fails to the page, and leaves `FETCH_HEAD` and `origin/HEAD` alone: a newer git would otherwise create `origin/HEAD`, which the main line is read from, and so move the suggestion.
+
+The branch read is no longer counted as kept fresh by the live stream, since a `git switch` sends no event. The card also rereads it when the window gets the focus, because a terminal beside the browser never hides the tab.
+
+Tested at the git service, the routing service and the chat column. The scenario `routing/branch-only-on-origin.ts` lands on the card. The epic target menu and a draft's Start menu are untouched.
