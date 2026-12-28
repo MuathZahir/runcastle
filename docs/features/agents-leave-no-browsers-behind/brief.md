@@ -73,6 +73,10 @@ Waits on nothing. The open epic Parallel Test Drives may later change the same r
 **Decision:** When runcastle starts, it closes browsers left in the folders of chats and workers that are not running.
 **Why:** Asked for in the report. It covers a crash or a restart of runcastle.
 
+### 6. The Stop button leaves browsers open
+**Decision:** Pressing Stop in a chat ends the agent's turn and closes no browser. They close after 30 quiet minutes, or when the chat is archived.
+**Why:** People often stop an agent to correct it, and it can then carry on with the page it had open. The cost is a browser that may stay up to 30 minutes after a Stop.
+
 ## Build notes
 
 - `services/agent-browsers.ts` replaces `recorder-reap.ts`: the folder per thread (`browsersDir`), the environment that points agent-browser at it (`agentBrowserEnv`), and the one close (`closeBrowsers`). It is called when a thread's process stops (`threads/lifecycle.ts`), when a review gives its verdict (`workers/review.ts`), and at start (`closeLeftoverBrowsers`).
