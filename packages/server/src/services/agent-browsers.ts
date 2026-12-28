@@ -191,6 +191,8 @@ const START_SLACK_MS = 5_000
 
 /** The profile folder agent-browser makes for a Chrome it starts; the person's own Chrome never has one. */
 const TEMP_PROFILE = 'agent-browser-chrome-'
+/** Where agent-browser keeps the Chrome it downloads. */
+const OWN_CHROMES = '/.agent-browser/browsers/'
 
 const REAL_DEPS: CloseBrowsersDeps = {
   findBrowser: () => findOnPath(AGENT_BROWSER_BIN),
@@ -262,19 +264,37 @@ function treeOf(procs: readonly ProcInfo[], roots: readonly ProcInfo[]): ProcInf
   return [...tree.values()]
 }
 
+/** Whether a process was started with a thread's agent-browser folder in its environment; false where that cannot be read (Windows). */
+function carries(p: ProcInfo, dir: string): boolean {
+  if (!p.env) return false
+  if ('raw' in p.env && typeof p.env.raw === 'string') return ` ${p.env.raw} `.includes(` AGENT_BROWSER_SOCKET_DIR=${dir} `)
+  return (p.env as Record<string, string>).AGENT_BROWSER_SOCKET_DIR === dir
+}
+
+/**
+ * The Chromes helpers that are gone left behind. Windows keeps a dead parent's
+ * pid on its children. Elsewhere they are init's by then, but they still carry
+ * the thread's folder; one whose helper lives is that helper's.
+ */
+function orphansOf(session: SessionFile, procs: readonly ProcInfo[], dir: string): ProcInfo[] {
+  const helpers = new Set(procs.filter(isAgentBrowser).map((p) => p.pid))
+  const helped = new Set(treeOf(procs, procs.filter((p) => helpers.has(p.pid))).map((p) => p.pid))
+  return procs.filter((p) => {
+    if (helped.has(p.pid)) return false
+    if (p.ppid === session.pid && p.command.includes(TEMP_PROFILE)) return true
+    return carries(p, dir) && (p.command.includes(TEMP_PROFILE) || (p.exe ?? '').includes(OWN_CHROMES))
+  })
+}
+
 /**
  * What of `procs` belongs to a session: its helper with everything it started,
  * when the pid in its file is still an agent-browser process started by the time
  * the file was written. Pids get reused, so anything else there is left alone.
- * With the helper gone, the Chromes it left behind, known by their parent pid
- * and agent-browser's own profile folder.
+ * With the helper gone, the Chromes it left behind.
  */
-function ownedBy(session: SessionFile, procs: readonly ProcInfo[], where: string): { helper?: ProcInfo; tree: ProcInfo[] } {
+function ownedBy(session: SessionFile, procs: readonly ProcInfo[], dir: string, where: string): { helper?: ProcInfo; tree: ProcInfo[] } {
   const at = procs.find((p) => p.pid === session.pid)
-  if (!at) {
-    const orphans = procs.filter((p) => p.ppid === session.pid && p.command.includes(TEMP_PROFILE))
-    return { tree: treeOf(procs, orphans) }
-  }
+  if (!at) return { tree: treeOf(procs, orphansOf(session, procs, dir)) }
   if (isAgentBrowser(at) && at.startedAt !== undefined && at.startedAt <= session.writtenAt + START_SLACK_MS) {
     return { helper: at, tree: treeOf(procs, [at]) }
   }
@@ -306,7 +326,7 @@ async function closeSession(
   options: CloseBrowsersOptions,
 ): Promise<CloseBrowsersOutcome> {
   const where = `${threadId} session ${session.name}`
-  const { helper, tree } = ownedBy(session, before, where)
+  const { helper, tree } = ownedBy(session, before, dir, where)
   // With no process list (the platform would not say) agent-browser can still be asked.
   const listed = before.length > 0
   const bin = deps.findBrowser()

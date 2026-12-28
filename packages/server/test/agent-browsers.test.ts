@@ -161,6 +161,25 @@ describe('closeBrowsers', () => {
     expect(m.live()).toEqual([])
   })
 
+  it.each<[string, (dir: string) => ProcInfo['env']]>([
+    ['Linux', (dir) => ({ AGENT_BROWSER_SOCKET_DIR: dir })],
+    ['macOS', (dir) => ({ raw: `${CHROME} HOME=/x AGENT_BROWSER_SOCKET_DIR=${dir} LANG=C` })],
+  ])('kills the Chrome of a helper that died earlier, by the folder it carries (%s)', async (_os, envFor) => {
+    opened('sess_1', 'ch1', 100)
+    opened('sess_1', 'ch2', 200)
+    const [, chrome, zygote] = browserOf(100)
+    const orphan = (p: ProcInfo, dir: string, by: number): ProcInfo => ({ ...p, pid: p.pid + by, pgid: p.pgid! + by, ppid: 1, env: envFor(dir) })
+    const mine = [chrome!, zygote!].map((p) => orphan(p, browsersDir('sess_1'), 0))
+    const theirs = [chrome!, zygote!].map((p) => orphan(p, browsersDir('sess_2'), 300))
+    // The agent's own shell carries the folder too, and is not a browser.
+    const shell: ProcInfo = { pid: 500, ppid: 1, pgid: 500, command: 'bash', exe: '/bin/bash', startedAt: STARTED, env: envFor(browsersDir('sess_1')) }
+    const m = machine([...mine, ...theirs, shell, ...browserOf(200), ...PERSONS], obedient({ ch2: 200 }))
+
+    expect((await closeBrowsers('sess_1', { ...quick, deps: m.deps })).gone).toBe(true)
+    expect(m.live()).toEqual([401, 402, 500, 900, 950, 951, 952])
+    expect(m.stopped.filter((pid) => pid >= 200)).toEqual([])
+  })
+
   it('kills nothing when the pid now belongs to another program', async () => {
     opened('wkr_1', 'review-wkr_1', 900)
     const m = machine(PERSONS, () => true)
