@@ -384,6 +384,16 @@ describe('review tools (first-run-warns-about-the-tools-review-videos-need)', ()
     expect(browser?.detail).toContain('ETIMEDOUT')
   })
 
+  it('warns about an agent-browser too old to stop a recording safely, with the update command, and blocks nothing', () => {
+    const of = (browserVersion: string, platform: NodeJS.Platform = 'linux') =>
+      reviewToolProbes({ browserPath: '/x/agent-browser', browserFailure: undefined, ffmpegPath: '/usr/bin/ffmpeg', browserVersion }, platform)[0]!
+    expect(of('agent-browser 0.27.0\n')).toMatchObject({ status: 'stale', severity: 'warning', fix: 'agent-browser upgrade' })
+    expect(of('agent-browser 0.27.0').detail).toContain('0.27.0 is older than 0.41.1')
+    expect(of('agent-browser 0.27.0', 'win32').fix).toBe('npm install -g agent-browser@latest')
+    expect(of('agent-browser 0.41.1').status).toBe('ok')
+    expect(of('no version here').status).toBe('ok')
+  })
+
   it('gives each platform its own install line', () => {
     const fixes = (platform: NodeJS.Platform) =>
       reviewToolProbes(bare(), platform).map((r) => r.fix)

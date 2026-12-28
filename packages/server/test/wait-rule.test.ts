@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { hostGatesReviewBriefing } from '../src/workers/review'
+import { BROWSER_RULE } from '../src/workers/browser-rule'
 import { WAIT_RULE } from '../src/workers/wait-rule'
 import { type HostWorkerPlace, hostWorkerBriefing } from '../src/workers/worker'
 
@@ -33,6 +34,11 @@ describe('the waiting rule', () => {
   it("the lead's skill runs the full checks once, before the review", () => {
     expect(skill).toContain('While building, run the typecheck and only the tests for what you changed.')
     expect(skill).toContain("Run the project's full checks once, before the review, and again only after a fix that changed code.")
+  })
+
+  it('the browser rule reaches leads and build workers in the same words', () => {
+    expect(skill).toContain(BROWSER_RULE)
+    expect(hostWorkerBriefing({ label: 'Rename', kind: 'on-its-own', goal: 'g', doneWhen: 'd' }, place)).toContain(`- ${BROWSER_RULE}\n`)
   })
 
   it("a review worker's briefing is left alone", () => {

@@ -23,6 +23,7 @@ import { cliNeedsMissingNode, resolveTool } from '../util/resolve-executable'
 import { isOlderVersion, minimumCliVersion } from './adapter-requirements'
 import { parseAgentCliVersion } from '../services/agent-cli-versions'
 import { codexAuthFile } from '../services/codex-auth'
+import { MIN_AGENT_BROWSER_VERSION } from '../services/agent-browsers'
 import { type DriveHostProbe, missingDrivePieces, probeDriveHostAsync } from '../services/drive-host'
 
 /** Outcome of one injected command. `ok:false` = spawn failed (ENOENT / not on PATH). */
@@ -58,7 +59,7 @@ export type ExecFn = (command: string, args: string[], opts?: ExecOptions) => Pr
  */
 export type ProbeStatus =
   | 'ok'
-  | 'stale' // present, but older than the chat adapter needs
+  | 'stale' // present, but older than runcastle needs
   | 'missing' // presence check failed — not installed / not on PATH
   | 'unhealthy' // present but a generic health probe failed
   | 'unset' // a value (git identity) is absent
@@ -534,6 +535,14 @@ export function agentBrowserInstall(platform: NodeJS.Platform): string {
   return 'npm install -g agent-browser && agent-browser install'
 }
 
+/**
+ * How to update agent-browser. Its own `upgrade` finds how it was installed, but
+ * cannot start npm's `.cmd` on Windows, so there it is npm's own command.
+ */
+export function agentBrowserUpdate(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? 'npm install -g agent-browser@latest' : 'agent-browser upgrade'
+}
+
 /** How to install ffmpeg with the platform's usual package manager. */
 export function ffmpegInstall(platform: NodeJS.Platform): string {
   if (platform === 'darwin') return 'brew install ffmpeg'
@@ -555,6 +564,7 @@ export function reviewToolProbes(probe: DriveHostProbe, platform: NodeJS.Platfor
     missingDrivePieces(probe.browserPath, 'host-only', probe.browserFailure, probe.ffmpegPath).map((m) => m.piece),
   )
   const base = { tier: 2 as const, severity: 'warning' as const }
+  const version = probe.browserVersion ? parseAgentCliVersion(probe.browserVersion) : null
   const browser: ProbeResult = missing.has('agent-browser')
     ? {
         ...base,
@@ -573,7 +583,18 @@ export function reviewToolProbes(probe: DriveHostProbe, platform: NodeJS.Platfor
           detail: `agent-browser failed its health check (${probe.browserFailure}). ${WITHOUT_THEM}`,
           fix: agentBrowserInstall(platform),
         }
-      : { ...base, id: 'agent-browser', label: 'agent-browser (review videos)', status: 'ok', detail: probe.browserPath ?? '' }
+      : version && isOlderVersion(version, MIN_AGENT_BROWSER_VERSION)
+        ? {
+            ...base,
+            id: 'agent-browser',
+            label: 'agent-browser (review videos)',
+            status: 'stale',
+            detail:
+              `agent-browser ${version} is older than ${MIN_AGENT_BROWSER_VERSION}. Reviews still run, but older versions can hang ` +
+              'when a recording stops, which cuts the video short.',
+            fix: agentBrowserUpdate(platform),
+          }
+        : { ...base, id: 'agent-browser', label: 'agent-browser (review videos)', status: 'ok', detail: probe.browserPath ?? '' }
   const ffmpeg: ProbeResult = missing.has('ffmpeg')
     ? {
         ...base,

@@ -205,10 +205,12 @@ const REVIEW_TOOL_IDS = ['agent-browser', 'ffmpeg'] as const
 export interface ReviewToolGap {
   id: (typeof REVIEW_TOOL_IDS)[number]
   label: string
-  /** "Not installed", or "Failed its check" for a browser that is there but broken. */
+  /** "Not installed", "Out of date", or "Failed its check" for a browser that is there but broken. */
   status: string
   detail: string
-  /** The install command for the server's platform. */
+  /** It is there and works, only too old. */
+  outdated?: true
+  /** The install or update command for the server's platform. */
   fix?: string
 }
 
@@ -225,8 +227,9 @@ export function reviewToolGaps(probes: readonly ProbeLike[]): ReviewToolGap[] {
       {
         id,
         label: id,
-        status: row.status === 'unhealthy' ? 'Failed its check' : 'Not installed',
+        status: row.status === 'unhealthy' ? 'Failed its check' : row.status === 'stale' ? 'Out of date' : 'Not installed',
         detail: row.detail,
+        ...(row.status === 'stale' ? { outdated: true as const } : {}),
         ...(row.fix ? { fix: row.fix } : {}),
       },
     ]

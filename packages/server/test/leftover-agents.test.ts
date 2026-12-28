@@ -68,6 +68,18 @@ describe('listing parsers', () => {
     expect(pickLeftovers(procs, { ...mark, selfPid: 1 }).map((p) => p.pid)).toEqual([200])
   })
 
+  it('reads when each started and which program it runs, on macOS and Windows', () => {
+    const line = '  200     1   200 Mon Dec 28 06:17:09 2026     /Users/a b/bin/agent-browser-darwin-arm64 HOME=/Users/a PATH=/bin'
+    expect(parsePsWithEnv(line)[0]).toMatchObject({
+      pid: 200,
+      exe: '/Users/a b/bin/agent-browser-darwin-arm64',
+      startedAt: new Date(2026, 11, 28, 6, 17, 9).getTime(),
+    })
+    expect(parseCimProcesses('{"ProcessId":5,"ParentProcessId":4,"CommandLine":"x","Name":"agent-browser-win32-x64.exe","StartedAt":1800000000123}')).toEqual([
+      { pid: 5, ppid: 4, command: 'x', exe: 'agent-browser-win32-x64.exe', startedAt: 1800000000123 },
+    ])
+  })
+
   it('reads Windows `Get-CimInstance` JSON, one row or many', () => {
     expect(parseCimProcesses('{"ProcessId":5,"ParentProcessId":4,"CommandLine":"claude.exe"}')).toEqual([{ pid: 5, ppid: 4, command: 'claude.exe' }])
     expect(parseCimProcesses('[{"ProcessId":5,"ParentProcessId":4,"CommandLine":null}]')).toEqual([{ pid: 5, ppid: 4, command: '' }])

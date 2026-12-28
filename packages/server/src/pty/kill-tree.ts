@@ -141,6 +141,8 @@ export interface ProcStat {
   state: string
   ppid: number
   pgid: number
+  /** When it started, in clock ticks since boot. */
+  startTicks: number
 }
 
 /** Read `/proc/<pid>/stat` (Linux); undefined when the process is gone or unreadable. */
@@ -149,7 +151,7 @@ export function readProcStat(pid: number | string): ProcStat | undefined {
     const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
     // `pid (comm) state ppid pgrp ...`; comm may hold spaces and parens, so read after the last ')'.
     const rest = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
-    return { state: rest[0] ?? '', ppid: Number(rest[1]), pgid: Number(rest[2]) }
+    return { state: rest[0] ?? '', ppid: Number(rest[1]), pgid: Number(rest[2]), startTicks: Number(rest[19]) }
   } catch {
     return undefined
   }
@@ -182,6 +184,14 @@ function alive(target: number): boolean {
   if (!signal(target, 0)) return false
   if (target < 0 && process.platform === 'linux') return (liveInGroupLinux(-target)?.length ?? 1) > 0
   return true
+}
+
+/** Whether one process runs: signal 0, confirmed against zombies on Linux. */
+export function processAlive(pid: number): boolean {
+  if (!signal(pid, 0)) return false
+  if (process.platform !== 'linux') return true
+  const stat = readProcStat(pid)
+  return stat !== undefined && stat.state !== 'Z' && stat.state !== 'X'
 }
 
 /** Resolves true once `alive()` says false, or false when `ms` runs out first. */

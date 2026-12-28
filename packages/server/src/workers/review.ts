@@ -21,7 +21,7 @@ import { GateError, InvalidInputError } from '../errors'
 import { LINK_WHAT_YOU_NAME } from './link-rule'
 import { resolveSkillsRoot } from '../launcher/skills-root'
 import { detectMainBranch, releaseReviewDrive, reviewDrive, reviewDriveFor } from '../services/git'
-import { reapRecorder } from '../services/recorder-reap'
+import { agentBrowserEnv, closeBrowsers, reviewBrowserSession } from '../services/agent-browsers'
 import { listByFeature as listFindings, reportFinding } from '../services/review-findings'
 import { startSaw } from '../services/review-saw'
 import { listFeatureScenarios } from '../services/scenarios'
@@ -70,7 +70,7 @@ export interface ReviewDriveHost {
   withheld(project: Project): string | undefined
   /** Take the project's drive slot with the feature branch checked out, its environment set up and its dev server started. */
   take(ctx: AppCtx, project: Project, feature: Feature): Promise<DriveTaken>
-  /** Give the slot back if this feature's review drive holds it, and stop the review's recorder (keyed by `passId`). */
+  /** Give the slot back if this feature's review drive holds it, and close the review's browser and recorder (keyed by `passId`). */
   give(project: Project, feature: Feature, passId: string): Promise<void>
 }
 
@@ -85,7 +85,7 @@ const machine: ReviewDriveHost = {
     return { ok: false, retriable: started.retriable ?? false, reason: started.deniedReason ?? 'the review drive would not start' }
   },
   async give(project, feature, passId) {
-    await reapRecorder(passId)
+    await closeBrowsers(passId)
     if (reviewDriveFor(project.id, feature.id)) await releaseReviewDrive(project.id)
   },
 }
@@ -393,7 +393,8 @@ export function hostReviewBriefing(w: Pick<WorkerRow, 'label' | 'featureBranch'>
 
 /**
  * What a drive review's agent process runs with beyond its session: the browser
- * session its screenshots are taken from, and nothing else of agent-browser's.
+ * session its screenshots are taken from, in its own agent-browser folder, and
+ * nothing else of agent-browser's.
  *
  * Any other agent-browser setting here would differ from the server's own calls
  * on the same session (the capture, the recorder's stop and close), and
@@ -402,7 +403,7 @@ export function hostReviewBriefing(w: Pick<WorkerRow, 'label' | 'featureBranch'>
  * walkthrough short. The daemon's own idle default (1h) is what both sides use.
  */
 export function hostReviewEnv(workerId: string): Record<string, string> {
-  return { AGENT_BROWSER_SESSION: `review-${workerId}` }
+  return agentBrowserEnv(workerId, reviewBrowserSession(workerId))
 }
 
 // --- its findings -----------------------------------------------------------------

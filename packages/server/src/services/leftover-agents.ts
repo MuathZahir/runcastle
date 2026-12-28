@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync } from 'node:fs'
 import { join, sep } from 'node:path'
 import { createSystemExec } from '../doctor/system-exec'
 import type { ExecFn } from '../doctor/doctor'
@@ -32,6 +32,10 @@ export interface ProcInfo {
   pgid?: number
   /** Its command line, arguments joined by spaces. */
   command: string
+  /** The program it runs, a path or a bare name; undefined where only the command line says. */
+  exe?: string
+  /** When it started, in epoch milliseconds, to the second at worst. */
+  startedAt?: number
   /**
    * Its environment, where readable. `raw` is used when the environment comes
    * as one text with the command (macOS `ps -E`), and is matched by substring.
@@ -105,9 +109,27 @@ export function pickLeftovers(procs: ProcInfo[], mark: LeftoverMark): ProcInfo[]
   return procs.filter((p) => marked.has(p.pid) && !ours(p))
 }
 
+/** When this machine booted, in epoch milliseconds, which `/proc` counts starts from. */
+function bootedAt(): number {
+  return Number(/^btime (\d+)$/m.exec(readFileSync('/proc/stat', 'utf8'))?.[1]) * 1000
+}
+
+/** `/proc` counts in USER_HZ, which is 100 on every Linux build. */
+const MS_PER_TICK = 10
+
+/** Another user's program is not ours to read. */
+function linuxExe(pid: string): string | undefined {
+  try {
+    return readlinkSync(`/proc/${pid}/exe`)
+  } catch {
+    return undefined
+  }
+}
+
 /** Linux: everything from `/proc`. */
 function listLinux(): ProcInfo[] {
   const out: ProcInfo[] = []
+  const booted = bootedAt()
   for (const name of readdirSync('/proc')) {
     if (!/^\d+$/.test(name)) continue
     const stat = readProcStat(name)
@@ -124,10 +146,13 @@ function listLinux(): ProcInfo[] {
       } catch {
         env = undefined
       }
+      const exe = linuxExe(name)
       out.push({
         pid: Number(name),
         ppid: stat.ppid,
         pgid: stat.pgid,
+        startedAt: booted + stat.startTicks * MS_PER_TICK,
+        ...(exe ? { exe } : {}),
         command: readFileSync(`/proc/${name}/cmdline`, 'utf8').split('\0').join(' ').trim(),
         ...(env ? { env } : {}),
       })
@@ -140,15 +165,26 @@ function listLinux(): ProcInfo[] {
 
 /**
  * macOS: `ps -E` appends each same-user process's environment to its command.
- * Lines are `pid ppid pgid command [env…]`.
+ * Lines are `pid ppid pgid [start] command [env…]`, the start as `ps -o lstart`
+ * writes it. The program is the command up to its first option or variable, so a
+ * path with spaces reads whole.
  */
 export function parsePsWithEnv(text: string): ProcInfo[] {
   const out: ProcInfo[] = []
   for (const line of text.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line)
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(?:(\w{3} \w{3} +\d+ [\d:]{8} \d{4})\s+)?(.*)$/.exec(line)
     if (!m) continue
-    const rest = m[4] ?? ''
-    out.push({ pid: Number(m[1]), ppid: Number(m[2]), pgid: Number(m[3]), command: rest, env: { raw: rest } })
+    const rest = m[5] ?? ''
+    const startedAt = m[4] ? Date.parse(m[4]) : Number.NaN
+    out.push({
+      pid: Number(m[1]),
+      ppid: Number(m[2]),
+      pgid: Number(m[3]),
+      command: rest,
+      exe: rest.split(/ (?=-|[A-Za-z_]\w*=)/)[0] ?? '',
+      ...(Number.isNaN(startedAt) ? {} : { startedAt }),
+      env: { raw: rest },
+    })
   }
   return out
 }
@@ -163,9 +199,9 @@ export function parseCimProcesses(text: string): ProcInfo[] {
   }
   const list = Array.isArray(rows) ? rows : rows ? [rows] : []
   const out: ProcInfo[] = []
-  for (const row of list as { ProcessId?: number; ParentProcessId?: number; CommandLine?: string | null }[]) {
+  for (const row of list as { ProcessId?: number; ParentProcessId?: number; CommandLine?: string | null; Name?: string | null; StartedAt?: number | null }[]) {
     if (typeof row.ProcessId !== 'number') continue
-    out.push({ pid: row.ProcessId, ppid: row.ParentProcessId ?? 0, command: row.CommandLine ?? '' })
+    out.push({ pid: row.ProcessId, ppid: row.ParentProcessId ?? 0, command: row.CommandLine ?? '', ...(row.Name ? { exe: row.Name } : {}), ...(row.StartedAt ? { startedAt: row.StartedAt } : {}) })
   }
   return out
 }
@@ -178,11 +214,12 @@ export async function listProcesses(exec: ExecFn = createSystemExec({ timeoutMs:
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress',
+      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine,Name,' +
+        '@{n=\'StartedAt\';e={if($_.CreationDate){([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds()}}} | ConvertTo-Json -Compress',
     ])
     return r.ok && r.code === 0 ? parseCimProcesses(r.stdout) : []
   }
-  const r = await exec('ps', ['-E', '-ww', '-A', '-o', 'pid=,ppid=,pgid=,command='])
+  const r = await exec('env', ['LC_ALL=C', 'ps', '-E', '-ww', '-A', '-o', 'pid=,ppid=,pgid=,lstart=,command='])
   return r.ok && r.code === 0 ? parsePsWithEnv(r.stdout) : []
 }
 

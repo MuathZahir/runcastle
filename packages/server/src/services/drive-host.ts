@@ -1,7 +1,7 @@
 import { execFile, spawnSync } from 'node:child_process'
 import type { ScenarioEntry } from '@runcastle/core'
 import { spawnTargetFor } from '../util/resolve-executable'
-import { AGENT_BROWSER_BIN, findOnPath } from './recorder-reap'
+import { AGENT_BROWSER_BIN, findOnPath } from './agent-browsers'
 
 /**
  * What a review drive needs from the host: the probe behind "can this machine
@@ -126,6 +126,8 @@ export interface DriveHostProbe {
   browserPath: string | undefined
   browserFailure: string | undefined
   ffmpegPath: string | undefined
+  /** What `agent-browser --version` printed; only the doctor's probe reads it. */
+  browserVersion?: string
 }
 
 /** The host half of the drive probe: the two binaries on PATH, and the browser's health. */
@@ -140,13 +142,13 @@ export function probeDriveHost(): DriveHostProbe {
 }
 
 /** {@link ProbeSpawn}, without blocking the event loop while the command runs. */
-export type AsyncProbeSpawn = (path: string) => Promise<ReturnType<ProbeSpawn>>
+export type AsyncProbeSpawn = (path: string) => Promise<ReturnType<ProbeSpawn> & { stdout?: string }>
 
 const spawnVersionAsync: AsyncProbeSpawn = (path) => {
   const { file, args } = spawnTargetFor(path, ['--version'])
   return new Promise((resolve) => {
-    execFile(file, args, { timeout: 3_000, windowsHide: true }, (error) => {
-      if (!error) return resolve({ status: 0, signal: null })
+    execFile(file, args, { timeout: 3_000, windowsHide: true }, (error, stdout) => {
+      if (!error) return resolve({ status: 0, signal: null, stdout })
       const err = error as NodeJS.ErrnoException & { code?: number | string; signal?: NodeJS.Signals | null; killed?: boolean }
       // A timeout kills the child: report it as spawnSync would, so the failure text is the same.
       if (err.killed) return resolve({ status: null, signal: err.signal ?? null, error: Object.assign(new Error('timed out'), { code: 'ETIMEDOUT' }) })
@@ -165,10 +167,12 @@ const spawnVersionAsync: AsyncProbeSpawn = (path) => {
 export async function probeDriveHostAsync(spawn: AsyncProbeSpawn = spawnVersionAsync): Promise<DriveHostProbe> {
   const browserPath = findOnPath(AGENT_BROWSER_BIN)
   let browserFailure: string | undefined
+  let browserVersion: string | undefined
   if (browserPath) {
     const attempt = async (): Promise<ExecutableHealth> => {
       const started = performance.now()
       const result = await spawn(browserPath)
+      browserVersion = result.stdout
       const elapsedMs = Math.round(performance.now() - started)
       const error = result.error ? ((result.error as NodeJS.ErrnoException).code ?? result.error.message) : undefined
       return { ok: result.status === 0 && !result.error, path: browserPath, status: result.status, signal: result.signal, ...(error ? { error } : {}), elapsedMs }
@@ -177,7 +181,7 @@ export async function probeDriveHostAsync(spawn: AsyncProbeSpawn = spawnVersionA
     const health = first.ok ? first : await attempt()
     if (!health.ok) browserFailure = describeHealthFailure(health)
   }
-  return { browserPath, browserFailure, ffmpegPath: findOnPath(FFMPEG_BIN) }
+  return { browserPath, browserFailure, ffmpegPath: findOnPath(FFMPEG_BIN), ...(browserVersion ? { browserVersion } : {}) }
 }
 
 /** The pieces' prose, joined the way the prompt and the withheld reason state it. */

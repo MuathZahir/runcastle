@@ -216,6 +216,21 @@ describe('FirstRunWizard', () => {
     expect(screen.getByLabelText('Repository path')).toBeTruthy()
   })
 
+  it('asks only for an update when the browser is there but too old', () => {
+    open([
+      identity('ok'),
+      ...codexSignedIn,
+      { id: 'agent-browser', status: 'stale', detail: 'agent-browser 0.27.0 is older than 0.41.1.', fix: 'agent-browser upgrade' },
+      { id: 'ffmpeg', status: 'ok', detail: '/usr/bin/ffmpeg' },
+    ])
+    click('Set up runcastle')
+    click('Continue')
+
+    expect(screen.getByText('agent-browser upgrade')).toBeTruthy()
+    expect(screen.getByText(/Update this any time/)).toBeTruthy()
+    expect(screen.queryByText(/Without these/)).toBeNull()
+  })
+
   it('says nothing about review tools when both are installed', () => {
     open([
       identity('ok'),
