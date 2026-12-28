@@ -6,8 +6,9 @@ import { Checklist, ChecklistRow, CommandLine } from '../Checklist'
 /**
  * The two tools a review needs to drive the app and record its video —
  * agent-browser and ffmpeg — listed on the first-project screen when this host
- * lacks one or has too old a one, with how to install or update it. A warning, never a gate: nothing here
- * stops the user opening a project, and with both installed it renders nothing.
+ * lacks one or has too old a one, with how to install or update it. A warning,
+ * never a gate: nothing here stops the user opening a project, and with both
+ * installed and current it renders nothing.
  *
  * It reads the same doctor report the wizard does (one cached query), whose
  * rows come from the very probe a review runs before a drive.

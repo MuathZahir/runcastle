@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, Feature, Project } from '@runcastle/core'
 import { NEW_CHAT_WORKTREE_SLUG, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
@@ -17,7 +17,7 @@ import { getEventRow, listAfter } from '../src/services/events'
 import { createFeatureBranch } from '../src/services/git'
 import { openProject } from '../src/services/projects'
 import { updateSettings } from '../src/services/settings'
-import { browsersDir } from '../src/services/agent-browsers'
+import { browsersDir, browsersRoot } from '../src/services/agent-browsers'
 import { listSessionsByFeature } from '../src/services/repo'
 import { createAgentHost, setAgentHostForTests, type ThreadLifecycle } from '../src/threads/host'
 import { acpLaunchFor, acpLaunchInput } from '../src/threads/launch'
@@ -159,6 +159,9 @@ describe('the feature’s main chat keeps one row', () => {
 })
 
 describe('the browsers a thread opens (agents-leave-no-browsers-behind)', () => {
+  // A temp data dir's path is long, so its browsers' folder sits outside it, in /tmp.
+  afterEach(() => rmSync(browsersRoot(), { recursive: true, force: true }))
+
   it('gives every agent its own agent-browser folder', async () => {
     vi.spyOn(claudeRuntime, 'checkReady').mockReturnValue({ ok: true })
     const [one, two] = [await chat((await feature()).id), await chat((await feature()).id)]
