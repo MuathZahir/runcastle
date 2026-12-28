@@ -1,0 +1,32 @@
+name: tmp-browser-cleanup
+on:
+  push:
+    branches: ['tmp/browser-cleanup-windows']
+permissions:
+  contents: read
+jobs:
+  real:
+    strategy:
+      fail-fast: false
+      matrix:
+        agent-browser: ['0.27.0', 'latest']
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.3.14'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: bun install --frozen-lockfile
+      - run: npm install -g agent-browser@${{ matrix.agent-browser }}
+      - run: agent-browser install
+      - run: choco install ffmpeg -y --no-progress
+      - run: bun scripts/tmp-browser-cleanup.ts
+        shell: bash
+      - name: tests of the changed parts
+        if: always()
+        shell: bash
+        run: bunx vitest run packages/server/test/agent-browsers.test.ts packages/server/test/leftover-agents.test.ts packages/server/test/doctor.test.ts packages/server/test/thread-launch.test.ts
