@@ -1,0 +1,52 @@
+## Purpose
+
+On the human's Windows 11 machine (runcastle 1.9.4, agent-browser 0.27.0, ffmpeg 9.0.2), 22 leftover browsers were found: about 240 Chrome processes and 5 GB of RAM, the oldest a week old. Eleven came from named sessions such as `ch1`-`ch4`, which feature agents' scripts opened and never closed. Four came from reviews (`review-<workerId>`). Seven had no helper left.
+
+When a review or a feature chat ends, everything it started through agent-browser must be gone, even when agent-browser hangs.
+
+## Decided with the human (their report, 2026-12-28)
+
+Done when: after a recorded review and a feature chat both end on Windows, no agent-browser, ffmpeg or Chrome process they started remains, including when `record stop` hangs.
+
+They asked for:
+1. A rewritten `reapRecorder()`. It runs for every host review, video or not. It reads the helper PID from `~/.agent-browser/<session>.pid` before `close`. `record stop` and `close` each get their own time limit. Success means the helper and its children are gone, not that the video file opens. Otherwise it kills the process tree and logs what it killed. Before killing, it checks the PID is an agent-browser program whose start time fits the session, because PIDs get reused.
+2. A known session prefix for every feature chat and worker. When one ends, is stopped or is archived, every session with its prefix is closed the same way. Work still running in the background is not killed.
+3. `AGENT_BROWSER_IDLE_TIMEOUT_MS` (they suggest 900000) for every agent.
+4. A start-up clean of leftover sessions that runcastle created and whose chat or worker has ended.
+5. Skill text telling feature agents to close each session even when a script fails (`trap ... EXIT`).
+
+Tests they listed:
+- Helper never answers: its whole tree is killed and that is logged.
+- Video opens `r+` but the helper is alive: not treated as success.
+- Review with no video: its session is still closed.
+- Stale PID now owned by another program: nothing is killed.
+- Feature chat ends with two sessions open: both are closed.
+- Another agent's session and the person's own Chrome survive all of these.
+
+## Must not swallow
+
+- Never touch sessions runcastle did not create or the person's own Chrome, and never use `close --all`.
+- No code for the seven browsers Windows may have reopened after a restart, unless that is proven.
+- No changes to agent-browser itself.
+
+## Understood (the orchestrator's reading of the code and releases; nothing was run on Windows)
+
+- **The clean-up faults are still on main**, in `packages/server/src/services/recorder-reap.ts`. Command results are ignored, `handleReleased` only tries opening the file, it returns early with no video, and nothing is ever killed. `give()` in `packages/server/src/workers/review.ts` calls it.
+- **Likely cause of the hang.** In agent-browser 0.27.0's `recording.rs`, ffmpeg's error output goes to a pipe nobody reads until the recording ends. ffmpeg writes progress there constantly, so the pipe can fill and block ffmpeg, and `record stop` then waits for it with no limit. That fits the videos going quiet minutes before the stop.
+- **Newer versions address it.** In 0.45.1 (latest), ffmpeg logs errors only, and waits on it are limited to 2 seconds. 0.33.1 added a default idle shutdown of 1 hour. 0.37.1 fixed cleaning up Chrome's process tree on Windows. 0.39.0 made the helper answer `close` while another command is running. A stuck page can still hang a session (their open issue #1713), so the kill step is still needed.
+- **Setting an idle timeout broke reviews before.** See the comment on `hostReviewEnv` in `workers/review.ts` (commit 15c6cbc4, 2026-11-08). Set only on the agent's side, it made agent-browser relaunch the session, so screenshots were blank and the walkthrough was cut short.
+- Reuse the existing tree-kill code in `packages/server/src/pty/kill-tree.ts`.
+- The doctor and the drive check run `agent-browser --version` but never compare it with a minimum. The doctor already does that for the agent CLIs (`isOlderVersion`).
+- `agent-browser` appears in the lead's skill in `references/planning-alone.md` and `references/feature-file.md`, and in `packages/skills/review/review-drive.md`.
+- Earlier related work: `orphaned-review-recorders-lock-the-review-dir` and `session-process-trees-die-with-their-session-on-windows`.
+
+## Open (settle with the human first)
+
+- **Warn about an old agent-browser?** Not in their list. Recommended: yes, the doctor asks for an update below a minimum version, since the update removes most of the problem.
+- **Idle timeout (their item 3).** Recommended: leave it out and rely on agent-browser's own 1 hour, because of the earlier breakage. If they want 15 minutes, runcastle's own calls must set the same value.
+- **Start-up clean (their item 4).** Recommended: leave it out if the minimum version is agreed, since leftovers then close after an hour. The gap is a helper that hangs while runcastle is down.
+- **How far the prefix goes (their item 2).** Agents pick their own session names, so a prefix works only if they follow it. Settle how it is given to them and what counts as a chat having ended, since a chat's process also stops when merely idle.
+
+## Ordering
+
+Waits on nothing. The open epic Parallel Test Drives may later change the same review-drive code.
