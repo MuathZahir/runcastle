@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { AgentRuntime, Feature, Project } from '@runcastle/core'
 import { NEW_CHAT_WORKTREE_SLUG, worktreeDir, featureWorktreeDir } from '@runcastle/core/paths'
@@ -17,9 +17,11 @@ import { getEventRow, listAfter } from '../src/services/events'
 import { createFeatureBranch } from '../src/services/git'
 import { openProject } from '../src/services/projects'
 import { updateSettings } from '../src/services/settings'
+import { browsersDir } from '../src/services/agent-browsers'
 import { listSessionsByFeature } from '../src/services/repo'
-import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
+import { createAgentHost, setAgentHostForTests, type ThreadLifecycle } from '../src/threads/host'
 import { acpLaunchFor, acpLaunchInput } from '../src/threads/launch'
+import { threadLifecycle } from '../src/threads/lifecycle'
 import { appendThreadEvent, readThreadEvents, type AgentHost } from '../src/threads/types'
 import { createCallerFactory } from '../src/trpc/context'
 import { appRouter } from '../src/trpc/router'
@@ -81,10 +83,10 @@ function useRuntime(runtime: AgentRuntime): void {
 }
 
 /** A fake agent behind the host, past the readiness gate. */
-function fakeHost(script: FakeScript = {}, launch = FAKE_LAUNCH): FakeAcp {
+function fakeHost(script: FakeScript = {}, launch = FAKE_LAUNCH, lifecycle?: ThreadLifecycle): FakeAcp {
   vi.spyOn(claudeRuntime, 'checkReady').mockReturnValue({ ok: true })
   const fake = createFakeAcp(script)
-  host = createAgentHost({ ctx, transport: fake.transport, launch })
+  host = createAgentHost({ ctx, transport: fake.transport, launch, lifecycle })
   setAgentHostForTests(host)
   return fake
 }
@@ -153,6 +155,29 @@ describe('the feature’s main chat keeps one row', () => {
     const sent = fake.last().received.find((r) => r.method === 'session/prompt')?.params as { prompt: { text: string }[] }
     expect(sent.prompt[0].text).toBe(kickoffOf(sessionId))
     expect(promptsOf(sessionId)[0].source).toBe('runcastle')
+  })
+})
+
+describe('the browsers a thread opens (agents-leave-no-browsers-behind)', () => {
+  it('gives every agent its own agent-browser folder', async () => {
+    vi.spyOn(claudeRuntime, 'checkReady').mockReturnValue({ ok: true })
+    const [one, two] = [await chat((await feature()).id), await chat((await feature()).id)]
+    const envOf = async (id: string) => (await acpLaunchFor(ctx, getSessionRow(ctx, id)!)).env
+    expect(await envOf(one)).toMatchObject({ AGENT_BROWSER_SOCKET_DIR: browsersDir(one), AGENT_BROWSER_SESSION: one })
+    expect((await envOf(two)).AGENT_BROWSER_SOCKET_DIR).not.toBe(browsersDir(one))
+  })
+
+  it.each(['idle', 'archived', 'stalled'] as const)('closes them when its process stops (%s), and not when only its turn ends', async (reason) => {
+    fakeHost({}, FAKE_LAUNCH, threadLifecycle(ctx))
+    const { sessionId } = await launchSession(ctx, { featureId: (await feature()).id, kind: 'chat' })
+    // A session whose helper is long gone: closing it only clears its folder.
+    mkdirSync(browsersDir(sessionId), { recursive: true })
+    writeFileSync(join(browsersDir(sessionId), 'ch1.pid'), '2147483646')
+    await vi.waitFor(() => expect(readThreadEvents(sessionId).some((e) => e.type === 'turn_ended')).toBe(true))
+    expect(existsSync(browsersDir(sessionId))).toBe(true)
+
+    await host!.stop(sessionId, reason)
+    await vi.waitFor(() => expect(existsSync(browsersDir(sessionId))).toBe(false))
   })
 })
 

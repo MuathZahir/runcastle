@@ -6,6 +6,7 @@ import { events } from '../db/schema'
 import type { AppCtx } from '../db/types'
 import { chatKickoffHeader, kickoffFor } from '../launcher/launcher'
 import { setThreadPurpose } from '../launcher/sessions'
+import { closeBrowsers } from '../services/agent-browsers'
 import { stopDesignServerForSession } from '../services/design'
 import { startDocsWatch } from '../services/docs-watch'
 import { emitForSession } from '../services/events'
@@ -32,7 +33,8 @@ import { questionsNeed } from './read'
  *   new conversation of its kind is;
  * - a feature conversation's docs are watched while it runs;
  * - a self-planning run says when its planning turn is over;
- * - a stopped project conversation lands its commits, as a closed terminal did.
+ * - a stopped project conversation lands its commits, as a closed terminal did;
+ * - the browsers a stopped thread's agent opened are closed.
  *
  * `session.process_started` / `session.process_stopped` put the process on the
  * timeline, where the orchestrator's notifier reads them.
@@ -69,6 +71,8 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
     },
 
     stopped(row, reason, startedBy) {
+      // Its browsers outlive it: agent-browser detaches them (agents-leave-no-browsers-behind decision 2).
+      void closeBrowsers(row.id)
       if (isWorkerThread(ctx, row.id)) void workerStopped(ctx, row, reason).catch((err) => console.error(`worker ${row.id}: stop`, err))
       // A planning run stopped mid-turn (the human's Stop, a crash) is over too; one a shutdown
       // cut off is woken as one at the next boot, which closes it if it is not (a-restart-wakes-the-chats-it-cut-off).

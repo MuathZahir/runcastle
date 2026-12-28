@@ -72,3 +72,12 @@ Waits on nothing. The open epic Parallel Test Drives may later change the same r
 ### 5. A clean at start
 **Decision:** When runcastle starts, it closes browsers left in the folders of chats and workers that are not running.
 **Why:** Asked for in the report. It covers a crash or a restart of runcastle.
+
+## Build notes
+
+- `services/agent-browsers.ts` replaces `recorder-reap.ts`: the folder per thread (`browsersDir`), the environment that points agent-browser at it (`agentBrowserEnv`), and the one close (`closeBrowsers`). It is called when a thread's process stops (`threads/lifecycle.ts`), when a review gives its verdict (`workers/review.ts`), and at start (`closeLeftoverBrowsers`).
+- A close reads each `<session>.pid`, asks `record stop` (only when an ffmpeg is in the tree) and `close`, 10 s each, then waits for the helper and its children to go. What remains is killed with `stopProcessTree` and logged under `[agent-browsers]`. A pid counts as the helper only when its program is agent-browser and it started no later than its pid file was written.
+- A folder path too long for a Unix socket moves the root to `/tmp/runcastle-browsers-<hash>`.
+- The default session name is the thread's id, because agent-browser before 0.40 on Windows can mix two same-named sessions in different folders. Agents that name their own sessions the same in two chats can still hit that there; the health check's warning is the answer.
+- Proven on Linux with agent-browser 0.41.1 and real Chromes: two sessions with one recording close in about 1 s; with the recording helper frozen, its whole tree is killed in about 12 s; another thread's session survives both. The Windows parts are covered by stand-ins only.
+- Not covered: browsers opened before this version, which sit in agent-browser's shared folder and cannot be told from the human's own.

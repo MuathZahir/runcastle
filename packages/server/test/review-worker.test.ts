@@ -18,6 +18,7 @@ import type { AgentHost } from '../src/threads/types'
 import { type DriveTaken, hostReviewEnv, reviewAssignment, type ReviewDriveHost, setReviewDriveHostForTests } from '../src/workers/review'
 import { projects } from '../src/db/schema'
 import { eq } from 'drizzle-orm'
+import { agentBrowserEnv, browsersDir } from '../src/services/agent-browsers'
 import { captureReviewShot } from '../src/services/review-capture'
 import {
   dropDriveWaitsForTests,
@@ -164,20 +165,28 @@ describe("a drive review's browser and the server's captures", () => {
   // agent-browser relaunches a session whose launch settings differ, so a setting
   // the reviewer's process carries and the server's calls do not makes every
   // capture a fresh blank page (the blank shots of this feature's first review).
-  it('share one browser config: the reviewer gets only its session name, which the capture passes as --session', async () => {
-    expect(hostReviewEnv('wkr_1')).toEqual({ AGENT_BROWSER_SESSION: 'review-wkr_1' })
+  it('share one browser config: the reviewer gets only its session name and folder, and the capture uses the same', async () => {
+    const env = hostReviewEnv('wkr_1')
+    expect(env).toEqual({ AGENT_BROWSER_SESSION: 'review-wkr_1', AGENT_BROWSER_SOCKET_DIR: browsersDir('wkr_1'), AGENT_BROWSER_NAMESPACE: '' })
+    expect(env).toEqual(agentBrowserEnv('wkr_1', 'review-wkr_1'))
     const calls: string[][] = []
+    const envs: unknown[] = []
     const res = await captureReviewShot('wkr_1', '/tmp/shot.png', {
       findBrowser: () => 'agent-browser',
-      listSessions: async () => '→ review-wkr_1',
-      run: async (_bin, args) => {
+      listSessions: async (_bin, listEnv) => {
+        envs.push(listEnv)
+        return '→ review-wkr_1'
+      },
+      run: async (_bin, args, runEnv) => {
         calls.push([...args])
+        envs.push(runEnv)
         return true
       },
       fileExists: () => true,
     })
     expect(res).toEqual({ ok: true })
     expect(calls).toEqual([['--session', 'review-wkr_1', 'screenshot', '/tmp/shot.png']])
+    expect(envs).toEqual([env, env])
   })
 })
 

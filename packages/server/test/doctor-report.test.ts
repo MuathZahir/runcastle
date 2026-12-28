@@ -128,6 +128,14 @@ describe('formatReport — review tools', () => {
     expect(out).toContain('1 optional tool(s) missing')
   })
 
+  it('does not call a tool that is only out of date missing', () => {
+    const stale = { ...warned.results[1]!, id: 'agent-browser', label: 'agent-browser (review videos)', status: 'stale' as const, detail: 'too old', fix: 'agent-browser upgrade' }
+    const out = formatReport({ ...warned, results: [warned.results[0]!, stale] })
+    expect(out).toContain('! [T2] agent-browser (review videos) — STALE (optional)')
+    expect(out).toContain('fix: agent-browser upgrade')
+    expect(out).not.toContain('missing')
+  })
+
   it('says nothing extra when the tools are there', () => {
     const out = formatReport({ ...warned, results: [warned.results[0]!] })
     expect(out).not.toContain('optional tool')

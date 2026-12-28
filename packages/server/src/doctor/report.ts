@@ -38,8 +38,10 @@ function line(r: ProbeResult): string {
 export function formatReport(report: DoctorReport, mode: DoctorMode = 'diagnostic'): string {
   const body = report.results.map(line).join('\n')
   const warnings = report.results.filter((r) => r.severity === 'warning' && r.status !== 'ok')
-  const warningLine = warnings.length
-    ? `\n${warnings.length} optional tool(s) missing: reviews cannot drive your app or record a video until installed (see the ! lines above).`
+  // One that is only out of date still works; its own line says what it costs.
+  const absent = warnings.filter((r) => r.status !== 'stale')
+  const warningLine = absent.length
+    ? `\n${absent.length} optional tool(s) missing: reviews cannot drive your app or record a video until installed (see the ! lines above).`
     : ''
   const failing = report.results.filter((r) => r.severity === 'error' && r.status !== 'ok')
   const tier1Failing = failing.filter((r) => r.tier === 1)

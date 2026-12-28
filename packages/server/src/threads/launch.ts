@@ -15,6 +15,7 @@ import { openCount as openProjectNoteCount } from '../services/project-notes'
 import { getFeatureRow, projectForFeature, requireProjectById } from '../services/repo'
 import { listScenarioPaths } from '../services/scenarios'
 import { clearEndedErrand } from '../services/resolved-merge'
+import { agentBrowserEnv } from '../services/agent-browsers'
 import { hostGatesReviewBriefing, hostReviewBriefing, hostReviewEnv, isHostReview } from '../workers/review'
 import { getWorker, hostWorkerPlace } from '../workers/service'
 import { hostWorkerBriefing } from '../workers/worker'
@@ -34,7 +35,9 @@ export async function acpLaunchFor(ctx: AppCtx, row: SessionRow, early = false):
   if (!ready.ok) throw new GateError(`${ready.reason}. ${ready.doctorHint}`)
   const input = await acpLaunchInput(ctx, row, early)
   adoptWorktree(ctx, row, input.worktreePath)
-  return runtime.acpLaunch(input)
+  const spec = await runtime.acpLaunch(input)
+  // Whatever browsers it opens are its own, and close with it (agents-leave-no-browsers-behind decisions 1, 2).
+  return { ...spec, env: { ...agentBrowserEnv(row.id), ...spec.env } }
 }
 
 /**

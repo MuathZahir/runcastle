@@ -266,6 +266,12 @@ describe('reviewToolGaps (first-run-warns-about-the-tools-review-videos-need)', 
     ])
   })
 
+  it('says a tool that works but is too old is out of date', () => {
+    expect(reviewToolGaps([{ id: 'agent-browser', status: 'stale', detail: 'too old', fix: 'agent-browser upgrade' }])).toEqual([
+      { id: 'agent-browser', label: 'agent-browser', status: 'Out of date', detail: 'too old', outdated: true, fix: 'agent-browser upgrade' },
+    ])
+  })
+
   it('never holds setup back', () => {
     const missing: ProbeLike[] = [
       { id: 'agent-browser', status: 'missing', detail: 'not found' },

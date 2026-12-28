@@ -46,6 +46,7 @@ import { startOrchestratorNotifier } from './services/orchestrator-notify'
 import { getUpdateInfo } from './services/update-check'
 import { createShutdown } from './shutdown'
 import { serverUrlFor } from './launcher/artifacts'
+import { browsersClosed, closeLeftoverBrowsers } from './services/agent-browsers'
 import { sweepLeftoverAgents } from './services/leftover-agents'
 import { agentHost } from './threads/types'
 import { resumeCaughtWorkers, resumeDriveReviewWaits, workerPreviews } from './workers/service'
@@ -269,11 +270,18 @@ export async function startServer(): Promise<{ port: number }> {
   // (stopping-a-session-kills-its-process decisions 5, 6). After the listen: only
   // one server holds the port, so anything still marked with its URL is a dead
   // run's. Not awaited; the server's own agents are its descendants and skipped.
-  void sweepLeftoverAgents({ serverUrl: serverUrlFor(config), dataDir: dataDir(), selfPid: process.pid }).then(({ found, ended }) => {
-    if (found === 0) return
-    const survived = found - ended
-    console.log(`leftover agents: ended ${ended} process(es) an earlier server run left running${survived ? `; ${survived} survived its stop` : ''}`)
-  })
+  // Then the browsers those agents left open, once none of them can open another
+  // (agents-leave-no-browsers-behind decision 5).
+  void sweepLeftoverAgents({ serverUrl: serverUrlFor(config), dataDir: dataDir(), selfPid: process.pid })
+    .then(({ found, ended }) => {
+      if (found === 0) return
+      const survived = found - ended
+      console.log(`leftover agents: ended ${ended} process(es) an earlier server run left running${survived ? `; ${survived} survived its stop` : ''}`)
+    })
+    .then(() => closeLeftoverBrowsers((id) => agentHost(ctx).isRunning(id)))
+    .then(({ threads, left }) => {
+      if (threads > 0) console.log(`leftover browsers: cleaned up after ${threads} chat(s) or worker(s)${left ? `; ${left} not confirmed closed` : ''}`)
+    })
 
   // The phone's way to a feature's design server (routes/design-pass.ts), on its
   // own port so project code never shares runcastle's API origin.
@@ -389,6 +397,8 @@ export async function startServer(): Promise<{ port: number }> {
         stopPullRequestWatch?.()
         stopHourlySweep()
         await Promise.all([ptyRegistry().killAllTrees(), agentHost(ctx).stopAll('shutdown')])
+        // Within the shutdown's own limit; what does not close in it, the next start closes.
+        await browsersClosed()
       },
       stop: () => {
         void designPass?.stop()
