@@ -644,17 +644,24 @@ const BRANCH_TRIGGER_SIZE = {
  * ("Starts from dev, merges back to dev"). `checkout` names the branch the
  * human's checkout is on: it then heads the list beside the main line, each
  * with a word saying what it is. `size="sm"` matches a small button beside it.
+ *
+ * `remoteBranches` adds the branches only a remote has, under a heading of their
+ * own. `onOpen` runs as the list opens, to read it again; while `checking` is
+ * set, a search that finds nothing says the remote is still being asked.
  */
 export function BranchMenu({
   prefix,
   value,
   branches,
+  remoteBranches = [],
   detected,
   checkout,
   label,
   align = 'end',
   size = 'md',
   onPick,
+  onOpen,
+  checking = false,
   missing = false,
   disabled = false,
   className,
@@ -673,9 +680,15 @@ export function BranchMenu({
   value: string | null
   /** Every local branch, or undefined while the list is in flight. */
   branches: string[] | undefined
+  /** Branches only a remote has, as `origin/<name>`; a pick hands that name back. */
+  remoteBranches?: string[]
   /** The repo's main line, headed off on its own in the menu when offered. */
   detected?: string
   onPick: (branch: string) => void
+  /** The list is opening. */
+  onOpen?: () => void
+  /** The remote is being asked for newer branches. */
+  checking?: boolean
   /** The pick is gone, or there is no usable branch — the one error state. */
   missing?: boolean
   disabled?: boolean
@@ -685,6 +698,7 @@ export function BranchMenu({
   const main = detected && offered.includes(detected) ? detected : null
   const mine = checkout && checkout !== main && offered.includes(checkout) ? checkout : null
   const others = offered.filter((b) => b !== main && b !== mine)
+  const remote = remoteBranches.filter((b) => !NOISE_BRANCH.test(b.replace(/^[^/]+\//, '')))
 
   const row = (branch: string, what?: string) => (
     <ComboboxItem
@@ -700,7 +714,7 @@ export function BranchMenu({
   )
 
   return (
-    <Combobox>
+    <Combobox onOpenChange={(open) => open && onOpen?.()}>
       {/* No `aria-label`: the trigger's own words — "landing on main" — are
           a better name than anything added here. */}
       <ComboboxTrigger
@@ -723,7 +737,7 @@ export function BranchMenu({
         <ComboboxInput placeholder="Find a branch…" />
         <ComboboxList label={`${prefix} branch`} className="font-mono text-xs">
           <ComboboxEmpty>
-            {offered.length === 0 ? 'No branches to land on' : 'No branch matches'}
+            {checking ? 'Checking the remote…' : offered.length + remote.length === 0 ? 'No branches to land on' : 'No branch matches'}
           </ComboboxEmpty>
           {checkout !== undefined && (main || mine) ? (
             <>
@@ -744,6 +758,9 @@ export function BranchMenu({
             </>
           ) : (
             others.map((b) => row(b))
+          )}
+          {remote.length > 0 && (
+            <ComboboxGroup heading="Remote (creates a local branch)">{remote.map((b) => row(b))}</ComboboxGroup>
           )}
         </ComboboxList>
       </ComboboxContent>

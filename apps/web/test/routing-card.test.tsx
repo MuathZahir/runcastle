@@ -62,7 +62,9 @@ const RESULT: RouteResult = { landing: { kind: 'new' }, routed: [], notes: false
 
 /** The project's branch for new work, as the server reports it; a test sets its own. */
 const MAIN = { value: 'main' as string | null, stored: 'main' as string | null, detected: 'main', checkout: 'main', branches: ['main', 'dev'] }
-let branch: typeof MAIN & { gone?: string } = MAIN
+let branch: typeof MAIN & { gone?: string; remoteBranches?: string[] } = MAIN
+/** What asking the remote does; a test sets its own. */
+let fetchBranches: () => unknown = () => null
 
 function server(events: ThreadEvent[], route: (input: unknown) => unknown = () => RESULT) {
   return fakeTrpc({
@@ -72,6 +74,7 @@ function server(events: ThreadEvent[], route: (input: unknown) => unknown = () =
     'thread.route': route,
     'thread.stop': () => ({ ok: true }),
     'project.newWorkBranch': () => branch,
+    'project.fetchBranches': () => fetchBranches(),
   })
 }
 
@@ -91,6 +94,7 @@ afterEach(() => {
   localStorage.clear()
   toasts.length = 0
   branch = MAIN
+  fetchBranches = () => null
 })
 
 describe('the routing card', () => {
@@ -283,6 +287,40 @@ describe('the routing card', () => {
     const c = await card()
     expect(await within(c).findByRole('button', { name: 'old is gone. Pick a branch' })).toBeTruthy()
     expect((within(c).getByRole('button', { name: /Create it/ }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('finds a branch pushed to the remote since the last fetch, and sends it as picked', async () => {
+    let answer = () => {}
+    fetchBranches = () =>
+      new Promise((resolve) => {
+        answer = () => {
+          branch = { ...MAIN, branches: ['main'], remoteBranches: ['origin/dev', 'origin/runcastle/tmp'] }
+          resolve(null)
+        }
+      })
+    branch = { ...MAIN, branches: ['main'], remoteBranches: [] }
+    const { api } = mount(log([TYPOS]))
+    const c = await card()
+    fireEvent.click(await within(c).findByRole('button', { name: /from main/ }))
+    // The known list is there at once, and a search that misses says the remote is still being asked.
+    expect(screen.getByRole('option', { name: /main/ })).toBeTruthy()
+    fireEvent.change(screen.getByPlaceholderText('Find a branch…'), { target: { value: 'dev' } })
+    expect(await screen.findByText('Checking the remote…')).toBeTruthy()
+    await waitFor(() => expect(api.inputs('project.fetchBranches')).toEqual([{ projectId: 'proj_1' }]))
+
+    answer()
+    fireEvent.click(await screen.findByRole('option', { name: 'origin/dev' }))
+    fireEvent.click(within(c).getByRole('button', { name: /Create it/ }))
+    await waitFor(() => expect(api.inputs('thread.route')).toEqual([expect.objectContaining({ branch: 'origin/dev' })]))
+  })
+
+  it('shows a git switch made in a terminal once the window has the focus again', async () => {
+    mount(log([TYPOS]))
+    const c = await card()
+    await within(c).findByRole('button', { name: /from main/ })
+    branch = { ...MAIN, value: null, stored: null, checkout: 'dev' }
+    fireEvent.focus(window)
+    expect(await within(c).findByRole('button', { name: 'Pick a branch' })).toBeTruthy()
   })
 
   it('shows no branch on a card that starts no new work', async () => {

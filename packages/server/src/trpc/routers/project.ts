@@ -76,6 +76,15 @@ export const projectRouter = router({
     .input(z.object({ projectId: z.string() }))
     .query(({ ctx, input }) => git.newWorkBranch(requireProjectById(ctx, input.projectId))),
 
+  /**
+   * Ask the remotes for branches pushed since the last fetch, for the routing
+   * card's menu: it opens on what is known and reads `newWorkBranch` again once
+   * this answers. Never fails; offline, it changes nothing.
+   */
+  fetchBranches: publicProcedure
+    .input(z.object({ projectId: z.string() }))
+    .mutation(({ ctx, input }) => git.fetchRemotes(requireProjectById(ctx, input.projectId))),
+
   open: publicProcedure
     .input(z.object({ repoPath: z.string().min(1) }))
     .mutation(({ ctx, input }) => openProject(ctx, input.repoPath)),

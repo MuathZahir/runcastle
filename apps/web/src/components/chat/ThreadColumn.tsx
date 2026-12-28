@@ -444,6 +444,23 @@ function RoutingDock({
   const utils = trpc.useUtils()
   // The branch the card's new work starts from; until it is read the card shows no menu and the server decides.
   const branchQ = trpc.project.newWorkBranch.useQuery({ projectId })
+  const { refetch } = branchQ
+  const rereadBranches = useCallback(() => void refetch({ cancelRefetch: false }), [refetch])
+  // A `git switch` in a terminal beside the browser hides no tab, so the query's own refetch on return misses it.
+  useEffect(() => {
+    window.addEventListener('focus', rereadBranches)
+    return () => window.removeEventListener('focus', rereadBranches)
+  }, [rereadBranches])
+  // Opening the menu shows what is known at once, then what the remote has gained since the last fetch.
+  const fetchBranches = trpc.project.fetchBranches.useMutation({
+    onSuccess: () => utils.project.newWorkBranch.invalidate({ projectId }),
+    // The known list stands.
+    onError: () => undefined,
+  })
+  const onMenuOpen = () => {
+    rereadBranches()
+    if (!fetchBranches.isPending) fetchBranches.mutate({ projectId })
+  }
   const route = trpc.thread.route.useMutation({
     // Returned, so the mutation stays pending through the landing.
     onSuccess: (result) => {
@@ -466,7 +483,7 @@ function RoutingDock({
       routing={route.isPending}
       starting={starting}
       {...(onStop ? { onStop } : {})}
-      {...(branchQ.data ? { branch: branchQ.data } : {})}
+      {...(branchQ.data ? { branch: { ...branchQ.data, onOpen: onMenuOpen, checking: fetchBranches.isPending } } : {})}
       onRoute={(homes: Record<string, RouteHome>, branch?: string) => {
         if (inFlight.current) return
         inFlight.current = true

@@ -7,6 +7,7 @@
  * so each state can be tried again once its card was accepted. `quickOnly`
  * leaves the epic out, so accepting lands on the quick feature's own page.
  */
+import { existsSync } from 'node:fs'
 import type { Project } from '../../../packages/core/src/schemas.ts'
 import type { RoutePiece, ThreadEventBody } from '../../../packages/core/src/thread.ts'
 import type { AppCtx } from '../../../packages/server/src/db/types.ts'
@@ -26,6 +27,27 @@ export function branches(project: Project, on: 'dev' | 'main'): void {
   const known = git(project.repoPath, ['branch', '--format=%(refname:short)']).split('\n')
   if (!known.includes('dev')) git(project.repoPath, ['branch', 'dev'])
   if (git(project.repoPath, ['branch', '--show-current']) !== on) git(project.repoPath, ['checkout', on])
+}
+
+/**
+ * The repo has only `main` and an `origin` beside it. `origin/dev` is known here
+ * from an earlier fetch; `release-3` was pushed since, so only a fetch finds it.
+ * Local copies an accepted card made are removed, so each run starts the same.
+ */
+export function onlyOnOrigin(project: Project): void {
+  const repo = project.repoPath
+  const origin = `${repo}-origin.git`
+  if (!existsSync(origin)) {
+    git(repo, ['clone', '--bare', '--quiet', repo, origin])
+    git(repo, ['remote', 'add', 'origin', origin])
+    git(origin, ['branch', 'dev', 'main'])
+    git(repo, ['fetch', '--quiet', 'origin'])
+    git(origin, ['branch', 'release-3', 'main'])
+  }
+  git(repo, ['checkout', '--quiet', 'main'])
+  const local = git(repo, ['branch', '--format=%(refname:short)']).split('\n')
+  for (const b of ['dev', 'release-3']) if (local.includes(b)) git(repo, ['branch', '-D', b])
+  if (git(repo, ['branch', '-r', '--format=%(refname:short)']).split('\n').includes('origin/release-3')) git(repo, ['branch', '-rd', 'origin/release-3'])
 }
 
 /** A New chat (an unnamed project chat) whose one turn ended on a routing card that starts new work. */

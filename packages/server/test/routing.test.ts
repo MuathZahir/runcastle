@@ -540,6 +540,24 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     expect(stored()).toBe('main')
   })
 
+  it('a branch only the remote has: gets its local branch, which the work starts from and the project remembers', async () => {
+    const g = simpleGit(repoPath)
+    await g.addRemote('origin', repoPath)
+    // A remote's `dev` as a fetch leaves it, with no local twin.
+    await g.raw(['update-ref', 'refs/remotes/origin/dev', 'HEAD'])
+    const chat = projectChat()
+    toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
+    await expect(accept(chat, 'origin/nope')).rejects.toThrow(/not a branch of this repo/)
+
+    await accept(chat, 'origin/dev')
+    await routedStartsDone()
+
+    expect((await g.branchLocal()).all).toContain('dev')
+    expect((await g.raw(['rev-parse', '--abbrev-ref', 'dev@{upstream}'])).trim()).toBe('origin/dev')
+    expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', epicBase: 'dev' })
+    expect(stored()).toBe('dev')
+  })
+
   it('a card that starts no new work needs no pick and remembers nothing', async () => {
     await simpleGit(repoPath).checkoutLocalBranch('dev')
     const epic = epicChat('Payments')
