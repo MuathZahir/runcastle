@@ -32,7 +32,7 @@ function freeze(pid: number) {
   execFileSync('powershell.exe', ['-NoProfile', '-Command',
     `$t = Add-Type -PassThru -Name N -Namespace W -MemberDefinition '[DllImport("ntdll.dll")] public static extern int NtSuspendProcess(IntPtr h);'; $h=(Get-Process -Id ${pid}).Handle; exit $t::NtSuspendProcess($h)`], { stdio: 'inherit' })
 }
-const page = 'data:text/html,<h1>hi</h1>'
+const page = 'about:blank'
 
 console.log(reviewToolProbes(await probeDriveHostAsync(), process.platform))
 
