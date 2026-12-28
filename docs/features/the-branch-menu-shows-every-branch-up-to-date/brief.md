@@ -55,3 +55,14 @@ Opening the menu shows the known list at once, rereads the branches, and asks th
 The branch read is no longer counted as kept fresh by the live stream, since a `git switch` sends no event. The card also rereads it when the window gets the focus, because a terminal beside the browser never hides the tab.
 
 Tested at the git service, the routing service and the chat column. The scenario `routing/branch-only-on-origin.ts` lands on the card. The epic target menu and a draft's Start menu are untouched.
+
+## Review summary
+
+- Shipped: 2026-12-28
+- 2 commits · 19 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **A branch deleted on origin stays in the card's menu until someone prunes by hand** (observation, low) — open
