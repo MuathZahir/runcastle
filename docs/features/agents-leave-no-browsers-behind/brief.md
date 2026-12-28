@@ -86,3 +86,15 @@ Waits on nothing. The open epic Parallel Test Drives may later change the same r
 - A helper that died earlier leaves its Chrome running. On Windows that Chrome keeps the dead parent's pid; on Linux and macOS it carries the thread's folder in its environment.
 - Proven with real Chromes and a running recording, on Linux (agent-browser 0.41.1) and on a GitHub Windows machine (0.27.0 and the newest): a normal close takes 1-2 s, a frozen helper's whole tree is killed after about 24 s, a dead helper's Chrome is killed, and the clean at start works. Another chat's session and a person's own Chrome survived every time. macOS was not tried with a real browser.
 - Not covered: browsers opened before this version, which sit in agent-browser's shared folder and cannot be told from the human's own.
+
+## Review summary
+
+- Shipped: 2026-12-28
+- 8 commits · 29 files
+
+### Review · drive review
+
+- Outcome: dropped
+
+- **Pressing Stop leaves the stopped chat's browser running (up to 30 idle minutes)** (defect, low) — accepted, not fixed: Intended: the human chose to leave browsers open on Stop (brief decision 6). They close after 30 quiet minutes or on archive.
+- **Not driven: Windows, the clean at start, and the old-version notice on screen** (observation, low) — open
