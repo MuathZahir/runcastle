@@ -50,3 +50,25 @@ Tests they listed:
 ## Ordering
 
 Waits on nothing. The open epic Parallel Test Drives may later change the same review-drive code.
+
+## Decisions
+
+### 1. Each chat, worker and review has its own agent-browser folder
+**Decision:** Runcastle points agent-browser at a private folder per chat, worker and review (`AGENT_BROWSER_SOCKET_DIR`), and clean-up closes whatever is in that folder.
+**Why:** It catches every session whatever the agent names it, and your own sessions are never in it. Chosen over the name prefix first asked for, which misses sessions an agent names itself. `agent-browser session list` in your own terminal no longer shows the agents' sessions.
+
+### 2. Browsers close whenever the agent's process stops
+**Decision:** That covers a chat or worker that ends, is stopped or is archived, and also the quiet stop after 30 idle minutes. A turn merely ending, or a subagent still at work, closes nothing.
+**Why:** The stop already ends everything else the agent ran, and a feature chat can stay open for days. An agent woken later opens its page again.
+
+### 3. No idle timeout
+**Decision:** Runcastle does not set `AGENT_BROWSER_IDLE_TIMEOUT_MS`.
+**Why:** Set on one side only, it broke reviews before (blank screenshots, short videos). The clean-up and agent-browser's own 1 hour (0.33.1 and newer) cover it.
+
+### 4. The health check warns below agent-browser 0.41.1
+**Decision:** A warning with the installed version and the update command. It blocks nothing.
+**Why:** 0.41.1 has the fixes for the likely cause of the hang; people on older versions would otherwise never learn why their videos end early.
+
+### 5. A clean at start
+**Decision:** When runcastle starts, it closes browsers left in the folders of chats and workers that are not running.
+**Why:** Asked for in the report. It covers a crash or a restart of runcastle.
