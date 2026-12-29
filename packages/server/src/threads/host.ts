@@ -465,7 +465,9 @@ export function selfCompactCommand(runtime: AgentRuntime, kind: SessionRow['kind
  * with what it said comes next. On Codex, whose summary was told nothing, also
  * what it asked to keep; undefined when there is nothing to say.
  */
-function afterSelfCompaction(runtime: AgentRuntime, ask: SelfCompaction, goesOn: boolean): string | undefined {
+function afterSelfCompaction(runtime: AgentRuntime, ask: SelfCompaction, goesOn: boolean, done: boolean): string | undefined {
+  // One that failed left the chat as it was: nothing to be told again, only to go on.
+  if (!done) return goesOn ? `[runcastle] Compacting did not work, so your chat is as it was.\nCarry on: ${ask.next}` : undefined
   const codex = runtime === 'codex'
   if (!goesOn && !codex) return undefined
   return [
@@ -560,7 +562,7 @@ interface Turn {
   /** A self-started turn on a runtime with no end signal ends when this fires. */
   quiet?: ReturnType<typeof setTimeout>
   /** A compaction's turn, why it was sent and the context size it started from. */
-  compaction?: { trigger: CompactTrigger; before?: number }
+  compaction?: { trigger: CompactTrigger; before?: number; done?: boolean }
   /** Gives back the turn's slot ({@link AgentHostDeps.turnSlot}); called once, as the turn ends or the process stops. */
   release?: () => void
   /** The prompt of a turn still waiting to start ({@link AgentHostDeps.turnSlot}): the agent has not heard it yet. */
@@ -2345,7 +2347,7 @@ class Host implements AgentHost {
     const row = getSessionRow(this.ctx, t.id)
     // The turn may have written files: the composer's `@` lists them afresh.
     if (row) forgetWorktreeFiles(row.worktreePath)
-    if (item.compaction) return this.compacted(t, item, end.reason)
+    if (item.compaction) return this.compacted(t, item, end.reason, turn.compaction?.done)
     const compactNext = this.takeSelfCompaction(t, !limited && end.reason !== 'cancelled' && end.reason !== 'error')
     if (row) {
       const ending: TurnEnding = {
@@ -2370,12 +2372,12 @@ class Host implements AgentHost {
    * human stopped it or something else already waits: that message leads then,
    * and the summary holds the rest.
    */
-  private compacted(t: Thread, item: Queued, reason: TurnEnd): void {
+  private compacted(t: Thread, item: Queued, reason: TurnEnd, done = false): void {
     const ask = item.selfCompaction
     if (ask && reason !== 'cancelled') {
       const goesOn = !!ask.next && !t.queue.length && !t.ask
-      const text = afterSelfCompaction(this.runtimeOf(t.id), ask, goesOn)
-      const summary = goesOn ? 'Carrying on after compacting' : 'What the agent kept'
+      const text = afterSelfCompaction(this.runtimeOf(t.id), ask, goesOn, done)
+      const summary = goesOn ? (done ? 'Carrying on after compacting' : 'Compacting did not work; carrying on') : 'What the agent kept'
       if (text) {
         // Pumped after, whatever became of it: held over the usage limit or refused, the chat still takes turns and stops when idle.
         void this.prompt(t.id, { text }, { source: 'runcastle', display: { summary }, ...(goesOn ? {} : { hold: true }) })
@@ -2714,6 +2716,7 @@ class Host implements AgentHost {
     clearSentMemory(t.id)
     forgetSizeTold(t.id)
     const sent = t.turn?.compaction
+    if (sent) sent.done = true
     const before = sent ? sent.before : contextUsed(readThreadEvents(t.id))
     return { ...body, ...(sent ? { trigger: sent.trigger } : {}), ...(before !== undefined ? { before } : {}) }
   }

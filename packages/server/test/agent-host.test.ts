@@ -1118,6 +1118,19 @@ describe('compaction', () => {
     expect(sent()).toHaveLength(2)
   })
 
+  it('says so when the compaction failed, and still has the agent carry on', async () => {
+    const base = compacting({ keep: 'x', next: 'build the printer' })
+    start({
+      turn: async (t) => {
+        if (textOf({ prompt: t.prompt as { text?: string }[] }).startsWith('/compact')) throw new Error('no summary')
+        return base.turn!(t)
+      },
+    })
+    await host.prompt(id, { text: COMPACT_ME }, { source: 'human' })
+    await logUntil(id, turnsEnded(3))
+    expect(sent().at(-1)).toBe('[runcastle] Compacting did not work, so your chat is as it was.\nCarry on: build the printer')
+  })
+
   it('on Codex, whose command takes no instructions, tells the agent after what it kept', async () => {
     start(compacting({ keep: 'the parser is done', next: 'build the printer' }), {}, 'codex')
     await host.prompt(id, { text: COMPACT_ME }, { source: 'human' })
