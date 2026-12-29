@@ -21,6 +21,7 @@ import { acpLaunchOf, briefOf, kickoffOf } from './support/thread-launch'
 describe('chat contract', () => {
   it('registers the settled union toolset', () => {
     expect(toolsForAudience('chat').sort()).toEqual([
+      'compact_chat',
       'create_feature',
       'declare_ready',
       'drop_worker',
