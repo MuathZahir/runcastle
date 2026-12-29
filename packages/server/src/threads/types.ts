@@ -120,10 +120,14 @@ export interface AgentHost {
    * Compact the conversation: the runtime's compaction command, sent as a
    * hidden runcastle prompt (starting the agent when none runs); the adapter's
    * compaction update is the thread's divider. Refused while the agent works.
-   * The host compacts a feature lead by itself too, at quiet moments (see
-   * `AUTOCOMPACT_MIN_TOKENS` in `host.ts`); neither kind's turn moves the feature.
+   * Its turn moves nothing the feature waits on.
    */
   compact(threadId: string): Promise<void>
+  /**
+   * Compact as the running turn ends, as its agent asked at a milestone
+   * (`compact_chat`), then have it carry on with `next` if it said so.
+   */
+  compactAtTurnEnd(threadId: string, ask: { keep: string; next?: string }): void
 }
 
 /** The process-wide host (see `host.ts`). */

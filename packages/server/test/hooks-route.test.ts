@@ -15,6 +15,7 @@ import { setAgentHostForTests } from '../src/threads/host'
 import type { AgentHost } from '../src/threads/types'
 import { toolsForAudience } from '../src/mcp/server'
 import hooksApp from '../src/routes/hooks'
+import { appendThreadEvent } from '../src/threads/log'
 import { type LiveSignal, subscribeLive } from '../src/services/bus'
 import { listAfter, listByProject } from '../src/services/events'
 import { recordFinding } from '../src/services/findings'
@@ -139,6 +140,25 @@ describe('hooks route', () => {
 
     expect(getSessionRow(ctx, sessionId)?.ccSessionId).toBe('cc-2')
     expect(listAfter(ctx, featureId, 0).filter((e) => e.type === 'session.started')).toHaveLength(1)
+  })
+
+  /** chats-compact-only-at-the-size-you-set decision 2: past half of the setting, a turn's label and its first tool call say the size. */
+  it('tells a big chat its size with a turn, and mid-turn on a tool call of its own, never a subagent’s', async () => {
+    const app = mount()
+    const prompt = async (text: string) =>
+      (await post(app, 'user-prompt', { sessionId, payload: { hook_event_name: 'UserPromptSubmit', prompt: text } })).json.hookSpecificOutput.additionalContext as string
+    const tool = async (extra = {}) =>
+      (await post(app, 'pre-tool', { sessionId, payload: { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' }, ...extra } })).json
+    const usage = (used: number) => appendThreadEvent(sessionId, { type: 'usage', context: { used, size: 1_000_000 } } as never)
+    usage(100_000)
+    expect(await prompt('Build it')).not.toContain('compact_chat')
+    expect(await tool()).toEqual({})
+    usage(180_000)
+    expect(await tool({ agent_id: 'sub1' })).toEqual({})
+    expect(await tool()).toEqual({ hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: expect.stringContaining('about 180k tokens') } })
+    expect(await tool()).toEqual({})
+    expect(await prompt('/compact Keep it')).not.toContain('compact_chat')
+    expect(await prompt('Next')).toContain('compact_chat')
   })
 
   /** lead-chats-stay-small decision 15: after a compaction the agent re-reads the record before acting on its summary. */

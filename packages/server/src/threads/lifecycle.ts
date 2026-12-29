@@ -66,7 +66,8 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
         setTimeout(() => void autoRouteAtTurnEnd(ctx, row, end.reason === 'cancelled').catch((err) => console.error(`routing ${row.id}`, err)), 0)
       }
       // Only runcastle's prompt is the planning errand; what the human types into it after is a chat.
-      if (source !== 'runcastle') return
+      // One that compacts at a milestone and carries on is still planning.
+      if (source !== 'runcastle' || end.carriesOn) return
       endSelfPlan(ctx, row)
     },
 

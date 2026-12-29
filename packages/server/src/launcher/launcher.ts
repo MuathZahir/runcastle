@@ -497,7 +497,7 @@ export function newProjectThread(ctx: AppCtx, project: Project, worktreePath: st
  * briefed to route them, one routing card row per note. `fresh` is the explicit spelling of the default and wins over
  * a row id, so a "New chat" click never reopens something. A named thread is
  * reopened however long its transcript has grown: runcastle compacts orchestrator
- * chats at quiet moments, so the resume cap would measure the whole file, not
+ * chats at their size, so the resume cap would measure the whole file, not
  * what the agent carries (agents-are-woken-only-when-it-matters decision 26).
  */
 export async function launchProjectSession(

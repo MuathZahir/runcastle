@@ -29,3 +29,19 @@ Ask the human before building, since this changes how their chats behave: remove
 ## Ordering
 
 Waits on nothing. Live chats get it only after the next publish and reinstall; test it by hand-starting this branch's server.
+
+## Decisions
+
+### 1. The quiet-moment compactions go
+**Decision:** Runcastle no longer compacts an epic or feature chat after planning, before an idle stop, or before a turn after a long quiet.
+**Why:** The human set a bigger size to keep more of the chat, and these threw it away early at a hidden 150,000. Chosen over showing that number as a second setting. Coming back to a big chat after a long break can cost a full re-read.
+
+### 2. The agent may compact its own chat at a milestone
+**Decision:** Once an epic or feature chat is past half of "Epic and feature chats compact at", its agent is told the size and may compact when a piece of work is finished, saying what the summary must keep. It happens as the turn ends, and the agent carries on after if work was left. The setting stays as the safety net inside a long turn.
+**Why:** The human's idea: "The agent would compact when he finishes a milestone or something", for better compaction points than a timer finds. Half was chosen over any size, since a small chat gains little from it.
+
+## Build notes
+
+The three quiet-moment triggers and their `RUNCASTLE_AUTOCOMPACT_*` env vars are gone from the agent host; the reasons they logged stay readable for old chats. An agent compacts with the MCP tool `compact_chat({ keep, next? })`, for a feature's main chat and an epic's chat only. The host runs it as the turn ends, then sends `next` as a prompt, unless the human stopped it or another message already waits.
+
+The agent hears its chat's size on the hooks: once a turn, at its start or on the first tool call after it passes the line. The line is half of the smaller of the setting and the model's window, or half of the window when the setting is 0. Codex's compact command takes no instructions, so there what the agent kept is sent after. Tested at the agent host with the fake agent, and at the hook route.

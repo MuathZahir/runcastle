@@ -373,10 +373,12 @@ export type PromptDisplay = z.infer<typeof PromptDisplay>
 /**
  * Why runcastle compacted a chat (lead-chats-stay-small decisions 6, 11): after
  * a self-planning run (`planned`), before stopping an idle lead (`idle`), before
- * a turn after a long gap (`resume`), or the human's Compact now (`manual`). A
- * compaction with none is the runtime's own, inside a long turn.
+ * a turn after a long gap (`resume`), the human's Compact now (`manual`), or the
+ * agent's own ask at a milestone (`agent`). The first three are only in older
+ * logs (chats-compact-only-at-the-size-you-set). A compaction with none is the
+ * runtime's own, inside a long turn.
  */
-export const CompactTrigger = z.enum(['planned', 'idle', 'resume', 'manual'])
+export const CompactTrigger = z.enum(['planned', 'idle', 'resume', 'manual', 'agent'])
 export type CompactTrigger = z.infer<typeof CompactTrigger>
 
 // ---- routing: where the New screen's work goes (new-work-finds-its-own-home decisions 11-13) ----
@@ -554,6 +556,8 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
     held: z.boolean().optional(),
     /** A compaction runcastle sent, and why: its turn is no reply and moves nothing the human waits on. */
     compaction: CompactTrigger.optional(),
+    /** A compaction the agent carries on after: unlike any other, the chat is still at work through it. */
+    carriesOn: z.boolean().optional(),
   }),
   /** The agent process: starting on a prompt, running, stopped (idle, shutdown, crash). */
   z.object({
@@ -1100,12 +1104,13 @@ export function compactionOf(e: ThreadEvent | ThreadEventBody): CompactTrigger |
  * turn, up to the turn's end or the process stopping (lead-chats-stay-small
  * decision 14). What the human waits on reads the rest, so a compaction at a
  * quiet moment neither answers the lead's reply nor makes a new one. A message
- * sent while it ran stays: it is the human's own.
+ * sent while it ran stays: it is the human's own. One the agent carries on after
+ * stays too: the chat is at work, not waiting on a reply.
  */
 export function outsideCompactions(events: readonly ThreadEvent[]): ThreadEvent[] {
   let inside = false
   return events.filter((e) => {
-    if (compactionOf(e)) {
+    if (compactionOf(e) && !(e.type === 'prompt' && e.carriesOn)) {
       inside = true
       return false
     }

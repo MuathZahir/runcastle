@@ -60,6 +60,7 @@ import { clearSentMemory } from '../mcp/sent-memory'
 import { tryGetFeature } from '../services/repo'
 import { setWait } from '../services/waits'
 import { envInt } from '../util/env-int'
+import { forgetSizeTold } from './chat-size'
 import { gitCause } from '../util/failure-line'
 import { runcastleVersion } from '../version'
 import {
@@ -186,8 +187,6 @@ export interface AgentHostDeps {
   selfTurnStall?: StallBounds
   /** How long a start may take; {@link START_LIMIT_MS} by default. */
   startLimitMs?: number
-  /** When a feature lead is compacted at a quiet moment; {@link AUTOCOMPACT} by default. */
-  autoCompact?: Partial<AutoCompactPolicy>
 }
 
 /**
@@ -230,6 +229,8 @@ export interface TurnEnding {
   usageLimit?: boolean
   /** A prompt already waits to run next: the thread is not done, whatever this turn left. */
   queued?: boolean
+  /** The agent asked to compact here and go on after: its errand is not over. */
+  carriesOn?: boolean
 }
 
 /** How long a watched turn may show no progress ({@link AgentHostDeps.stallBounds}). */
@@ -326,38 +327,9 @@ function writePendingFork(threadId: string, fork: PendingFork): void {
 /**
  * Decision 7: an idle agent process is stopped quietly after half an hour.
  * `RUNCASTLE_IDLE_STOP_MS` shortens it for a scratch install that has to watch
- * an idle compaction happen (lead-chats-stay-small).
+ * one happen.
  */
 export const IDLE_STOP_MS = envInt('RUNCASTLE_IDLE_STOP_MS', 30 * 60_000) || 30 * 60_000
-
-/**
- * Lead chats stay small (lead-chats-stay-small decisions 6, 9): a feature lead
- * whose context is above {@link AUTOCOMPACT_MIN_TOKENS} is compacted after its
- * self-planning run, before its idle process stops, and before a turn that
- * follows more than {@link AUTOCOMPACT_RESUME_GAP_MS} of quiet. Each is set for
- * the install by its env var, `0` turning it off (the floor turns them all off).
- */
-export const AUTOCOMPACT_MIN_TOKENS = envInt('RUNCASTLE_AUTOCOMPACT_MIN_TOKENS', 150_000)
-export const AUTOCOMPACT_RESUME_GAP_MS = envInt('RUNCASTLE_AUTOCOMPACT_RESUME_GAP_MS', 55 * 60_000)
-export const AUTOCOMPACT_AFTER_PLANNING = envInt('RUNCASTLE_AUTOCOMPACT_AFTER_PLANNING', 1) > 0
-export const AUTOCOMPACT_WHILE_IDLE = envInt('RUNCASTLE_AUTOCOMPACT_WHILE_IDLE', 1) > 0
-
-/** When the host compacts a feature lead by itself; see {@link AUTOCOMPACT_MIN_TOKENS}. */
-export interface AutoCompactPolicy {
-  /** The context size above which a lead is compacted; 0: never. */
-  minTokens: number
-  /** How long a lead's quiet must have lasted for its next turn to be preceded by a compaction; 0: never. */
-  resumeGapMs: number
-  afterPlanning: boolean
-  whileIdle: boolean
-}
-
-export const AUTOCOMPACT: AutoCompactPolicy = {
-  minTokens: AUTOCOMPACT_MIN_TOKENS,
-  resumeGapMs: AUTOCOMPACT_RESUME_GAP_MS,
-  afterPlanning: AUTOCOMPACT_AFTER_PLANNING,
-  whileIdle: AUTOCOMPACT_WHILE_IDLE,
-}
 
 /**
  * How long a turn the agent started by itself (Claude Code answering a finished
@@ -461,40 +433,46 @@ const STEER_METHOD = '_session/steering'
  */
 const COMPACT_COMMAND = '/compact'
 
-/**
- * The compaction runcastle sends a lead by itself (decision 10). Claude Code
- * takes instructions after its command — what the summary must keep, where the
- * rest is, and to re-read the record first (decision 15); Codex's command takes
- * none, so it compacts plainly.
- */
-export function autoCompactCommand(runtime: AgentRuntime, slug: string | undefined): string {
-  if (runtime === 'codex') return COMPACT_COMMAND
-  const docs = slug ? `docs/features/${slug}/` : "the feature's docs"
-  return [
-    COMPACT_COMMAND,
-    'Keep in the summary: what you are waiting on (the human, a round, a drive, a review);',
-    "the human's latest words, and anything agreed with them but not yet written down;",
-    'the work in progress and its uncommitted files.',
-    `Every settled decision is already in ${docs} (brief.md; an older feature's decisions.md and spec.md), so the summary need not repeat them.`,
-    'After this compaction, your first move is to call the runcastle MCP tool get_feature_context before acting.',
-  ].join(' ')
+/** What an agent asked for with `compact_chat`: what the summary must keep, and what it goes on with after, if anything. */
+export interface SelfCompaction {
+  keep: string
+  next?: string
 }
 
 /**
- * An orchestrator chat's compaction (agents-are-woken-only-when-it-matters
- * decision 26): what to keep, and that the record — the portfolio and each held
- * feature's brief, which carries its cut's working agreement — is re-read after.
+ * The compaction an agent asked for at a milestone (chats-compact-only-at-the-size-you-set
+ * decision 2). Claude Code takes instructions after its command: what the agent
+ * said to keep, and to re-read the record first. Codex's command takes none, so
+ * its agent is told what it kept after ({@link afterSelfCompaction}).
  */
-export function orchestratorCompactCommand(runtime: AgentRuntime): string {
+export function selfCompactCommand(runtime: AgentRuntime, kind: SessionRow['kind'], ask: SelfCompaction): string {
   if (runtime === 'codex') return COMPACT_COMMAND
+  const reread =
+    kind === 'project' ? 'get_project_context and read the briefs of the features you hold' : 'get_feature_context'
   return [
     COMPACT_COMMAND,
-    'Keep in the summary: which features you hold and what each waits on;',
-    "the human's latest words, and anything agreed with them but not yet written into a brief;",
-    'what you were in the middle of.',
-    "Each cut's working agreement is in its features' briefs, so the summary need not repeat them.",
-    'After this compaction, your first move is to call the runcastle MCP tool get_project_context and read the briefs of the features you hold before acting.',
-  ].join(' ')
+    `Keep in the summary: ${ask.keep}`,
+    ...(ask.next ? [`What comes next: ${ask.next}`] : []),
+    "Also keep the human's latest words, what you are waiting on, and anything agreed but not yet written down.",
+    `After this compaction, your first move is to call the runcastle MCP tool ${reread} before acting.`,
+  ]
+    .join(' ')
+    .replace(/\s+/g, ' ')
+}
+
+/**
+ * What the agent hears after the compaction it asked for. `goesOn`: to carry on
+ * with what it said comes next. On Codex, whose summary was told nothing, also
+ * what it asked to keep; undefined when there is nothing to say.
+ */
+function afterSelfCompaction(runtime: AgentRuntime, ask: SelfCompaction, goesOn: boolean): string | undefined {
+  const codex = runtime === 'codex'
+  if (!goesOn && !codex) return undefined
+  return [
+    '[runcastle] Your chat was compacted, as you asked.',
+    ...(codex ? [`You asked to keep: ${ask.keep}`] : []),
+    ...(ask.next ? [`${goesOn ? 'Carry on' : 'What you had next'}: ${ask.next}`] : []),
+  ].join('\n')
 }
 
 /** What a self-planning run's elicitations are answered with: nobody is there to answer them. */
@@ -562,6 +540,8 @@ interface Queued {
   logged: boolean
   /** A compaction, and why it was sent: its turn moves nothing the feature waits on. */
   compaction?: CompactTrigger
+  /** What the agent asked for, when the compaction is its own (`compact_chat`). */
+  selfCompaction?: SelfCompaction
 }
 
 /** A compaction command as a hidden runcastle prompt: no message in the thread, logged as it is sent. */
@@ -694,13 +674,8 @@ interface Thread {
   configOptions?: acp.SessionConfigOption[]
   /** The session was given an effort the human picked: its level is no longer the one its model starts on. */
   effortPicked?: boolean
-  /**
-   * When the conversation this process loaded last finished a turn, read off the
-   * log as it started: how long it was quiet before this process's first turn.
-   */
-  lastActiveAt?: number
-  /** The idle stop is waiting for its compaction: the process stops when that turn ends, if nothing else came. */
-  stopAfterCompaction?: boolean
+  /** The agent asked to compact (`compact_chat`): done as its turn ends. */
+  selfCompaction?: SelfCompaction
   /**
    * It runs a model its adapter does not list (one it was launched on): its
    * options name another model, so a switch is sent even onto that one.
@@ -865,7 +840,6 @@ class Host implements AgentHost {
   private readonly stallBounds: NonNullable<AgentHostDeps['stallBounds']>
   private readonly selfTurnStall: StallBounds
   private readonly startLimitMs: number
-  private readonly autoCompact: AutoCompactPolicy
   /** A model, effort or fast mode chosen while no session could take it, applied when one opens. */
   private readonly pendingConfig = new Map<string, ConfigChoice>()
   /**
@@ -904,7 +878,6 @@ class Host implements AgentHost {
     this.stallBounds = deps.stallBounds ?? (() => undefined)
     this.selfTurnStall = deps.selfTurnStall ?? SELF_TURN_STALL
     this.startLimitMs = deps.startLimitMs ?? START_LIMIT_MS
-    this.autoCompact = { ...AUTOCOMPACT, ...deps.autoCompact }
   }
 
   async prompt(threadId: string, input: PromptInput, opts: PromptOptions): Promise<{ promptId: string }> {
@@ -1025,53 +998,27 @@ class Host implements AgentHost {
     this.enqueue(t ?? this.start(row, 'runcastle'), item)
   }
 
-  /**
-   * The compaction a feature lead gets at a quiet moment (decision 6), when it
-   * is one: a lead whose context is above the floor, with the trigger on, and
-   * (after planning, while idle) a feature not yet shipped. Never one while a
-   * turn, an ask or a queued prompt is pending (decision 13); `queued` is the
-   * prompt a resume compaction goes ahead of.
-   */
-  private autoCompaction(t: Thread, trigger: Exclude<CompactTrigger, 'manual'>, queued = 0): Queued | null {
-    const policy = this.autoCompact
-    const on = { planned: policy.afterPlanning, idle: policy.whileIdle, resume: policy.resumeGapMs > 0 }[trigger]
-    if (!on || policy.minTokens <= 0 || t.turn || t.ask || t.queue.length > queued) return null
-    const row = getSessionRow(this.ctx, t.id)
-    // An orchestrator chat compacts at the same quiet moments as a lead (agents-are-woken-only-when-it-matters decision 26).
-    if (row?.kind === 'project') {
-      if (trigger === 'planned') return null
-      const used = contextUsed(readThreadEvents(t.id))
-      if (used === undefined || used <= policy.minTokens) return null
-      return compaction(orchestratorCompactCommand(row.runtime ?? DEFAULT_RUNTIME), trigger)
-    }
-    if (row?.kind !== 'chat' || !row.featureId) return null
-    const feature = tryGetFeature(this.ctx, row.featureId)
-    if (!feature) return null
-    if (trigger !== 'resume' && (feature.status === 'shipped' || feature.status === 'archived')) return null
-    const used = contextUsed(readThreadEvents(t.id))
-    if (used === undefined || used <= policy.minTokens) return null
-    return compaction(autoCompactCommand(row.runtime ?? DEFAULT_RUNTIME, feature.slug), trigger)
-  }
-
-  /** Compact the lead now, when it is due one (see {@link autoCompaction}); whether it was. */
-  private compactNow(t: Thread, trigger: 'planned' | 'idle'): boolean {
-    const item = this.autoCompaction(t, trigger)
-    if (!item) return false
-    this.enqueue(t, item)
-    return true
+  compactAtTurnEnd(threadId: string, ask: SelfCompaction): void {
+    const t = this.threads.get(threadId)
+    if (!t?.turn) throw new GateError('no turn of yours is running: there is nothing to compact after')
+    t.selfCompaction = ask
   }
 
   /**
-   * The compaction that goes ahead of `next` when the lead has been quiet past
-   * the resume gap since its last turn — in this process, or as the log said
-   * when it loaded the conversation.
+   * The compaction the agent asked for in the turn that just ended, taken off
+   * the thread. Dropped when the turn was cancelled, failed or hit the usage
+   * limit: the milestone it named was not reached.
    */
-  private resumeCompaction(t: Thread, next: Queued): Queued | null {
-    if (next.compaction) return null
-    const last = t.turnEndedAt ?? t.lastActiveAt
-    if (last === undefined || Date.now() - last <= this.autoCompact.resumeGapMs) return null
-    // `next` is already off the queue; whatever else waits goes after it, as before.
-    return this.autoCompaction(t, 'resume', t.queue.length)
+  private takeSelfCompaction(t: Thread, endedWell: boolean): SelfCompaction | undefined {
+    const ask = t.selfCompaction
+    t.selfCompaction = undefined
+    return endedWell ? ask : undefined
+  }
+
+  /** Compact now, ahead of whatever waits; {@link compacted} goes on from there. */
+  private selfCompact(t: Thread, row: SessionRow, ask: SelfCompaction): void {
+    t.queue.unshift({ ...compaction(selfCompactCommand(row.runtime ?? DEFAULT_RUNTIME, row.kind, ask), 'agent'), selfCompaction: ask })
+    this.pump(t)
   }
 
   async stop(threadId: string, reason: StopReason): Promise<void> {
@@ -1603,14 +1550,7 @@ class Host implements AgentHost {
     const t = early?.t ?? this.newThread(row)
     t.startedBy = startedBy
     const opening = this.hook(() => this.lifecycle.opening?.(row))
-    // A lead reopening its conversation: how long it has been quiet, for the resume compaction.
-    // The agent's last logged work, not its last finished turn (a crashed turn has none); not a
-    // process event (the idle stop logs one half an hour after the cache last warmed), nor a
-    // prompt (the one this start is for is already logged, and a prompt is no model call).
-    const reopens = row.kind === 'chat' && !!row.featureId && !!row.ccSessionId && !readPendingFork(row.id).open
-    const lastActiveAt = reopens ? findLastThreadEvent(row.id, (e) => e.type !== 'process' && e.type !== 'prompt')?.at : undefined
     if (opening) t.opening = opening
-    if (lastActiveAt !== undefined) t.lastActiveAt = lastActiveAt
     this.threads.set(t.id, t)
     appendThreadEvent(t.id, { type: 'process', state: 'starting' })
     // What the early process said before it had a prompt, now that the log has its start.
@@ -1647,7 +1587,6 @@ class Host implements AgentHost {
     fresh.queue = queue
     fresh.startedBy = t.startedBy
     if (t.opening) fresh.opening = t.opening
-    if (t.lastActiveAt !== undefined) fresh.lastActiveAt = t.lastActiveAt
     this.threads.set(fresh.id, fresh)
     this.whenLive(fresh, this.open(fresh, row).then((o) => this.goLive(fresh, o)))
   }
@@ -1930,8 +1869,6 @@ class Host implements AgentHost {
     // A new conversation under the old id would write over whatever is left of the old one.
     if (created.sessionId === row.ccSessionId) throw new Error(`the new conversation came back under the old one's id (${created.sessionId})`)
     t.sessionId = created.sessionId
-    // A new conversation holds none of the old one's context: nothing to compact.
-    delete t.lastActiveAt
     const briefing = this.hook(() => this.lifecycle.briefing?.(row))
     if (briefing) t.opening = briefing
     else delete t.opening
@@ -2084,6 +2021,7 @@ class Host implements AgentHost {
       ...(item.display ? { display: item.display } : {}),
       ...(item.held ? { held: true } : {}),
       ...(item.compaction ? { compaction: item.compaction } : {}),
+      ...(item.selfCompaction?.next ? { carriesOn: true } : {}),
     })
     item.logged = true
     // A message moves the turn the header and the sidebar read off the log:
@@ -2307,12 +2245,8 @@ class Host implements AgentHost {
     const next = t.queue.shift()
     if (!next) return this.armIdle(t)
     if (t.reopen) return void this.reopen(t, next)
-    // A lead quiet past the resume gap is compacted before the turn it comes back to (decision 6c).
-    const ahead = this.resumeCompaction(t, next)
-    if (ahead) t.queue.unshift(next)
-    const item = ahead ?? next
-    if (!item.logged) this.logPrompt(t.id, item)
-    void this.runTurn(t, item)
+    if (!next.logged) this.logPrompt(t.id, next)
+    void this.runTurn(t, next)
   }
 
   /**
@@ -2411,35 +2345,45 @@ class Host implements AgentHost {
     const row = getSessionRow(this.ctx, t.id)
     // The turn may have written files: the composer's `@` lists them afresh.
     if (row) forgetWorktreeFiles(row.worktreePath)
-    if (item.compaction) return this.compacted(t, end.reason)
-    // Read before the lifecycle ends the run and makes the thread the lead's ordinary chat.
-    const planned = item.source === 'runcastle' && row?.purpose === 'self-plan'
+    if (item.compaction) return this.compacted(t, item, end.reason)
+    const compactNext = this.takeSelfCompaction(t, !limited && end.reason !== 'cancelled' && end.reason !== 'error')
     if (row) {
       const ending: TurnEnding = {
         reason: end.reason,
         ...(end.error !== undefined ? { error: end.error } : {}),
         ...backgroundOf(t),
         ...(limited ? { usageLimit: true } : {}),
-        ...(t.queue.length ? { queued: true } : {}),
+        ...(t.queue.length || compactNext?.next ? { queued: true } : {}),
+        ...(compactNext?.next ? { carriesOn: true } : {}),
       }
       this.hook(() => this.lifecycle.turnEnded?.(row, item.source, ending))
     }
-    // A self-planning run is over: the lead is compacted while its cache is warm (decision 6a).
-    if (planned && this.compactNow(t, 'planned')) return
+    if (row && compactNext) return this.selfCompact(t, row, compactNext)
     this.pump(t)
   }
 
   /**
    * A compaction's turn ended. It is not a turn as far as the feature is
    * concerned (decision 14): no lifecycle runs, so nothing is announced, no
-   * self-planning run ends again, and what the feature waits on stays. The idle
-   * stop it went ahead of goes on unless something came meanwhile; otherwise the
-   * idle timer starts over from now.
+   * self-planning run ends again, and what the feature waits on stays. After one
+   * the agent asked for, it carries on with what it said comes next, unless the
+   * human stopped it or something else already waits: that message leads then,
+   * and the summary holds the rest.
    */
-  private compacted(t: Thread, reason: TurnEnd): void {
-    const stop = t.stopAfterCompaction && reason !== 'cancelled' && !t.queue.length && !t.ask
-    t.stopAfterCompaction = false
-    if (stop) return void this.stop(t.id, 'idle')
+  private compacted(t: Thread, item: Queued, reason: TurnEnd): void {
+    const ask = item.selfCompaction
+    if (ask && reason !== 'cancelled') {
+      const goesOn = !!ask.next && !t.queue.length && !t.ask
+      const text = afterSelfCompaction(this.runtimeOf(t.id), ask, goesOn)
+      const summary = goesOn ? 'Carrying on after compacting' : 'What the agent kept'
+      if (text) {
+        // Pumped after, whatever became of it: held over the usage limit or refused, the chat still takes turns and stops when idle.
+        void this.prompt(t.id, { text }, { source: 'runcastle', display: { summary }, ...(goesOn ? {} : { hold: true }) })
+          .catch((err) => console.error(`thread ${t.id}: carry on after its compaction`, err))
+          .then(() => this.pump(t))
+        return
+      }
+    }
     this.pump(t)
   }
 
@@ -2604,7 +2548,7 @@ class Host implements AgentHost {
     markAwaitingInput(this.ctx, t.id)
     t.turnEndedAt = Date.now()
     // A compaction is no turn of the feature's (decision 14): it ends as one, with no lifecycle.
-    if (item.compaction) return this.compacted(t, 'cancelled')
+    if (item.compaction) return this.compacted(t, item, 'cancelled')
     const row = getSessionRow(this.ctx, t.id)
     if (row) this.hook(() => this.lifecycle.turnEnded?.(row, item.source, { reason: 'cancelled' }))
     this.pump(t)
@@ -2631,8 +2575,16 @@ class Host implements AgentHost {
     // Its end is heard like any other: a worker may have handed back in it.
     const row = getSessionRow(this.ctx, t.id)
     if (row) {
-      const ending: TurnEnding = { reason, ...backgroundOf(t), ...(limited ? { usageLimit: true } : {}), ...(t.queue.length ? { queued: true } : {}) }
+      const compactNext = gaveWay ? undefined : this.takeSelfCompaction(t, reason === 'end_turn' && !limited)
+      const ending: TurnEnding = {
+        reason,
+        ...backgroundOf(t),
+        ...(limited ? { usageLimit: true } : {}),
+        ...(t.queue.length || compactNext?.next ? { queued: true } : {}),
+        ...(compactNext?.next ? { carriesOn: true } : {}),
+      }
       this.hook(() => this.lifecycle.turnEnded?.(row, 'agent', ending))
+      if (compactNext) return this.selfCompact(t, row, compactNext)
     }
     this.pump(t)
   }
@@ -2689,9 +2641,7 @@ class Host implements AgentHost {
       if (this.threads.get(t.id) !== t || t.turn || t.ask || t.queue.length) return
       // A subagent still running is work, not idleness: look again later.
       if (t.agents.length) return this.armIdle(t)
-      // A lead is compacted before it stops, while its cache is still warm (decision 6b); it stops when that ends.
-      if (this.compactNow(t, 'idle')) t.stopAfterCompaction = true
-      else void this.stop(t.id, 'idle')
+      void this.stop(t.id, 'idle')
     }, this.idleMs)
     t.idle.unref?.()
   }
@@ -2762,6 +2712,7 @@ class Host implements AgentHost {
     // them in full, not as "unchanged" stubs. Claude Code's compact-source
     // SessionStart clears this too; this covers every runtime, Codex included.
     clearSentMemory(t.id)
+    forgetSizeTold(t.id)
     const sent = t.turn?.compaction
     const before = sent ? sent.before : contextUsed(readThreadEvents(t.id))
     return { ...body, ...(sent ? { trigger: sent.trigger } : {}), ...(before !== undefined ? { before } : {}) }

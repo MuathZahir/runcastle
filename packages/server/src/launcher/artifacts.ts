@@ -819,6 +819,8 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // Pushed questions: the agent asks and works on, so a prompt here would stop the very thing it is for.
   'mcp__runcastle__push_question',
   'mcp__runcastle__remove_question',
+  // The agent's own compaction at a milestone, asked of nobody.
+  'mcp__runcastle__compact_chat',
 ]
 
 /**
