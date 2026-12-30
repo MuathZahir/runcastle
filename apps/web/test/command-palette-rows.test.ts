@@ -74,7 +74,7 @@ function palette(features: FeatureListItem[] = [], selectedFeatureId: string | n
 
 /** The rows that are not a feature or a project. */
 const ACTIONS = [
-  'Epics',
+  'Orchestrator',
   'New note',
   'Settings',
   'Switch to light theme',

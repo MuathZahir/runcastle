@@ -45,8 +45,8 @@ before adding.
 ┌ canvas ───────────────────────────────────────────────────────────────┐
 │ Sidebar (248, resizable, closable)     ┌ content panel (surface) ─────┐ │
 │  [mark] project ▾      [⌕] [new] [◫]   │ topbar 44: crumbs · tabs · ⋯ │ │
-│  ╭ ⟡ Orchestrator             ● › ╮    │──────────────────────────────│ │
-│  ╰   Waiting on you · 2 notes     ╯    │                              │ │
+│  ╭ ✎ Orchestrator               ● ╮    │──────────────────────────────│ │
+│  ╰   Waiting for you · Pick a…     ╯    │                              │ │
 │   feature row                    ●     │   page column (760 / 1040)   │ │
 │   ◔ Waiting on you              7m     │   title-lg                   │ │
 │  ∿ Working  (2)                  ⌄     │   meta line                  │ │
@@ -66,7 +66,7 @@ before adding.
   notifications and the server / sandbox reading live in its foot.
 - **The project sidebar** (`components/SidebarParts.tsx`; preview
   `preview/sidebar.html`). Head: switcher, then Search (icon, ⌘/Ctrl K), Create,
-  Close. Under it the **Orchestrator** card, the project's own door. Then, with no
+  Close. Under it the **Orchestrator** box, the project's own door. Then, with no
   heading, what needs you: Preparation while owed, features waiting on you (amber
   dot; red for a failed run), then stopped ones (grey dot, "Stopped · 4/6").
   Then the **Working** shelf, open, its rows in the bay. Then the folded shelves
@@ -79,11 +79,13 @@ before adding.
     here): the selected row, the Working bay and a live drive wear it; rows
     inside a card take `rounded-md` so the corners nest. Hover is
     `fill`, as everywhere.
-  - **The Orchestrator card** is the sidebar's one accent fill (a sanctioned
-    exception to "never a gradient"): a dark accent wash from the icon side, a
-    fine accent grid fading in from the far corner, `IconOrchestrator` in a
-    small accent tile, the name semibold. Still at rest; on hover
-    `orchestrator-beat` lights the hub's nodes in turn and sends one sheen across.
+  - **The Orchestrator box** (`SidebarOrchestrator`; preview
+    `preview/orchestrator-chat.html`) opens the project's one lasting chat: an
+    epic card's grey, a fine grid fading out leftward that drifts on hover, the
+    pen nib, the name, and under it one state at a time: what it waits on you for, then
+    working, then words you left unsent, then "What are we building?". Typing
+    or pasting on it opens the chat with that in the message box. It has no
+    list, no "+" and no "…": there is one chat.
   - **Live work moves, waiting work is still**: the Working bay's edge carries
     one travelling accent light (`orbit-light`) and its rows' words shimmer
     (`text-shimmer`); rows that need you only wear their dot.
@@ -91,14 +93,13 @@ before adding.
     exception to "no pills"; nowhere else.
   - **Threads live in the sidebar** (threads-in-the-sidebar; preview
     `preview/sidebar-threads.html`), never in a header menu. The open feature
-    and its threads share one card; the open Orchestrator lists its chats
-    inside its own card, under a hairline. A thread row is one 32px line in
+    and its threads share one card. A thread row is one 32px line in
     three columns (`SidebarThreadRow`): a 16px glyph (spinner working, amber
     dot waiting, chat bubble at rest), the title at the row step (`text-md`,
     14px), the age; a hairline from the title column divides one row from the
     next. The thread in front is the card (`rounded-md`, nested in its
     feature's card); hover is `fill`, as on every row. Five rows, then "Show N
-    more" (a feature) or "All N conversations" (the Conversations page). The
+    more". The
     open row carries a fold chevron, and "+" and "…" on hover. A row's hover
     controls and the marks under them show and hide on the same conditions
     (hover or keyboard focus), so they never overlap.
@@ -259,21 +260,24 @@ document, under **one header row**:
   opens a feature's; an epic's page rests with it open (below). A pinned earlier phase says so atop its body, with the way back.
 - A **draft** has no chat: its body is the page, the next step in its header.
 
-The **Orchestrator** takes the same pieces and the same one-header rule
-(the-orchestrator-s-page): it is its chat, as a feature is. The sidebar's card
-opens the chat with the most recent activity, once, or a new one on a project
-with none, whose first message starts it; there is no page in between. The
-header reads "Orchestrator › chat title", then Test drive with the scenario
-picker on its caret, Prepare drive with no command set, or Back to the drive
-while one runs, then the panel toggle, which counts the open notes while the
-panel is closed. The drive is the page here too.
+The **Orchestrator** takes the same pieces and the same one-header rule: it is
+its chat, as a feature is, and each project has exactly one
+(one-lasting-orchestrator-chat). Opening a project on a computer lands on it.
+The header reads "Orchestrator", then "New work starts from main" as the menu
+that changes it (`NewWorkBranch`), where an epic's bar names its target. With none settled
+it reads "Pick a branch" in the warning colour. Then the drive controls and the
+panel toggle, which counts the open notes while the panel is closed. The panel
+holds Overview (what merged while you were away and what waits on you, once the
+conversation has begun) and Notes. On a phone the Overview and the branch are
+lines of the chat's "…". The drive is the page here too. An old chat that ended
+at the upgrade opens the same way, with a line to the orchestrator in the
+message box's place.
 
 **An epic's page lists its features** in that panel, beside Notes
 (an-epic-s-page-lists-its-features; preview `preview/epic-features.html`). It
 rests open at about a third of the page, at its own remembered width, from 960px
 of content up; narrower, it starts closed. Closing it beside the chat is
-remembered for every epic. Any other Orchestrator page has only Notes, opened
-when asked. The list says most of it without words:
+remembered for every epic. The list says most of it without words:
 
 - First how far the epic is, on the epic's own wash: "18 of 27 shipped" and one
   small mark per feature.
@@ -286,9 +290,9 @@ when asked. The list says most of it without words:
 - From eight features, a find field looks through all three groups.
 - On a phone it is the Features line of the chat's "…", full screen.
 
-While nothing has been said, the chat shows the hub in a large accent tile and
-"What are we building?", and the line under the composer is the landing
-branch's menu.
+While nothing has been said to it, the Orchestrator's chat is the project's home:
+"What are we building?" alone in display type over the dot field, and under the
+composer what the Overview holds, notes included.
 
 **The all-projects home** (`PortfolioHome`; preview `preview/rest.html`) sits in
 the same frame, its sidebar on the project sidebar's head height and halftone,
@@ -472,7 +476,7 @@ everything honours `prefers-reduced-motion`, bar the progress pulse below.
   spinner stands alone, labelled "Working" for a screen reader.
 - The sidebar's live garnish (§Frame): `text-shimmer` on a working row's words
   (2.4s), `orbit-light` on the Working bay's edge (4s), `orchestrator-beat` on
-  hover only. Under reduced motion the words go plain and the edge evenly lit.
+  an epic's card, on hover only. Under reduced motion the words go plain and the edge evenly lit.
 - Phase advance: the PhaseIcon fill sweeps to its new fraction (240ms).
 - Toasts slide in from the bottom-right, 240ms.
 

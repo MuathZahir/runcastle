@@ -20,11 +20,10 @@ import type { ProjectNavApi } from '../lib/use-project-nav'
 import type { ThreadEntry } from '../lib/chat-thread'
 import { threadIsActive, useSidebarThreads } from '../lib/sidebar-threads'
 import { featureWorkerEntries, takesNewWorkers, workerEntry, type WorkerEntry } from '../lib/workers'
-import { epicInView, epicsFrom, isNewChat, isParked } from '../lib/feature-ui/epics'
+import { epicInView, epicsFrom, isEpicChat, isParked } from '../lib/feature-ui/epics'
 import { hasDraft, useThreadActions } from '../lib/use-thread'
 import { useDraft } from '../lib/drafts'
 import { newChatDraftKey, seedNewChat } from '../lib/new-door'
-import { useRoutedGlow } from '../lib/routed-glow'
 import { UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import {
   IconBranch,
@@ -219,14 +218,12 @@ export function Sidebar(props: SidebarProps) {
       narrowedTo: view === 'features' ? allFeaturesEpicId : null,
     },
     chats,
-    features,
   )
   const now = Date.now()
-  // A chat nobody has sent anything in is no epic yet (epics-that-look-alive
-  // decision 5): the dotted slot shows it open, and its card comes with its first message.
+  // The project's first chat before it starts is no epic.
   const shown = (t: ThreadEntry) =>
     t.id !== UNSTARTED_CHAT && threadIsActive(t, { current: inView, features, now, drafted: hasDraft })
-  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && !isNewChat(t, features))
+  const { epics, other } = epicsFrom(chats, features, (t) => shown(t) && isEpicChat(t))
   // The one lasting chat: the box on top, never an epic (one-lasting-orchestrator-chat decision 1).
   const orchestrator = chats.find((t) => t.orchestrator)
   // Its box: what was typed or pasted in it goes to the orchestrator's message
@@ -237,8 +234,7 @@ export function Sidebar(props: SidebarProps) {
     openNew()
   }
   const [newDraft] = useDraft(newChatDraftKey(projectId))
-  const glowing = useRoutedGlow(projectId)
-  const allEpics = chats.filter((t) => t.role === 'project' && t.id !== UNSTARTED_CHAT && !t.hidden && !t.orchestrator).length
+  const allEpics = chats.filter((t) => isEpicChat(t) && t.id !== UNSTARTED_CHAT).length
   // On the chats page its own pick, which leaves the Epics page for the chat; elsewhere the shell's door.
   const openEpic = (id: string) => (projectThreads ? projectThreads.pick(id) : onOpenChat?.(id))
   const allConversations = projectThreads?.allConversations ?? onOpenConversations
@@ -425,7 +421,6 @@ export function Sidebar(props: SidebarProps) {
               onNewEpic={newEpic}
               newEpicOpen={!phone && !!projectThreads?.newEpicOpen}
               newDraft={newDraft}
-              glowing={glowing}
               {...(onOpenAllFeatures
                 ? {
                     onShipped: (epicId: string) => onOpenAllFeatures({ shelf: 'shipped', epicId }),
@@ -437,7 +432,7 @@ export function Sidebar(props: SidebarProps) {
           )}
           {list.data && list.data.length === 0 && epics.length === 0 && (
             <div className="px-2.5 py-2 text-xs text-pretty text-text-tertiary">
-              No features yet. Start an epic to cut the first one.
+              No features yet. Tell the orchestrator what to build.
             </div>
           )}
         </div>

@@ -189,8 +189,8 @@ export function CommandPalette(props: CommandPaletteProps) {
 
   const q = query.trim().toLowerCase()
 
-  const epicOf = useMemo(() => searchEpics(threads, features), [threads, features])
-  const epics = useMemo(() => findEpics(threads, features, q), [threads, features, q])
+  const epicOf = useMemo(() => searchEpics(threads), [threads])
+  const epics = useMemo(() => findEpics(threads, q), [threads, q])
   const filteredFeatures = useMemo(() => findFeatures(features, q, epicOf), [features, q, epicOf])
 
   const otherProjects = useMemo(
@@ -225,7 +225,7 @@ export function CommandPalette(props: CommandPaletteProps) {
         kind: 'projectChat',
         shows: matchesProjectChat(q),
         glyph: <IconOrchestrator />,
-        label: 'Epics',
+        label: 'Orchestrator',
         run: onOpenProjectChat,
       },
       {

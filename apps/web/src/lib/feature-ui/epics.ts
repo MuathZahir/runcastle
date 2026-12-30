@@ -155,25 +155,12 @@ export function epicsFrom(
 }
 
 /**
- * A New chat still routing (new-work-finds-its-own-home decision 14): a project
- * chat nobody has named (neither its orchestrator nor the human) that cut no
- * feature. It is no epic yet: the sidebar lists it as a thin "Routing: …" line
- * under the Ask box, and the routing card's pickers leave it out.
+ * Whether a chat is an epic: every project chat but the one lasting orchestrator
+ * (one-lasting-orchestrator-chat decision 1), an old New chat that ended at the
+ * upgrade to it, and one the lists leave out.
  */
-export function isRouting(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
-  return (
-    chat.role === 'project' &&
-    !chat.orchestrator &&
-    !chat.hidden &&
-    !chat.epicNamed &&
-    !chat.humanNamed &&
-    !features.some((f) => f.chatId === chat.id)
-  )
-}
-
-/** A project chat that is no epic: the orchestrator, or an old New chat, hidden or not (decisions 6, 14). */
-export function isNewChat(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
-  return !!chat.orchestrator || !!chat.hidden || isRouting(chat, features)
+export function isEpicChat(chat: Pick<ThreadEntry, 'role' | 'orchestrator' | 'ended' | 'hidden'>): boolean {
+  return chat.role === 'project' && !chat.orchestrator && !chat.ended && !chat.hidden
 }
 
 /** A shelf row's epic: its origin chat's name, when the chat list holds it (decision 21). */
@@ -190,13 +177,12 @@ export function epicNameOf(f: Pick<FeatureListItem, 'chatId'>, chats: readonly T
  */
 export function backlogEpics(
   chats: readonly ThreadEntry[],
-  features: readonly Pick<FeatureListItem, 'chatId'>[],
 ): (f: Pick<FeatureListItem, 'chatId' | 'startedInThreadId'>) => ThreadEntry | null {
   const projectChats = new Map(chats.filter((t) => t.role === 'project').map((t) => [t.id, t]))
   return (f) => {
     if (f.chatId) return projectChats.get(f.chatId) ?? null
     const from = f.startedInThreadId ? projectChats.get(f.startedInThreadId) : undefined
-    return from && !isNewChat(from, features) ? from : null
+    return from && isEpicChat(from) ? from : null
   }
 }
 
@@ -209,11 +195,10 @@ export function backlogEpics(
 export function epicInView(
   { chat, feature, narrowedTo }: { chat: string | null; feature: FeatureListItem | undefined; narrowedTo: string | null },
   chats: readonly ThreadEntry[],
-  features: readonly FeatureListItem[],
 ): string | null {
   if (chat) return chat
   if (!feature) return narrowedTo
-  return isParked(feature) ? (backlogEpics(chats, features)(feature)?.id ?? null) : (feature.chatId ?? null)
+  return isParked(feature) ? (backlogEpics(chats)(feature)?.id ?? null) : (feature.chatId ?? null)
 }
 
 /**

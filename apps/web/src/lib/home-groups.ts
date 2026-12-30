@@ -1,7 +1,7 @@
 import { isReadyToTestWhy } from '@runcastle/core'
 import type { FeatureListItem } from './api'
 import type { ThreadEntry } from '@runcastle/core'
-import { isRouting } from './feature-ui/epics'
+import { isEpicChat } from './feature-ui/epics'
 import { standingNeed } from './feature-ui/sidebar'
 
 /**
@@ -41,9 +41,9 @@ export function homeGroups(
   // A need whose chat works reads working until the turn ends (dots-go-when-you-ve-seen-them decision 4).
   const waiting = active.filter((f) => standingNeed(f.need) && !isReadyToTestWhy(f.need!.why))
   const ready = active.filter((f) => standingNeed(f.need) && isReadyToTestWhy(f.need!.why))
-  const projectChats = chats.filter((c) => c.role === 'project' && !c.closedAt)
+  const projectChats = chats.filter((c) => isEpicChat(c) && !c.closedAt)
   // An epic chat whose agent waits on an answer. Never the orchestrator: this list is its own screen's.
-  const waitingChats = projectChats.filter((c) => standingNeed(c.need) && !c.hidden && !c.orchestrator)
+  const waitingChats = projectChats.filter((c) => standingNeed(c.need))
   const since = (x: { need: { since: number } | null }) => -(x.need?.since ?? 0)
 
   const needs: HomeItem[] = [
@@ -54,12 +54,7 @@ export function homeGroups(
     .map((x) =>
       'f' in x
         ? { kind: 'feature' as const, id: x.f.id, feature: x.f, why: x.f.need!.why, threadId: x.f.need!.threadId ?? null }
-        : {
-            kind: 'chat' as const,
-            id: x.c.id,
-            chat: x.c,
-            why: isRouting(x.c, features) ? 'Where the work goes' : x.c.need!.why,
-          },
+        : { kind: 'chat' as const, id: x.c.id, chat: x.c, why: x.c.need!.why },
     )
 
   const readyItems: HomeItem[] = [...ready].sort((a, b) => since(a) - since(b)).map((f) => ({

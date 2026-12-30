@@ -126,7 +126,7 @@ const groups = () => screen.getAllByRole('region').map((r) => [r.getAttribute('a
 describe('the Backlog, under the epics its features came from (a-backlog-you-can-see)', () => {
   const closed = { ...chat('tour', 'Onboarding Tour'), closedAt: NOW }
   /** A routed New chat is no epic: what came from one has none. */
-  const asked = chat('asked', 'New chat')
+  const asked = { ...chat('asked', 'New chat'), ended: true as const, closedAt: 1 }
   const parked = [
     feature('Old idea', { status: 'draft', chatId: 'pay', lastActivityAt: NOW - 9000 }),
     feature('Quick one', { status: 'draft', startedInThreadId: 'pay', lastActivityAt: NOW - 3000 }),

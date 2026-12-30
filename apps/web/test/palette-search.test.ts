@@ -25,17 +25,19 @@ const EPICS = [
   epic('open', 'Billing v3', { updatedAt: 3 }),
   epic('other', 'Search', { updatedAt: 4 }),
   epic('hidden', 'Billing hidden', { hidden: true }),
+  epic('orchestrator', 'Billing orchestrator', { orchestrator: true, updatedAt: 9 }),
+  epic('ended', 'Billing asked', { ended: true, closedAt: 3 }),
   epic('lead', 'Billing lead', { role: 'main' }),
 ]
-const ids = (q: string, threads = EPICS) => findEpics(threads, [], q).map((t) => t.id)
+const ids = (q: string, threads = EPICS) => findEpics(threads, q).map((t) => t.id)
 
 describe('findEpics', () => {
   it('lists only the open epics before anything is typed, the latest first', () => {
     expect(ids('')).toEqual(['other', 'open'])
   })
 
-  it('finds by name: open, then completed, then archived, the latest first in each', () => {
-    expect(ids('billing')).toEqual(['open', 'doneLate', 'doneEarly', 'archived'])
+  it('finds by name: open, then completed, then archived (an old ended chat with them), the latest first in each', () => {
+    expect(ids('billing')).toEqual(['open', 'doneLate', 'doneEarly', 'archived', 'ended'])
   })
 })
 
@@ -48,7 +50,7 @@ describe('findFeatures', () => {
     feature({ id: 'both', slug: 'x', title: 'Billing totals', chatId: 'open' }),
     feature({ id: 'neither', slug: 'y', title: 'Dark mode', chatId: 'other' }),
   ]
-  const found = (q: string) => findFeatures(features, q, searchEpics(EPICS, features)).map((f) => f.id)
+  const found = (q: string) => findFeatures(features, q, searchEpics(EPICS)).map((f) => f.id)
 
   it('finds by its own name first, then by its epic’s, each once', () => {
     expect(found('billing')).toEqual(['named', 'both', 'inEpic'])
@@ -62,7 +64,7 @@ describe('findFeatures', () => {
 describe('searchEpics', () => {
   const parked = feature({ id: 'parked', slug: 'p', status: 'draft', chatId: null, startedInThreadId: 'open' })
   const started = feature({ id: 'started', slug: 's', status: 'active', chatId: null, startedInThreadId: 'open' })
-  const epicOf = searchEpics(EPICS, [parked, started])
+  const epicOf = searchEpics(EPICS)
 
   it('files a parked feature under the epic it came from, as the backlog does, and its name finds it', () => {
     expect(epicOf(parked)?.id).toBe('open')

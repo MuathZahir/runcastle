@@ -229,7 +229,7 @@ describe('the epic you are in stays in the sidebar (a-backlog-you-can-see decisi
 })
 
 describe('the epics (orchestrator-chats-become-epics)', () => {
-  it('lists the epics on a feature page, with no Orchestrator card and no lanes, and opens a chat from its row', () => {
+  it('lists the epics on a feature page, with no lanes, and opens a chat from its row', () => {
     const onOpenChat = vi.fn()
     data.threads = [epic('pay', 'Payment System', { state: 'working' })]
     data.features = [titled('Retry policy', { chatId: 'pay' })]
@@ -242,7 +242,6 @@ describe('the epics (orchestrator-chats-become-epics)', () => {
     expect(within(group).getByText('Retry policy')).toBeTruthy()
     for (const gone of ['Needs you', 'Working', 'Up next'])
       expect(screen.queryByRole('region', { name: gone })).toBeNull()
-    expect(screen.queryByText(/Orchestrator/)).toBeNull()
     fireEvent.click(epicRow('Payment System'))
     expect(onOpenChat).toHaveBeenCalledWith('pay')
   })

@@ -414,7 +414,7 @@ export function ConversationsPage({
             </div>
           </Skeleton>
         ) : threads.length === 0 ? (
-          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Start one with New." className="mt-12" />
+          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Tell the orchestrator about something big and it opens one." className="mt-12" />
         ) : onShelf.length === 0 ? (
           <EmptyState
             icon={shelf === 'archived' ? <IconArchive /> : shelf === 'completed' ? <IconCheck /> : <IconMessage />}

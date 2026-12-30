@@ -336,7 +336,7 @@ describe('runcastle on a phone', () => {
     expect(window.location.search).toBe('')
   })
 
-  it('switches epics from its title, which also offers New', async () => {
+  it('switches epics from its title, which also offers the orchestrator', async () => {
     const thread = (id: string, title: string, createdAt: number): ThreadEntry => ({
       id,
       title,
@@ -353,14 +353,14 @@ describe('runcastle on a phone', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Plan the export — switch chat' }))
     const sheet = screen.getByRole('dialog', { name: 'Chats' })
     // First, above every thread, so it needs no scroll (phone-fixes decision 1).
-    expect(within(sheet).getAllByRole('button')[0]?.textContent).toBe('New')
+    expect(within(sheet).getAllByRole('button')[0]?.textContent).toBe('Orchestrator')
     fireEvent.click(within(sheet).getByRole('button', { name: 'Audit the journal' }))
     expect(screen.queryByRole('dialog', { name: 'Chats' })).toBeNull()
     await waitFor(() => expect(window.location.search).toBe('?thread=th_old'))
   })
 
-  // The address naming no thread is the home's, which lands on the list (above).
-  it('lists the epics for a chats address naming a thread that no longer exists', async () => {
+  // The address naming no thread is the project's, which lands on the list (above).
+  it('opens the orchestrator for a chats address naming a thread that no longer exists', async () => {
     const old: ThreadEntry = {
       id: 'th_old',
       title: 'Audit the journal',
@@ -372,7 +372,7 @@ describe('runcastle on a phone', () => {
       need: null,
     }
     render(<Root path={`/p/${PROJECT_ID}/chat?thread=sess_gone`} threads={[old]} />)
-    expect(await screen.findByRole('button', { name: /Audit the journal/ })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'What are we building?' })).toBeTruthy()
     expect(screen.queryByText('Loading feature…')).toBeNull()
   })
 
@@ -386,11 +386,11 @@ describe('runcastle on a phone', () => {
     await screen.findByRole('textbox', { name: /what did you just notice/i })
   })
 
-  it('opens New from the list’s Ask box, saving nothing until its first message (new-work-finds-its-own-home decision 9)', async () => {
+  it('opens the orchestrator from its box in the list, saving nothing until its first message', async () => {
     const created: unknown[] = []
     render(<Root path={LIST} extra={{ thread: { new: (input: unknown) => (created.push(input), { threadId: 'th_born' }) } } as TrpcFakes} />)
     await onList()
-    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Orchestrator: What are we building?' }))
     await waitFor(() => expect(window.location.pathname).toBe(`/p/${PROJECT_ID}/chat`))
     expect(await screen.findByRole('button', { name: 'Back to the list' })).toBeTruthy()
     expect(await screen.findByText('What are we building?')).toBeTruthy()

@@ -409,12 +409,6 @@ export function SidebarEpicCard({
   );
 }
 
-const NO_GLOW: ReadonlySet<string> = new Set();
-
-/** A ring that comes and goes twice around a card or a row that just received routed work. */
-const GLOW =
-  "outline-[1.5px] outline-offset-1 outline-solid [outline-color:transparent] animate-glow-twice";
-
 /**
  * A section's quiet name over its list: "Epics", "Quick features". With
  * `onOpen` it is the door to the page that lists them all, an arrow after the
@@ -501,11 +495,6 @@ export interface SidebarEpicsProps {
   onShipped?: (chatId: string) => void;
   /** An epic's "N more in All features": the page on Backlog, narrowed to it (decision 3). */
   onMoreParked?: (chatId: string) => void;
-  /**
-   * The places routed work just went to (new-work-finds-its-own-home decision
-   * 13), by epic chat id or quick feature id: each glows twice.
-   */
-  glowing?: ReadonlySet<string>;
   /** Now; the clock when left out. */
   now?: number;
 }
@@ -537,7 +526,6 @@ export function SidebarEpics({
   onNewEpic,
   newEpicOpen = false,
   newDraft = "",
-  glowing = NO_GLOW,
   renderNew,
   onShipped,
   onMoreParked,
@@ -598,12 +586,7 @@ export function SidebarEpics({
                   className="flex animate-rise-in flex-col"
                   style={{ animationDelay: `${Math.min(i, 6) * 40}ms` }}
                 >
-                  <div
-                    className={cx(
-                      "flex flex-col rounded-lg",
-                      glowing.has(g.epic.chat.id) && GLOW,
-                    )}
-                  >
+                  <div className="flex flex-col rounded-lg">
                     <SidebarEpicCard
                       chat={g.epic.chat}
                       active={g.epic.chat.id === currentChat}
@@ -636,13 +619,7 @@ export function SidebarEpics({
             </SectionLabel>
             <div className="flex flex-col gap-px px-1">
               {loneRows.map((f) => (
-                <div
-                  key={f.id}
-                  className={cx(
-                    "flex flex-col rounded-md",
-                    glowing.has(f.id) && GLOW,
-                  )}
-                >
+                <div key={f.id} className="flex flex-col rounded-md">
                   <EpicFeature
                     lone
                     item={{ feature: f }}

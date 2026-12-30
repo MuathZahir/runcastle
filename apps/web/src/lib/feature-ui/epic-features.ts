@@ -36,7 +36,7 @@ export function epicFeatureGroups(
   chats: readonly ThreadEntry[],
 ): EpicFeatureGroups {
   const own = features.filter((f) => f.chatId === epicId)
-  const filedUnder = backlogEpics(chats, features)
+  const filedUnder = backlogEpics(chats)
   const followUps = features.filter((f) => !f.chatId && isParked(f) && filedUnder(f)?.id === epicId)
   return {
     inProgress: orderInEpic(own.filter(inEpic), (f) => f),

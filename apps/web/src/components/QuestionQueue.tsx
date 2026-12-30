@@ -11,6 +11,7 @@ import { relTimeAgo } from '../lib/format'
 import { initialsOf } from '../lib/project-rail'
 import { epicStyle } from '../lib/epic-look'
 import { EpicGlyph } from './SidebarEpics'
+import { Nib } from './SidebarOrchestrator'
 import { IconArrowRight, IconCheck, IconChevronRight, IconX } from '../icons'
 import { BARE_BUTTON, Kbd, cx } from '../ui'
 import { PhoneChatBar } from './phone/PhoneChatBar'
@@ -224,9 +225,10 @@ const EPIC_BAND =
 const EPIC_BAND_GRID =
   'pointer-events-none absolute inset-y-0 right-0 -z-10 w-1/2 [background-image:linear-gradient(to_right,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px),linear-gradient(to_bottom,color-mix(in_oklab,var(--epic)_13%,transparent)_1px,transparent_1px)] [background-size:10px_10px] [mask-image:linear-gradient(to_left,black,transparent)]'
 
-/** The epic a question belongs to: its own chat's, or its feature's; none for a feature outside every epic. */
+/** The epic a question belongs to: its own chat's, or its feature's; none for a feature outside every epic, or for the orchestrator. */
 export function epicOf(q: WaitingQuestion) {
-  return q.home.kind === 'epic' ? q.home : q.home.epic
+  if (q.home.kind === 'feature') return q.home.epic
+  return q.home.orchestrator ? null : q.home
 }
 
 /**
@@ -248,6 +250,7 @@ export function SourceBand({
 }) {
   const epic = epicOf(q)
   const feature = q.home.kind === 'feature' ? q.home.title : null
+  const orchestrator = q.home.kind === 'epic' && q.home.orchestrator
   const sep = <IconChevronRight size={12} className="shrink-0 text-text-disabled" />
   return (
     <button
@@ -272,7 +275,8 @@ export function SourceBand({
           {!phone && sep}
         </>
       )}
-      <EpicGlyph quiet={!epic} color={epic?.color} icon={epic?.icon} />
+      {orchestrator ? <Nib className="shrink-0 text-icon" /> : <EpicGlyph quiet={!epic} color={epic?.color} icon={epic?.icon} />}
+      {orchestrator && <span className="truncate font-medium text-text">{q.home.kind === 'epic' && q.home.name}</span>}
       {epic && <span className={cx('truncate font-medium', feature ? 'shrink-[2] text-(--epic-text)' : 'text-text')}>{epic.name}</span>}
       {epic && feature && sep}
       {feature && <span className="truncate font-medium text-text">{feature}</span>}

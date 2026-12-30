@@ -151,16 +151,16 @@ describe('a computer opening a project', () => {
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 
-  it('opens the chat a link names, never the New chat waiting on a routing card (a-chat-link-always-opens-that-chat)', async () => {
-    // The landing would pick the waiting New chat: it is the newest active one.
+  it('opens the chat a link names, never the orchestrator waiting on you (a-chat-link-always-opens-that-chat)', async () => {
+    // The landing alone would open the orchestrator.
     const epic = { ...chat('th_epic', 'Notes Sync'), updatedAt: 1 }
-    const waiting: ThreadEntry = { ...chat('th_waiting', '2 open notes'), updatedAt: 5, need: need('Where it goes', { threadId: 'th_waiting' }) }
+    const waiting: ThreadEntry = { ...chat('th_waiting', 'Orchestrator'), orchestrator: true, updatedAt: 5, need: need('Pick a branch', { threadId: 'th_waiting' }) }
     // Loaded many times, never once: a race shows up only some of the time.
     for (let load = 0; load < 5; load++) {
       const { unmount } = render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[waiting, epic]} />)
       await new Promise((r) => setTimeout(r, 150))
       expect(window.location.search).toBe('?thread=th_epic')
-      expect(screen.queryAllByRole('heading', { name: '2 open notes' })).toEqual([])
+      expect(screen.queryAllByRole('heading', { name: 'Orchestrator' })).toEqual([])
       unmount()
     }
   })

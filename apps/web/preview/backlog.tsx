@@ -106,7 +106,6 @@ function DesignSidebar({ project, phone, went, onGo }: { project: Project; phone
         <SidebarEpics
           epics={epics}
           lone={other}
-          routing={[]}
           total={9}
           currentChat={went?.kind === 'epic' ? went.id : null}
           currentFeature={went?.kind === 'feature' ? went.id : null}

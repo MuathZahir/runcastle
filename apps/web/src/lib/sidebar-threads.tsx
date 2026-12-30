@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FeatureListItem } from './api'
-import { newestThread } from './chat-sessions'
 import { createPublished } from './published'
 import type { ThreadEntry } from './chat-thread'
 import type { WorkerEntry } from './workers'
@@ -120,23 +119,18 @@ export function threadIsActive(
   )
 }
 
-/** Where arriving at the Orchestrator lands. */
-export type OrchestratorLanding = { kind: 'chat'; threadId: string } | { kind: 'conversations' } | { kind: 'none' }
+/** Where arriving at the project lands. */
+export type OrchestratorLanding = { kind: 'chat'; threadId: string } | { kind: 'new' } | { kind: 'none' }
 
 /**
- * Arriving with no chat addressed: the active chat that moved last (any open
- * epic counts), else the Conversations page, else (a project with no chats) nothing. Scenario chats
- * are never picked.
+ * Arriving with no chat addressed: the project's one lasting orchestrator
+ * (one-lasting-orchestrator-chat decision 6), or its New screen while it has no
+ * chat yet, or (a project with no chats at all) nothing.
  */
-export function orchestratorLanding(
-  threads: readonly ThreadEntry[],
-  features: readonly FeatureListItem[],
-  now: number,
-): OrchestratorLanding {
-  if (!threads.some((t) => t.role === 'project')) return { kind: 'none' }
-  const active = threads.filter((t) => threadIsActive(t, { current: null, features, now }))
-  const threadId = newestThread(active, 'project')
-  return threadId ? { kind: 'chat', threadId } : { kind: 'conversations' }
+export function orchestratorLanding(threads: readonly ThreadEntry[]): OrchestratorLanding {
+  const orchestrator = threads.find((t) => t.orchestrator)
+  if (orchestrator) return { kind: 'chat', threadId: orchestrator.id }
+  return threads.some((t) => t.role === 'project') ? { kind: 'new' } : { kind: 'none' }
 }
 
 /**

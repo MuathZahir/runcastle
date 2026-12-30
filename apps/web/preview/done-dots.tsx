@@ -151,7 +151,6 @@ function DesignSidebar({ seen, phone, current, onOpen }: { seen: ReadonlySet<str
         <SidebarEpics
           epics={epics}
           lone={loneFeatures}
-          routing={[]}
           total={TOTAL}
           currentChat={current}
           currentFeature={current}

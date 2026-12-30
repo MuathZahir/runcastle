@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import type { RouteHome, RouteResult, ThreadView } from '@runcastle/core'
 import type { ThreadEntry } from '../../lib/chat-thread'
-import { trpc } from '../../trpc'
-import { useToast } from '../../lib/toast'
 import { subscribeInbox, takeFromInbox } from '../../lib/composer-inbox'
 import { useIsPhone } from '../../lib/use-phone'
 import { useMarkSeen } from '../../lib/use-mark-seen'
 import { useReadyAgent } from '../../lib/use-ready-agent'
-import { useDraft, writeDraft } from '../../lib/drafts'
+import { useDraft } from '../../lib/drafts'
 import { promptIdFor, useCommands, useFileLookup, useThread, type ModelPick, type ThreadStart } from '../../lib/use-thread'
 import { Spinner, cx } from '../../ui'
 import { FormDock, LinkDock, QuestionDock } from './thread/AskDock'
@@ -16,23 +13,7 @@ import { QuestionPill, QuestionSheet, QuestionsBar, QuestionsFooter, isOpenShort
 import { ChatThread } from './thread/ChatThread'
 import { Composer } from './thread/Composer'
 import { ContextMeter, ModelControls, PlanStrip, SubagentLine } from './thread/ComposerParts'
-import { RoutingCard, type RouteEpic } from './thread/RoutingCard'
 import { OVER_THREAD } from './thread/surfaces'
-
-/** What a New chat needs to dock its routing card (new-work-finds-its-own-home decisions 11, 13). */
-export interface RoutingDockProps {
-  /** The project, whose branch for new work the card shows. */
-  projectId: string
-  /** Every open epic, for the rows' pickers. */
-  epics: readonly RouteEpic[]
-  /**
-   * The card was accepted: where the human lands, and where each piece went.
-   * Accept stays busy until the promise settles, so landing counts as the wait.
-   */
-  onRouted: (result: RouteResult) => void | Promise<void>
-}
-
-type RoutingCardView = NonNullable<ThreadView['routing']>
 
 /**
  * The column while the thread a link names waits on the page's thread list to
@@ -89,7 +70,6 @@ export function ThreadColumn({
   label = 'Chat',
   children,
   composerStrip,
-  routing,
   door = false,
 }: {
   threadId: string | null
@@ -134,8 +114,6 @@ export function ThreadColumn({
   children?: ReactNode
   /** A line right above the composer, only while it shows: the owner strip (every-feature-has-one-owner decision 23). */
   composerStrip?: ReactNode
-  /** A New chat: its agent's routing card docks where the composer is. */
-  routing?: RoutingDockProps
   /**
    * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
    * decision 9): the composer takes the focus with the caret after what it holds.
@@ -149,7 +127,7 @@ export function ThreadColumn({
   const { view } = t
   const onRuntime = t.runtime ?? runtime ?? 'claude-code'
   // On screen, what this chat waits on the human for is seen: its dots go (dots-go-when-you-ve-seen-them).
-  useMarkSeen(threadId, root, `${view.state}:${view.ask?.id ?? ''}:${view.routing?.routingId ?? ''}`)
+  useMarkSeen(threadId, root, `${view.state}:${view.ask?.id ?? ''}`)
 
   // A crop from the design pane: its images join the next message, and the
   // composer takes focus so the human writes it there.
@@ -183,30 +161,10 @@ export function ThreadColumn({
   const ask = view.ask
   const line = phone ? null : meta
   const decline = () => ask && t.answer(ask, { kind: 'decline' })
-  // The card being accepted stays docked, its Accept busy, until the landing is
-  // done: the server's "routing done" drops it from the view while the server
-  // is still finishing, which left a blank wait before the pop-up.
-  const [held, setHeld] = useState<{ threadId: string; card: RoutingCardView } | null>(null)
-  const card = routing && threadId ? (view.routing ?? (held?.threadId === threadId ? held.card : undefined)) : undefined
-  // A card that starts by itself (a-one-piece-routing-starts-without-a-click decision 3): held docked
-  // while the turn ends, and once the server has routed it the human lands as Accept would.
-  // Only a card this column saw open lands: reopening an old New chat moves nobody.
-  const sawAuto = useRef(new Set<string>())
-  const autoCard = view.routing?.auto && threadId ? view.routing : undefined
-  if (autoCard && !sawAuto.current.has(autoCard.routingId)) {
-    sawAuto.current.add(autoCard.routingId)
-    setHeld({ threadId: threadId!, card: autoCard })
-  }
-  const autoRouted = view.autoRouted
-  const onRouted = routing?.onRouted
-  useEffect(() => {
-    if (!autoRouted || !onRouted || !sawAuto.current.delete(autoRouted.routingId)) return
-    void Promise.resolve(onRouted(autoRouted.result)).finally(() => setHeld(null))
-  }, [autoRouted, onRouted])
-  const docked = !!ask || !!card
+  const docked = !!ask
   // Questions the agent pushed while it works (questions-arrive-while-the-agent-works):
-  // a sheet in the message box's place, or a pill over it. An ask, a routing card
-  // or a closed chat comes first.
+  // a sheet in the message box's place, or a pill over it. An ask or a closed
+  // chat comes first.
   const messageBox = () => root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
   const ready = useReadyAgent()
   const asked = useQuestionSheet({
@@ -237,22 +195,6 @@ export function ThreadColumn({
   }, [])
   const footer = closed && !docked ? (
     closed
-  ) : card && !ask ? (
-    <RoutingDock
-      key={card.routingId}
-      threadId={threadId!}
-      card={card}
-      projectId={routing!.projectId}
-      epics={routing!.epics}
-      onRouted={routing!.onRouted}
-      starting={!!card.auto}
-      {...(view.routing?.auto && view.state === 'working' ? { onStop: t.stop } : {})}
-      onHold={(c) => setHeld(c ? { threadId: threadId!, card: c } : null)}
-      onSay={(words) => {
-        writeDraft(t.draftAt, words, true)
-        void t.send()
-      }}
-    />
   ) : ask ? (
     ask.kind === 'question' ? (
       <QuestionDock key={ask.id} questions={ask.questions} onAnswer={(answers) => t.answer(ask, { kind: 'question', answers })} />
@@ -400,102 +342,12 @@ export function ThreadColumn({
               {children && <div className={cx(OVER_THREAD, '-mb-1.5 pb-2 empty:hidden')}>{children}</div>}
               {!docked && !closed && !sheetShown && composerStrip && <div className={cx(OVER_THREAD, '-mb-1.5 pb-1.5')}>{composerStrip}</div>}
               {footer}
-              {card && !ask && (
-                <span className="px-4 text-xs text-text-tertiary">
-                  {card.auto ? 'Starts by itself when the agent finishes' : 'Nothing moves until you accept'}
-                </span>
-              )}
               {!docked && !sheetShown && line && <span className="px-4 text-xs text-text-tertiary">{line}</span>}
             </div>
           }
         />
       </div>
     </section>
-  )
-}
-
-/**
- * The routing card, docked: accepting it calls `thread.route` with the homes the
- * human changed and the branch its new work starts from. One accept at a time: a second click or Ctrl+Enter before the
- * busy state draws is ignored, and the column holds the card until it settles.
- */
-function RoutingDock({
-  threadId,
-  card,
-  projectId,
-  epics,
-  onRouted,
-  starting,
-  onStop,
-  onHold,
-  onSay,
-}: {
-  threadId: string
-  card: RoutingCardView
-  projectId: string
-  epics: readonly RouteEpic[]
-  onRouted: (result: RouteResult) => void | Promise<void>
-  /** It starts by itself: no Accept to click. */
-  starting: boolean
-  /** Stop the agent's turn, so the card waits for a click instead. */
-  onStop?: () => void
-  /** Keep this card docked while its accept is in flight (`null`: let go). */
-  onHold: (card: RoutingCardView | null) => void
-  onSay: (words: string) => void
-}) {
-  const toast = useToast()
-  const inFlight = useRef(false)
-  const utils = trpc.useUtils()
-  // The branch the card's new work starts from; until it is read the card shows no menu and the server decides.
-  const branchQ = trpc.project.newWorkBranch.useQuery({ projectId })
-  const { refetch } = branchQ
-  const rereadBranches = useCallback(() => void refetch({ cancelRefetch: false }), [refetch])
-  // A `git switch` in a terminal beside the browser hides no tab, so the query's own refetch on return misses it.
-  useEffect(() => {
-    window.addEventListener('focus', rereadBranches)
-    return () => window.removeEventListener('focus', rereadBranches)
-  }, [rereadBranches])
-  // Opening the menu shows what is known at once, then what the remote has gained since the last fetch.
-  const fetchBranches = trpc.project.fetchBranches.useMutation({
-    onSuccess: () => utils.project.newWorkBranch.invalidate({ projectId }),
-    // The known list stands.
-    onError: () => undefined,
-  })
-  const onMenuOpen = () => {
-    rereadBranches()
-    if (!fetchBranches.isPending) fetchBranches.mutate({ projectId })
-  }
-  const route = trpc.thread.route.useMutation({
-    // Returned, so the mutation stays pending through the landing.
-    onSuccess: (result) => {
-      // Accepting stores the branch as the project's, which settings shows too.
-      void utils.project.newWorkBranch.invalidate()
-      void utils.settings.get.invalidate()
-      return onRouted(result)
-    },
-    onError: (e) => toast.push(e.message),
-    onSettled: () => {
-      inFlight.current = false
-      onHold(null)
-    },
-  })
-  return (
-    <RoutingCard
-      pieces={card.pieces}
-      notes={card.notes}
-      epics={epics}
-      routing={route.isPending}
-      starting={starting}
-      {...(onStop ? { onStop } : {})}
-      {...(branchQ.data ? { branch: { ...branchQ.data, onOpen: onMenuOpen, checking: fetchBranches.isPending } } : {})}
-      onRoute={(homes: Record<string, RouteHome>, branch?: string) => {
-        if (inFlight.current) return
-        inFlight.current = true
-        onHold(card)
-        route.mutate({ threadId, routingId: card.routingId, homes, ...(branch ? { branch } : {}) })
-      }}
-      onSay={onSay}
-    />
   )
 }
 
