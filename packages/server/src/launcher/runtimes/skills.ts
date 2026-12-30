@@ -137,10 +137,10 @@ export function kickoffLinesFor(runtime: AgentRuntime): Record<SessionKind, stri
     // A chat launched through `launchSession` gets this line followed by the
     // feature's state (`chatKickoffHeader`).
     chat: chatKickoffFor(runtime),
-    // A new project chat is a New chat (new-work-finds-its-own-home decision 1): its first reply routes.
+    // The project's one lasting orchestrator chat (one-lasting-orchestrator-chat); an epic opens on `epicKickoffFor`.
     project:
-      `Proceed with your task: invoke the ${skill('project')} skill. This is a New chat: your first reply ` +
-      'routes the human’s message with propose_routing.',
+      `Proceed with your task: invoke the ${skill('project')} skill. This is the project's one lasting ` +
+      'orchestrator chat: answer what the human asks, and start the work it needs.',
     // No skill: the failure, the drive's own environment and the branch
     // delta all arrive as the appended system prompt (renderDriveFixPrompt), so
     // the line only has to point at the first move — read the failure, do not
@@ -168,32 +168,46 @@ export function kickoffLinesFor(runtime: AgentRuntime): Record<SessionKind, stri
   }
 }
 
+/** The briefing of an epic whose conversation starts over, ahead of whatever is said to it. */
+export function epicKickoffFor(runtime: AgentRuntime): string {
+  return (
+    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill and carry on as this epic. Your ` +
+    'briefing names its branch; get_project_context lists its features.'
+  )
+}
+
 /**
- * The kickoff for a New chat opened from the Notes card's Triage button
- * (new-work-finds-its-own-home decision 12): it holds the open notes and routes
- * them through one routing card, one piece per note, each to its own home.
- *
- * An EXPLICIT briefing, which per ADR-0009 #4 is why such a launch is always
- * fresh: it is this session's opening move, not a nudge to carry on.
+ * What the Notes card's Triage button says to the orchestrator
+ * (one-lasting-orchestrator-chat decision 10): the open notes, each to be
+ * sorted to its own home with the tools it already has.
  */
 export function projectTriageKickoffFor(runtime: AgentRuntime, notes: ReadonlyArray<{ id: string; text: string }>): string {
   const listed = notes.length
     ? notes.map((n) => `- ${n.id}: ${n.text.replace(/\s+/g, ' ').trim()}`).join('\n')
     : '(none open now)'
   return (
-    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill and route this project's open ` +
-    'notes: call propose_routing with `notes: true` and one piece per note, carrying its noteIds; `dismiss` ' +
-    'sets a note aside. list_project_notes has their screenshots. The notes:\n' +
+    `The human pressed Triage notes. Invoke the ${skillRef(runtime, 'project')} skill, unless its text is already ` +
+    "in this conversation, and sort this project's open notes: start what is clear, each to its own home, passing " +
+    'its note id so the note says where it went; ask about the rest; set aside what is done or not worth doing ' +
+    'with triage_project_note. list_project_notes has their screenshots. The notes:\n' +
     listed
   )
 }
 
-/** The opening of an epic a routing card made (new-work-finds-its-own-home decision 11), ahead of the human's words. */
-export function routedEpicKickoffFor(runtime: AgentRuntime, name: string): string {
+/** What Start the project and Set up drives say to an orchestrator already under way (decision 10). */
+export function projectSetupKickoffFor(runtime: AgentRuntime, open: readonly string[]): string {
   return (
-    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill. This chat is the epic "${name}", ` +
-    'made from a routing card: the human’s message below is its work. Carry on as that epic, and set its icon ' +
-    'with name_epic, keeping the name.'
+    'The human asked you to set this project up (Start the project, or Set up drives). Follow the ' +
+    `${skillRef(runtime, 'project')} skill's \`references/preparation.md\`. ` +
+    (open.length ? `Settings still open: ${open.join(', ')}.` : 'No setting is open: check with them what is not working.')
   )
 }
 
+/** The opening of an epic made for the human's words it carries (new-work-finds-its-own-home decision 11), ahead of them. */
+export function routedEpicKickoffFor(runtime: AgentRuntime, name: string): string {
+  return (
+    `Proceed with your task: invoke the ${skillRef(runtime, 'project')} skill. This chat is the epic "${name}", ` +
+    'just opened: the human’s message below is its work. Carry on as that epic, and set its icon ' +
+    'with name_epic, keeping the name.'
+  )
+}

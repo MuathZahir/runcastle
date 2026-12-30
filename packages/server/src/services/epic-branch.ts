@@ -43,16 +43,26 @@ export const EPIC_TARGET_CHANGED = 'epic.target_changed'
 /** The event Complete removing the epic's branch and folder leaves. */
 export const EPIC_BRANCH_REMOVED = 'epic.branch_removed'
 
+/** Why nothing an epic is asked to do is done to the project's orchestrator (one-lasting-orchestrator-chat decision 3). */
+export const ORCHESTRATOR_NO_EPIC =
+  'This is the project’s orchestrator chat, not an epic: it stays for good, so it cannot be renamed, completed, reopened or archived, and it has no branch or features of its own.'
+
 /** The epic's row; an unknown id or a chat that is no epic is the caller's mistake. */
 export function requireEpicRow(ctx: AppCtx, id: string): SessionRow {
   const row = getSessionRow(ctx, id)
   if (!row) throw new NotFoundError(`no epic ${id}`)
   if (row.kind !== 'project' || !row.projectId) throw new GateError('only an epic (a project chat) can be completed, reopened or archived')
+  if (row.orchestrator) throw new GateError(ORCHESTRATOR_NO_EPIC)
   return row
 }
 
-/** Whether the chat is an epic already: named by its orchestrator, or holding features. */
+/**
+ * Whether the chat is an epic already: named by its orchestrator, or holding
+ * features. Never the project's lasting orchestrator, whatever its log or a
+ * feature's row says (one-lasting-orchestrator-chat decision 3).
+ */
 export function isEpic(ctx: AppCtx, chatId: string): boolean {
+  if (getSessionRow(ctx, chatId)?.orchestrator) return false
   if (givenNames(readThreadEvents(chatId)).epicName !== undefined) return true
   return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
 }
@@ -156,14 +166,14 @@ export interface ProjectChatPlace {
 /**
  * The folder a project chat's agent launches in (decision 1): an epic's own,
  * on its branch (cut first when it has none yet), or, for a New chat still
- * routing, the shared New chat folder on main, detached. The row takes the
+ * routing and the project's orchestrator, the shared folder on main, detached. The row takes the
  * folder, and a conversation it already holds is carried over to it
  * ({@link moveChatFolder}).
  */
 export async function projectChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
   // A Complete's cleanup still removing this epic's folder finishes first.
   await cleanupDone({ threadId: row.id })
-  if (row.epicBranch || isEpic(ctx, row.id)) {
+  if (!row.orchestrator && (row.epicBranch || isEpic(ctx, row.id))) {
     const branch = await claimEpicBranch(ctx, project, row.id)
     const base = await epicBaseOf(ctx, project, requireEpicRow(ctx, row.id))
     const worktreePath = await useFolder(git.epicFolder(project.id, branch), () => git.ensureEpicWorktree(project, branch, base))
@@ -239,7 +249,8 @@ export function carryClaudeConversation(id: string, worktreePath: string): void 
 export async function epicBaseFor(ctx: AppCtx, project: Project, chatId: string | null | undefined): Promise<string | undefined> {
   if (!chatId) return undefined
   const row = getSessionRow(ctx, chatId)
-  if (row?.kind !== 'project' || row.projectId !== project.id) return undefined
+  // The orchestrator owns no branch: what it starts is cut from the project's (one-lasting-orchestrator-chat decision 3).
+  if (row?.kind !== 'project' || row.projectId !== project.id || row.orchestrator) return undefined
   return claimEpicBranch(ctx, project, chatId)
 }
 
@@ -250,7 +261,7 @@ export async function epicBaseFor(ctx: AppCtx, project: Project, chatId: string 
  */
 export async function epicDriveBranch(ctx: AppCtx, project: Project, chatId: string): Promise<string | undefined> {
   const row = getSessionRow(ctx, chatId)
-  if (row?.kind !== 'project' || row.projectId !== project.id || row.closedAt !== undefined) return undefined
+  if (row?.kind !== 'project' || row.projectId !== project.id || row.closedAt !== undefined || row.orchestrator) return undefined
   if (!row.epicBranch && !isEpic(ctx, chatId)) return undefined
   return claimEpicBranch(ctx, project, chatId)
 }

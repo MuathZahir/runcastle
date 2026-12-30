@@ -36,7 +36,7 @@ import { conversationTranscript, deriveTitle } from '../services/conversations'
 import { isRuncastlePrompt, runcastleLines } from '../services/lead-prompt'
 import { withRelativePaths } from './acp-map'
 import { appendThreadEvent, breathe, hasThreadLog, loadThreadLog, readThreadEvents, seedThreadLog, threadLogEvents, threadLogPath, turnDiffLines } from './log'
-import { givenNames, NEW_CHAT_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
+import { givenNames, NEW_CHAT_NAME, ORCHESTRATOR_NAME, threadAbout, threadName, type ThreadAbout } from './naming'
 import { agentHost } from './types'
 import { seenAtOf, waitOf } from '../services/waits'
 import { rowToSession } from '../services/repo'
@@ -598,8 +598,10 @@ function turnRuns(ctx: AppCtx, threadId: string): boolean {
 export function epicLookOf(
   ctx: AppCtx,
   row: SessionRow,
-): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt' | 'closeOfferSeen' | 'archivedAt' | 'epicBranch'> {
+): Pick<ThreadEntry, 'color' | 'icon' | 'iconByHuman' | 'closedAt' | 'closeOfferedAt' | 'closeOfferSeen' | 'archivedAt' | 'epicBranch' | 'orchestrator' | 'ended'> {
   if (row.kind !== 'project') return {}
+  // The project's lasting orchestrator is no epic: it wears no colour or icon and never closes.
+  if (row.orchestrator) return { orchestrator: true }
   const offer = closeOfferStands(row)
   const seenAt = offer ? seenAtOf(ctx, row.id) : null
   return {
@@ -607,6 +609,7 @@ export function epicLookOf(
     ...(row.epicIcon ? { icon: row.epicIcon } : {}),
     ...(row.epicIconByHuman ? { iconByHuman: true } : {}),
     ...(row.closedAt !== undefined ? { closedAt: row.closedAt } : {}),
+    ...(row.newChatEndedAt !== undefined ? { ended: true } : {}),
     ...(offer ? { closeOfferedAt: row.closeOfferedAt } : {}),
     // a-green-dot-when-work-is-done decision 3: opened since the offer, its green done mark dims.
     ...(seenAt !== null && row.closeOfferedAt !== undefined && seenAt >= row.closeOfferedAt ? { closeOfferSeen: true } : {}),
@@ -672,7 +675,7 @@ function freshEntry(ctx: AppCtx, row: SessionRow, about: ThreadAbout): ThreadEnt
 }
 
 function transcriptEntry(ctx: AppCtx, row: SessionRow, source: SessionRow): ThreadEntry {
-  let title = row.title
+  let title = row.orchestrator ? ORCHESTRATOR_NAME : row.title
   if (!title) {
     // Derived once and cached on the row, as the conversation list does: the
     // first thing said never changes, and the column saves re-reading transcripts.

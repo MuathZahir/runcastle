@@ -19,9 +19,9 @@ import {
   type UsageReport,
 } from '@runcastle/core'
 import * as z from 'zod'
-import { createProjectThread, kickoffFor, openingSummary } from '../../launcher/launcher'
+import { kickoffFor, openingSummary, orchestratorThread } from '../../launcher/launcher'
 import { GateError } from '../../errors'
-import { OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY, workFinished } from '../../threads/launch'
+import { NEW_CHAT_ENDED, OLD_DRIVE_CHAT_READ_ONLY, OLD_SIDE_CHAT_READ_ONLY, workFinished } from '../../threads/launch'
 import { busyOf } from '../../services/busy'
 import { getSessionRow, setSessionTitle } from '../../launcher/sessions'
 import { rosterConfig } from '../../services/model-discovery'
@@ -32,6 +32,7 @@ import { threadMarkdown } from '../../threads/controls'
 import { matchWorktreeFiles } from '../../threads/files'
 import { setEpicLook } from '../../threads/epic-look'
 import { hasThreadLog, loadThreadLog } from '../../threads/log'
+import { ORCHESTRATOR_NAME } from '../../threads/naming'
 import { threadModels } from '../../threads/model-catalog'
 import { listThreads, loadList, loadProject, loadProjectsBehind, loadRunning, projectThreadEntry, threadCallOutput, threadCommands, threadEvents, threadFileDiff, threadPageRead, threadRow, threadView, workingAgents } from '../../threads/read'
 import { agentHost, appendThreadEvent } from '../../threads/types'
@@ -43,7 +44,7 @@ import { routeCard } from '../../services/routing'
 import { answerQuestion } from '../../services/questions'
 import { waitingQuestions, type WaitingQuestion } from '../../services/waiting-questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
-import { epicTargetCarried, mergeEpicToMain, setEpicTarget } from '../../services/epic-branch'
+import { epicTargetCarried, mergeEpicToMain, ORCHESTRATOR_NO_EPIC, setEpicTarget } from '../../services/epic-branch'
 import type { EpicMainMerge } from '../../services/git'
 import { publicProcedure, router } from '../context'
 
@@ -74,7 +75,7 @@ const image = z.object({
  * gone. The host turns down the rest (never run, over the usage limit, already failed).
  */
 function startsAsTheHumanTypes(ctx: AppCtx, row: SessionRow): boolean {
-  if (row.kind === 'side' || row.kind === 'drive-fix' || row.kind === 'scenario') return false
+  if (row.kind === 'side' || row.kind === 'drive-fix' || row.kind === 'scenario' || row.newChatEndedAt !== undefined) return false
   if (busyOf(row.featureId ? { featureId: row.featureId } : { threadId: row.id })?.kind === 'cleaning') return false
   if (row.featureId && getFeatureRow(ctx, row.featureId).status === 'draft') return false
   if (row.kind !== 'worker') return true
@@ -188,6 +189,7 @@ export const threadRouter = router({
     .mutation(async ({ ctx, input }): Promise<{ promptId: string }> => {
       const { threadId: id, text, images, model, effort, fast } = input
       const row = threadRow(ctx, id)
+      if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
       if (row.kind === 'side') throw new GateError(OLD_SIDE_CHAT_READ_ONLY)
       if (row.kind === 'drive-fix' || row.kind === 'scenario') throw new GateError(OLD_DRIVE_CHAT_READ_ONLY)
       const between = driveWorkerBetweenDrives(ctx, row)
@@ -280,15 +282,16 @@ export const threadRouter = router({
     .mutation(({ ctx, input }): Promise<{ changed: boolean; delivered: boolean }> => answerQuestion(ctx, input)),
 
   /**
-   * New thread: a fresh chat on a project. Nothing starts until its first
-   * message. A feature's new threads are workers (`worker.startUnassigned`,
-   * interactive-workers decision 7); side chats are retired.
+   * The project's one lasting orchestrator chat (one-lasting-orchestrator-chat
+   * decision 1): made on the first ask, the same one after. Nothing starts until
+   * its first message. A feature's new threads are workers
+   * (`worker.startUnassigned`, interactive-workers decision 7); side chats are retired.
    */
   new: publicProcedure.input(scope).mutation(async ({ ctx, input }): Promise<{ threadId: string }> => {
     if ('featureId' in input) {
       throw new GateError('a feature takes no side chats any more — start a worker with "+" on the feature instead')
     }
-    const row = await createProjectThread(ctx, requireProjectById(ctx, input.projectId))
+    const row = await orchestratorThread(ctx, requireProjectById(ctx, input.projectId))
     return { threadId: row.id }
   }),
 
@@ -367,7 +370,10 @@ export const threadRouter = router({
     .query(({ ctx, input }): Promise<string[]> => matchWorktreeFiles(threadRow(ctx, input.threadId).worktreePath, input.query, input.limit)),
 
   rename: threadProcedure.input(threadId.extend({ title: z.string().min(1).max(200) })).mutation(({ ctx, input }): { ok: true } => {
-    threadRow(ctx, input.threadId)
+    const row = threadRow(ctx, input.threadId)
+    if (row.orchestrator) throw new GateError(ORCHESTRATOR_NO_EPIC)
+    // An ended New chat stays as it was: a name would read as an open epic's.
+    if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
     setSessionTitle(ctx, input.threadId, input.title)
     appendThreadEvent(input.threadId, { type: 'title', title: input.title, renamed: true })
     return { ok: true }
@@ -453,6 +459,6 @@ export const threadRouter = router({
   export: threadProcedure.input(threadId).query(({ ctx, input }): { markdown: string } => {
     const row = threadRow(ctx, input.threadId)
     const view = threadView(ctx, input.threadId)
-    return { markdown: threadMarkdown(view, row.title ?? view.title ?? 'Thread') }
+    return { markdown: threadMarkdown(view, row.orchestrator ? ORCHESTRATOR_NAME : (row.title ?? view.title ?? 'Thread')) }
   }),
 })

@@ -131,21 +131,19 @@ export const projectRouter = router({
   // read/write through the `settings` router as per-project overrides.
 
   /**
-   * Open a project intake CONVERSATION (decisions 17–20) — the session that
-   * takes a lump of raw intent, grills it until it resolves into N features, and
-   * creates them. It runs on a runcastle-owned branch and lands its commits on
-   * the base branch when it ends; it never touches the human's checkout.
+   * Ask the project's one orchestrator chat to speak first
+   * (one-lasting-orchestrator-chat decisions 1, 10): made when there is none,
+   * the same one after, and a request made while it works waits its turn.
    *
-   * Opens a NEW conversation by default (decision 5). `resumeSessionId` names a
-   * row from {@link conversations} to pick back up instead; `fresh` says so
-   * explicitly and overrules it.
+   * `purpose: 'triage'` is the Notes card's Triage button: sort the open notes.
+   * `fresh`, or nothing, is Start the project and Set up drives: a chat nobody
+   * has talked in opens with its briefing, one under way is told what was asked.
+   * `resumeSessionId` alone opens that chat of the project as it is (an epic
+   * among them), saying nothing.
    *
-   * `purpose: 'triage'` is the Notes card's "Triage N notes" door: it briefs the
-   * new conversation to work the project's open notes, and never resumes.
-   *
-   * `holdOpening` (here and on `talkToPrep`) keeps the opening for the human's
-   * first message, which the web sends next: one prompt, one answer
-   * (chat-as-web-components decision 12).
+   * `holdOpening` keeps a new chat's opening for the human's first message,
+   * which the web sends next: one prompt, one answer (chat-as-web-components
+   * decision 12). In a chat under way there is no opening, so nothing is said.
    */
   talkToProject: publicProcedure
     .input(

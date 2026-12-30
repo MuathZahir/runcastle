@@ -16,6 +16,9 @@ import { tryGetFeature } from '../services/repo'
  * only names the session (the-sidebar-shows-only-active-threads decisions 5, 6).
  */
 
+/** What the project's one lasting orchestrator chat is called, always (one-lasting-orchestrator-chat). */
+export const ORCHESTRATOR_NAME = 'Orchestrator'
+
 /** What a thread with nothing said in it yet is called. */
 export const NEW_CHAT_NAME = 'New chat'
 
@@ -103,7 +106,8 @@ export function givenNames(events: readonly ThreadEvent[]): GivenNames {
 }
 
 /**
- * A logged thread's name: the human's rename, which wins over everything; then
+ * A logged thread's name. The project's orchestrator is always {@link ORCHESTRATOR_NAME}.
+ * Any other: the human's rename, which wins over everything; then
  * the name the Orchestrator gave its own chat (no generated title outranks it); a
  * branch's "Branch of <parent>" until the human writes in it, then its own
  * first message; else the runtime's generated title when {@link runtimeMayName},
@@ -114,6 +118,7 @@ export function givenNames(events: readonly ThreadEvent[]): GivenNames {
  * may not give, which an earlier host stored on the row.
  */
 export function threadName(row: SessionRow, events: readonly ThreadEvent[], about: ThreadAbout = {}): string {
+  if (row.orchestrator) return ORCHESTRATOR_NAME
   const { renamed, epicName } = givenNames(events)
   if (renamed) return renamed
   if (epicName) return epicName

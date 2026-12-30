@@ -51,6 +51,8 @@ export type CreateSessionInput = {
   model?: ModelEntry
   /** A `side` session's main-chat row at open time (see the db schema). */
   openedBeside?: string
+  /** The project's one lasting orchestrator chat; refused by the database when it has one already. */
+  orchestrator?: boolean
 } & ({ featureId: string; projectId?: never } | { projectId: string; featureId?: never })
 
 /** Insert a fresh session row in the `launching` state; returns it (with id). */
@@ -78,6 +80,7 @@ export function createSessionRow(ctx: AppCtx, input: CreateSessionInput): Sessio
       title: null,
       createdAt: Date.now(),
       openedBeside: input.openedBeside ?? null,
+      orchestrator: input.orchestrator ?? false,
     })
     .returning()
     .get()
@@ -86,6 +89,16 @@ export function createSessionRow(ctx: AppCtx, input: CreateSessionInput): Sessio
 
 export function getSessionRow(ctx: AppCtx, id: string): SessionRow | null {
   const row = ctx.db.select().from(sessions).where(eq(sessions.id, id)).get()
+  return row ? rowToSession(row) : null
+}
+
+/** The project's one lasting orchestrator chat, by its mark; null while nobody has opened it. */
+export function orchestratorOf(ctx: AppCtx, projectId: string): SessionRow | null {
+  const row = ctx.db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.projectId, projectId), eq(sessions.orchestrator, true)))
+    .get()
   return row ? rowToSession(row) : null
 }
 
@@ -278,7 +291,9 @@ export function markSessionEnded(ctx: AppCtx, id: string): SessionRow | null {
  * row for life. It is the newest row holding a conversation (an agent-side id
  * or a log) — a terminal-era feature has rows newer than its conversation that
  * never went live — else the newest row. A project's closed epics are skipped
- * (close-and-delete-epics decision 1): nothing new is sent to one.
+ * (close-and-delete-epics decision 1): nothing new is sent to one. So is its
+ * orchestrator (one-lasting-orchestrator-chat decision 3): what looks for "the
+ * newest chat" has news to deliver, and none reaches it.
  */
 export function newestThread(
   ctx: AppCtx,
@@ -288,7 +303,7 @@ export function newestThread(
   const rows =
     'featureId' in scope
       ? featureSessions(ctx, scope.featureId, [kind])
-      : projectSessions(ctx, scope.projectId, kind).filter((row) => row.closedAt === undefined)
+      : projectSessions(ctx, scope.projectId, kind).filter((row) => row.closedAt === undefined && !row.orchestrator)
   return rows.find((row) => row.ccSessionId || hasThreadLog(row.id)) ?? rows[0] ?? null
 }
 

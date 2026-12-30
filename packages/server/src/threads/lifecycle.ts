@@ -16,6 +16,7 @@ import { reopenIfClosed } from '../services/epic-close'
 import { getFeatureRow, listSessionsByFeature, tryGetFeature } from '../services/repo'
 import { questionsTurnEnded } from '../services/questions'
 import { autoRouteAtTurnEnd } from '../services/routing'
+import { followProjectBranch } from '../services/orchestrator-folder'
 import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
 import type { ThreadLifecycle } from './host'
@@ -42,6 +43,9 @@ import { questionsNeed } from './read'
 export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
   return {
     opening: (row) => resumeHeader(ctx, row),
+
+    // The orchestrator's folder moves to its branch's tip before each turn (one-lasting-orchestrator-chat).
+    beforeTurn: (row) => (row.orchestrator ? followProjectBranch(ctx, row) : undefined),
 
     briefing: (row) => {
       const worker = row.kind === 'worker' ? getWorker(ctx, row.id) : undefined

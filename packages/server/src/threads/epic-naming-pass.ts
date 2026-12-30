@@ -102,7 +102,7 @@ export function chatsToName(ctx: AppCtx): { id: string; title: string; events: T
   const out: { id: string; title: string; events: ThreadEvent[] }[] = []
   for (const { id: projectId } of ctx.db.select({ id: projects.id }).from(projects).all()) {
     for (const thread of listThreads(ctx, { projectId })) {
-      if (thread.role !== 'project' || thread.epicNamed || thread.humanNamed) continue
+      if (thread.role !== 'project' || thread.orchestrator || thread.epicNamed || thread.humanNamed) continue
       // Only an open epic is listed (an-open-epic-stays-in-the-sidebar-until-you-close-it):
       // a completed or archived one is finished with, and nothing names it now.
       if (!epicIsListed(thread) || !hasThreadLog(thread.id)) continue
