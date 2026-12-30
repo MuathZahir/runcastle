@@ -162,6 +162,18 @@ describe('a New chat that never went anywhere', () => {
       expect(hasThreadLog(id)).toBe(false)
     }
   })
+
+  it('whose transcript is long deleted ends under the name it had, and an epic like it stays', async () => {
+    const gone = { ccSessionId: 'cc-gone', transcriptPath: join(dir, 'deleted.jsonl'), title: 'Codebase audit' }
+    const old = newChat()
+    ctx.db.update(sessions).set(gone).where(eq(sessions.id, old.id)).run()
+    const epic = newChat()
+    ctx.db.update(sessions).set({ ...gone, ccSessionId: 'cc-epic' }).where(eq(sessions.id, epic.id)).run()
+    seedFeature(ctx, project.id, { chatId: epic.id })
+    expect(await endIdleNewChats(ctx)).toMatchObject({ ended: 1, notes: 0, failed: 0 })
+    expect(row(old.id)).toMatchObject({ title: 'Codebase audit', newChatEndedAt: expect.any(Number) })
+    expect(row(epic.id).newChatEndedAt).toBeUndefined()
+  })
 })
 
 describe('what stays exactly as it is', () => {

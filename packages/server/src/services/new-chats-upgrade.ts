@@ -112,6 +112,9 @@ function humanNamed(row: SessionRow, events: readonly ThreadEvent[]): boolean {
   // Names runcastle gave: an empty chat, a triage, and an old bug's (a command's own markup, a bracketed token).
   if (!title || title === NEW_CHAT_NAME || title === 'Untitled' || /^(?:\d+ open notes?$|<command-name>|\[(?:Image #|Request interrupted))/.test(title)) return false
   if (events.some((e) => e.type === 'title' && e.title === title)) return false
+  // Its transcript is gone (Claude Code deletes old ones), so whose name it is cannot be told. Nobody can read or
+  // carry on such a chat, and kept it would stand as a second chat to write in; ended, its name still lists it.
+  if (events.length === 0) return false
   // A name runcastle made of the first message, whole or cut short, is not theirs.
   const said = typedTexts(events)
   const first = deriveTitle(said.map((text) => ({ role: 'user' as const, text })), row.runtime ?? DEFAULT_RUNTIME, row.kind)
