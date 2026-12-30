@@ -166,8 +166,11 @@ import {
 import { updateSettings } from '../services/settings'
 import { NOTIFY_MAX_CHARS, toolNotifyHuman } from './notify-tool'
 import { registerOrchestratorRunTools } from './orchestrator-run-tools'
-import { recordFeatureAction, registerOrchestratorTools, requireProjectFeature } from './orchestrator-tools'
-import { type OpenEpic, openEpics } from '../services/routing'
+import { orchestratorTool, recordFeatureAction, registerOrchestratorTools, requireOrchestratorSession, requireProjectFeature } from './orchestrator-tools'
+import { type OpenEpic, openEpics, requireOpenNotes, startSaved } from '../services/new-work'
+import { branchForNewWork } from '../services/orchestrator-branch'
+import { featureLink, STARTING_NOTE } from '../services/orchestrator-work'
+import { registerOrchestratorWorkTools } from './orchestrator-work-tools'
 import { toolProposeRouting } from './routing-tool'
 import {
   PUSH_QUESTION_DESCRIPTION,
@@ -1325,7 +1328,7 @@ export function toolUpdateProjectNote(
   const project = requireNotesProject(ctx, session)
   const note = listProjectNotes(ctx, project.id).find((candidate) => candidate.id === input.noteId)
   if (!note) throw new NotFoundError(`project note ${input.noteId} not found in this project`)
-  return { note: editProjectNote(ctx, input.noteId, input.text) }
+  return { note: editProjectNote(ctx, input.noteId, input.text, { by: 'agent' }) }
 }
 
 /** Jot a project note, as the human's own box does (an-epic-s-agent-can-change-its-drafts decision 1). */
@@ -1335,7 +1338,7 @@ export function toolAddProjectNote(
   input: { text: string },
 ): { note: ReturnType<typeof addProjectNote> } {
   const project = requireNotesProject(ctx, session)
-  return { note: addProjectNote(ctx, project.id, input.text) }
+  return { note: addProjectNote(ctx, project.id, input.text, { by: 'agent' }) }
 }
 
 export interface RecordFindingResult {
@@ -1852,6 +1855,10 @@ export interface CreateFeatureResult {
   sessionId?: string
   /** How that lead started: `asksFirst` at "Everything", `plansAlone` below it. */
   lead?: 'asksFirst' | 'plansAlone'
+  /** From the project's lasting orchestrator: the link for its reply, the branch a started one is cut from, and how it starts. */
+  link?: string
+  branchedFrom?: string
+  note?: string
 }
 
 /** A routing card's row as `propose_routing` takes it: the contract's piece, each field said for the agent. */
@@ -1947,6 +1954,7 @@ export async function toolCreateFeature(
       'a quick feature belongs to no epic and is cut from the project’s base branch: leave `baseBranch` out.',
     )
   }
+  if (session.orchestrator) return createFromOrchestrator(ctx, session, input, launch)
   if (input.quick && session.kind === 'project' && !isEpic(ctx, session.id)) {
     throw new GateError(
       'a New chat sends work to a quick feature through its routing card (propose_routing), not create_feature.',
@@ -1994,6 +2002,46 @@ export async function toolCreateFeature(
 }
 
 /**
+ * `create_feature` from the project's lasting orchestrator
+ * (one-lasting-orchestrator-chat decision 2): a quick feature, saved at once and
+ * started behind the answer, or a draft. It has no epic and remembers this chat
+ * as where it started. A feature of an epic is that epic's to create.
+ */
+const createFromOrchestrator = orchestratorTool(
+  async (ctx: AppCtx, session: SessionRow, input: CreateFeatureInput, launch: LaunchSessionOptions): Promise<CreateFeatureResult> => {
+    const projectId = requireOrchestratorSession(ctx, session)
+    if (!input.quick && !input.draft) {
+      throw new GateError(
+        'this chat starts only quick features (`quick: true`) and parks drafts (`draft: true`), so nothing was created. ' +
+          'Work too big for one quick feature is an epic: open_epic, or send_to_epic when it belongs to an open one.',
+      )
+    }
+    if (input.dependsOn?.length && !input.draft) {
+      throw new InvalidInputError('dependsOn is only for drafts: pass `draft: true` to park it waiting on those features.')
+    }
+    const noteIds = input.noteIds ?? []
+    requireOpenNotes(ctx, projectId, noteIds)
+    // Asked for before anything is saved: a refused start leaves nothing behind.
+    const from = input.draft ? undefined : await branchForNewWork(ctx, session)
+    const created = await createFeatureFor(
+      ctx,
+      session,
+      { ...input, brief: briefWithInvolvement(input), quick: true, draft: true, baseBranch: undefined },
+      { startedInThreadId: session.id },
+    )
+    recordFeatureAction(ctx, session, created.id, input.draft ? 'parked' : 'created')
+    if (noteIds.length) {
+      triageProjectNotes(ctx, noteIds, `${input.draft ? 'parked as the draft' : 'became the quick feature'} "${input.title}"`, created.id)
+    }
+    const link = featureLink(created.slug)
+    if (input.draft) return { ...created, link }
+    const feature = getFeatureRow(ctx, created.id)
+    startSaved(ctx, [feature], from, launch)
+    return { ...created, branchedFrom: from, link, lead: startPurposeFor(feature.involvement) ? 'plansAlone' : 'asksFirst', note: STARTING_NOTE }
+  },
+)
+
+/**
  * The cut-time level ("Involve me in", how-involved-am-i): stored on the
  * feature, and stated in its brief as an "Involve me in: <level>" line, added
  * when the brief has none. Omitted, the feature is cut at `everything` and the
@@ -2022,6 +2070,8 @@ interface CreateFeatureInput {
   effort?: EffortLevel
   /** A quick feature: standalone, with no epic (an-epic-s-agent-can-create-a-quick-feature). */
   quick?: boolean
+  /** From the lasting orchestrator: the notes this work comes from. */
+  noteIds?: string[]
 }
 
 async function createFeatureFor(
@@ -2793,14 +2843,17 @@ const PROJECT_READ_NOTE =
  * host (`review`, a `worker` session whose worker is one), or `undefined` for
  * "we could not tell". The drive workers (`fix-drive-worker`, `scenario-worker`,
  * drive-chats-become-workers decision 9) are named apart from any session kind:
- * they are `worker` sessions, told apart by their worker row.
+ * they are `worker` sessions, told apart by their worker row. `orchestrator` is
+ * the project's one lasting chat (one-lasting-orchestrator-chat), a `project`
+ * session told apart by its mark: `project` itself is an epic's.
  */
-export type McpAudience = SessionKindT | 'review' | 'fix-drive-worker' | 'scenario-worker'
+export type McpAudience = SessionKindT | 'orchestrator' | 'review' | 'fix-drive-worker' | 'scenario-worker'
 
 /** The kinds whose session belongs to a FEATURE and may shape its work (every feature kind but `worker`). */
 const FEATURE_KINDS: readonly SessionKindT[] = ['chat', 'side']
 
-const PROJECT_KINDS: readonly SessionKindT[] = ['project']
+/** The project's own chats: an epic, and the one lasting orchestrator. */
+const PROJECT_KINDS = ['project', 'orchestrator'] as const
 
 /**
  * The Scenarios worker is in neither list: its scope follows its drive (feature or
@@ -2839,13 +2892,13 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // Feature reads. Also reachable by a drive review, which reads ITS OWN
   // feature (a review legitimately wants the branch's context). The project
   // session reads any feature of its project by `slug` (`projectFeatureReader`).
-  get_feature_context: [...FEATURE_KINDS, 'worker', 'review', 'project', 'fix-drive-worker'],
-  read_feature_doc: [...FEATURE_KINDS, 'worker', 'review', 'project', 'fix-drive-worker'],
+  get_feature_context: [...FEATURE_KINDS, 'worker', 'review', ...PROJECT_KINDS, 'fix-drive-worker'],
+  read_feature_doc: [...FEATURE_KINDS, 'worker', 'review', ...PROJECT_KINDS, 'fix-drive-worker'],
   // The lead (and its side sessions) close the review's findings: `resolve_finding`.
   resolve_finding: FEATURE_KINDS,
   declare_ready: ['chat'],
   // A build worker (`worker`) asks here.
-  wait_for_you: ['chat', 'project', 'worker'],
+  wait_for_you: ['chat', ...PROJECT_KINDS, 'worker'],
   // The lead's hands back to the orchestrator; a host worker's (a build worker, a review, a drive worker) hands back to its lead.
   hand_back: ['chat', 'worker', 'review', 'fix-drive-worker', 'scenario-worker'],
   // A build worker on the host (`worker`) gets only its own tools here: the feature's reads, wait_for_you, hand_back,
@@ -2858,13 +2911,13 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   send_back_worker: ['chat'],
   drop_worker: ['chat'],
   // Refused at call time on a feature another thread holds (`toolNotifyHuman`).
-  notify_human: ['chat', 'project'],
+  notify_human: ['chat', ...PROJECT_KINDS],
   // Design mode: the feature's chat, in every phase (`requireChatFeatureId`).
   start_design_server: ['chat'],
   show_panel: ['chat'],
   // The designs (`designs-and-the-plan-get-their-own-place`): the feature's chat;
   // an orchestrator chat posts their cards by slug (every-feature-has-one-owner decision 3).
-  show_design: ['chat', 'project'],
+  show_design: ['chat', ...PROJECT_KINDS],
   set_design_state: ['chat'],
   // Every session with a thread to show it in.
   show_file: [...FEATURE_KINDS, ...PROJECT_KINDS, 'worker', 'review', 'fix-drive-worker', 'scenario-worker'],
@@ -2875,16 +2928,16 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   read_adr: PROJECT_KINDS,
   get_work_record: PROJECT_KINDS,
   read_feature_brief: PROJECT_KINDS,
-  list_project_notes: ['project'],
-  triage_project_note: ['project'],
-  update_project_note: ['project'],
-  add_project_note: ['project'],
-  set_feature_dependencies: ['project'],
+  list_project_notes: PROJECT_KINDS,
+  triage_project_note: PROJECT_KINDS,
+  update_project_note: PROJECT_KINDS,
+  add_project_note: PROJECT_KINDS,
+  set_feature_dependencies: PROJECT_KINDS,
   // `createFeatureProject`: the project kinds get the whole door, the drafting
   // talk kinds get parking only, `qa` and the drive workers get nothing.
   create_feature: [...PROJECT_KINDS, ...DRAFTING_KINDS, 'worker'],
   // Single-kind tools, each gated on that kind at call time.
-  dry_run_drive: ['project'],
+  dry_run_drive: PROJECT_KINDS,
   retry_drive: ['fix-drive-worker'],
   run_scenario: ['scenario-worker'],
   // The lead records it too when it sets scenarios up itself (`toolSetScenarioRunner`).
@@ -2901,28 +2954,34 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // orchestrator, refused at call time unless it is still live
   // (`requireOrchestratorSession`). Registered in `orchestrator-tools.ts` and
   // `orchestrator-run-tools.ts`.
-  start_feature: ['project'],
-  send_to_feature: ['project'],
-  read_feature_chat: ['project'],
-  merge_feature: ['project'],
+  start_feature: PROJECT_KINDS,
+  send_to_feature: PROJECT_KINDS,
+  read_feature_chat: PROJECT_KINDS,
+  merge_feature: PROJECT_KINDS,
   take_feature: ['project'],
-  add_to_brief: ['project'],
-  edit_draft: ['project'],
-  set_involvement: ['project'],
-  archive_draft: ['project'],
+  add_to_brief: PROJECT_KINDS,
+  edit_draft: PROJECT_KINDS,
+  set_involvement: PROJECT_KINDS,
+  archive_draft: PROJECT_KINDS,
   // The chat's own epic name (orchestrator-chats-become-epics decision 12): `toolNameEpic`.
   name_epic: ['project'],
   // The project's icon, drawn from its logo (projects-show-their-own-logo): `toolSetProjectIcon`.
-  set_project_icon: ['project'],
+  set_project_icon: PROJECT_KINDS,
   // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
   propose_routing: ['project'],
   // The epic's offer to close itself (close-and-delete-epics decision 8): `toolOfferCloseEpic`.
   offer_close_epic: ['project'],
   // Pushed questions (questions-arrive-while-the-agent-works decision 3): a lead and an orchestrator, never a worker.
-  push_question: ['chat', 'project'],
-  remove_question: ['chat', 'project'],
+  push_question: ['chat', ...PROJECT_KINDS],
+  remove_question: ['chat', ...PROJECT_KINDS],
+  // The lasting orchestrator's own (one-lasting-orchestrator-chat): `orchestrator-work-tools.ts`.
+  send_to_epic: ['orchestrator'],
+  open_epic: ['orchestrator'],
+  read_epic: ['orchestrator'],
+  set_new_work_branch: ['orchestrator'],
+  delete_feature: ['orchestrator'],
   // The agent's own compaction at a milestone (chats-compact-only-at-the-size-you-set decision 2); a worker has only its ceiling.
-  compact_chat: ['chat', 'project'],
+  compact_chat: ['chat', ...PROJECT_KINDS],
 }
 
 /**
@@ -2940,12 +2999,12 @@ function registeredFor(tool: string, audience: McpAudience | undefined): boolean
   return (TOOL_AUDIENCES[tool] ?? ALL_AUDIENCES).includes(audience)
 }
 
-/** The audience a session's server is built for: a host review or drive worker by its worker row, any other session by its kind. */
+/** The audience a session's server is built for: a host review or drive worker by its worker row, the project's orchestrator by its mark, any other session by its kind. */
 export function sessionAudience(ctx: AppCtx, session: SessionRow): McpAudience {
   if (hostReviewOf(ctx, session)) return 'review'
   const drive = driveWorkerOf(ctx, session)
   if (drive) return drive.kind === 'fix-drive' ? 'fix-drive-worker' : 'scenario-worker'
-  return session.kind
+  return session.kind === 'project' && session.orchestrator ? 'orchestrator' : session.kind
 }
 
 /** The tool names a given audience is offered — the assertion tests read. */
@@ -2982,7 +3041,7 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
   const wants = (tool: string): boolean => registeredFor(tool, audience)
   // The feature reads take a `slug` from an orchestrator, which has no
   // feature of its own; every other audience reads exactly as before.
-  const projectReads = audience === 'project'
+  const projectReads = audience === 'project' || audience === 'orchestrator'
 
   if (wants('record_finding')) {
     server.registerTool(
@@ -3224,6 +3283,37 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         return ok(await toolCreateFeature(rs.ctx, rs.session, args))
       },
     )
+  } else if (audience === 'orchestrator') {
+    server.registerTool(
+      'create_feature',
+      {
+        title: 'Create a quick feature or a draft',
+        description:
+          'With `quick: true`, make one contained code change happen: a feature with its own agent, started at once in ' +
+          'the background from the settled branch for new work (refused while none is). With `draft: true`, park it in the ' +
+          'backlog instead. Nothing else is created from here. Returns the `link` for your reply.',
+        inputSchema: {
+          title: z.string().min(1).describe('The feature’s name; its slug and branch derive from this.'),
+          oneLiner: z.string().min(1).describe('One line saying what this feature is.'),
+          brief: z.string().optional().describe('The human’s own words first, whole, then what its agent needs to know. Markdown.'),
+          quick: z.boolean().optional().describe('Start it now as a quick feature.'),
+          draft: z.boolean().optional().describe('Park it as a draft; nothing starts.'),
+          dependsOn: DEPENDS_ON_SCHEMA,
+          upNext: z.boolean().optional().describe('With `draft` and `dependsOn`: start by itself once they ship.'),
+          noteIds: z.array(z.string().min(1)).optional().describe('The notes this work comes from: marked with where they went.'),
+          involvement: InvolvementSchema.optional().describe(
+            'Leave out unless the human said. `nothing` merges with no look from them: only when they said so.',
+          ),
+          model: z.string().optional().describe('Its model, an id from annotatedModels; omit for the default.'),
+          effort: EffortLevel.optional().describe('The effort you recommend with it.'),
+        },
+      },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(await toolCreateFeature(rs.ctx, rs.session, args))
+      },
+    )
   } else if (wants('create_feature')) {
     server.registerTool(
       'create_feature',
@@ -3277,8 +3367,8 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         title: 'Get project context',
         description:
           'The project: base branch state (`newWorkStartsFrom`: the branch new epics and quick features start from; ' +
-          'null means the human picks it on the routing card, so name none), the charter, an index of live ADRs, a feature index, the open ' +
-          'epics work may be routed to, and the noted models you may pick for a feature. ' +
+          'null means only the human can pick it), the charter, an index of live ADRs, a feature index, the open ' +
+          'epics new work may go to, and the noted models you may pick for a feature. ' +
           'A repeat sends the charter as unchanged; `full: true` returns everything.',
         inputSchema: {
           full: z.boolean().optional().describe('Return the whole project row, every selectable base and the charter.'),
@@ -4109,8 +4199,9 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
     )
   }
 
-  registerOrchestratorTools(server, wants, resolveCtxSession)
-  registerOrchestratorRunTools(server, wants, resolveCtxSession)
+  registerOrchestratorTools(server, wants, resolveCtxSession, audience === 'orchestrator')
+  registerOrchestratorRunTools(server, wants, resolveCtxSession, audience === 'orchestrator')
+  registerOrchestratorWorkTools(server, wants, resolveCtxSession)
 
   return server
 }
