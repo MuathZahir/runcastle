@@ -361,8 +361,8 @@ function titleFrom(row: SessionRow, said: string[]): string | null {
 function loggedState(ctx: AppCtx, threadId: string, view: FoldedView, events: readonly ThreadEvent[]): ThreadEntry['state'] {
   const running = agentHost(ctx).isRunning(threadId)
   const background = running && threadActivity(events, true, Date.now()) === 'background'
-  // No process survives a restart: a log cut off mid-turn is not working. An open routing card waits on the human.
-  return background ? 'working' : running ? view.state : view.routing ? 'waiting' : 'idle'
+  // No process survives a restart: a log cut off mid-turn is not working.
+  return background ? 'working' : running ? view.state : 'idle'
 }
 
 /**
@@ -507,26 +507,6 @@ export function openAskNeed(ctx: AppCtx, threadId: string): Need | null {
   return { why, since, threadId, by: 'agent' }
 }
 
-/** The line an open routing card waits on the human with. */
-export const ROUTING_NEED_WHY = 'Where the work goes'
-
-/**
- * The open routing card in the thread, as a need (new-work-finds-its-own-home
- * decision 11): it waits on the human once the turn that proposed it ended,
- * with or without a process, until they accept it.
- */
-export function routingNeed(ctx: AppCtx, threadId: string): Need | null {
-  if (!hasThreadLog(threadId)) return null
-  const { view, events } = foldedLog(threadId)
-  // A turn cut off with its process is over: the card waits all the same.
-  if (!view.routing || (view.state === 'working' && agentHost(ctx).isRunning(threadId))) return null
-  // One that starts by itself asks nothing of the human (a-one-piece-routing-starts-without-a-click).
-  if (view.routing.auto) return null
-  const routingId = view.routing.routingId
-  const since = events.findLast((e) => e.type === 'routing_proposed' && e.routingId === routingId)?.at ?? 0
-  return { why: ROUTING_NEED_WHY, since, threadId, by: 'agent' }
-}
-
 /** The questions the agent pushed in the thread, in push order, each with its current answer; none for a thread with no log. */
 export function threadQuestions(threadId: string): ThreadQuestion[] {
   return hasThreadLog(threadId) ? foldedLog(threadId).view.questions : []
@@ -552,12 +532,12 @@ export function questionsNeed(threadId: string): Need | null {
 
 /**
  * What the thread needs from the human: the newest of its agent's wait, its
- * open ask, its open routing card and its open pushed questions, with how it shows ({@link needLook});
+ * open ask and its open pushed questions, with how it shows ({@link needLook});
  * null when nothing. The newest is enough: a chat opened after it began was
  * opened after every older one too.
  */
 export function threadNeed(ctx: AppCtx, row: Pick<SessionRow, 'id'>): Need | null {
-  return needLook(ctx, newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), routingNeed(ctx, row.id), questionsNeed(row.id)]))
+  return needLook(ctx, newestNeed([waitOf(ctx, row.id), openAskNeed(ctx, row.id), questionsNeed(row.id)]))
 }
 
 /**
@@ -576,7 +556,7 @@ export function needLook(ctx: AppCtx, need: Need | null): Need | null {
 
 /**
  * Whether a turn of the chat runs on, past its need: its process is up and its
- * log is mid-turn, with no question box, routing card or pushed question open
+ * log is mid-turn, with no question box or pushed question open
  * (those are the need itself, waiting on the human mid-turn: pushed questions
  * mark the chat at once while the agent works on,
  * questions-arrive-while-the-agent-works decision 5). Background work after the turn
@@ -585,7 +565,7 @@ export function needLook(ctx: AppCtx, need: Need | null): Need | null {
 function turnRuns(ctx: AppCtx, threadId: string): boolean {
   if (!agentHost(ctx).isRunning(threadId) || !hasThreadLog(threadId)) return false
   const { view, events } = foldedLog(threadId)
-  if (view.ask || view.routing || openQuestions(view.questions).length > 0) return false
+  if (view.ask || openQuestions(view.questions).length > 0) return false
   return threadActivity(events, true, Date.now()) === 'turn'
 }
 

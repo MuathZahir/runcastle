@@ -245,7 +245,7 @@ async function sayToThread(
   })
 }
 
-/** The opening of an epic a routing card made, held for the human's words it carries (new-work-finds-its-own-home decision 11). */
+/** The opening of an epic the orchestrator opened, held for the human's words it carries (new-work-finds-its-own-home decision 11). */
 export function routedEpicOpening(row: SessionRow, name: string): string {
   return heldOpening(routedEpicKickoffFor(row.runtime ?? DEFAULT_RUNTIME, name))
 }

@@ -53,8 +53,6 @@ import {
   InvolvementSchema,
   PreparedKey,
   ReviewFindingInput,
-  RouteHome,
-  RoutePiece,
   WITHHELD_FEATURE_DOCS,
   agentDigestFillRank,
   isAgentDigestDoc,
@@ -171,7 +169,6 @@ import { type OpenEpic, openEpics, requireOpenNotes, startSaved } from '../servi
 import { branchForNewWork } from '../services/orchestrator-branch'
 import { featureLink, STARTING_NOTE } from '../services/orchestrator-work'
 import { registerOrchestratorWorkTools } from './orchestrator-work-tools'
-import { toolProposeRouting } from './routing-tool'
 import {
   PUSH_QUESTION_DESCRIPTION,
   PUSH_QUESTION_INPUT,
@@ -1861,21 +1858,6 @@ export interface CreateFeatureResult {
   note?: string
 }
 
-/** A routing card's row as `propose_routing` takes it: the contract's piece, each field said for the agent. */
-const RoutePieceInput = RoutePiece.extend({
-  id: z.string().min(1).describe('Unique within the card, e.g. "p1".'),
-  title: z.string().min(1).describe('The row’s title: a few words.'),
-  why: z.string().describe('One line on why this home.'),
-  words: z.string().min(1).describe('The human’s own words for this piece: what an epic receives as their message.'),
-  brief: z.string().min(1).describe('The quick feature’s brief (markdown), shown when the row expands.'),
-  oneLiner: z.string().min(1).describe('The quick feature’s one line.'),
-  epicName: z.string().min(1).describe('Its name if it becomes a new epic: 1–3 words, Title Case.'),
-  home: RouteHome.describe('Where it goes: { kind: "epic", chatId }, { kind: "quick" }, { kind: "new" } or { kind: "dismiss" }.'),
-  noteIds: z.array(z.string()).optional().describe('The notes this piece routes (notes triage).'),
-  model: z.string().optional().describe('A quick feature’s model: an id from annotatedModels.'),
-  effort: EffortLevel.optional().describe('A quick feature’s effort, with its model.'),
-})
-
 /** The feature-scoped talk kinds that may park a draft (draft-features decision 6). */
 const DRAFTING_KINDS: readonly SessionKindT[] = ['chat', 'side']
 
@@ -1938,8 +1920,7 @@ function createFeatureProject(
  *
  * With `quick` (an-epic-s-agent-can-create-a-quick-feature) none of that
  * holding applies: the feature belongs to no epic, a started one is cut from
- * the project's base branch, and only an epic or a feature's agent may make
- * one; a New chat's quick features go through its routing card. It still
+ * the project's base branch, and it still
  * remembers the epic it came from (`startedInThreadId`), which is where the
  * backlog shows it (a-backlog-you-can-see decision 1).
  */
@@ -1955,11 +1936,6 @@ export async function toolCreateFeature(
     )
   }
   if (session.orchestrator) return createFromOrchestrator(ctx, session, input, launch)
-  if (input.quick && session.kind === 'project' && !isEpic(ctx, session.id)) {
-    throw new GateError(
-      'a New chat sends work to a quick feature through its routing card (propose_routing), not create_feature.',
-    )
-  }
   if (session.kind !== 'project') {
     // A draft parked by a feature's agent joins that feature's epic (new-work-finds-its-own-home decision 4),
     // unless it is quick: then it has no epic, and no epic is told (an-epic-s-agent-can-create-a-quick-feature decisions 3, 4).
@@ -2227,7 +2203,7 @@ export interface BaseBranches {
   /**
    * The project's branch for new work (you-choose-the-branch-when-work-starts
    * decision 11): what a new epic or quick feature starts from and merges back
-   * to. Null while the human has not picked: they pick on the routing card.
+   * to. Null while the human has not picked: they pick in the orchestrator's chat.
    */
   newWorkStartsFrom: string | null
 }
@@ -2261,7 +2237,7 @@ export interface ProjectContext {
   /** Says where shipped features' docs live and how to reach an unlisted one. */
   featureIndexNote: string
   /**
-   * The open epics a New chat may route work to (new-work-finds-its-own-home
+   * The open epics new work may go to (new-work-finds-its-own-home
    * decision 1): each chat's id, name and its features' titles; the caller's
    * own chat left out.
    */
@@ -2967,8 +2943,6 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   name_epic: ['project'],
   // The project's icon, drawn from its logo (projects-show-their-own-logo): `toolSetProjectIcon`.
   set_project_icon: PROJECT_KINDS,
-  // A New chat's routing card (new-work-finds-its-own-home decision 11): `toolProposeRouting`.
-  propose_routing: ['project'],
   // The epic's offer to close itself (close-and-delete-epics decision 8): `toolOfferCloseEpic`.
   offer_close_epic: ['project'],
   // Pushed questions (questions-arrive-while-the-agent-works decision 3): a lead and an orchestrator, never a worker.
@@ -3378,29 +3352,6 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(await toolGetProjectContext(rs.ctx, rs.session, args))
-      },
-    )
-  }
-
-  if (wants('propose_routing')) {
-    server.registerTool(
-      'propose_routing',
-      {
-        title: 'Propose where the work goes',
-        description:
-          'Show the routing card in this New chat: one row per piece of the human’s message (or per note), each ' +
-          'with its home: an open epic from get_project_context’s openEpics, a quick feature, a new epic, or ' +
-          'dismiss for a note. The human accepts or changes it; accepting routes every piece. A newer card ' +
-          'replaces the open one. Refused once this chat is an epic.',
-        inputSchema: {
-          pieces: z.array(RoutePieceInput).min(1).describe('One row per piece of work, in the order the human wrote them.'),
-          notes: z.boolean().optional().describe('The pieces are project notes (triage): each carries its noteIds.'),
-        },
-      },
-      async (args, extra) => {
-        const rs = await resolveCtxSession(extra)
-        if (!rs) return noSession()
-        return ok(toolProposeRouting(rs.ctx, rs.session, args))
       },
     )
   }

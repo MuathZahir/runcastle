@@ -15,7 +15,6 @@ import { clearWait, waitOf } from '../services/waits'
 import { reopenIfClosed } from '../services/epic-close'
 import { getFeatureRow, listSessionsByFeature, tryGetFeature } from '../services/repo'
 import { questionsTurnEnded } from '../services/questions'
-import { autoRouteAtTurnEnd } from '../services/routing'
 import { followProjectBranch } from '../services/orchestrator-folder'
 import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
@@ -65,10 +64,6 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
       if (isWorkerThread(ctx, row.id)) void workerTurnEnded(ctx, row, end).catch((err) => console.error(`worker ${row.id}: handback`, err))
       // Stopped with pushed questions open: the one ping for them (questions-arrive-while-the-agent-works decision 5).
       questionsTurnEnded(ctx, row, end)
-      // A card with one home starts by itself now its turn is over, out of the host's turn-end (a-one-piece-routing-starts-without-a-click).
-      if (row.kind === 'project') {
-        setTimeout(() => void autoRouteAtTurnEnd(ctx, row, end.reason === 'cancelled').catch((err) => console.error(`routing ${row.id}`, err)), 0)
-      }
       // Only runcastle's prompt is the planning errand; what the human types into it after is a chat.
       // One that compacts at a milestone and carries on is still planning.
       if (source !== 'runcastle' || end.carriesOn) return

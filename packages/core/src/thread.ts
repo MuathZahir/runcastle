@@ -381,7 +381,9 @@ export type PromptDisplay = z.infer<typeof PromptDisplay>
 export const CompactTrigger = z.enum(['planned', 'idle', 'resume', 'manual', 'agent'])
 export type CompactTrigger = z.infer<typeof CompactTrigger>
 
-// ---- routing: where the New screen's work goes (new-work-finds-its-own-home decisions 11-13) ----
+// ---- routing cards, history only ----
+// Before one-lasting-orchestrator-chat a New chat's agent proposed where its work went as a card. Nothing writes
+// these any more; old chats' logs still hold them, and the upgrade reads them.
 
 /**
  * Where one piece of routed work goes: an open epic's chat (the human's words
@@ -442,25 +444,6 @@ export const RouteLanding = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('new') }),
 ])
 export type RouteLanding = z.infer<typeof RouteLanding>
-
-/** `thread.route`'s input: accept a routing card, with the homes the human picked (by piece id; absent = as proposed). */
-export const RouteInput = z.object({
-  threadId: z.string(),
-  routingId: z.string(),
-  homes: z.record(z.string(), RouteHome).default({}),
-  /**
-   * The branch the card's new epics and quick features start from and merge
-   * back to, as the card showed it (you-choose-the-branch-when-work-starts
-   * decision 5). Accepting makes it the project's branch for new work. Absent =
-   * the project's own, when it has exactly one.
-   */
-  branch: z.string().min(1).optional(),
-})
-export type RouteInput = z.infer<typeof RouteInput>
-
-/** `thread.route`'s result. */
-export const RouteResult = z.object({ landing: RouteLanding, routed: z.array(RoutedPiece), notes: z.boolean() })
-export type RouteResult = z.infer<typeof RouteResult>
 
 // ---- pushed questions (questions-arrive-while-the-agent-works) ----
 
@@ -769,8 +752,7 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
    */
   z.object({ type: z.literal('briefed') }),
   /**
-   * The New chat's agent proposed where the work goes (`propose_routing`): the
-   * routing card, docked until accepted or replaced by a newer proposal.
+   * History only: a New chat's agent proposed where the work goes, as a routing card.
    */
   z.object({
     type: z.literal('routing_proposed'),
@@ -785,7 +767,7 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
      */
     auto: z.boolean().optional(),
   }),
-  /** The human accepted the routing card and every piece went to its home. */
+  /** History only: the routing card was accepted and every piece went to its home; or the upgrade closed it (`routed` empty). */
   z.object({
     type: z.literal('routing_done'),
     routingId: z.string(),
@@ -928,13 +910,8 @@ export interface ThreadView {
   state: ThreadState
   /** What the agent waits on the human for, when `state` is `waiting`. */
   ask?: Ask
-  /** The open routing card (new-work-finds-its-own-home): docked until accepted; the thread waits on it once the turn ends. */
-  routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean; auto?: boolean }
-  /**
-   * The newest card that started by itself (a-one-piece-routing-starts-without-a-click):
-   * what Accept would have answered, so a screen that saw the card open lands the human as a click would.
-   */
-  autoRouted?: { routingId: string; result: RouteResult }
+  /** History only: the routing card an old New chat left open. The upgrade reads it; nothing shows it or waits on it. */
+  routing?: { routingId: string; pieces: RoutePiece[]; notes: boolean }
   /**
    * The questions the agent pushed, in push order, each with its current
    * answer (questions-arrive-while-the-agent-works); a removed one is gone, and
@@ -1260,7 +1237,6 @@ export type ThreadActivity =
  * it is listed; a background command only until {@link BACKGROUND_WINDOW_MS} has
  * passed since the turn ended. A turn still open while a subagent is listed reads
  * the same: Claude Code holds the turn open until its background subagents end.
- * An open routing card waits on the human once the turn that proposed it ended.
  * The chat's own `foldThread` state knows none of this: the
  * turn is over, and the composer treats it so.
  */
@@ -1269,8 +1245,6 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
   let replied = false
   let asking = false
   let inTurn = false
-  /** A routing card stands open: the human accepts or changes it (new-work-finds-its-own-home decision 11). */
-  let card = false
   let commands = 0
   let subagents = 0
   let endedAt = 0
@@ -1310,10 +1284,6 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       asking = e.ask.kind !== 'approval'
     } else if (e.type === 'ask_resolved') {
       asking = false
-    } else if (e.type === 'routing_proposed') {
-      card = true
-    } else if (e.type === 'routing_done') {
-      card = false
     } else if (e.type === 'process' && e.state === 'stopped') {
       asking = false
       inTurn = false
@@ -1328,8 +1298,6 @@ export function threadActivity(events: readonly ThreadEvent[], running: boolean,
       .findLast((words) => words.trim()) ?? ''
   if (running && asking) return 'asking'
   if (inTurn) return running && subagents > 0 && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'turn'
-  // An open routing card waits on the human, whatever runs behind it and whether or not its process is up.
-  if (card) return 'replied'
   if (!replied) return 'idle'
   const stillWorking = running && (subagents > 0 || (commands > 0 && now - endedAt < BACKGROUND_WINDOW_MS))
   return stillWorking && !ENDS_ASKING.test(lastSaid.trimEnd()) ? 'background' : 'replied'
@@ -1590,7 +1558,7 @@ export function foldThread(log: readonly ThreadEvent[], seed?: FoldSeed | null):
 export interface FoldSeed {
   /** The index of the first event folded after it: the cut. */
   from: number
-  view: Pick<ThreadView, 'model' | 'commands' | 'commandsAt' | 'title' | 'suggestion' | 'routing' | 'autoRouted' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
+  view: Pick<ThreadView, 'model' | 'commands' | 'commandsAt' | 'title' | 'suggestion' | 'routing' | 'questions' | 'plan' | 'tasks' | 'context' | 'process'>
   ask?: LoggedAsk
   listed: BackgroundTask[]
   /** Only those the log after the cut mentions: nothing else asks. */
@@ -1948,7 +1916,6 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         ...(view.title !== undefined ? { title: view.title } : {}),
         ...(view.suggestion !== undefined ? { suggestion: view.suggestion } : {}),
         ...(view.routing ? { routing: view.routing } : {}),
-        ...(view.autoRouted ? { autoRouted: view.autoRouted } : {}),
         questions: view.questions,
         plan: view.plan,
         tasks: view.tasks,
@@ -2311,11 +2278,10 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         view.suggestion = e.text ?? undefined
         break
       case 'routing_proposed':
-        view.routing = { routingId: e.routingId, pieces: e.pieces, notes: e.notes, ...(e.auto ? { auto: true } : {}) }
+        view.routing = { routingId: e.routingId, pieces: e.pieces, notes: e.notes }
         break
       case 'routing_done':
         if (view.routing?.routingId === e.routingId) view.routing = undefined
-        if (e.auto) view.autoRouted = { routingId: e.routingId, result: { landing: e.auto.landing, routed: e.routed, notes: e.auto.notes } }
         break
       // Each change replaces the list: a seed taken earlier keeps the one it saw.
       case 'question_pushed': {
@@ -2379,7 +2345,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
   // An old log's approval left open never docks: nothing answers one any more.
   const live = ask?.kind === 'approval' ? undefined : ask
   view.ask = live
-  view.state = live ? 'waiting' : turn ? 'working' : view.routing ? 'waiting' : 'idle'
+  view.state = live ? 'waiting' : turn ? 'working' : 'idle'
   if (view.state === 'idle') view.plan = []
   view.agents = listed
   return view

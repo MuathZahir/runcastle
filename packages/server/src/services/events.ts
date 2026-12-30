@@ -275,7 +275,7 @@ export function upNextProblems(ctx: AppCtx, featureIds: readonly string[]): Map<
 export const START_CUT_OFF = 'runcastle stopped before it was ready'
 
 /**
- * Why each feature's last start after a routing card failed, keyed by feature
+ * Why each feature's last start in the background failed, keyed by feature
  * id (features-start-faster decision 2): the reason of its newest failed start,
  * or that the start was cut off, unless it has started, or its agent launched,
  * since. A start still running reads as cut off here; the caller knows better

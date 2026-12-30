@@ -100,7 +100,7 @@ describe('its tools', () => {
     const mine = toolsForAudience('orchestrator')
     const work = ['send_to_epic', 'open_epic', 'read_epic', 'set_new_work_branch', 'delete_feature']
     expect(mine).toEqual(expect.arrayContaining([...work, 'create_feature', 'start_feature', 'push_question', 'get_feature_context', 'read_feature_chat']))
-    for (const tool of ['propose_routing', 'name_epic', 'take_feature', 'offer_close_epic']) {
+    for (const tool of ['name_epic', 'take_feature', 'offer_close_epic']) {
       expect(mine).not.toContain(tool)
       expect(toolsForAudience('project')).toContain(tool)
     }

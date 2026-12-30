@@ -601,7 +601,7 @@ export function isOwnBranch(name: string): boolean {
 /**
  * The project's branch for new work (you-choose-the-branch-when-work-starts
  * decisions 2, 6, 8): what a new epic or quick feature starts from and merges
- * back to, as the routing card shows it.
+ * back to, as the orchestrator's top bar shows it.
  */
 export interface NewWorkBranch {
   /** The branch new work starts from; null while the human owes a pick (the candidates differ, or the remembered one is gone). */
@@ -649,8 +649,8 @@ async function newWorkBranchAmong(project: Project, { all, current }: LocalBranc
 }
 
 /**
- * The branch work nobody picked a branch for sits on (a New chat's folder,
- * made before any routing card): the project's branch for new work, else the
+ * The branch work nobody picked a branch for sits on (the
+ * orchestrator's folder, before a pick): the project's branch for new work, else the
  * checkout's branch, else the main line. Never throws on a vanished pick.
  */
 export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHealedReporter): Promise<string> {

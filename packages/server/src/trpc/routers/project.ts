@@ -69,9 +69,9 @@ export const projectRouter = router({
     ),
 
   /**
-   * The project's branch for new work, as the routing card shows it: the branch
+   * The project's branch for new work, as the orchestrator's top bar shows it: the branch
    * (null while the human owes a pick), the candidates, and the branches its
-   * menu offers. Reading never writes: accepting the card stores the pick.
+   * menu offers. Reading never writes: `chooseNewWorkBranch` stores the pick.
    */
   newWorkBranch: publicProcedure
     .input(z.object({ projectId: z.string() }))
@@ -83,8 +83,8 @@ export const projectRouter = router({
     .mutation(async ({ ctx, input }) => ({ branch: await pickNewWorkBranch(ctx, input.projectId, input.branch) })),
 
   /**
-   * Ask the remotes for branches pushed since the last fetch, for the routing
-   * card's menu: it opens on what is known and reads `newWorkBranch` again once
+   * Ask the remotes for branches pushed since the last fetch, for the
+   * branch menu: it opens on what is known and reads `newWorkBranch` again once
    * this answers. Never fails; offline, it changes nothing.
    */
   fetchBranches: publicProcedure

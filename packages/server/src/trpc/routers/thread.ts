@@ -1,8 +1,6 @@
 import {
   AskAnswer,
   QuestionAnswer,
-  RouteInput,
-  type RouteResult,
   type SessionRow,
   EPIC_COLORS,
   EPIC_ICON_IDS,
@@ -40,7 +38,6 @@ import { driveWorkerBetweenDrives } from '../../workers/drive'
 import { isHostReview } from '../../workers/review'
 import { beforeWorkerTurn, getWorker, workerPrompted, workerTypedTo } from '../../workers/service'
 import { clearWait, markSeen, waitOf } from '../../services/waits'
-import { routeCard } from '../../services/routing'
 import { answerQuestion } from '../../services/questions'
 import { waitingQuestions, type WaitingQuestion } from '../../services/waiting-questions'
 import { archiveEpics, completeEpics, type CompleteResult, dismissCloseOffer, reopenEpic, unarchiveEpics } from '../../services/epic-close'
@@ -168,12 +165,6 @@ export const threadRouter = router({
   commands: threadProcedure
     .input(threadId.extend({ at: z.number().int() }))
     .query(({ ctx, input }): SlashCommand[] => threadCommands(ctx, input.threadId, input.at)),
-
-  /**
-   * Accept the open routing card (new-work-finds-its-own-home decisions 11-13):
-   * every piece goes to its home at once, and the result says where the human lands.
-   */
-  route: publicProcedure.input(RouteInput).mutation(({ ctx, input }): Promise<RouteResult> => routeCard(ctx, input)),
 
   /** Send the human's message. Starts the agent when none runs; joins a running turn. */
   send: threadProcedure

@@ -695,7 +695,7 @@ export function renderProjectPrompt(
             '  Commit nothing here. Every code change is a quick feature; the charter and ADRs are an epic\'s to write.',
             '  Where new work starts is get_project_context’s newWorkStartsFrom; the human changes it in your top bar.',
           ]
-        : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says, and the human can change it on the routing card.`]),
+        : [`- No branch yet: this folder sits on \`${base}\`, detached, until runcastle cuts this epic's own. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says.`]),
     '- Every merged feature\'s docs are on disk here at `docs/features/<slug>/`; an in-flight',
     "  feature's are not.",
     '- A human is present: you talk with them in this chat.',
@@ -829,10 +829,9 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // The designs: a card and a record, never anything to answer.
   'mcp__runcastle__show_design',
   'mcp__runcastle__set_design_state',
-  // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
+  // An epic sets its name and icon.
   'mcp__runcastle__name_epic',
   'mcp__runcastle__set_project_icon',
-  'mcp__runcastle__propose_routing',
   // The lasting orchestrator's: it starts and hands over work without a prompt in between.
   'mcp__runcastle__send_to_epic',
   'mcp__runcastle__open_epic',

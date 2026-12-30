@@ -21,8 +21,7 @@ import { tryGetFeature } from './repo'
  * How new work reaches its home (new-work-finds-its-own-home decisions 1, 5;
  * one-lasting-orchestrator-chat decision 2): the open epics it may go to, an
  * epic opened on the human's words, and quick features started in the
- * background once they are saved. The orchestrator's tools and the older
- * routing card both work through here.
+ * background once they are saved. The orchestrator's tools work through here.
  */
 
 /** An epic routed work may go to: an open, listed, named project chat. */
