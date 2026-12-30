@@ -114,3 +114,12 @@ Check first: 5, 6, 7, 8
 **Decision:** "Start the project", "Set up drives", "Triage" and "Draw icon" ask the orchestrator in its one chat instead of opening another. While it is working, the request waits its turn. Its messages have no "Branch from here", since that would make a second chat.
 **Why:** Exactly one per project. Chosen over keeping separate chats for setup.
 **Decided without you.**
+
+## Build notes
+
+- **Approach:** a session row carries an orchestrator mark, with a database rule allowing one per project. Asking for a new chat returns that one. Epic code asks "is this the orchestrator?" from the mark, never from the chat's name or features.
+- **Who builds:** worker "Orchestrator server" (on its own) builds the data mark, the single chat, its agent tools, the branch rule, the upgrade step, its briefing and its skill. The lead designs the screens (`SidebarOrchestrator`, `NewWorkBranch`, `OrchestratorOverview`, page `apps/web/preview/orchestrator-chat.html`), and after the human's yes wires them, deletes the routing card's screens, updates the web tests and the scenarios.
+- **Tested at:** the services and the agent tools (one chat per project, human's words checked, start refused with no branch, upgrade keeps words); the rendered sidebar box and top bar; scenarios for the empty chat, a branch owed, and an upgraded project.
+- **Order:** the routing card's server code stays until the web stops calling it, then goes in the lead's wiring.
+- **Shared component changed:** the phone's branch sheet moves out of the epic's bar (`EpicMainBar.tsx`) so both use it.
+- **Left out:** the site (`site/index.html:581`) and README (`:91`, `:176-180`) still describe the first chat the old way; `CONTEXT.md` and the ADRs are the epic's to update.
