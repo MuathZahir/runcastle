@@ -86,6 +86,8 @@ describe('ThreadColumn', () => {
       ...turn(21, { i: 22, at, type: 'compacted', trigger: 'idle', before: 70_000 }),
       hidden(24, 'c4', { compaction: 'resume' }),
       ...turn(25, { i: 26, at, type: 'compacted', trigger: 'resume' }),
+      hidden(28, 'c5', { compaction: 'agent', carriesOn: true }),
+      ...turn(29, { i: 30, at, type: 'compacted', trigger: 'agent', before: 180_000 }, usage(31, 40_000)),
     ]
     render(<ThreadColumn threadId="th1" />, { wrapper: server(log).Wrapper })
     expect(await screen.findByText('Chat compacted automatically after planning · 231k → 64k')).toBeTruthy()
@@ -94,6 +96,7 @@ describe('ThreadColumn', () => {
     expect(screen.getByText('Chat compacted automatically while idle · 70k')).toBeTruthy()
     // No size in the event: the last report before it stands in.
     expect(screen.getByText('Chat compacted automatically before resuming · 70k')).toBeTruthy()
+    expect(screen.getByText('Chat compacted by the agent between pieces of work · 180k → 40k')).toBeTruthy()
   })
 
   it('renders a bare compaction in an older log as it always has', async () => {

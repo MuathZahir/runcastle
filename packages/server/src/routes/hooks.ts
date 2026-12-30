@@ -43,6 +43,7 @@ import { hasEverHadFeature, isEmptyRepo, keysToPrepare, readConductorConfig } fr
 import { claimIconAsk } from '../services/project-icon'
 import { getProjectById, tryGetFeature } from '../services/repo'
 import { noteResolvedMerge, reconcileStandingConflict } from '../services/resolved-merge'
+import { sizeAtTurnStart, sizeMidTurn } from '../threads/chat-size'
 import { reviveIfRunning } from '../threads/revive'
 import { agentHost } from '../threads/types'
 
@@ -133,7 +134,7 @@ hooks.post('/:event', async (c) => {
         return c.json(handleSessionStart(ctx, sessionId, feature, body.payload))
       case 'user-prompt': {
         if (isLeadSession(session)) handleLeadPrompt(ctx, session, feature, body.payload)
-        return c.json(handleUserPrompt(ctx, feature, session))
+        return c.json(handleUserPrompt(ctx, feature, session, body.payload))
       }
       case 'session-end':
         return c.json(await handleSessionEnd(ctx, session, feature, body.payload))
@@ -361,9 +362,16 @@ async function handleProjectScopedUserPrompt(
   return {
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
-      additionalContext: ask ? `${label}\n${ICON_ASK}` : label,
+      additionalContext: withSize(ctx, session, payload, ask ? `${label}\n${ICON_ASK}` : label),
     },
   }
+}
+
+/** A turn's label, with the chat's size once its agent may compact it (`threads/chat-size.ts`). */
+function withSize(ctx: AppCtx, session: SessionRow, payload: Record<string, unknown> | undefined, label: string): string {
+  if (typeof payload?.prompt === 'string' && COMPACT_TEXT.test(payload.prompt.trimStart())) return label
+  const size = sizeAtTurnStart(ctx, session)
+  return size ? `${label}\n${size}` : label
 }
 
 /** Rides behind the human's message, so it must not take the turn over. */
@@ -485,12 +493,12 @@ function conductorNoteLines(conductor: ConductorConfig | null, open: PreparedKey
  * every scope at once. A side session's label says so every turn
  * (several-sessions-per-feature): it is not the main chat, whatever it reads.
  */
-function handleUserPrompt(ctx: AppCtx, feature: Feature, session: SessionRow): unknown {
+function handleUserPrompt(ctx: AppCtx, feature: Feature, session: SessionRow, payload: Record<string, unknown> | undefined): unknown {
   const role = session.kind === 'side' ? ' role=side' : ''
   return {
     hookSpecificOutput: {
       hookEventName: 'UserPromptSubmit',
-      additionalContext: `[runcastle] feature=${feature.slug} status=${featureStateLine(ctx, feature)}${role}`,
+      additionalContext: withSize(ctx, session, payload, `[runcastle] feature=${feature.slug} status=${featureStateLine(ctx, feature)}${role}`),
     },
   }
 }
@@ -636,7 +644,10 @@ async function handlePreToolUse(
       dataDir: dataDir(),
     }) ??
     (await checkoutGuardDenial(session, guardKind, toolName, toolInput))
-  return denial ? editDenyResponse(denial) : {}
+  if (denial) return editDenyResponse(denial)
+  // A subagent's call would tell the subagent, whose chat this is not.
+  const size = typeof payload?.agent_id === 'string' ? undefined : sizeMidTurn(ctx, session)
+  return size ? { hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: size } } : {}
 }
 
 /**

@@ -529,7 +529,7 @@ function NoticeWithSetting({ text, setting }: { text: string; setting: { page: s
   )
 }
 
-/** Why runcastle compacted a chat by itself, as the divider says it (lead-chats-stay-small decision 11). */
+/** Why runcastle once compacted a chat by itself, as an older log's divider says it (lead-chats-stay-small decision 11). */
 const COMPACTED_WHY = {
   planned: 'after planning',
   idle: 'while idle',
@@ -546,7 +546,9 @@ function compactedLine(item: Extract<ThreadItem, { kind: 'compacted' }>): string
   const base =
     item.trigger === 'manual'
       ? 'Chat compacted — earlier turns are summarised for the agent'
-      : `Chat compacted automatically ${item.trigger ? COMPACTED_WHY[item.trigger] : 'during a long turn'}`
+      : item.trigger === 'agent'
+        ? 'Chat compacted by the agent between pieces of work'
+        : `Chat compacted automatically ${item.trigger ? COMPACTED_WHY[item.trigger] : 'during a long turn'}`
   if (item.before === undefined) return base
   return `${base} · ${k(item.before)}${item.after !== undefined ? ` → ${k(item.after)}` : ''}`
 }

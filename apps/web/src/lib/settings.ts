@@ -252,7 +252,7 @@ const FIELD_META: Record<string, FieldMeta> = {
   chatCompactTokens: {
     label: 'Epic and feature chats compact at',
     tooltip:
-      'The context size, in tokens, at which an epic or feature chat compacts on its own in a long turn. Higher keeps more of the chat in view and spends more tokens. Reaches the next chat that starts. 0 leaves the runtime’s own.',
+      'The context size, in tokens, at which an epic or feature chat compacts on its own. Past half of it, the agent may also compact when it finishes a piece of work. Higher keeps more of the chat in view and spends more tokens. Reaches the next chat that starts. 0 leaves the runtime’s own.',
     control: 'number',
     page: 'general',
     group: 'sessions',

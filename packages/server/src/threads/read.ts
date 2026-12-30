@@ -425,7 +425,7 @@ export function leadState(ctx: AppCtx, featureId: string): LeadState {
   for (const row of featureSessions(ctx, featureId, ['chat'])) {
     if (!hasThreadLog(row.id)) continue
     const { events } = foldedLog(row.id)
-    // A compaction at a quiet moment is not the lead moving.
+    // A compaction it does not carry on after is not the lead moving.
     const at = outsideCompactions(events).at(-1)?.at ?? row.createdAt ?? 0
     if (newest && newest.at >= at) continue
     const running = agentHost(ctx).isRunning(row.id)

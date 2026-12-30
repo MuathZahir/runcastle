@@ -417,7 +417,7 @@ export function clearSessionTitle(ctx: AppCtx, id: string): void {
  * and starts FRESH instead, in bytes and in re-entries.
  *
  * Runcastle compacts feature leads' and orchestrator chats (lead-chats-stay-small:
- * at quiet moments, see `threads/host.ts`, and with a 200k auto-compact window,
+ * with an auto-compact window, and at a milestone when its agent asks,
  * see `runtimes/types.ts`) and workers (the same window only,
  * workers-compact-like-leads); nothing compacts, prunes or summarises any other
  * session, so for them `--resume` is monotonic: every re-entry restores

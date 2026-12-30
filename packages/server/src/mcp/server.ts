@@ -177,6 +177,7 @@ import {
   toolPushQuestion,
   toolRemoveQuestion,
 } from './question-tools'
+import { COMPACT_CHAT_DESCRIPTION, COMPACT_CHAT_INPUT, toolCompactChat } from './compact-tool'
 import { MCP_READ_CEILING_CHARS, serializedLength } from './read-ceiling'
 import { CHARTER_DOC_KEY, contentSha, featureDocKey, recordSent, sentSha, tellOnce } from './sent-memory'
 
@@ -2920,6 +2921,8 @@ const TOOL_AUDIENCES: Record<string, readonly McpAudience[]> = {
   // Pushed questions (questions-arrive-while-the-agent-works decision 3): a lead and an orchestrator, never a worker.
   push_question: ['chat', 'project'],
   remove_question: ['chat', 'project'],
+  // The agent's own compaction at a milestone (chats-compact-only-at-the-size-you-set decision 2); a worker has only its ceiling.
+  compact_chat: ['chat', 'project'],
 }
 
 /**
@@ -3332,6 +3335,18 @@ export function buildMcpServer(audience?: McpAudience): McpServer {
         const rs = await resolveCtxSession(extra)
         if (!rs) return noSession()
         return ok(toolRemoveQuestion(rs.ctx, rs.session, args))
+      },
+    )
+  }
+
+  if (wants('compact_chat')) {
+    server.registerTool(
+      'compact_chat',
+      { title: 'Compact this chat', description: COMPACT_CHAT_DESCRIPTION, inputSchema: COMPACT_CHAT_INPUT },
+      async (args, extra) => {
+        const rs = await resolveCtxSession(extra)
+        if (!rs) return noSession()
+        return ok(toolCompactChat(rs.ctx, rs.session, args))
       },
     )
   }

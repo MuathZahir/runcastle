@@ -72,9 +72,9 @@ export function assertHeadlessKickoff(headless: boolean | undefined, line: strin
  * main chat and an orchestrator chat (agents-are-woken-only-when-it-matters
  * decision 26) take `chatCompactTokens`; every worker, builders, Review and
  * drive workers alike (workers-compact-like-leads), takes `workerCompactTokens`;
- * nobody else compacts early. `0` leaves the runtime's own. Workers get only
- * this ceiling, never the lead's quiet-moment compactions, which sit beside the
- * idle stop in `threads/host.ts`.
+ * nobody else compacts early. `0` leaves the runtime's own. Past half of it a
+ * lead or orchestrator may also compact at a milestone (`threads/chat-size.ts`);
+ * a worker has only this ceiling.
  */
 export function autoCompactWindow(
   session: Pick<SessionRow, 'kind' | 'featureId'>,
