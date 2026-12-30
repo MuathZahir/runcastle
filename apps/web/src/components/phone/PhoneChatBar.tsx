@@ -5,6 +5,7 @@ import { IconArrowLeft, IconChevronDown, IconMore, IconPlus } from '../../icons'
 import type { PanelView } from '../../lib/feature-ui/panel'
 import { sidebarThreadOrder, useSidebarThreads } from '../../lib/sidebar-threads'
 import { cx, DoneDot, IconButton, Sheet, SheetRow, StatusDot } from '../../ui'
+import { Nib, ORCHESTRATOR_NAME } from '../SidebarOrchestrator'
 import { ThreadGlyph } from '../SidebarParts'
 import { PANEL_VIEW_ICON } from '../workspace/FeaturePanel'
 import { LevelMark, LevelName } from '../involvement/Involvement'
@@ -82,7 +83,7 @@ export function PhoneChatBar({
 }) {
   const [sheet, setSheet] = useState<'threads' | 'views' | 'involvement' | null>(null)
   const published = useSidebarThreads()
-  const threads = published ? sidebarThreadOrder(published.threads) : []
+  const threads = published ? sidebarThreadOrder(published.threads.filter((t) => !t.orchestrator)) : []
   // The sheet is also where New thread lives, so a lone chat opens it too.
   const switches = threads.length > 0
   const close = () => setSheet(null)
@@ -132,10 +133,16 @@ export function PhoneChatBar({
       </div>
       {(actions.length > 0 || views.length > 0 || involvement) && <IconButton label="More" size="lg" icon={<IconMore />} onClick={() => setSheet('views')} />}
       {published && (
-        <Sheet open={sheet === 'threads'} onClose={close} title={'featureId' in published.scope ? 'Chats' : 'Epics'}>
+        <Sheet open={sheet === 'threads'} onClose={close} title="Chats">
           {/* First, so it never needs a scroll however long the list (phone-fixes decision 1). */}
           {/* On a feature its threads are the lead's and its workers', so "+" is a new worker (interactive-workers decision 7). */}
-          <SheetRow icon={<IconPlus />} label={'featureId' in published.scope ? 'New worker' : 'New'} onClick={after(published.newThread)} />
+          {'featureId' in published.scope ? (
+            <SheetRow icon={<IconPlus />} label="New worker" onClick={after(published.newThread)} />
+          ) : (
+            // The project's one lasting chat, above the epics as in the list.
+            // Its mark sits in the box a chat's glyph has, so the names line up.
+            <SheetRow icon={<span className="inline-flex size-4 items-center justify-center"><Nib /></span>} label={ORCHESTRATOR_NAME} current={!!published.newEpicOpen} onClick={after(published.newThread)} />
+          )}
           {threads.map((t) => (
             <SheetRow
               key={t.id}

@@ -118,8 +118,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // The frame's sidebar state is app-wide (Frame.tsx); the palette toggles it.
   const frame = useFrame()
   const list = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
-  // The project's chats, for search's epics: read while it is open, off the list the sidebar polls.
-  const chats = trpc.thread.list.useQuery({ projectId }, { enabled: ws.cmdkOpen, refetchInterval: useLivePoll() }).data
+  // The project's chats, for search's epics: and the epics a chat links: off the list the sidebar polls.
+  const chats = trpc.thread.list.useQuery({ projectId }, { refetchInterval: useLivePoll() }).data
   // The project conversation, polled once here and read by the pinned rail row,
   // the project workspace and both "talk it through" doors.
   const talk = useProjectTalk(projectId)
@@ -206,10 +206,18 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     },
     [projectId, newChat],
   )
+  // An `epic:` link: that epic's chat, as its card opens it.
+  const openEpic = useCallback(
+    (chatId: string) => {
+      setThreadRequest(chatId)
+      selectProject()
+    },
+    [selectProject],
+  )
   // …and so do the links an agent writes in its own words (chats-link-to-what-they-name).
   const chatLinks = useMemo<ChatLinks>(
-    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew }),
-    [projectId, features, openChosen, openWorkerChat, openNew],
+    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew, epics: chats ?? [], openEpic }),
+    [projectId, features, openChosen, openWorkerChat, openNew, chats, openEpic],
   )
 
   // Every session launch under this shell lands on its feature's chat. On the

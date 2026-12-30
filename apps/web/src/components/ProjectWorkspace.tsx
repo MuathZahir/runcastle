@@ -3,7 +3,7 @@ import { trpc } from '../trpc'
 import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
-import { PageTopbar } from '../ui'
+import { Button, PageTopbar } from '../ui'
 import { backInApp, threadInUrl, useListStep } from '../lib/use-history-sync'
 import { NEW_CHAT_NAME, UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import { SCENARIOS_LABEL, workerEntry } from '../lib/workers'
@@ -31,11 +31,8 @@ import { EpicActions } from './involvement/InvolvementControls'
 import { EpicMerge, EpicPhoneBar, EpicTarget } from './project/EpicMerge'
 import { openRequestOf } from './project/EpicPullRequest'
 import { threadPhoneStatus } from './phone/phone-views'
-import { RoutedPopup } from './project/RoutedPopup'
-import type { RouteEpic } from './chat/thread/RoutingCard'
-import type { ConductorConfig, RouteResult } from '@runcastle/core'
+import type { ConductorConfig } from '@runcastle/core'
 import { epicsFrom, isNewChat } from '../lib/feature-ui/epics'
-import { epicIsOpen } from '@runcastle/core'
 import { epicFeatureGroups, epicFeaturesHint } from '../lib/feature-ui/epic-features'
 import { useEpicPanelOpen } from '../lib/epic-panel-open'
 import type { ThreadEntry } from '../lib/chat-thread'
@@ -43,24 +40,16 @@ import type { FeatureListItem } from '../lib/api'
 import { useEpicActions } from './epic-actions'
 import { EpicClosedLine } from './chat/thread/EpicClose'
 import { EpicCompleteCard } from './project/EpicCompleteCard'
-import { relTime } from '../lib/format'
 import { homeGroups, type HomeGroupKey } from '../lib/home-groups'
 import { DotField } from './project/DotField'
 import { HomeQuickAccess } from './project/HomeQuickAccess'
 import { CatchUp } from './project/CatchUp'
-import { glowRouted, routedPlaces } from '../lib/routed-glow'
+import { OrchestratorOverview, hasOverview, overviewHint } from './project/OrchestratorOverview'
+import { NewWorkBranch, OrchestratorPhoneBar, hasBegun } from './project/NewWorkBranch'
+import { Nib, ORCHESTRATOR_NAME } from './SidebarOrchestrator'
 
-/**
- * What the header calls the New screen, a chat nobody has written in yet: its
- * first reply decides where the work goes (new-work-finds-its-own-home decision 8).
- */
-const NEW_EPIC_TITLE = 'New'
-
-/** An open epic's quiet line in a routing picker: what it holds in motion, or when it last moved. */
-function epicLine(features: number, updatedAt: number, now: number): string {
-  if (features > 0) return `${features} feature${features === 1 ? '' : 's'} in motion`
-  return `Last active ${relTime(updatedAt, now)} ago`
-}
+/** The browser's memory of the Overview closed beside the orchestrator's chat. */
+const OVERVIEW_OPEN_KEY = 'runcastle.orchestratorOverviewOpen'
 
 /**
  * The Orchestrator: what the sidebar's card opens, the one surface in the shell
@@ -212,9 +201,10 @@ export function ProjectWorkspace({
   const [born, setBorn] = useState<string | null>(null)
   // A fresh New screen each time New opens: a routed New chat never lingers in it.
   const [fresh, setFresh] = useState(0)
-  // Where a routing card sent work to several places (or nowhere): the
-  // pop-up on the fresh New screen it lands on (new-work-finds-its-own-home decision 13).
-  const [routed, setRouted] = useState<RouteResult | null>(null)
+  // Each use of a door onto the orchestrator (its box, a `new:` link): the message box takes the focus again.
+  const [door, setDoor] = useState(0)
+  // The one lasting chat (one-lasting-orchestrator-chat decision 1); none until its first message.
+  const orchestrator = listed.find((t) => t.orchestrator)
   // Arriving, or an errand's chat closing, lands once: a chat in front stays
   // there while others post, and so does the list while a chat turns active.
   // Never before the address is read: a chat it names comes first.
@@ -228,7 +218,11 @@ export function ProjectWorkspace({
     !!listQ.data &&
     (featuresQ.data !== undefined || featuresQ.isError) &&
     (front === undefined || closedErrand)
-  const landed = landingOnLatest ? orchestratorLanding(listed, featuresQ.data ?? [], Date.now()) : null
+  const landed = !landingOnLatest
+    ? null
+    : orchestrator
+      ? { kind: 'chat' as const, threadId: orchestrator.id }
+      : orchestratorLanding(listed, featuresQ.data ?? [], Date.now())
   const latest = landed?.kind === 'chat' ? landed.threadId : landed?.kind === 'none' ? fallback : null
   if (landingOnLatest && (latest !== null || closedErrand)) setFront(latest ?? undefined)
   if (landed?.kind === 'conversations') setListing(true)
@@ -259,63 +253,25 @@ export function ProjectWorkspace({
     setPeek(threadId)
     setListing(false)
     setDrafting(false)
-    setRouted(null)
     if (conversations) onCloseConversations?.()
   }
   const runtimeOf = (id: string) => threads.find((t) => t.id === id)?.runtime
-  // Every new-epic door — the sidebar's dotted slot, the shell's request —
-  // opens an empty epic, whatever else is running (decision 14). Nothing is
-  // saved on the click: its first message creates the thread
-  // (epics-that-look-alive decision 5), so an abandoned one leaves nothing behind.
+  // Its first message creates the orchestrator's chat, so a project nobody wrote in has none.
   const create = trpc.thread.new.useMutation({
     onSuccess: () => void utils.thread.list.invalidate({ projectId }),
   })
-  const startEpic = async (): Promise<string> => (await create.mutateAsync({ projectId })).threadId
-  const newChat = (): void => {
+  const startOrchestrator = async (): Promise<string> => (await create.mutateAsync({ projectId })).threadId
+  // Every door onto the orchestrator: its box, a `new:` link, arriving at the
+  // project. Its conversation, or the New screen while it has none.
+  const openOrchestrator = (): void => {
+    setDoor((n) => n + 1)
+    if (orchestrator) return open(orchestrator.id)
     if (!drafting) setFresh((n) => n + 1)
     setFront(undefined)
     setListing(false)
     setDrafting(true)
     setBorn(null)
-    setRouted(null)
     if (conversations) onCloseConversations?.()
-  }
-  // Every open epic, for the routing card's pickers: all of the project's
-  // epics but the New chat asking, the newest-moved first. Open is the one
-  // rule the server accepts a home by (`epicIsOpen` in core), so a closed
-  // epic is never offered (close-and-delete-epics build notes).
-  const routeEpics = (except: string | null): RouteEpic[] => {
-    const now = Date.now()
-    const features = featuresQ.data ?? []
-    const { epics } = epicsFrom(
-      listed.filter((t) => t.id !== except),
-      features,
-      (t) => epicIsOpen(t, features),
-    )
-    return epics
-      .sort((a, b) => b.chat.updatedAt - a.chat.updatedAt)
-      .map((e) => ({
-        id: e.chat.id,
-        title: e.chat.title,
-        color: e.color,
-        icon: e.icon,
-        line: epicLine(e.features.length, e.chat.updatedAt, now),
-      }))
-  }
-  // The card accepted (decision 13): the places glow, the lists catch up
-  // behind you (features-start-faster decision 1), and you land where the work went: one epic's chat, one quick feature's page,
-  // or a fresh New screen with the pop-up.
-  const onRouted = (result: RouteResult): void => {
-    glowRouted(projectId, routedPlaces(result))
-    void utils.thread.list.invalidate({ projectId })
-    void utils.feature.list.invalidate({ projectId })
-    const { landing: to } = result
-    if (to.kind === 'chat') open(to.chatId)
-    else if (to.kind === 'feature') onOpenFeature?.(to.featureId)
-    else {
-      newChat()
-      setRouted(result)
-    }
   }
   // The doors where the Orchestrator speaks first — Start the project, and the
   // drive's "set it up" doors that used to open Preparation
@@ -343,8 +299,8 @@ export function ProjectWorkspace({
     if (live) open(live.id)
     else askOrchestrator()
   }
-  const newChatRef = useRef(newChat)
-  newChatRef.current = newChat
+  const openOrchestratorRef = useRef(openOrchestrator)
+  openOrchestratorRef.current = openOrchestrator
 
   const openNotes = (notesQ.data ?? []).filter((n) => n.status === 'open').length
   const hasNotes = (notesQ.data ?? []).length > 0
@@ -356,12 +312,32 @@ export function ProjectWorkspace({
   const entryInFront = !allChats && !drafting && inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
   const epicPage =
     entryInFront?.role === 'project' && !isNewChat(entryInFront, featuresQ.data ?? []) ? entryInFront : undefined
-  const views = projectViews({ driveActive: !!drive || projectDrive.starting, hasNotes, epic: !!epicPage })
+  // The orchestrator in front, or the New screen it opens on.
+  const orchestratorInFront = !allChats && (drafting || !!entryInFront?.orchestrator)
+  const begun = orchestratorInFront && !drafting && hasBegun(entryInFront)
+  const views = projectViews({ driveActive: !!drive || projectDrive.starting, hasNotes, epic: !!epicPage, orchestrator: begun })
   const [picked, setPicked] = useState<PanelView | null>(null)
   const page = useRef<HTMLElement>(null)
   const roomy = useRoomForPanel(page) && !phone
   const [keptOpen, setKeptOpen] = useEpicPanelOpen()
-  const resting: PanelView | null = epicPage && roomy && keptOpen ? 'features' : null
+  const [overviewKeptOpen, setOverviewKeptOpen] = useEpicPanelOpen(OVERVIEW_OPEN_KEY)
+  // The Overview rests open when you arrive to something in it, and then stays as it is:
+  // work that finishes while you talk never opens a panel under you (decision 6).
+  const groups = useMemo(
+    () => homeGroups(featuresQ.data ?? [], listQ.data ?? [], notesQ.data ?? []),
+    [featuresQ.data, listQ.data, notesQ.data],
+  )
+  const overviewKnown = begun && listsAnswered && !catchUpQ.isPending
+  const [restsOnOverview, setRestsOnOverview] = useState<boolean | null>(null)
+  if (overviewKnown && restsOnOverview === null) setRestsOnOverview(hasOverview(catchUpQ.data ?? [], groups))
+  if (!begun && restsOnOverview !== null) setRestsOnOverview(null)
+  const resting: PanelView | null = !roomy
+    ? null
+    : epicPage && keptOpen
+      ? 'features'
+      : begun && restsOnOverview && overviewKeptOpen
+        ? 'overview'
+        : null
   // In a narrow window the panel covers the chat, so one opened by hand does not
   // follow to another epic. A wide window's Features is how the page rests, never
   // a pick, so narrowing it closes the panel as arriving there would.
@@ -375,9 +351,10 @@ export function ProjectWorkspace({
   const panel = usePanel(
     onView,
     (v) => {
-      setPicked(v === 'chat' || (v === 'features' && roomy) ? null : v)
+      setPicked(v === 'chat' || (v === 'features' && roomy) || (v === 'overview' && roomy && restsOnOverview) ? null : v)
       // Leaving the drive is not closing the panel: the page goes back to how it rests.
       if (epicPage && roomy && onView !== 'drive' && v !== 'drive') setKeptOpen(v !== 'chat')
+      if (begun && roomy && onView !== 'drive' && v !== 'drive') setOverviewKeptOpen(v !== 'chat')
     },
     EPIC_PANEL_SHARE,
   )
@@ -391,12 +368,12 @@ export function ProjectWorkspace({
   const hasEpics = listed.some((t) => t.role === 'project')
   useEffect(() => {
     if (!homeRequest || !chatsLoaded) return
-    if (hasEpics) newChatRef.current()
+    if (hasEpics) openOrchestratorRef.current()
     onConsumeHomeRequest?.()
   }, [homeRequest, chatsLoaded, hasEpics, onConsumeHomeRequest])
   useEffect(() => {
     if (newChatRequest <= 0) return
-    newChatRef.current()
+    openOrchestratorRef.current()
     onConsumeNewChatRequest?.()
   }, [newChatRequest, onConsumeNewChatRequest])
   useEffect(() => {
@@ -406,7 +383,6 @@ export function ProjectWorkspace({
     setListing(false)
     // The landing may have opened the home already: the chat asked for takes its place.
     setDrafting(false)
-    setRouted(null)
     onConsumeThreadRequest?.()
   }, [threadRequest, onConsumeThreadRequest, setFront])
   // Capture's View: the inbox is the panel's Notes; the card scrolls itself in.
@@ -423,31 +399,24 @@ export function ProjectWorkspace({
 
   // The project's home (a-home-screen-worth-opening decisions 6–15): the New
   // screen with the dot field behind it and quick access under the composer.
-  const groups = useMemo(
-    () => homeGroups(featuresQ.data ?? [], listQ.data ?? [], notesQ.data ?? []),
-    [featuresQ.data, listQ.data, notesQ.data],
+  const overview = (place: 'home' | 'panel') => (
+    <OrchestratorOverview
+      place={place}
+      merged={catchUpQ.data ?? []}
+      groups={groups}
+      phone={phone}
+      onMarkCaughtUp={() => markCaughtUp.mutate({ projectId })}
+      onOpenFeature={(id) => onOpenFeature?.(id)}
+      onOpenFeatureChat={(id, threadId) => (onOpenWorkerChat ? onOpenWorkerChat(id, threadId) : onOpenFeature?.(id))}
+      onOpenChat={open}
+      onOpenNotes={() => setPicked('details')}
+      onTriage={() => talk.triage(open)}
+      onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
+    />
   )
   const home = {
     backdrop: <DotField touch={phone} />,
-    below: (
-      <div className="flex flex-col gap-3">
-        <CatchUp
-          merged={catchUpQ.data ?? []}
-          onMarkCaughtUp={() => markCaughtUp.mutate({ projectId })}
-          onOpenFeature={(m) => onOpenFeature?.(m.featureId)}
-        />
-      <HomeQuickAccess
-        groups={groups}
-        phone={phone}
-        onOpenFeature={(id) => onOpenFeature?.(id)}
-        onOpenFeatureChat={(id, threadId) => (onOpenWorkerChat ? onOpenWorkerChat(id, threadId) : onOpenFeature?.(id))}
-        onOpenChat={open}
-        onOpenNotes={() => setPicked('details')}
-        onTriage={() => talk.triage(open)}
-        onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
-      />
-      </div>
-    ),
+    below: overview('home'),
     centred: !phone,
   }
 
@@ -493,13 +462,13 @@ export function ProjectWorkspace({
       if (id !== UNSTARTED_CHAT) open(id)
       else if (conversations) onCloseConversations?.()
     },
-    newThread: newChat,
+    newThread: openOrchestrator,
     ...(scenarioChat.sessionId && scenarioChat.listed
       ? { errand: { threadId: scenarioChat.sessionId, close: scenarioChat.close } }
       : {}),
     workers: workers.map(workerEntry),
     ...(onOpenConversations ? { allConversations: onOpenConversations } : {}),
-    newEpicOpen: drafting && !allChats,
+    newEpicOpen: orchestratorInFront,
   })
   // An unstarted project's one action is its Start button: the header names nothing more.
   const inFrontEntry = inFront && !workerFront ? threads.find((t) => t.id === inFront) : undefined
@@ -518,17 +487,25 @@ export function ProjectWorkspace({
   const epicTail = epicChatTail(projectId, inFrontEntry, featuresQ.data ?? [], epicActions)
   const inFrontTitle = !inFront
     ? drafting
-      ? NEW_EPIC_TITLE
+      ? ORCHESTRATOR_NAME
       : undefined
     : workerFront
       ? (workerRow?.label ?? SCENARIOS_LABEL)
-      : inFrontEntry?.title
+      : inFrontEntry?.orchestrator
+        ? ORCHESTRATOR_NAME
+        : inFrontEntry?.title
   // The header's epic glyph, in the epic's colour and icon (epics-that-look-alive decision 1).
-  const inFrontGlyph = <EpicGlyph small color={inFrontEntry?.color} icon={inFrontEntry?.icon} />
-  // The chat column: an epic in front, or the new one the slot opened.
+  const inFrontGlyph = orchestratorInFront ? (
+    <Nib className="text-icon" />
+  ) : (
+    <EpicGlyph small color={inFrontEntry?.color} icon={inFrontEntry?.icon} />
+  )
+  // An old New chat, from before the project had one lasting chat: readable, and closed (decision 7).
+  const endedChat = !!inFrontEntry && !inFrontEntry.orchestrator && inFront !== born && isNewChat(inFrontEntry, featuresQ.data ?? [])
+  // The chat column: an epic in front, the orchestrator, or its New screen.
   const chatInFront = !allChats && !chatHidden && (drafting || (!!inFront && !workerFront))
   // The epic whose features the header's "Set all to…" sets: a saved epic in front, never a draft or a worker.
-  const epicInFront = !allChats && !drafting && inFrontEntry?.role === 'project' ? inFrontEntry.id : null
+  const epicInFront = !allChats && !drafting && inFrontEntry?.role === 'project' && !inFrontEntry.orchestrator ? inFrontEntry.id : null
   // The epic in front, for its bar (an-epic-has-its-own-branch decisions 4, 13):
   // its place against main and Merge to main while open; a completed or
   // archived one shows neither, nor its "⋯".
@@ -559,15 +536,20 @@ export function ProjectWorkspace({
           ...(featuresQ.data ? { hint: epicFeaturesHint(epicFeatureGroups(epicPage.id, featuresQ.data, threads)) } : {}),
         },
       ]
-    : []
+    : begun
+      ? [{ view: 'overview', label: projectViewLabel('overview'), hint: overviewHint(catchUpQ.data ?? [], groups) }]
+      : []
   const list = useListStep()
-  const openPhoneList = () => epicPage && list.open(epicPage.id)
-  const phoneFeatures = phone && !!epicPage && list.listed === epicPage.id
+  const listOwner = epicPage ?? (begun ? entryInFront : undefined)
+  const openPhoneList = () => listOwner && list.open(listOwner.id)
+  const phoneList = phone && !!listOwner && list.listed === listOwner.id
 
   const panelView = (view: PanelView) => {
     switch (view) {
       case 'features':
         return epicFeatures
+      case 'overview':
+        return overview('panel')
       case 'details':
         return (
           // The card's own inset and these 8px make the panel's 24px side.
@@ -589,9 +571,9 @@ export function ProjectWorkspace({
 
   return (
     <section ref={page} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
-      {phoneFeatures && (
-        <PhoneViewScreen title={projectViewLabel('features')} sub={inFrontTitle} onBack={list.close}>
-          {epicFeatures}
+      {phoneList && (
+        <PhoneViewScreen title={projectViewLabel(epicPage ? 'features' : 'overview')} sub={inFrontTitle} onBack={list.close}>
+          {epicPage ? epicFeatures : overview('panel')}
         </PhoneViewScreen>
       )}
       {shownDrive && (
@@ -613,7 +595,7 @@ export function ProjectWorkspace({
           />
         </ScenarioChatContext.Provider>
       )}
-      <div className={onDrive || phoneFeatures ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
+      <div className={onDrive || phoneList ? 'hidden' : 'flex min-h-0 min-w-0 flex-1 flex-col'}>
       {/* The one header row (design-mode decision 12): the epic in front, its
           glyph and name (orchestrator-chats-become-epics decision 14), or
           "Epics" on the page that lists them all; at most one action; the
@@ -625,6 +607,15 @@ export function ProjectWorkspace({
             projectId={projectId}
             title={inFrontTitle ?? 'Epics'}
             status={threadPhoneStatus(threads.find((t) => t.id === inFront))}
+            views={phoneViews}
+            onView={openPhoneList}
+            onBack={() => backInApp(() => onBackToList?.())}
+          />
+        ) : orchestratorInFront ? (
+          <OrchestratorPhoneBar
+            projectId={projectId}
+            title={ORCHESTRATOR_NAME}
+            status={threadPhoneStatus(entryInFront)}
             views={phoneViews}
             onView={openPhoneList}
             onBack={() => backInApp(() => onBackToList?.())}
@@ -659,7 +650,9 @@ export function ProjectWorkspace({
         {...(workerHeader ? { status: workerHeader.status } : {})}
         {...(epicOpen && epicBranch
           ? { status: <EpicTarget epic={epicEntry} projectId={projectId} /> }
-          : {})}
+          : orchestratorInFront
+            ? { status: <NewWorkBranch projectId={projectId} /> }
+            : {})}
         actions={
           <>
             {workerHeader?.actions}
@@ -715,17 +708,17 @@ export function ProjectWorkspace({
                 />
               )}
               {chatInFront && (
-                // One element for a new epic and the chat it becomes: its key holds
+                // One element for the New screen and the orchestrator's chat it becomes: its key holds
                 // through the start, so the first message stays on screen.
                 <ProjectChat
-                  label={drafting || (inFrontEntry && isNewChat(inFrontEntry, featuresQ.data ?? [])) ? 'New chat' : 'Epic chat'}
-                  key={drafting || (inFront !== null && inFront === born) ? `new-epic:${fresh}` : (inFront ?? 'new-epic')}
+                  label={orchestratorInFront ? ORCHESTRATOR_NAME : epicPage ? 'Epic chat' : 'Ended chat'}
+                  key={drafting || (inFront !== null && inFront === born) ? `orchestrator:${fresh}` : (inFront ?? 'orchestrator')}
                   threadId={drafting ? null : inFront}
                   {...(!drafting && inFront && runtimeOf(inFront) ? { runtime: runtimeOf(inFront) } : {})}
-                  // Only the new epic starts, and takes the words left unsent in it.
+                  // Only the New screen starts it, on its first message.
                   {...(drafting || (inFront !== null && inFront === born)
                     ? {
-                        start: startEpic,
+                        start: startOrchestrator,
                         startsAs: { projectId, kind: 'project' as const },
                         onStarted: (id: string) => {
                           setBorn(id)
@@ -733,12 +726,13 @@ export function ProjectWorkspace({
                         },
                       }
                     : {})}
+                  {...(orchestratorInFront || (inFront !== null && inFront === born) ? { orchestrator: { projectId, door } } : {})}
                   onOpenThread={open}
                   {...(!drafting && inFrontEntry && !isNewChat(inFrontEntry, featuresQ.data ?? [])
                     ? { epic: inFrontEntry.epicBranch ? { branch: inFrontEntry.epicBranch } : {} }
                     : {})}
-                  routing={{ projectId, epics: routeEpics(drafting ? null : inFront), onRouted }}
-                  {...(drafting ? { home } : inFront !== null && inFront === born ? { home, ...epicTail } : epicTail)}
+                  {...(endedChat ? { closed: <EndedChatLine onOpen={openOrchestrator} /> } : {})}
+                  {...(orchestratorInFront || (inFront !== null && inFront === born) ? { home } : epicTail)}
                 />
               )}
               {/* A project with no chats yet opens on its one button
@@ -780,20 +774,19 @@ export function ProjectWorkspace({
       </ScenarioChatContext.Provider>
       </div>
       {epicActions.dialogs}
-      {routed && drafting && !allChats && (
-        <RoutedPopup
-          routed={routed.routed}
-          notes={routed.notes}
-          epics={routeEpics(null)}
-          onOpenChat={open}
-          onOpenFeature={(id) => {
-            setRouted(null)
-            onOpenFeature?.(id)
-          }}
-          onClose={() => setRouted(null)}
-        />
-      )}
     </section>
+  )
+}
+
+/** In the message box's place of an old New chat (one-lasting-orchestrator-chat decision 7). */
+function EndedChatLine({ onOpen }: { onOpen: () => void }) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-text-secondary">
+      <span className="min-w-0 flex-1 text-pretty">This chat has ended. New work goes to the orchestrator.</span>
+      <Button size="sm" className="shrink-0" onClick={onOpen}>
+        Open the orchestrator
+      </Button>
+    </div>
   )
 }
 

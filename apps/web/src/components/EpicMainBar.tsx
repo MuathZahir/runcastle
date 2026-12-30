@@ -413,6 +413,43 @@ export function EpicRefusalCard({
   )
 }
 
+/** The phone's list of branches to pick from: the main line and your checkout first, then the rest. */
+export function BranchSheet({
+  open,
+  title,
+  value,
+  list,
+  onPick,
+  onClose,
+}: {
+  open: boolean
+  title: string
+  /** The branch picked now; null while a pick is owed. */
+  value: string | null
+  list: TargetBranches
+  onPick: (branch: string) => void
+  onClose: () => void
+}) {
+  const offered = (list.branches ?? []).filter((b) => !/^(?:runcastle\/|worktree-|afk\/)/.test(b))
+  const top = [list.detected, list.checkout].filter((b, i, all): b is string => !!b && offered.includes(b) && all.indexOf(b) === i)
+  const rest = offered.filter((b) => !top.includes(b))
+  const what = (b: string) => (b === list.detected ? 'main line' : b === list.checkout ? 'your checkout' : undefined)
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      {[...top, ...rest].map((b) => (
+        <SheetRow
+          key={b}
+          icon={b === value ? <IconCheck className="text-accent" /> : <IconBranch />}
+          label={<span className="font-mono text-sm">{b}</span>}
+          {...(what(b) ? { hint: what(b) } : {})}
+          current={b === value}
+          onClick={() => onPick(b)}
+        />
+      ))}
+    </Sheet>
+  )
+}
+
 /**
  * The phone's way to change an epic's target (an-epic-names-its-real-target
  * decision 5): from the "…" sheet's "Merges into dev" row, a sheet of branches
@@ -440,27 +477,16 @@ export function EpicTargetSheets({
   onConfirm: () => void
   onClose: () => void
 }) {
-  const offered = (list.branches ?? []).filter((b) => !/^(?:runcastle\/|worktree-|afk\/)/.test(b))
-  const top = [list.detected, list.checkout].filter((b, i, all): b is string => !!b && offered.includes(b) && all.indexOf(b) === i)
-  const rest = offered.filter((b) => !top.includes(b))
-  const what = (b: string) => (b === list.detected ? 'main line' : b === list.checkout ? 'your checkout' : undefined)
   return (
     <>
-      <Sheet open={step === 'branches'} onClose={onClose} title="Merges into">
-        {[...top, ...rest].map((b) => (
-          <SheetRow
-            key={b}
-            icon={b === target ? <IconCheck className="text-accent" /> : <IconBranch />}
-            label={<span className="font-mono text-sm">{b}</span>}
-            {...(what(b) ? { hint: what(b) } : {})}
-            current={b === target}
-            onClick={() => {
-              if (b !== target) onPick(b)
-              else onClose()
-            }}
-          />
-        ))}
-      </Sheet>
+      <BranchSheet
+        open={step === 'branches'}
+        title="Merges into"
+        value={target}
+        list={list}
+        onPick={(b) => (b !== target ? onPick(b) : onClose())}
+        onClose={onClose}
+      />
       <Sheet open={step === 'confirm'} onClose={onClose} label={pending ? `Merge into ${pending} from now on?` : 'Change the target'}>
         {pending && (
           <div className="flex flex-col gap-4 px-4 pt-2 pb-5">

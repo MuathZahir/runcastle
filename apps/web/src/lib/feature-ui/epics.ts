@@ -163,6 +163,7 @@ export function epicsFrom(
 export function isRouting(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
   return (
     chat.role === 'project' &&
+    !chat.orchestrator &&
     !chat.hidden &&
     !chat.epicNamed &&
     !chat.humanNamed &&
@@ -170,9 +171,9 @@ export function isRouting(chat: ThreadEntry, features: readonly Pick<FeatureList
   )
 }
 
-/** A New chat, either still routing or hidden once routed: no epic (decisions 6, 14). */
+/** A project chat that is no epic: the orchestrator, or an old New chat, hidden or not (decisions 6, 14). */
 export function isNewChat(chat: ThreadEntry, features: readonly Pick<FeatureListItem, 'chatId'>[]): boolean {
-  return !!chat.hidden || isRouting(chat, features)
+  return !!chat.orchestrator || !!chat.hidden || isRouting(chat, features)
 }
 
 /** A shelf row's epic: its origin chat's name, when the chat list holds it (decision 21). */

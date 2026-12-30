@@ -75,6 +75,7 @@ export function ThreadColumn({
   locked,
   onOpenThread,
   draftKey,
+  keepDraftKey = false,
   inbox,
   emptyHint,
   empty,
@@ -106,6 +107,8 @@ export function ThreadColumn({
   onOpenThread?: (threadId: string) => void
   /** Where an unstarted thread keeps its draft. */
   draftKey?: string
+  /** The draft stays at `draftKey` once the thread exists. */
+  keepDraftKey?: boolean
   /** The composer inbox whose images land in this composer (a design crop). */
   inbox?: string
   emptyHint?: ReactNode
@@ -136,11 +139,12 @@ export function ThreadColumn({
   /**
    * The New screen, opened through the sidebar's Ask box (new-work-finds-its-own-home
    * decision 9): the composer takes the focus with the caret after what it holds.
-   * No slide (the-new-slide-plays-only-on-a-click): New simply appears.
+   * No slide (the-new-slide-plays-only-on-a-click): New simply appears. A number
+   * counts the times the door was used, so the box takes the focus again each time.
    */
-  door?: boolean
+  door?: boolean | number
 }) {
-  const t = useThread({ threadId, draftKey, start, onStarted, ...(startsAs ? { startsAs } : {}), ...(onPick ? { onPick } : {}) })
+  const t = useThread({ threadId, draftKey, keepDraftKey, start, onStarted, ...(startsAs ? { startsAs } : {}), ...(onPick ? { onPick } : {}) })
   const root = useRef<HTMLElement>(null)
   const { view } = t
   const onRuntime = t.runtime ?? runtime ?? 'claude-code'
@@ -163,14 +167,14 @@ export function ThreadColumn({
   }, [inbox, attach])
 
   // Opened through the door, which may have carried words: typing carries
-  // straight on after them. Once, as the column opens.
+  // straight on after them. As the column opens, and each time the door is used.
   useEffect(() => {
     if (!door) return
     const el = root.current?.querySelector<HTMLTextAreaElement>('textarea[aria-label="Message"]')
     if (!el) return
     el.focus()
     el.setSelectionRange(el.value.length, el.value.length)
-  }, [])
+  }, [door])
 
   // A phone's composer is the preview's (runcastle-on-your-phone): no quiet line
   // under it, and no model controls while the agent works, so

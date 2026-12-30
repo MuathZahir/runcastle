@@ -16,7 +16,7 @@ import { usePrefetchThreadProps } from "../lib/prefetch-feature";
 import { featureEpic } from "../lib/sidebar-threads";
 import type { Crumb } from "../ui/page";
 import { FeatureActionsMenu, type FeatureAction } from "./FeatureActionsMenu";
-import { SidebarAskNew } from "./SidebarAskNew";
+import { SidebarOrchestrator } from "./SidebarOrchestrator";
 import { baseWords } from "../lib/base-branch";
 import {
   openRowMenu,
@@ -462,8 +462,8 @@ export interface SidebarEpicsProps {
   epics: readonly Epic[];
   /** Lone features: in motion with no epic, each its own row (new-work-finds-its-own-home decision 2). */
   lone?: readonly FeatureListItem[];
-  /** New chats still routing, newest first (new-work-finds-its-own-home decision 15): not epics; the newest takes the Ask box's face. */
-  routing?: readonly ThreadEntry[];
+  /** The project's orchestrator (one-lasting-orchestrator-chat decision 1): never an epic, it is the box on top. None until it is first written in. */
+  orchestrator?: ThreadEntry | undefined;
   /** Every epic the project has, listed or not: "All N epics". */
   total: number;
   /** The chat in front, or null. */
@@ -487,15 +487,15 @@ export interface SidebarEpicsProps {
   /** What the list calls a chat: "epic" (decision 14), or "chat". */
   noun?: "epic" | "chat";
   /**
-   * Start new work: "New", the Ask box on top (new-work-finds-its-own-home
-   * decision 9), opens the New screen with what was typed or pasted in it. No box without it.
+   * Open the orchestrator from the box on top, with what was typed or pasted
+   * in it. No box without it.
    */
   onNewEpic?: (seed?: string, images?: File[]) => void;
-  /** Words left unsent on the New screen: the Ask box holds them while you are elsewhere. */
+  /** Words left unsent in the orchestrator's message box: its box shows them while you are elsewhere. */
   newDraft?: string;
   /** Design pages only: draw the "New" slot another way while its look is chosen. */
   renderNew?: (open: boolean, onClick: () => void) => ReactNode;
-  /** The New screen is in front: the Ask box steps out of the list. */
+  /** The orchestrator is in front. */
   newEpicOpen?: boolean;
   /** An epic's "3 shipped": All features on Shipped, narrowed to it (epics-hold-their-own-work decision 5). */
   onShipped?: (chatId: string) => void;
@@ -511,7 +511,7 @@ export interface SidebarEpicsProps {
 }
 
 /**
- * The list of epics, ending in "All N epics": "New", the Ask box, on top, then
+ * The list of epics, ending in "All N epics": the orchestrator on top, then
  * a card for each epic, busy or idle (new-work-finds-its-own-home decision 7),
  * then "Quick features", the features with no epic. The epics take an "Epics"
  * heading only while Quick features shows: alone, the cards say what they are. No fold and no lanes: the nesting says what belongs
@@ -520,7 +520,7 @@ export interface SidebarEpicsProps {
 export function SidebarEpics({
   epics,
   lone = [],
-  routing = [],
+  orchestrator,
   total,
   currentChat,
   currentFeature,
@@ -573,13 +573,11 @@ export function SidebarEpics({
     <div className="flex flex-col gap-2.5">
       {onNewEpic &&
         (renderNew?.(newEpicOpen, onNewEpic) ?? (
-          <SidebarAskNew
-            epics={epics}
-            open={newEpicOpen}
+          <SidebarOrchestrator
+            chat={orchestrator}
+            active={newEpicOpen}
             draft={newDraft}
-            routing={routing}
             onOpen={onNewEpic}
-            onOpenRouting={onOpenEpic}
           />
         ))}
       <div className="flex flex-col gap-5">

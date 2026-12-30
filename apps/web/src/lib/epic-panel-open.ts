@@ -7,10 +7,10 @@ import { useCallback, useState } from 'react'
  */
 export const EPIC_PANEL_OPEN_KEY = 'runcastle.epic.panelOpen'
 
-export function useEpicPanelOpen(): [boolean, (open: boolean) => void] {
+export function useEpicPanelOpen(key: string = EPIC_PANEL_OPEN_KEY): [boolean, (open: boolean) => void] {
   const [open, setState] = useState(() => {
     try {
-      return localStorage.getItem(EPIC_PANEL_OPEN_KEY) !== '0'
+      return localStorage.getItem(key) !== '0'
     } catch {
       return true // storage unavailable (private mode)
     }
@@ -18,11 +18,11 @@ export function useEpicPanelOpen(): [boolean, (open: boolean) => void] {
   const setOpen = useCallback((next: boolean) => {
     setState(next)
     try {
-      if (next) localStorage.removeItem(EPIC_PANEL_OPEN_KEY)
-      else localStorage.setItem(EPIC_PANEL_OPEN_KEY, '0')
+      if (next) localStorage.removeItem(key)
+      else localStorage.setItem(key, '0')
     } catch {
       // storage unavailable: the choice still holds in this session
     }
-  }, [])
+  }, [key])
   return [open, setOpen]
 }

@@ -42,8 +42,8 @@ export function homeGroups(
   const waiting = active.filter((f) => standingNeed(f.need) && !isReadyToTestWhy(f.need!.why))
   const ready = active.filter((f) => standingNeed(f.need) && isReadyToTestWhy(f.need!.why))
   const projectChats = chats.filter((c) => c.role === 'project' && !c.closedAt)
-  // An epic chat or a New chat whose card waits: the agent waits on an answer.
-  const waitingChats = projectChats.filter((c) => standingNeed(c.need) && !c.hidden)
+  // An epic chat whose agent waits on an answer. Never the orchestrator: this list is its own screen's.
+  const waitingChats = projectChats.filter((c) => standingNeed(c.need) && !c.hidden && !c.orchestrator)
   const since = (x: { need: { since: number } | null }) => -(x.need?.since ?? 0)
 
   const needs: HomeItem[] = [
