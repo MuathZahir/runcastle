@@ -746,6 +746,10 @@ export const SessionRow = z.object({
   epicBase: z.string().optional(),
   /** When the human archived this epic (decision 9); unset while it is not archived. */
   archivedAt: z.number().optional(),
+  /** The project's one lasting orchestrator chat (one-lasting-orchestrator-chat decision 1); unset reads as false. */
+  orchestrator: z.boolean().optional(),
+  /** When the upgrade ended this New chat (decision 7); unset on every other chat — see the db schema. */
+  newChatEndedAt: z.number().optional(),
 })
 export type SessionRow = z.infer<typeof SessionRow>
 

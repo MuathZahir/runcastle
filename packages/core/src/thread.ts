@@ -1021,6 +1021,12 @@ export interface ThreadEntry {
    */
   orchestrator?: true
   /**
+   * A New chat the upgrade to the lasting orchestrator ended (decision 7): it
+   * reads back, takes no more messages and has no Reopen. Its `closedAt` is set
+   * too, so it leaves the sidebar as a completed chat does.
+   */
+  ended?: true
+  /**
    * A New chat routing hid (new-work-finds-its-own-home decision 6): never
    * listed, only read by id ("Where this started"). Neither an epic nor still routing.
    */
