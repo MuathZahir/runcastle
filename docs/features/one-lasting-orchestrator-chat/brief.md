@@ -62,3 +62,55 @@ Drives of runcastle start from the installed version. Try this by hand-starting 
 Waits on nothing, and nothing waits on it.
 
 Involve me in: Designs and result
+
+## Decisions
+
+Check first: 5, 6, 7, 8
+
+### 1. One lasting orchestrator chat per project
+**Decision:** Each project has exactly one orchestrator chat. It replaces New chats, there are no side chats, and it opens from the box at the top of the sidebar, on the phone too. The box says when it is working or waiting. The New screen shows only while the conversation is empty.
+**Why:** The human's words in this brief, under "Decided with the human".
+
+### 2. It creates only what the work needs, with no card
+**Decision:** It answers questions and does small jobs that change no code. Every code change is a quick feature that starts at once. Big work becomes an epic with its own chat, which it hands over and does not follow. Clear work starts straight away and the reply links it; when unsure, it asks. It can send work to an open epic in the human's own words, open an epic, start or park a quick feature, and sort notes.
+**Why:** The human's words in this brief.
+
+### 3. Nothing messages it by itself
+**Decision:** No news of merges or stuck features reaches it. It looks progress up when asked, and features and epics ask the human directly.
+**Why:** The human's words in this brief.
+
+### 4. The human picks the branch when none is settled
+**Decision:** With no settled branch for new work, nothing starts until the human picks one.
+**Why:** ADR-0026, kept by the human in this brief.
+
+### 5. The branch lives in the orchestrator's top bar, and is asked for in the chat
+**Decision:** The top bar names the branch new work starts from, with a menu to change it, as an epic's bar names its target. When work is about to start and no branch is settled, the orchestrator asks with a normal question card whose choices are the likely branches; the top bar shows "Pick a branch" meanwhile. Either way of picking saves it as the project's branch and lets the waiting work start.
+**Why:** With the card gone the branch needs a place that is always in sight, and the question reaches the human wherever they answer questions. Chosen over keeping it only in Settings, which ADR-0026 calls out of sight.
+**Decided without you.**
+
+### 6. What the home showed moves to the side panel once you have written
+**Decision:** Opening a project on a computer lands on the orchestrator. While its conversation is empty it is today's home. After the first message, "While you were away" and "Waiting on you" move to an Overview view in the panel beside the chat, next to Notes; on the phone, a line in the chat's "…".
+**Why:** Those two exist only on the empty screen today, and a lasting chat is empty once. Chosen over dropping them.
+**Decided without you.**
+**Worth knowing:** The home with its dots is seen once per project; after that, opening a project shows the conversation with an Overview beside it.
+
+### 7. At the upgrade, a New chat left open ends and its words become a note
+**Decision:** The orchestrator starts as a new, empty conversation. Each New chat that never went anywhere ends: it stays readable but takes no more messages. What the human wrote in it is saved as an open note, which the orchestrator can sort. Words typed but not sent show in the orchestrator's message box. Epics, and New chats the human named, stay as they are.
+**Why:** Nothing typed may be lost, and leaving those chats writable would make them side chats. Chosen over turning the newest New chat into the orchestrator, which would start its lasting memory with one unrelated request.
+**Decided without you.**
+**Worth knowing:** Requests waiting on a card at the upgrade turn into open notes instead of starting; sort them from Notes.
+
+### 8. Work merges itself only when you say so
+**Decision:** The orchestrator sets a quick feature to merge itself only when the human says so, for that piece or as a standing rule. It may offer it for a tiny one. Otherwise the project's own "Involve me in" setting applies.
+**Why:** Merging without a look is the human's to give away. Chosen over letting the orchestrator judge what is tiny.
+**Decided without you.**
+
+### 9. The human's words reach an epic only if the human wrote them
+**Decision:** What the orchestrator sends to an epic as the human's message must be text the human wrote in this chat or in a note; runcastle checks it and refuses anything else. Anything the orchestrator adds goes separately, marked as its own.
+**Why:** An epic treats the human's message as their approval, and there is no card to check it on any more. Chosen over trusting the orchestrator to copy faithfully.
+**Decided without you.**
+
+### 10. Setup, drives, notes and the icon all happen in the one chat
+**Decision:** "Start the project", "Set up drives", "Triage" and "Draw icon" ask the orchestrator in its one chat instead of opening another. While it is working, the request waits its turn. Its messages have no "Branch from here", since that would make a second chat.
+**Why:** Exactly one per project. Chosen over keeping separate chats for setup.
+**Decided without you.**
