@@ -47,3 +47,16 @@ The three quiet-moment triggers and their `RUNCASTLE_AUTOCOMPACT_*` env vars are
 The agent hears its chat's size on the hooks: once a turn, at its start or on the first tool call after it passes the line. The line is half of the smaller of the setting and the model's window, or half of the window when the setting is 0. Codex's compact command takes no instructions, so there what the agent kept is sent after. Tested at the agent host with the fake agent, and at the hook route.
 
 To see it with a real agent without filling 150,000 tokens, set "Epic and feature chats compact at" low, such as 60,000, before the chat starts. Then ask the agent to finish a small piece of work, compact, and carry on with a second one. The chat should show "Chat compacted by the agent between pieces of work" with both sizes, then the agent carrying on by itself.
+
+## Review summary
+
+- Shipped: 2026-12-30
+- 4 commits · 22 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **A chat that passes half mid-turn is only told its size if it then edits a file or runs a shell command** (defect, low) — accepted, not fixed: Leads run shell commands in nearly every long turn, so they hear it then. Covering every tool would start a hook process on each read and search. The set size still catches a turn that never hears it.
+- **Read in code, not driven: a failed agent compaction still tells the agent "Your chat was compacted"** (observation, low) — open
+- **No scenario reaches an old chat with quiet-moment compactions in its log** (observation, low) — open
