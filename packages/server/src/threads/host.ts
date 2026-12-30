@@ -453,10 +453,13 @@ export interface SelfCompaction {
  * said to keep, and to re-read the record first. Codex's command takes none, so
  * its agent is told what it kept after ({@link afterSelfCompaction}).
  */
-export function selfCompactCommand(runtime: AgentRuntime, kind: SessionRow['kind'], ask: SelfCompaction): string {
+export function selfCompactCommand(runtime: AgentRuntime, row: Pick<SessionRow, 'kind' | 'orchestrator'>, ask: SelfCompaction): string {
   if (runtime === 'codex') return COMPACT_COMMAND
-  const reread =
-    kind === 'project' ? 'get_project_context and read the briefs of the features you hold' : 'get_feature_context'
+  const reread = row.orchestrator
+    ? 'get_project_context'
+    : row.kind === 'project'
+      ? 'get_project_context and read the briefs of the features you hold'
+      : 'get_feature_context'
   return [
     COMPACT_COMMAND,
     `Keep in the summary: ${ask.keep}`,
@@ -1028,7 +1031,7 @@ class Host implements AgentHost {
 
   /** Compact now, ahead of whatever waits; {@link compacted} goes on from there. */
   private selfCompact(t: Thread, row: SessionRow, ask: SelfCompaction): void {
-    t.queue.unshift({ ...compaction(selfCompactCommand(row.runtime ?? DEFAULT_RUNTIME, row.kind, ask), 'agent'), selfCompaction: ask })
+    t.queue.unshift({ ...compaction(selfCompactCommand(row.runtime ?? DEFAULT_RUNTIME, row, ask), 'agent'), selfCompaction: ask })
     this.pump(t)
   }
 

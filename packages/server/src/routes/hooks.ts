@@ -267,6 +267,10 @@ function workerAfterCompaction(ctx: AppCtx, session: SessionRow): string | undef
 export const ORCHESTRATOR_AFTER_COMPACTION =
   "Your context was just compacted. Before acting on the summary, call get_project_context and read the briefs of the features you hold: each carries its cut's working agreement."
 
+/** The same, for the project's one lasting orchestrator: it holds no features, so it looks up what it starts, never guesses it. */
+export const LASTING_ORCHESTRATOR_AFTER_COMPACTION =
+  'Your context was just compacted. Before acting on the summary, call get_project_context: the features and open epics there are what is really going on. read_epic, get_feature_context and read_feature_chat say how one is going. Words you pass on as the human’s must still be exactly theirs.'
+
 /**
  * A turn hook (`UserPromptSubmit`, `Stop`) carries the conversation's
  * `session_id` and `transcript_path` too, so it backs up `SessionStart`: a
@@ -342,7 +346,11 @@ async function handleProjectScopedSessionStart(
 async function projectScopedStartAfter(ctx: AppCtx, session: SessionRow, source: string | undefined): Promise<string> {
   const context = await projectScopedStartContext(ctx, session)
   if (source !== 'compact') return context
-  const opening = session.kind === 'project' ? ORCHESTRATOR_AFTER_COMPACTION : workerAfterCompaction(ctx, session)
+  const opening = session.orchestrator
+    ? LASTING_ORCHESTRATOR_AFTER_COMPACTION
+    : session.kind === 'project'
+      ? ORCHESTRATOR_AFTER_COMPACTION
+      : workerAfterCompaction(ctx, session)
   return opening ? `${opening}\n${context}` : context
 }
 
@@ -378,7 +386,7 @@ function withSize(ctx: AppCtx, session: SessionRow, payload: Record<string, unkn
 const ICON_ASK =
   '[runcastle] This project has no icon yet. Answer the human’s message first, as you would without this note. ' +
   'Then, in the same turn, draw the icon as the runcastle:project skill’s `references/icon.md` says. ' +
-  'It is a small job of your own: do not ask about it, route it or make a feature of it, and give it one short line at most.'
+  'It is a small job of your own: do not ask about it or make a feature of it, and give it one short line at most.'
 
 /**
  * `SessionEnd` only notes the end on the timeline, for every runtime: the

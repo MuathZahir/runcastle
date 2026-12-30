@@ -9,7 +9,7 @@ import { endSelfPlan } from '../threads/lifecycle'
 import { findLastThreadEvent, hasThreadLog, logHasRouting } from '../threads/log'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
 import { getWorker } from '../workers/service'
-import { markSessionEnded } from './sessions'
+import { getSessionRow, markSessionEnded } from './sessions'
 
 /**
  * Boot reconciliation (E2E finding, severity 1). Agent processes are children
@@ -133,6 +133,8 @@ function carriesOn(ctx: AppCtx, row: SessionRow): boolean {
  */
 export async function wakeCutOffChats(ctx: AppCtx, cutOff: readonly SessionRow[]): Promise<void> {
   for (const row of cutOff) {
+    // The upgrade ended it since: it takes no more messages (one-lasting-orchestrator-chat decision 7).
+    if (getSessionRow(ctx, row.id)?.newChatEndedAt !== undefined) continue
     const planning = row.purpose === 'self-plan'
     let woken = false
     try {
