@@ -17,6 +17,7 @@ import {
 } from '../../services/projects'
 import { showProjectLetters } from '../../services/project-icon'
 import { requireProjectById } from '../../services/repo'
+import { chooseNewWorkBranch } from '../../services/routing'
 import { epicDriveBranch } from '../../services/epic-branch'
 import { catchUp, markCaughtUp } from '../../services/catch-up'
 import { publicProcedure, router } from '../context'
@@ -75,6 +76,11 @@ export const projectRouter = router({
   newWorkBranch: publicProcedure
     .input(z.object({ projectId: z.string() }))
     .query(({ ctx, input }) => git.newWorkBranch(requireProjectById(ctx, input.projectId))),
+
+  /** The human's pick of that branch, from the orchestrator's top bar: saved as the project's. */
+  chooseNewWorkBranch: publicProcedure
+    .input(z.object({ projectId: z.string(), branch: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => ({ branch: await chooseNewWorkBranch(ctx, input.projectId, input.branch) })),
 
   /**
    * Ask the remotes for branches pushed since the last fetch, for the routing

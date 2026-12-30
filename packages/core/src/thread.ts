@@ -1016,6 +1016,11 @@ export interface ThreadEntry {
   /** The human picked the icon (decision 3): the orchestrator no longer changes it. */
   iconByHuman?: boolean
   /**
+   * The project's one lasting orchestrator chat (one-lasting-orchestrator-chat):
+   * never an epic, whatever it is called or started. Absent on every other chat.
+   */
+  orchestrator?: true
+  /**
    * A New chat routing hid (new-work-finds-its-own-home decision 6): never
    * listed, only read by id ("Where this started"). Neither an epic nor still routing.
    */

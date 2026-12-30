@@ -248,6 +248,18 @@ async function startBranch(ctx: AppCtx, project: Project, sent: string | undefin
   return from
 }
 
+/**
+ * The human picks the project's branch for new work (one-lasting-orchestrator-chat
+ * decision 5): saved as the project's, made local when only a remote has it.
+ */
+export async function chooseNewWorkBranch(ctx: AppCtx, projectId: string, branch: string): Promise<string> {
+  const project = requireProjectById(ctx, projectId)
+  const from = await localBranchOf(project, branch.trim())
+  if (!from) throw new InvalidInputError(`\`${branch}\` is not a branch of this repo. Pick another.`)
+  if (project.sessionBranch !== from) updateSettings(ctx, { projectId, key: 'sessionBranch', value: from })
+  return from
+}
+
 /** The local branch a pick stands for, made when only a remote has it; null when the repo has no such branch. */
 async function localBranchOf(project: Project, picked: string): Promise<string | null> {
   if ((await git.localBranches(project.repoPath)).includes(picked)) return picked

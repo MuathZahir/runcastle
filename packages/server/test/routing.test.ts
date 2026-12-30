@@ -23,7 +23,7 @@ import { getFeatureRow, requireProjectById } from '../src/services/repo'
 import { updateSettings } from '../src/services/settings'
 import { mergeEpicToMain, projectChatPlace } from '../src/services/epic-branch'
 import { ROUTING_SHOWN, ROUTING_STARTS, toolProposeRouting } from '../src/mcp/routing-tool'
-import { autoRouteAtTurnEnd, routeCard, routedStartDone, routedStartsDone, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
+import { autoRouteAtTurnEnd, chooseNewWorkBranch, routeCard, routedStartDone, routedStartsDone, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
@@ -523,6 +523,14 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     // The epic keeps the branch it started from when the project's branch changes later.
     updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: 'main' })
     expect(await mergeEpicToMain(ctx, epicId)).toMatchObject({ target: 'dev' })
+  })
+
+  it('picked with no work waiting: saved as the project’s, and only a branch the repo has', async () => {
+    await simpleGit(repoPath).branch(['dev'])
+    await expect(chooseNewWorkBranch(ctx, project.id, 'nope')).rejects.toThrow(InvalidInputError)
+    expect(stored()).toBeUndefined()
+    expect(await chooseNewWorkBranch(ctx, project.id, 'dev')).toBe('dev')
+    expect(stored()).toBe('dev')
   })
 
   it('a remembered branch that is gone: refused, naming it, until the human picks another', async () => {
