@@ -15,7 +15,7 @@ import { archiveEpics, completeEpics, offerCloseEpic, reopenEpic } from '../src/
 import { createFeature } from '../src/services/features'
 import { addNote } from '../src/services/project-notes'
 import { openProject } from '../src/services/projects'
-import { openEpics } from '../src/services/routing'
+import { openEpics } from '../src/services/new-work'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { threadLifecycle } from '../src/threads/lifecycle'
 import { listThreads } from '../src/threads/read'

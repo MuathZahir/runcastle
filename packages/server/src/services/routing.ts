@@ -1,7 +1,5 @@
 import { execFileSync } from 'node:child_process'
 import {
-  epicIsOpen,
-  FEATURE_STARTING,
   newId,
   type Feature,
   type Project,
@@ -12,30 +10,25 @@ import {
   type RouteResult,
   type RoutedPiece,
   type SessionRow,
-  START_FAILED,
 } from '@runcastle/core'
-import { eq, inArray } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import type { AppCtx } from '../db/types'
-import { features, sessions } from '../db/schema'
+import { sessions } from '../db/schema'
 import { GateError, InvalidInputError } from '../errors'
-import { type LaunchSessionOptions, newProjectThread, openingSummary, routedEpicOpening } from '../launcher/launcher'
-import { givenNames } from '../threads/naming'
+import type { LaunchSessionOptions } from '../launcher/launcher'
 import { writeEpicName } from '../threads/epic-name'
-import { listThreads, threadRow, threadView } from '../threads/read'
-import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
+import { threadRow, threadView } from '../threads/read'
+import { agentHost, appendThreadEvent } from '../threads/types'
 import { hasThreadLog } from '../threads/log'
-import { setBusy } from './busy'
-import { emit, emitProject, runAsActor } from './events'
-import { createFeature, startDraft } from './features'
-import { launchLeadByLevel } from './lead-start'
+import { emitProject, runAsActor } from './events'
+import { createFeature } from './features'
 import { tagRuncastlePrompt } from './lead-prompt'
 import { requireAnnotatedModels } from './model-settings'
-import { dismissNote, getNote, triageNotes } from './project-notes'
-import { requireProjectById, tryGetFeature } from './repo'
+import { dismissNote, triageNotes } from './project-notes'
+import { requireProjectById } from './repo'
 import * as git from './git'
-import { updateSettings } from './settings'
-import { claimEpicBranch } from './epic-branch'
-import { startFailureReason } from '../util/failure-line'
+import { cutFrom, inBackground, type OpenEpic, openEpicOn, openEpics, requireOpenNotes, sendToEpic, startSaved } from './new-work'
+import { localBranchOf, rememberNewWorkBranch } from './new-work-branch'
 
 /**
  * Routing (new-work-finds-its-own-home decisions 1, 5, 6, 11-13): the first
@@ -43,39 +36,6 @@ import { startFailureReason } from '../util/failure-line'
  * each project note) goes, as a card; accepting it sends every piece to its
  * home at once and says where the human lands.
  */
-
-/** An epic routed work may go to: an open, listed, named project chat. */
-export interface OpenEpic {
-  chatId: string
-  name: string
-  /** Its features' titles, archived ones left out. */
-  features: string[]
-}
-
-/**
- * The project's open epics, `except` left out (the caller's own chat): every
- * listed project chat core's {@link epicIsOpen} calls open — named (by the
- * orchestrator or the human) or holding a feature, and not closed. The web's
- * picker reads the same rule, so the two agree on which epics are open.
- */
-export function openEpics(ctx: AppCtx, projectId: string, except?: string): OpenEpic[] {
-  const chats = listThreads(ctx, { projectId }).filter((t) => t.role === 'project' && t.id !== except)
-  if (chats.length === 0) return []
-  const owned = ctx.db
-    .select({ chatId: features.chatId, title: features.title, status: features.status })
-    .from(features)
-    .where(inArray(features.chatId, chats.map((t) => t.id)))
-    .all()
-  return chats
-    .filter((t) => epicIsOpen(t, owned))
-    .map((t) => ({
-      chatId: t.id,
-      name: t.title,
-      features: owned.filter((f) => f.chatId === t.id && f.status !== 'archived').map((f) => f.title),
-    }))
-}
-
-export { isEpic } from './epic-branch'
 
 /** Refuse a piece's home that cannot be routed to: an epic that is not open, or a note set aside that is no note. */
 export function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: RouteHome, open: readonly OpenEpic[]): void {
@@ -89,16 +49,7 @@ export function requireHome(piece: Pick<RoutePiece, 'id' | 'noteIds'>, home: Rou
 
 /** Refuse notes that are not open notes of this project, or that two pieces share. */
 export function requireNotes(ctx: AppCtx, projectId: string, pieces: readonly RoutePiece[]): void {
-  const seen = new Set<string>()
-  for (const piece of pieces) {
-    for (const id of piece.noteIds ?? []) {
-      if (seen.has(id)) throw new InvalidInputError(`note ${id} is in two pieces; route each note once.`)
-      seen.add(id)
-      const note = getNote(ctx, id)
-      if (note.projectId !== projectId) throw new InvalidInputError(`note ${id} is not one of this project's.`)
-      if (note.status !== 'open') throw new InvalidInputError(`note ${id} is already handled.`)
-    }
-  }
+  requireOpenNotes(ctx, projectId, pieces.flatMap((p) => p.noteIds ?? []))
 }
 
 /** What runcastle tells this chat's agent when the card makes it the epic. */
@@ -194,7 +145,7 @@ export async function routeCard(
         if (done.toStart) toStart.push(done.toStart)
         if (piece.noteIds?.length) markNotes(ctx, piece.noteIds, home, done.outcome)
       } catch (e) {
-        startRouted(ctx, toStart, from, launch)
+        startSaved(ctx, toStart, from, launch)
         // What went stays gone; the rest comes back as a fresh card, so Route again never sends a piece twice.
         if (routed.length) {
           appendThreadEvent(chat.id, { type: 'routing_done', routingId: card.routingId, routed })
@@ -217,7 +168,7 @@ export async function routeCard(
       hideChat(ctx, chat, 'thrown')
       inBackground(`stopping the routed New chat ${chat.id}`, agentHost(ctx).stop(chat.id, 'archived'))
     }
-    startRouted(ctx, toStart, from, launch)
+    startSaved(ctx, toStart, from, launch)
     return { landing, routed, notes: card.notes }
   }).finally(() => accepting.delete(card.routingId))
 }
@@ -244,99 +195,12 @@ async function startBranch(ctx: AppCtx, project: Project, sent: string | undefin
   const known = picked === view.value || view.branches.includes(picked)
   const from = known ? picked : await localBranchOf(project, picked)
   if (!from) throw new InvalidInputError(`\`${picked}\` is not a branch of this repo. Pick another on the card.`)
-  if (view.stored !== from) updateSettings(ctx, { projectId: project.id, key: 'sessionBranch', value: from })
+  rememberNewWorkBranch(ctx, project, from)
   return from
-}
-
-/**
- * The human picks the project's branch for new work (one-lasting-orchestrator-chat
- * decision 5): saved as the project's, made local when only a remote has it.
- */
-export async function chooseNewWorkBranch(ctx: AppCtx, projectId: string, branch: string): Promise<string> {
-  const project = requireProjectById(ctx, projectId)
-  const from = await localBranchOf(project, branch.trim())
-  if (!from) throw new InvalidInputError(`\`${branch}\` is not a branch of this repo. Pick another.`)
-  if (project.sessionBranch !== from) updateSettings(ctx, { projectId, key: 'sessionBranch', value: from })
-  return from
-}
-
-/** The local branch a pick stands for, made when only a remote has it; null when the repo has no such branch. */
-async function localBranchOf(project: Project, picked: string): Promise<string | null> {
-  if ((await git.localBranches(project.repoPath)).includes(picked)) return picked
-  return (await git.isRemoteBranch(project.repoPath, picked)) ? git.resolveBaseBranch(project, picked) : null
 }
 
 /** The routing cards whose accept is running, by routing id: one accept per card. */
 const accepting = new Set<string>()
-
-/** What accepts left running after their answer, for {@link routedStartsDone}. */
-const background = new Set<Promise<void>>()
-
-/** Let `work` run on after Accept's answer; a failure nobody else reports is logged. */
-function inBackground(what: string, work: Promise<unknown>): void {
-  const run: Promise<void> = work
-    .then(
-      () => undefined,
-      (e) => console.error(`routing: ${what} failed`, e),
-    )
-    .finally(() => background.delete(run))
-  background.add(run)
-}
-
-/** Tests: resolves once everything accepts left running has finished. */
-export async function routedStartsDone(): Promise<void> {
-  while (background.size > 0) await Promise.all(background)
-}
-
-/**
- * Start the quick features an accept saved, one after another, without holding
- * up its answer (features-start-faster decision 1): each is a backlog feature
- * already, brief and all, so a start that fails loses nothing. They read
- * `starting` from this moment, before the answer goes out, so no page shows one
- * as an idle backlog feature. Started inside the accept's actor scope, so the
- * starts still act as the orchestrator.
- */
-function startRouted(ctx: AppCtx, saved: readonly Feature[], from: string | undefined, launch: LaunchSessionOptions): void {
-  if (saved.length === 0) return
-  for (const { id } of saved) {
-    emit(ctx, id, { type: FEATURE_STARTING, message: 'making its branch and folder' })
-    setBusy(ctx, { featureId: id }, { kind: 'starting', step: 'Starting…' })
-  }
-  let before: Promise<void> = Promise.resolve()
-  for (const feature of saved) {
-    const run = before.then(() => startOne(ctx, feature, from, launch)).finally(() => starts.delete(feature.id))
-    starts.set(feature.id, run)
-    before = run
-  }
-  inBackground('starting quick features', before)
-}
-
-/** The start still running for each quick feature an accept saved. */
-const starts = new Map<string, Promise<void>>()
-
-/** Resolves once a start running for this feature has finished, well or not: a message sent meanwhile waits here, then joins its chat. */
-export function routedStartDone(featureId: string): Promise<void> {
-  return starts.get(featureId) ?? Promise.resolve()
-}
-
-/** Cut one saved feature's branch and folder and launch its lead; a failure is said on the feature (decision 2). Never throws. */
-async function startOne(ctx: AppCtx, saved: Feature, from: string | undefined, launch: LaunchSessionOptions): Promise<void> {
-  let failed: unknown
-  try {
-    const started = await startDraft(ctx, saved.id, { ...(from ? { baseBranch: from } : {}), routed: true })
-    await launchLeadByLevel(ctx, started, launch)
-  } catch (e) {
-    failed = e
-    console.error(`routing: ${saved.slug} did not start`, e)
-  }
-  // Deleted, archived or shipped meanwhile: there is nobody left to tell.
-  const now = tryGetFeature(ctx, saved.id)
-  if (failed && (now?.status === 'draft' || now?.status === 'active')) {
-    const error = startFailureReason(failed)
-    emit(ctx, saved.id, { type: START_FAILED, message: `couldn't start: ${error}`, data: { error } })
-  }
-  setBusy(ctx, { featureId: saved.id }, null)
-}
 
 /** Send one piece to its home: where it went, and the outcome its notes keep. */
 async function routePiece(
@@ -358,7 +222,7 @@ async function routePiece(
   switch (home.kind) {
     case 'epic': {
       // The human's own words, as their message: it starts that epic's agent (decision 5).
-      await host.prompt(home.chatId, { text: piece.words }, { source: 'human' })
+      await sendToEpic(ctx, home.chatId, { words: piece.words })
       return { place: { chatId: home.chatId }, outcome: { name: open.find((e) => e.chatId === home.chatId)?.name } }
     }
     case 'quick': {
@@ -385,32 +249,12 @@ async function routePiece(
         await restartAsEpic(ctx, chat.id, shown)
         return { place: { chatId: chat.id }, outcome: { name: shown } }
       }
-      const row = newProjectThread(ctx, project, chat.worktreePath)
-      writeEpicName(row.id, name)
-      cutFrom(ctx, project, row.id, from)
-      const summary = openingSummary(row)
-      await host.prompt(
-        row.id,
-        { text: routedEpicOpening(row, name) },
-        { source: 'runcastle', hold: true, ...(summary ? { display: { summary } } : {}) },
-      )
-      await host.prompt(row.id, { text: piece.words }, { source: 'human' })
+      const row = await openEpicOn(ctx, project, { name, words: piece.words, from, worktreePath: chat.worktreePath })
       return { place: { chatId: row.id }, outcome: { name } }
     }
     case 'dismiss':
       return { place: {}, outcome: {} }
   }
-}
-
-/**
- * The chat is an epic from now on: remember the branch it is cut from, and
- * start cutting its own (an-epic-has-its-own-branch decision 1). Its agent's
- * launch needs that branch and shares this cut, or makes it again, and says in
- * the chat why when it cannot (features-start-faster decision 3).
- */
-function cutFrom(ctx: AppCtx, project: Project, id: string, from: string | undefined): void {
-  if (from) ctx.db.update(sessions).set({ epicBase: from }).where(eq(sessions.id, id)).run()
-  inBackground(`cutting the branch of the epic ${id}`, claimEpicBranch(ctx, project, id, from))
 }
 
 /**

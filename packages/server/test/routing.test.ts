@@ -23,7 +23,9 @@ import { getFeatureRow, requireProjectById } from '../src/services/repo'
 import { updateSettings } from '../src/services/settings'
 import { mergeEpicToMain, projectChatPlace } from '../src/services/epic-branch'
 import { ROUTING_SHOWN, ROUTING_STARTS, toolProposeRouting } from '../src/mcp/routing-tool'
-import { autoRouteAtTurnEnd, chooseNewWorkBranch, routeCard, routedStartDone, routedStartsDone, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
+import { startDone, startsDone } from '../src/services/new-work'
+import { chooseNewWorkBranch } from '../src/services/new-work-branch'
+import { autoRouteAtTurnEnd, routeCard, routeLanding, unmarkStrandedAutoCards } from '../src/services/routing'
 import { launchLeadByLevel } from '../src/services/lead-start'
 import { createAgentHost, setAgentHostForTests } from '../src/threads/host'
 import { ROUTING_NEED_WHY, listThreads, projectThreadEntry, threadNeed } from '../src/threads/read'
@@ -62,7 +64,7 @@ vi.mock('../src/services/lead-start', async (importOriginal) => {
 })
 /** Wait for everything an accept left running after its answer: branches, folders and lead launches. */
 const leadsLaunched = async () => {
-  await routedStartsDone()
+  await startsDone()
   while (leads.pending.length) await Promise.all(leads.pending.splice(0))
 }
 
@@ -192,7 +194,7 @@ describe('propose_routing', () => {
         pieces: [piece('p1', { kind: 'quick' }, { noteIds: [note.id] }), piece('p2', { kind: 'dismiss' }, { noteIds: [note.id] })],
         notes: true,
       }),
-    ).toThrow(/two pieces/)
+    ).toThrow(/named twice/)
   })
 })
 
@@ -315,9 +317,9 @@ describe('thread.route', () => {
     // Pressing Start meanwhile starts nothing twice.
     await expect(startDraft(ctx, featureId)).rejects.toThrow(/already starting/)
     await expect(deleteFeature(ctx, featureId)).rejects.toThrow(/already starting/)
-    // A message sent meanwhile waits for the start, which `routedStartDone` tells it.
+    // A message sent meanwhile waits for the start, which `startDone` tells it.
     let done = false
-    const waited = routedStartDone(featureId).then(() => (done = true))
+    const waited = startDone(featureId).then(() => (done = true))
     await Promise.resolve()
     expect(done).toBe(false)
 
@@ -405,7 +407,7 @@ describe('thread.route', () => {
     expect(getSessionRow(ctx, chat.id)?.hidden).toBeFalsy()
     expect(listThreads(ctx, { projectId: project.id }).find((t) => t.id === chat.id)).toMatchObject({ title: 'Data Export', epicNamed: true })
     // Its own branch, cut from main, and a folder on it for its agent (an-epic-has-its-own-branch decision 1).
-    await routedStartsDone()
+    await startsDone()
     await projectChatPlace(ctx, project, getSessionRow(ctx, chat.id) as SessionRow)
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', worktreePath: git.epicFolder(project.id, 'epic/data-export') })
     // Now an epic, it routes nothing more.
@@ -429,7 +431,7 @@ describe('thread.route', () => {
     expect(prompts.at(-2)).toMatchObject({ source: 'runcastle' })
     expect(prompts.at(-2)?.text).toContain('This chat is the epic "Data Export"')
     expect(prompts.at(-1)).toMatchObject({ text: "the human's words for p1", source: 'human' })
-    await routedStartsDone()
+    await startsDone()
     expect(getSessionRow(ctx, made)?.epicBranch).toBe('epic/data-export')
     expect(getSessionRow(ctx, chat.id)?.hidden).toBe(true)
     expect(getSessionRow(ctx, chat.id)?.epicBranch).toBeUndefined()
@@ -487,7 +489,7 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     expect(stored()).toBeUndefined()
 
     await accept(chat)
-    await routedStartsDone()
+    await startsDone()
 
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export', epicBase: 'main' })
     expect(stored()).toBe('main')
@@ -510,7 +512,7 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     await expect(accept(chat, 'nope')).rejects.toThrow(InvalidInputError)
 
     const out = await accept(chat, 'dev')
-    await routedStartsDone()
+    await startsDone()
 
     const epicId = out.routed.find((r) => r.pieceId === 'p1')?.chatId as string
     const epic = getSessionRow(ctx, epicId)
@@ -558,7 +560,7 @@ describe('the branch new work starts from (you-choose-the-branch-when-work-start
     await expect(accept(chat, 'origin/nope')).rejects.toThrow(/not a branch of this repo/)
 
     await accept(chat, 'origin/dev')
-    await routedStartsDone()
+    await startsDone()
 
     expect((await g.branchLocal()).all).toContain('dev')
     expect((await g.raw(['rev-parse', '--abbrev-ref', 'dev@{upstream}'])).trim()).toBe('origin/dev')
@@ -869,7 +871,7 @@ describe('a one-piece routing starts without a click (a-one-piece-routing-starts
     toolProposeRouting(ctx, chat, { pieces: [piece('p1', { kind: 'new' }, { epicName: 'Data Export' })] })
 
     const out = await turnEnds(getSessionRow(ctx, chat.id) as SessionRow)
-    await routedStartsDone()
+    await startsDone()
 
     expect(out?.landing).toEqual({ kind: 'chat', chatId: chat.id })
     expect(getSessionRow(ctx, chat.id)).toMatchObject({ epicBranch: 'epic/data-export' })
