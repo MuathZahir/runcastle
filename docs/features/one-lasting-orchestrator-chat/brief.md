@@ -98,7 +98,7 @@ Check first: 5, 6, 7, 8
 **Decision:** The orchestrator starts as a new, empty conversation. Each New chat that never went anywhere ends: it stays readable but takes no more messages. What the human wrote in it is saved as an open note, which the orchestrator can sort. Words typed but not sent show in the orchestrator's message box. Epics, and New chats the human named, stay as they are.
 **Why:** Nothing typed may be lost, and leaving those chats writable would make them side chats. Chosen over turning the newest New chat into the orchestrator, which would start its lasting memory with one unrelated request.
 **Decided without you.**
-**Worth knowing:** Requests waiting on a card at the upgrade turn into open notes instead of starting; sort them from Notes.
+**Worth knowing:** Requests waiting on a card at the upgrade turn into open notes instead of starting; sort them from Notes. Old chats whose text Claude Code has already deleted end too, even one you may have named, since nobody can read them or tell who named them; they keep their title.
 
 ### 8. Work merges itself only when you say so
 **Decision:** The orchestrator sets a quick feature to merge itself only when the human says so, for that piece or as a standing rule. It may offer it for a tiny one. Otherwise the project's own "Involve me in" setting applies.
@@ -123,3 +123,6 @@ Check first: 5, 6, 7, 8
 - **Order:** the routing card's server code stays until the web stops calling it, then goes in the lead's wiring.
 - **Shared component changed:** the phone's branch sheet moves out of the epic's bar (`EpicMainBar.tsx`) so both use it.
 - **Left out:** the site (`site/index.html:581`) and README (`:91`, `:176-180`) still describe the first chat the old way; `CONTEXT.md` and the ADRs are the epic's to update.
+- **Server built and tried live:** with a real agent on a scratch project it answered a question and created nothing, asked for the branch, started a quick feature after a pick in the top bar, opened an epic on the human's exact words, and looked the epic up. The try found one bug, fixed: a top-bar pick was ignored when the orchestrator had asked before trying to start.
+- **Refused now:** starting a feature from the app with no base branch, while the project has no settled branch. It used the checkout's branch before. The screens must show that refusal.
+- **Left for the wiring:** the web reads `ended` on a chat, and the routing card's server code goes (`services/routing.ts`, `mcp/routing-tool.ts`, `thread.route`, `autoRouteAtTurnEnd`, `unmarkStrandedAutoCards`). The old routing event types stay readable.
