@@ -125,4 +125,8 @@ Check first: 5, 6, 7, 8
 - **Left out:** the site (`site/index.html:581`) and README (`:91`, `:176-180`) still describe the first chat the old way; `CONTEXT.md` and the ADRs are the epic's to update.
 - **Server built and tried live:** with a real agent on a scratch project it answered a question and created nothing, asked for the branch, started a quick feature after a pick in the top bar, opened an epic on the human's exact words, and looked the epic up. The try found one bug, fixed: a top-bar pick was ignored when the orchestrator had asked before trying to start.
 - **Refused now:** starting a feature from the app with no base branch, while the project has no settled branch. It used the checkout's branch before. The screens must show that refusal.
-- **Left for the wiring:** the web reads `ended` on a chat, and the routing card's server code goes (`services/routing.ts`, `mcp/routing-tool.ts`, `thread.route`, `autoRouteAtTurnEnd`, `unmarkStrandedAutoCards`). The old routing event types stay readable.
+- **Design approved and wired:** the human approved the box, the top bar's branch and the Overview with the Approve button. Every screen now opens the one chat, and the routing card is gone from the server and the web; the old routing event types stay readable.
+- **Ended chats** sit on the Epics page's Archived shelf, read "Ended", and can only be exported. Under Completed they would have looked like finished epics.
+- **Command palette:** its "Epics" action opened a New chat; it is "Orchestrator" now.
+- **Scenarios:** `orchestrator/` replaces `routing/`: a chat under way, a branch not picked, gone, or only on origin, a project after the upgrade, and a quick feature that could not start.
+- **The notes demo clip** (`scripts/social-studio/clips/notes.mjs`, filming the `clip-notes` preview) still shows the routing card. Left as it is: it is a finished film, to be remade when wanted.
