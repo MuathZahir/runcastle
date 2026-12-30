@@ -21,6 +21,7 @@ import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpen
 import type { ThreadLifecycle } from './host'
 import { readThreadEvents } from './log'
 import { questionsNeed } from './read'
+import { recentTalk } from './recent-talk'
 
 /**
  * What the server does around a thread's process (chat-as-web-components;
@@ -30,7 +31,8 @@ import { questionsNeed } from './read'
  * - a resumed main chat hears the feature's current state with the first
  *   prompt after its process starts (`one-chat-per-feature` decision 13);
  * - a thread whose conversation could not be loaded is briefed again, as a
- *   new conversation of its kind is;
+ *   new conversation of its kind is, and the orchestrator is told how its talk
+ *   ended;
  * - a feature conversation's docs are watched while it runs;
  * - a self-planning run says when its planning turn is over;
  * - a stopped project conversation lands its commits, as a closed terminal did;
@@ -41,14 +43,14 @@ import { questionsNeed } from './read'
  */
 export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
   return {
-    opening: (row) => resumeHeader(ctx, row),
+    opening: (row) => resumeHeader(ctx, row) ?? withoutMemory(ctx, row),
 
     // The orchestrator's folder moves to its branch's tip before each turn (one-lasting-orchestrator-chat).
     beforeTurn: (row) => (row.orchestrator ? followProjectBranch(ctx, row) : undefined),
 
     briefing: (row) => {
       const worker = row.kind === 'worker' ? getWorker(ctx, row.id) : undefined
-      return worker ? workerKickoff(ctx, worker) : kickoffFor(ctx, row)
+      return worker ? workerKickoff(ctx, worker) : [kickoffFor(ctx, row), talkSoFar(row)].filter(Boolean).join('\n\n')
     },
 
     started(row, source) {
@@ -171,4 +173,15 @@ function builtSince(ctx: AppCtx, row: SessionRow, featureId: string, since: numb
 export function resumeHeader(ctx: AppCtx, row: SessionRow): string | undefined {
   if (row.kind !== 'chat' || !row.featureId || !row.ccSessionId) return undefined
   return chatKickoffHeader(ctx, getFeatureRow(ctx, row.featureId), row.runtime ?? DEFAULT_RUNTIME)
+}
+
+/** How the orchestrator's talk ended, for an agent that starts it without its conversation; nothing for any other thread. */
+function talkSoFar(row: SessionRow): string | undefined {
+  return row.orchestrator ? recentTalk(readThreadEvents(row.id)) : undefined
+}
+
+/** The briefing of an orchestrator whose chat holds a talk but has no conversation on record; nothing for a chat just made. */
+function withoutMemory(ctx: AppCtx, row: SessionRow): string | undefined {
+  const talk = row.ccSessionId ? undefined : talkSoFar(row)
+  return talk && `${kickoffFor(ctx, row)}\n\n${talk}`
 }

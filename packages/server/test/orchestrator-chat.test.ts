@@ -223,3 +223,40 @@ describe('its folder follows the project’s branch', () => {
     expect(sentPrompts(fake).at(-1)).toContain('commits that are on no branch')
   })
 })
+
+describe('an orchestrator that lost its conversation', () => {
+  const talk = (id: string) => {
+    appendThreadEvent(id, { type: 'prompt', id: 'p1', text: 'The save button says "Sav". Fix it.', source: 'human' })
+    appendThreadEvent(id, { type: 'question_pushed', id: 'q1', title: 'Pick a branch', question: 'Which branch?', pick: { answer: 'main' }, options: [{ label: 'main' }] })
+    appendThreadEvent(id, { type: 'agent_text', messageId: 'm1', text: 'It starts once ' })
+    appendThreadEvent(id, { type: 'agent_text', messageId: 'm1', text: 'you pick.' })
+  }
+  const TOLD = 'Human: The save button says "Sav". Fix it.\n\nYou asked ("Pick a branch"): Which branch?\n\nYou: It starts once you pick.'
+
+  it.each([
+    ['whose transcript is gone', 'cc-gone'],
+    ['that has none on record', null],
+  ])('%s is told how the talk ended, once', async (_, ccSessionId) => {
+    fake = createFakeAcp({ gone: true })
+    setAgentHostForTests(
+      (host = createAgentHost({ ctx, transport: fake.transport, launch: FAKE_LAUNCH, lifecycle: threadLifecycle(ctx), conversationOnDisk: () => false })),
+    )
+    const id = await newChat()
+    talk(id)
+    ctx.db.update(sessions).set({ ccSessionId }).where(eq(sessions.id, id)).run()
+    await caller().thread.send({ threadId: id, text: 'main' })
+    await idle(id)
+    expect(sentPrompts(fake)[0]).toMatch(/^main\n\n.*orchestrator chat/s)
+    expect(sentPrompts(fake)[0]).toContain(TOLD)
+    await caller().thread.send({ threadId: id, text: 'thanks' })
+    await idle(id)
+    expect(sentPrompts(fake)[1]).toBe('thanks')
+  })
+
+  it('that has said nothing yet is told nothing', async () => {
+    const id = await newChat()
+    await caller().thread.send({ threadId: id, text: 'Hello' })
+    await idle(id)
+    expect(sentPrompts(fake)[0]).not.toContain('already under way')
+  })
+})
