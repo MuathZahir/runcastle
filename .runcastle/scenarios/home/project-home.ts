@@ -15,8 +15,8 @@
  * Nothing runs (a scenario starts no agent). Do not press Triage: it starts a
  * real agent. The first message sent turns this screen into the conversation, and what
  * it listed moves to the Overview beside it. The entry is `/p/<id>/chat` with no chat named, the home's own
- * address. On a phone-sized window the app opens a chat at that address
- * instead (recorded as a finding, not changed: this feature's decision 5).
+ * address. On a phone-sized window that address opens the list; the
+ * orchestrator's box on it opens this screen.
  *
  * Run by the project's scenario runner (`bun {file}`) inside a test drive of
  * runcastle (see feature-with-workers.ts for the drive and its env). The

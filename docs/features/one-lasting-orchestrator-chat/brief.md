@@ -130,3 +130,4 @@ Check first: 5, 6, 7, 8
 - **Command palette:** its "Epics" action opened a New chat; it is "Orchestrator" now.
 - **Scenarios:** `orchestrator/` replaces `routing/`: a chat under way, a branch not picked, gone, or only on origin, a project after the upgrade, and a quick feature that could not start.
 - **The notes demo clip** (`scripts/social-studio/clips/notes.mjs`, filming the `clip-notes` preview) still shows the routing card. Left as it is: it is a finished film, to be remade when wanted.
+- **Tried in a browser** on a hand-started server, desktop and phone, with a real agent woken once by a pick in the top bar. Fixed from it: the palette's "Orchestrator" row reopened the epic you were on; a phone could not reach its notes once the conversation had begun, so its Overview lists them; and the phone's Epics heading ran into "Select" (older than this feature).

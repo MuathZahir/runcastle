@@ -595,9 +595,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           onOpenSettings={() => ws.openSettings()}
           onOpenGlossary={openGlossary ? () => openGlossary() : undefined}
           onOpenPhoneSetup={openPhoneSetup}
-          // The palette navigates, it never launches: this opens the project
-          // home, where the conversation list decides new-versus-resume.
-          onOpenProjectChat={ws.selectProject}
+          // The palette navigates, it never launches: the orchestrator's chat, as the sidebar's box opens it.
+          onOpenProjectChat={newChat}
           onOpenNote={jot}
           onOpenQueue={openQuestions}
           questionsWaiting={waitingCount}

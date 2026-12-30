@@ -321,7 +321,7 @@ export function ProjectWorkspace({
   )
   const overviewKnown = begun && listsAnswered && !catchUpQ.isPending
   const [restsOnOverview, setRestsOnOverview] = useState<boolean | null>(null)
-  if (overviewKnown && restsOnOverview === null) setRestsOnOverview(hasOverview(catchUpQ.data ?? [], groups))
+  if (overviewKnown && restsOnOverview === null) setRestsOnOverview(hasOverview(catchUpQ.data ?? [], groups, phone))
   if (!begun && restsOnOverview !== null) setRestsOnOverview(null)
   const resting: PanelView | null = !roomy
     ? null

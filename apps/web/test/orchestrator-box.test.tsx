@@ -8,6 +8,8 @@ import { attachmentsAt, pendingAttachment, updateAttachments } from '../src/lib/
 import { newChatDraftKey, seedNewChat, useUnsentFromEndedChats } from '../src/lib/new-door'
 import { need } from './fixtures'
 import { OrchestratorOpening } from '../src/components/project/ProjectChat'
+import { hasOverview, overviewHint } from '../src/components/project/OrchestratorOverview'
+import type { HomeGroup } from '../src/lib/home-groups'
 
 /**
  * The orchestrator's box at the top of the sidebar (one-lasting-orchestrator-chat
@@ -141,5 +143,19 @@ describe('the New screen', () => {
     expect(screen.getByRole('heading', { name: 'What are we building?' })).toBeTruthy()
     expect(container.textContent).toBe('What are we building?')
     expect(container.querySelector('svg')).toBeNull()
+  })
+})
+
+describe('the Overview once the conversation has begun (decision 6)', () => {
+  const notes: HomeGroup = { key: 'notes', label: 'Open notes', items: [], total: 2 }
+
+  it('holds the notes on a phone, which has no Notes tab, and leaves them to that tab on a computer', () => {
+    expect(hasOverview([], [notes], true)).toBe(true)
+    expect(hasOverview([], [notes], false)).toBe(false)
+    expect(overviewHint([], [notes])).toBe('2 notes')
+  })
+
+  it('never says nothing waits while this chat itself asks', () => {
+    expect(overviewHint([], [])).toBe('Nothing else waits on you')
   })
 })

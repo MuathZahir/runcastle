@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
@@ -99,6 +99,8 @@ function Root({ path, threads, stored }: { path: string; threads: ThreadEntry[];
 }
 
 const BARE = `/p/${PROJECT_ID}`
+/** What the header names: the page in front. */
+const crumbs = () => screen.queryByRole('navigation', { name: 'Breadcrumb' })?.textContent ?? ''
 const heading = () => screen.queryByRole('heading', { name: 'What are we building?' })
 
 beforeEach(() => {
@@ -160,9 +162,20 @@ describe('a computer opening a project', () => {
       const { unmount } = render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[waiting, epic]} />)
       await new Promise((r) => setTimeout(r, 150))
       expect(window.location.search).toBe('?thread=th_epic')
-      expect(screen.queryAllByRole('heading', { name: 'Orchestrator' })).toEqual([])
+      expect(crumbs()).not.toContain('Orchestrator')
       unmount()
     }
+  })
+
+  it('opens the orchestrator from the command palette, from an epic’s page too', async () => {
+    const epic = { ...chat('th_epic', 'Notes Sync'), updatedAt: 5 }
+    const orchestrator: ThreadEntry = { ...chat('th_orch', 'Orchestrator'), orchestrator: true }
+    render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[orchestrator, epic]} />)
+    await waitFor(() => expect(crumbs()).toContain('Notes Sync'), { timeout: 3000 })
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    fireEvent.click(await screen.findByRole('option', { name: 'Orchestrator' }, { timeout: 3000 }))
+    await waitFor(() => expect(crumbs()).toContain('Orchestrator'), { timeout: 3000 })
+    expect(crumbs()).not.toContain('Notes Sync')
   })
 
   it('keeps Start the project for a project with no chats', async () => {
