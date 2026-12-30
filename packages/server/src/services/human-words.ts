@@ -2,7 +2,7 @@ import { isQuestionAnswerPrompt, liveEvents, type ThreadEvent } from '@runcastle
 import type { AppCtx } from '../db/types'
 import { InvalidInputError } from '../errors'
 import { readThreadEvents } from '../threads/types'
-import { isMachinePrompt, isRuncastlePrompt } from './lead-prompt'
+import { isMachinePrompt, isRuncastlePrompt, typedAfterOpening } from './lead-prompt'
 import { humanNoteTexts } from './project-notes'
 
 /**
@@ -10,6 +10,9 @@ import { humanNoteTexts } from './project-notes'
  * (one-lasting-orchestrator-chat decision 9): an epic takes the human's message
  * as their approval, so only what they typed may reach it as one.
  */
+
+/** How every opening runcastle gave a terminal chat began: read back from an old transcript, it carries no tag. */
+const OLD_OPENING = /^\s*Proceed with your task: /
 
 /**
  * Everything the human typed in a chat, one text per message, in order: their
@@ -19,8 +22,11 @@ import { humanNoteTexts } from './project-notes'
 export function typedTexts(events: readonly ThreadEvent[]): string[] {
   return liveEvents(events).flatMap((e) => {
     if (e.type === 'question_answered') return e.answer.kind === 'words' ? [e.answer.text] : []
-    if (e.type !== 'prompt' || e.source !== 'human' || e.hidden || isQuestionAnswerPrompt(e)) return []
-    return e.text.trim() === '' || isRuncastlePrompt(e.text) || isMachinePrompt(e.text) ? [] : [e.text]
+    if (e.type !== 'prompt' || e.hidden || isQuestionAnswerPrompt(e)) return []
+    // Their first message in an old log may ride in one prompt behind the opening held for it.
+    if (e.source === 'runcastle') return typedAfterOpening(e.text) ?? []
+    const theirs = e.text.trim() !== '' && !isRuncastlePrompt(e.text) && !isMachinePrompt(e.text) && !OLD_OPENING.test(e.text)
+    return theirs ? [e.text] : []
   })
 }
 

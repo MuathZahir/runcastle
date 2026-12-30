@@ -18,6 +18,7 @@ import { unmarkStrandedAutoCards } from './services/routing'
 import { holdUpgradeNotes } from './services/upgrade-note'
 import { upgradeAutopilotFeatures } from './services/autopilot-upgrade'
 import { upgradeToEpicBranches } from './services/epic-upgrade'
+import { endIdleNewChatsOnce } from './services/new-chats-upgrade'
 import { runEpicNamingPassOnce } from './threads/epic-naming-pass'
 import { followConfigFile, setRuntimeCtx } from './launcher/runtime'
 import mcpApp from './mcp/server'
@@ -324,6 +325,16 @@ export async function startServer(): Promise<{ port: number }> {
   // before anything could wake it, then what the containers left is removed or named. Never on a copied database.
   // The upgrade to epic branches (an-epic-has-its-own-branch decision 10) runs first too: the old shared
   // branch lands on main one last time before any epic cuts its own branch from main.
+  // Once per install, the orchestrator chats listed now get epic names (orchestrator-chats-become-epics
+  // decision 13): one short model run per chat. A copied database's chats are the live install's.
+  const epicsNamed = isDatabaseCopy()
+    ? Promise.resolve()
+    : runEpicNamingPassOnce(ctx).then(
+        (r) => {
+          if (r.ran && r.named + r.skipped > 0) console.log(`epic naming pass: named ${r.named} chat(s), skipped ${r.skipped}`)
+        },
+        (err) => console.error('epic naming pass failed', err),
+      )
   const leftoversClosed = isDatabaseCopy()
     ? Promise.resolve()
     : startContainerLeftovers(ctx).closed.then(() =>
@@ -332,7 +343,20 @@ export async function startServer(): Promise<{ port: number }> {
           (err) => console.error('could not upgrade to epic branches', err),
         ),
       )
-  void leftoversClosed
+  // Each project has one lasting orchestrator now (one-lasting-orchestrator-chat decision 7): once per install, the New chats
+  // that never went anywhere end, what the human wrote in them saved as notes. After the naming pass, whose names make epics,
+  // and before anything wakes a chat.
+  const newChatsEnded = isDatabaseCopy()
+    ? leftoversClosed
+    : Promise.all([leftoversClosed, epicsNamed])
+        .then(() => endIdleNewChatsOnce(ctx))
+        .then(
+          (r) => {
+            if (r.ended > 0) console.log(`new chats: ended ${r.ended} that went nowhere, ${r.notes} saved as project note(s)`)
+          },
+          (err) => console.error('could not end the New chats that went nowhere; the next start tries again', err),
+        )
+  void newChatsEnded
     .then(() => wakeCutOffChats(ctx, cutOffChats))
     .catch((err) => console.error('could not wake the chats a restart cut off', err))
     .then(() => resumeCaughtWorkers(ctx, new Set(cutOffChats.map((row) => row.id))))
@@ -340,7 +364,7 @@ export async function startServer(): Promise<{ port: number }> {
   // …and every chat the usage limit holds gets its wake again, kept on its row (a-usage-limit-never-strands-work decision 5),
   // once the upgrade step has closed any worker still in a container. A copied database's chats are the live install's, never this server's to wake.
   if (!isDatabaseCopy()) {
-    void leftoversClosed
+    void newChatsEnded
       .then(() => agentHost(ctx).rearmLimitWakes())
       .catch((err) => console.error('could not arm the usage-limit wakes again', err))
   }
@@ -363,15 +387,6 @@ export async function startServer(): Promise<{ port: number }> {
   // A copied database's features are the live install's.
   if (!isDatabaseCopy()) {
     void upgradeAutopilotFeatures(ctx).catch((err) => console.error('could not move the autopilot features off autopilot', err))
-  }
-  // Once per install, the orchestrator chats listed now get epic names (orchestrator-chats-become-epics
-  // decision 13). Not awaited: one short model run per chat. A copied database's chats are the live install's.
-  if (!isDatabaseCopy()) {
-    void runEpicNamingPassOnce(ctx)
-      .then((r) => {
-        if (r.ran && r.named + r.skipped > 0) console.log(`epic naming pass: named ${r.named} chat(s), skipped ${r.skipped}`)
-      })
-      .catch((err) => console.error('epic naming pass failed', err))
   }
 
   // Check for a newer release here, at boot, rather than lazily on the first UI
