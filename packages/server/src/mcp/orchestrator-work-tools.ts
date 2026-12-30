@@ -118,7 +118,7 @@ export function registerOrchestratorWorkTools(server: McpServer, wants: (tool: s
       title: 'Settle the branch for new work',
       description:
         'Save the branch new epics and quick features start from, when the human picked it in this chat or asked to ' +
-        'change it. Never pick it yourself: ask with push_question, the likely branches as its options. Then start ' +
+        'change it. Never pick it yourself: ask with push_question, titled "Pick a branch", the likely branches as its options. Then start ' +
         'the work that waited.',
       inputSchema: { branch: z.string().min(1).describe('The branch the human named.') },
     },

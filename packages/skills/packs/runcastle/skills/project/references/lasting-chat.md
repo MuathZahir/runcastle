@@ -43,7 +43,8 @@ starts with their words too, whole, before yours.
 starting a quick feature or an epic is refused with the likely branches.
 
 1. Say in one line what is waiting, and ask with `push_question`, those
-   branches as its options. Never pick for them, and never fall back to one.
+   branches as its options. Its title is exactly "Pick a branch": the sidebar
+   shows it and cuts off a longer one. Never pick for them, and never fall back to one.
 2. On their answer, call `set_new_work_branch`, then start the work.
 3. If they pick in the top bar instead, a `[runcastle]` line tells you: start
    the work that waited.

@@ -8,6 +8,7 @@ import { orchestratorOf } from '../launcher/sessions'
 import { threadQuestions } from '../threads/read'
 import { agentHost, readThreadEvents } from '../threads/types'
 import { emitProject } from './events'
+import { newWorkBranch } from './git'
 import { humanTexts } from './human-words'
 import { tagRuncastlePrompt } from './lead-prompt'
 import { BranchNotSettledError, chooseNewWorkBranch, rememberNewWorkBranch, requireNewWorkBranch } from './new-work-branch'
@@ -30,7 +31,8 @@ const Awaited = z.object({ threadId: z.string(), candidates: z.array(z.string())
 
 /** How to go on after a refusal: said to the orchestrator behind the reason. */
 const ASK_FOR_IT =
-  ' Ask with push_question which branch new work starts from, with those branches as its options, and end your turn. ' +
+  ' Ask with push_question which branch new work starts from, titled exactly "Pick a branch", with those branches as its ' +
+  'options, and end your turn. ' +
   'On their answer call set_new_work_branch, then do this again.'
 
 /**
@@ -94,16 +96,29 @@ function calledOff(threadId: string, ask: { at: number; candidates: string[] }):
   )
 }
 
+/** The open questions that ask which branch and nothing else: every choice is a branch. */
+function openBranchQuestions(threadId: string, branches: readonly string[]): PushedQuestion[] {
+  return threadQuestions(threadId).filter(
+    (q) => !q.answer && (q.options?.length ?? 0) > 0 && q.options?.every((o) => branches.includes(o.label.replace(/`/g, '').trim())),
+  )
+}
+
 /**
  * The human picked the branch in the orchestrator's top bar. While work waits
  * for it, the open branch question is taken back and the orchestrator is told
  * in one line, once, so the work starts; at any other time nobody is told.
+ * Work waits when its start was refused, and also when the orchestrator saw
+ * that no branch is settled and asked before trying.
  */
 export async function pickNewWorkBranch(ctx: AppCtx, projectId: string, branch: string): Promise<string> {
+  const before = await newWorkBranch(requireProjectById(ctx, projectId))
   const from = await chooseNewWorkBranch(ctx, projectId, branch)
   const chat = orchestratorOf(ctx, projectId)
-  const ask = chat ? awaited(ctx, projectId, chat.id) : null
-  if (!chat || !ask) return from
+  if (!chat) return from
+  const known = [...before.branches, ...before.remoteBranches]
+  const askedFirst = before.value === null && openBranchQuestions(chat.id, known).length > 0
+  const ask = awaited(ctx, projectId, chat.id) ?? (askedFirst ? { at: 0, candidates: known } : null)
+  if (!ask) return from
   const off = calledOff(chat.id, ask)
   settled(ctx, projectId, chat.id, from)
   for (const q of threadQuestions(chat.id)) {

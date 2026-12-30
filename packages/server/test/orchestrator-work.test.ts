@@ -285,7 +285,7 @@ describe('the branch only the human picks', () => {
       () => toolOpenEpic(ctx, chat, { name: 'Billing', words: 'Build a whole billing system.' }),
       () => toolStartFeature(ctx, chat, { slug: draft.slug }),
     ]) {
-      await expect(start()).rejects.toThrow(/`main` \(the main line\), `dev` \(checked out now\).*push_question/s)
+      await expect(start()).rejects.toThrow(/`main` \(the main line\), `dev` \(checked out now\).*push_question.*"Pick a branch"/s)
     }
     expect(ctx.db.select().from(features).all()).toHaveLength(1)
     expect(ctx.db.select().from(sessions).all()).toHaveLength(1)
@@ -325,6 +325,15 @@ describe('the branch only the human picks', () => {
       text: '[runcastle] The human picked `dev` as the branch new work starts from. Start the work that was waiting for it.',
       display: { summary: 'You picked dev for new work' },
     })
+    await caller().project.chooseNewWorkBranch({ projectId: project.id, branch: 'main' })
+    expect(linesTo(chat.id)).toHaveLength(1)
+  })
+
+  it('picked in the top bar wakes it too when it asked before trying to start', async () => {
+    pushQuestion(ctx, chat, CHOICE)
+    await caller().project.chooseNewWorkBranch({ projectId: project.id, branch: 'dev' })
+    expect(threadQuestions(chat.id)).toEqual([])
+    expect(linesTo(chat.id)).toHaveLength(1)
     await caller().project.chooseNewWorkBranch({ projectId: project.id, branch: 'main' })
     expect(linesTo(chat.id)).toHaveLength(1)
   })
