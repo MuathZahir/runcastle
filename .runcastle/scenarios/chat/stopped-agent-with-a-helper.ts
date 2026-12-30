@@ -1,5 +1,5 @@
 /**
- * Scenario: an orchestrator chat in runcastle-demo whose agent sent a helper,
+ * Scenario: the orchestrator's chat of runcastle-demo whose agent sent a helper,
  * answered once and stopped (chats-never-get-stuck). Starting that agent again
  * makes it repeat that the helper finished. Runcastle used to take the repeat
  * for work the agent began by itself, so a message sent then could wait for

@@ -21,7 +21,7 @@ import { answeredAndStopped } from '../_fixtures/real-agent.ts'
 
 await runScenario('finished-epic-stopped-agent', async (ctx, dataDir) => {
   const project = await demoProject(ctx, dataDir, 'finished-demo')
-  const { chat, page } = await answeredAndStopped(ctx, 'finished-demo', 'Billing is done.')
+  const { chat, page } = await answeredAndStopped(ctx, 'finished-demo', 'Billing is done.', 'epic')
   writeEpicName(chat.id, 'Billing')
   await claimEpicBranch(ctx, project, chat.id)
   const row = getSessionRow(ctx, chat.id)
