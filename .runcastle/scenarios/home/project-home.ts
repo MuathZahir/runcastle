@@ -1,7 +1,7 @@
 /**
  * Scenario: the project home (a-home-screen-worth-opening,
- * the-home-dots-move-on-their-own): the New screen of a project that has
- * work, so the dot field sits behind the heading and the quick access panel
+ * the-home-dots-move-on-their-own): the orchestrator's chat while it is
+ * empty, in a project that has work, so the dot field sits behind the heading and the quick access panel
  * lists something under each heading.
  *
  * The project, home-demo, holds two epics, Notes Sync and Search. Its quick
@@ -13,7 +13,8 @@
  * - **Open notes**: four open notes, of which the panel lists the newest three.
  *
  * Nothing runs (a scenario starts no agent). Do not press Triage: it starts a
- * real agent. The entry is `/p/<id>/chat` with no chat named, the home's own
+ * real agent. The first message sent turns this screen into the conversation, and what
+ * it listed moves to the Overview beside it. The entry is `/p/<id>/chat` with no chat named, the home's own
  * address. On a phone-sized window the app opens a chat at that address
  * instead (recorded as a finding, not changed: this feature's decision 5).
  *
