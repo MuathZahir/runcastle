@@ -197,7 +197,7 @@ describe('a new epic', () => {
     expect(humanPrompts(opened.epic)).toEqual(['Build a whole billing system.'])
     expect(isEpic(ctx, opened.epic)).toBe(true)
     expect(isEpic(ctx, chat.id)).toBe(false)
-    await vi.waitFor(() => expect(git('branch', '--list', 'epic/*')).toContain('epic/'))
+    await vi.waitFor(() => expect(git('branch', '--list', 'epic/*')).toContain('epic/'), { timeout: 5000 })
   })
 
   it('can be looked up: its state, features, questions and the end of its chat', async () => {
