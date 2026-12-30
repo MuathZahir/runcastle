@@ -1,6 +1,6 @@
 # The project's icon
 
-One small shape in one colour, drawn from the project's logo. Runcastle paints it on the project's tile in the colour its letters had, so every project looks alike and still reads at a glance. You draw it yourself, here: no feature, no routing card, no question first.
+One small shape in one colour, drawn from the project's logo. Runcastle paints it on the project's tile in the colour its letters had, so every project looks alike and still reads at a glance. You draw it yourself, here: no feature, no question first.
 
 ## Find the logo
 
