@@ -78,7 +78,7 @@ export async function branchOwedScenario({ name, prepare, remembered, offered, b
     if (orchestratorOf(ctx, project.id)) return projectUrl(project)
     exec(ctx, 'UPDATE projects SET session_branch = ? WHERE id = ?', remembered, project.id)
     const id = await seedOrchestrator(ctx, project, Date.now() - 5 * MINUTE, [
-      [0, { type: 'prompt', id: 'p_1', text: 'The save button says "Sav". Fix it.', source: 'human' }],
+      [0, { type: 'prompt', id: 'p_1', text: 'The button that adds a note says "Add". Make it say "Add note".', source: 'human' }],
       [1, { type: 'turn_started' }],
       [
         15,

@@ -28,7 +28,7 @@ import { demoProject, exec, HOUR, MODEL, runScenario, seedEpic } from '../_fixtu
 
 const SYNC = 'Notes should sync between my laptop and my phone.'
 const LAST_RAN = 'Sync should also show when it last ran.'
-const TYPO = 'The save button says "Sav". Fix it.'
+const LABEL = 'The button that adds a note says "Add". Make it say "Add note".'
 
 await runScenario('chat-under-way', async (ctx, dataDir) => {
   const project = await demoProject(ctx, dataDir, 'chat-under-way')
@@ -53,9 +53,9 @@ await runScenario('chat-under-way', async (ctx, dataDir) => {
   )
   const fix = await createFeature(ctx, {
     projectId: project.id,
-    title: 'Fix the save button label',
-    oneLiner: 'The save button says "Save".',
-    brief: `## Purpose\n\n${TYPO}\n`,
+    title: 'Label the add button',
+    oneLiner: 'The button that adds a note says "Add note".',
+    brief: `## Purpose\n\n${LABEL}\n`,
   })
 
   const turn = (n: number, at: number, said: string, answered: string): Parameters<typeof seedOrchestrator>[3] => [
@@ -68,7 +68,7 @@ await runScenario('chat-under-way', async (ctx, dataDir) => {
   const chat = await seedOrchestrator(ctx, project, now - 27 * HOUR, [
     ...turn(1, 0, 'Do notes survive a restart?', 'No. They are kept in memory, in `src/notes.ts`, and go when the server stops.'),
     ...turn(2, 3600, SYNC, `That is a body of work, so it has its own chat: [Notes Sync](epic:${epic}).`),
-    ...turn(3, day, TYPO, `Started [Fix the save button label](feature:${fix.slug}).`),
+    ...turn(3, day, LABEL, `Started [Label the add button](feature:${fix.slug}).`),
     ...turn(4, day + 3600, LAST_RAN, `Sent to [Notes Sync](epic:${epic}), in your words.`),
   ])
 

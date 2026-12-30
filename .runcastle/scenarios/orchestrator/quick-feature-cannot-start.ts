@@ -33,18 +33,18 @@ await runScenario('quick-feature-cannot-start', async (ctx, dataDir) => {
   const project = await demoProject(ctx, dataDir, 'quick-feature-cannot-start')
   if (orchestratorOf(ctx, project.id)) return projectUrl(project)
   exec(ctx, "UPDATE projects SET session_branch = 'main' WHERE id = ?", project.id)
-  const said = 'The save button says "Sav". Fix it.'
+  const said = 'The button that adds a note says "Add". Make it say "Add note".'
   const feature = await createFeature(ctx, {
     projectId: project.id,
-    title: 'Fix the save button label',
-    oneLiner: 'The save button says "Save".',
+    title: 'Label the add button',
+    oneLiner: 'The button that adds a note says "Add note".',
     brief: `## Purpose\n\n${said}\n`,
     draft: true,
   })
   const chat = await seedOrchestrator(ctx, project, Date.now() - 2 * MINUTE, [
     [0, { type: 'prompt', id: 'p_1', text: said, source: 'human' }],
     [1, { type: 'turn_started' }],
-    [20, { type: 'agent_text', messageId: 'm_1', text: `Started [Fix the save button label](feature:${feature.slug}).` }],
+    [20, { type: 'agent_text', messageId: 'm_1', text: `Started [Label the add button](feature:${feature.slug}).` }],
     [21, { type: 'turn_ended', reason: 'end_turn' }],
   ])
   exec(ctx, 'UPDATE features SET started_in_thread_id = ? WHERE id = ?', chat, feature.id)
