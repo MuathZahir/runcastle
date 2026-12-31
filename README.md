@@ -172,12 +172,13 @@ over the borrowed login, if you would rather bill an OpenAI API key.)
      installed, which are signed in, and a button that runs the login for the
      ones that are not. One is enough.
    - **First project.** Point runcastle at a git repo.
-3. **Prepare the project.** A new project opens on one button that starts the
-   orchestrator's first chat. It records how your repo installs, verifies and
-   runs, so no agent has to guess.
-4. Bring an idea or a complaint to the box at the top of the sidebar, "What are
-   we building?". The orchestrator, the project's own agent, turns it into
-   features under an *epic*: a group of features with its own branch.
+3. **Prepare the project.** A new project opens on one button, **Start the
+   project**. The orchestrator, the project's own agent, then records how your
+   repo installs, verifies and runs, so no agent has to guess.
+4. Bring a question, an idea or a complaint to the box at the top of the
+   sidebar, "What are we building?". It opens the orchestrator's one lasting
+   chat, which answers you, starts a small change as a feature right away, and
+   gives big work an *epic*: a group of features with its own chat and branch.
 
 Terms like *epic*, *worker* and *test drive* are explained in the app: the
 **?** icon in the sidebar's bottom row opens the Glossary (so does Ctrl+K), and

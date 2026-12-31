@@ -28,3 +28,20 @@ What is true now: each project has one lasting orchestrator chat, opened from th
 Waits on nothing. "Two small orchestrator chat fixes" runs beside it and touches different files.
 
 Involve me in: Result only
+
+## Decisions
+
+### 1. Correct the sentences that no longer match
+**Decision:** The README and the landing page describe the one lasting orchestrator chat. Sentences that are still true stay as they are.
+**Why:** The human's "Do them", in this brief.
+
+### 2. The landing page's orchestrator section changes too
+**Decision:** Its headline ends "It starts the work." instead of "It cuts the work.", and its sentence says the orchestrator answers, starts small changes, and gives big work its own chat to cut into features.
+**Why:** The orchestrator no longer cuts work into features; an epic's own chat does. Chosen over correcting only the notes section the brief names. The sentence is no longer than before and avoids the word "epic", which the page never explains.
+**Decided without you.**
+
+## Build notes
+
+- **Approach:** text only, by the lead alone: README first-run steps 3 and 4, and two sections of `site/index.html`. The README's notes line ("the orchestrator sorts your notes into features") is still true and stays.
+- **The landing page is generated** from the Claude Design canvas by `scripts/port-landing.mjs`, and the canvas is not in the repo. These three text edits were made by hand in `site/index.html`; the canvas needs the same ones before the next port, or the port brings the old words back.
+- **Left out:** the pictures. The orchestrator section's scene still shows each request being cut into features. The site is not deployed.
