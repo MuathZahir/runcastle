@@ -247,13 +247,18 @@ export function useBackStep(active: boolean, onBack: () => boolean): void {
   }, [active])
 }
 
+/** The step that fills the phone with the project's notes, whatever chat is under it. */
+export const NOTES_STEP = 'notes'
+
 /**
- * The epic whose Features list fills the phone, kept in the history entry
+ * The list that fills the phone (an epic's Features and the orchestrator's
+ * Overview by their chat's id, the notes by {@link NOTES_STEP}), kept in the history entry
  * itself: opening it adds an entry at the chat's address, so Back returns to
  * the chat, and Back from a feature opened from the list returns to the list.
  * Unlike an overlay's, the entry stays when the page under it changes.
+ * `close` goes back one list; `leave` steps off them all, to the chat.
  */
-export function useListStep(): { listed: string | null; open: (epicId: string) => void; close: () => void } {
+export function useListStep(): { listed: string | null; open: (list: string) => void; close: () => void; leave: () => void } {
   const read = () => (typeof window === 'undefined' ? null : (entryState()?.list ?? null))
   const [listed, setListed] = useState(read)
   useEffect(() => onAppPopState(() => setListed(read())), [])
@@ -265,7 +270,16 @@ export function useListStep(): { listed: string | null; open: (epicId: string) =
     })
   }, [listed])
   const close = useCallback(() => backInApp(() => setListed(null)), [])
-  return { listed, open: setListed, close }
+  const leave = useCallback(() => {
+    setListed(null)
+    const step = () => {
+      if (!entryState()?.list) return
+      stepOff()
+      whenSettled(step)
+    }
+    whenSettled(step)
+  }, [])
+  return { listed, open: setListed, close, leave }
 }
 
 /** The query key the open chat thread rides under (`/p/x/f/slug?thread=sess_…`). */
