@@ -77,12 +77,12 @@ export function StartTheProject({
             style={{ animationDelay: '120ms' }}>
             {empty ? (
               <>
-                The repo is empty, so there is nothing to set up yet. The first{' '}
-                <Term id="orchestrator">epic</Term> starts by asking what we’re building.
+                The repo is empty, so there is nothing to set up yet. The{' '}
+                <Term id="orchestrator">orchestrator</Term> starts by asking what we’re building.
               </>
             ) : (
               <>
-                The first <Term id="orchestrator">epic</Term> reads the repo, gets test drives working with you, then
+                The <Term id="orchestrator">orchestrator</Term> reads the repo, gets test drives working with you, then
                 asks what we’re building.
               </>
             )}

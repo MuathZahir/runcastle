@@ -39,3 +39,10 @@ describe('the Start card and conductor.json', () => {
     expect(card({ ok: true, scripts: { run: 'bun dev' } }, true)).not.toContain('data-conductor-note')
   })
 })
+
+describe('the Start card names who starts the project', () => {
+  it('says the orchestrator does it, for a repo with code and an empty one', () => {
+    expect(text(card(null))).toContain('The orchestrator reads the repo, gets test drives working with you, then asks what we’re building.')
+    expect(text(card(null, true))).toContain('The orchestrator starts by asking what we’re building.')
+  })
+})
