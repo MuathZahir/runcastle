@@ -1,5 +1,5 @@
 /**
- * Scenario: an orchestrator chat in runcastle-demo whose agent asked a question
+ * Scenario: the orchestrator's chat of runcastle-demo whose agent asked a question
  * and has stopped since (the-agent-is-ready-when-you-send, decision 6). Typing
  * an answer in your own words starts that agent early, in the chat and in the
  * list of waiting questions. Picking a ready-made answer sends it at once.

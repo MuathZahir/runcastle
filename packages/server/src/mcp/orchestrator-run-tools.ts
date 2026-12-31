@@ -3,7 +3,10 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import * as z from 'zod'
 import type { AppCtx } from '../db/types'
 import { InvalidInputError } from '../errors'
+import { requireHumanWords } from '../services/human-words'
 import { deliverToLead } from '../services/lead-delivery'
+import { FROM_ORCHESTRATOR } from '../services/new-work'
+import { featureLink } from '../services/orchestrator-work'
 import { chatName } from '../threads/chat-name'
 import { capTurns, capTurnsCounted, mainChatTurns } from '../services/main-chat-excerpt'
 import { shownCopies, type ShownCopy } from '../threads/shown'
@@ -24,18 +27,19 @@ import { chatReadPosition, recordChatRead } from './sent-memory'
  * `the-feature-lead-runs-rounds` decision 11): a message to its lead.
  */
 
-/** The line a message from the epic opens with, so the lead never takes it for the human's. */
-export function fromEpicLine(epicName: string): string {
+/** The line a message from the epic opens with, so the lead never takes it for the human's; `null`: from the project's lasting orchestrator. */
+export function fromEpicLine(epicName: string | null): string {
+  if (epicName === null) return FROM_ORCHESTRATOR
   return `From ${epicName}, the project's orchestrator, not the human:`
 }
 
 /** The line a relay of the human's own answer opens with (decision 25): the lead takes it as the human's. */
-export function relayLine(epicName: string): string {
-  return `From ${epicName}, the project's orchestrator, relaying the human's own words (take them as the human's):`
+export function relayLine(epicName: string | null): string {
+  return `From ${epicName === null ? '' : `${epicName}, `}the project's orchestrator, relaying the human's own words (take them as the human's):`
 }
 
 /** What `send_to_feature` did with the message. */
-export type SendToFeatureResult = { deliveredToLead: true }
+export type SendToFeatureResult = { deliveredToLead: true; link?: string }
 
 /**
  * Send a message to one of this epic's features. Every chat on a
@@ -43,7 +47,8 @@ export type SendToFeatureResult = { deliveredToLead: true }
  * notes, an answer — and counts as a human message, which clears a Stop. It
  * opens with the epic's name. `humanWords` relays the human's own answer,
  * quoted as they wrote it and marked as theirs (decision 25), ahead of any
- * message of the epic's own.
+ * message of the epic's own. From the project's lasting orchestrator the words
+ * must be ones the human wrote (one-lasting-orchestrator-chat decision 9).
  */
 export async function toolSendToFeature(
   ctx: AppCtx,
@@ -54,7 +59,8 @@ export async function toolSendToFeature(
   const message = input.message?.trim() ?? ''
   const human = input.humanWords?.trim() ?? ''
   if (!message && !human) throw new InvalidInputError('send_to_feature needs a `message`, or the human’s own words in `humanWords`.')
-  const epic = chatName(session)
+  if (human && session.orchestrator) requireHumanWords(ctx, { id: session.id, projectId: feature.projectId }, human)
+  const epic = session.orchestrator ? null : chatName(session)
   const parts = [
     ...(human ? [`${relayLine(epic)}\n\n${human.split(/\r?\n/).map((l) => `> ${l}`).join('\n')}`] : []),
     ...(message ? [`${fromEpicLine(epic)}\n\n${message}`] : []),
@@ -68,7 +74,7 @@ export async function toolSendToFeature(
     steer: true,
   })
   recordFeatureAction(ctx, session, feature.id, 'messaged', { quote: firstLine(message || human) })
-  return { deliveredToLead: true }
+  return { deliveredToLead: true, ...(session.orchestrator ? { link: featureLink(feature.slug) } : {}) }
 }
 
 /** The first non-empty line of `message`, clipped for a card row. */
@@ -175,14 +181,18 @@ export function registerOrchestratorRunTools(
   server: McpServer,
   wants: (tool: string) => boolean,
   resolve: ResolveSession,
+  lasting = false,
 ): void {
   if (wants('send_to_feature')) {
     server.registerTool(
       'send_to_feature',
       {
         title: 'Send a feature a message',
-        description:
-          "Send a message to the lead of one of this epic's features, marked as from this epic, not the human. " +
+        description: lasting
+          ? 'Send a message to the agent of a quick feature you started, marked as from you, not the human. Pass on the ' +
+            'human’s own words in `humanWords`, copied exactly from this chat or a note: they are marked as theirs, and ' +
+            'refused if they did not write them. It clears the feature’s Stop. For any other feature, link the human to it.'
+          : "Send a message to the lead of one of this epic's features, marked as from this epic, not the human. " +
           'To pass on the human’s own answer, put their words verbatim in `humanWords`: it is marked as theirs. ' +
           'It clears the feature’s Stop, as a human message does. Refused on another epic’s feature or one the human ' +
           'made with New feature: link them to its chat instead.',

@@ -10,7 +10,7 @@
  * - **Onboarding Tour** (completed 3 days ago): two drafts left when it completed.
  * - **Search** (open): one draft, up for weeks.
  * - **No epic**: two drafts, one of them the newest of all, and one routed from a
- *   hidden New chat, which is no epic.
+ *   hidden New chat of before the one orchestrator, which is no epic.
  *
  * Eight parked in all, the number on the sidebar's Backlog row. One feature in
  * motion, one up next, one shipped and one archived are on the other shelves or
@@ -63,7 +63,7 @@ async function seedFeature(
   exec(ctx, 'UPDATE events SET ts = ? WHERE feature_id = ?', at, feature.id)
 }
 
-/** A New chat whose work went to its own places, kept out of every list. */
+/** An old New chat whose work went to its own places, kept out of every list. */
 function seedHiddenNewChat(ctx: AppCtx, project: Project): string {
   const row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: project.repoPath, model: MODEL })
   markSessionEnded(ctx, row.id)

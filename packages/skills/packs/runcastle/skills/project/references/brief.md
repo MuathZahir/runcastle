@@ -11,4 +11,4 @@ Each feature's brief is prose, in its `brief.md` for its lead:
 
 What the human adds later goes in with `add_to_brief`; `edit_draft` rewrites a draft's brief that is wrong. Its lead grows it into the feature's one file; it ends in a review summary at merge.
 
-A quick feature's brief (a `propose_routing` piece) follows the same shape, kept short.
+A quick feature's brief follows the same shape, kept short.

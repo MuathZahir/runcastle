@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectNote, ScenarioEntry, ThreadEntry } from '@runcastle/core'
 import type { FeatureListItem, ProjectSession, WorkerListRow } from '../src/lib/api'
@@ -33,10 +34,6 @@ const threadNew = vi.fn()
 const threadSend = vi.fn()
 /** The chat column's first Send, while the column in front can start its thread. */
 const columnStart = vi.hoisted(() => ({ current: null as (() => Promise<void>) | null }))
-/** The routing card's wiring the column in front was given: its pickers' epics and where accepting lands. */
-const columnRouting = vi.hoisted(() => ({
-  current: null as { epics: { id: string; title: string }[]; onRouted: (r: unknown) => void } | null,
-}))
 const talkToProject = vi.fn()
 const dryRunStop = vi.fn()
 /** Whether `project.talkToProject` is still launching, so its answer has not come back. */
@@ -88,7 +85,8 @@ vi.mock('../src/trpc', () => {
   return {
     trpc: {
       useUtils: () => ({
-        project: { projectSession: { invalidate }, conversations: { invalidate } },
+        project: { projectSession: { invalidate }, conversations: { invalidate }, newWorkBranch: { invalidate } },
+        settings: { get: { invalidate } },
         projectNotes: { invalidate },
         feature: { driveInfo: { invalidate }, list: { invalidate }, get: { invalidate } },
         thread: { list: { invalidate }, export: { fetch: async (input: unknown) => threadExport(input) } },
@@ -170,6 +168,12 @@ vi.mock('../src/trpc', () => {
         },
         list: { useQuery: () => ({ data: [project] }) },
         prep: { useQuery: () => ({ data: undefined }) },
+        // The orchestrator's top bar: the branch new work starts from.
+        newWorkBranch: {
+          useQuery: () => ({ data: { value: 'main', branches: [], gone: null, remote: null }, refetch: async () => undefined, isPending: false }),
+        },
+        fetchBranches: { useMutation: mutation },
+        chooseNewWorkBranch: { useMutation: mutation },
         branches: {
           useQuery: (_input: unknown, opts?: { enabled?: boolean }) => {
             gitRead('branches', opts)
@@ -252,12 +256,11 @@ vi.mock('../src/components/chat/ThreadColumn', () => ({
     threadId: string | null
     start?: () => Promise<string>
     onStarted?: (id: string) => void
-    routing?: typeof columnRouting.current
+    closed?: ReactNode
   }) => {
     // What the composer's first Send would call: start the thread, then say its id.
     columnStart.current = props.start ? async () => props.onStarted?.(await props.start!()) : null
-    columnRouting.current = props.routing ?? null
-    return <section aria-label={props.label} data-thread-column="" data-thread={props.threadId ?? 'new'} />
+    return <section aria-label={props.label} data-thread-column="" data-thread={props.threadId ?? 'new'}>{props.closed}</section>
   },
   ThreadOpening: () => <section aria-label="Chat" aria-busy="true" data-thread-column="" />,
 }))
@@ -413,6 +416,7 @@ const chatName = (): string => document.querySelector('nav[aria-label="Breadcrum
 describe('the header drive door', () => {
   // A project that has started: one with no chat opens on Start the project, with no drive door.
   beforeEach(() => {
+    arriveAt('sess_started')
     threads = [entry('sess_started', 'Started', Date.now())]
   })
 
@@ -429,6 +433,8 @@ describe('the header drive door', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Set up drives' }))
     expect(talkToProject).toHaveBeenCalledWith({ projectId: 'proj_1', fresh: true })
     expect(chatInFront()?.dataset.thread).toBe('sess_orch')
+    // Named from the first frame, before the list has it.
+    expect(chatName()).toBe('Orchestrator')
     expect(testDrive).not.toHaveBeenCalled()
   })
 
@@ -459,6 +465,7 @@ describe('the header drive door', () => {
 describe('driving from the project page', () => {
   // A project that has started: one with no chat opens on Start the project, with no drive door.
   beforeEach(() => {
+    arriveAt('sess_started')
     threads = [entry('sess_started', 'Started', Date.now())]
   })
 
@@ -582,68 +589,71 @@ const entry = (id: string, title: string, updatedAt = 1_000): ThreadEntry => ({
   state: 'idle',
   createdAt: updatedAt,
   updatedAt,
-  // Written in just now, so it is active: the Orchestrator lists it and lands on it.
   lastHumanAt: Date.now(),
   runtime: 'claude-code',
   need: null,
-  // Named by its orchestrator: an epic, not a New chat still routing.
+  // Named by its orchestrator.
   epicNamed: true,
 })
 
+/** The project's one lasting chat, once it has one. */
+const orchestrator = (over: Partial<ThreadEntry> = {}): ThreadEntry => ({ ...entry('sess_o', 'Orchestrator', 500), orchestrator: true, ...over })
+
+/** Arrive at a chat by its address, as a reload or a link does. */
+const arriveAt = (threadId: string): void => window.history.replaceState(null, '', `/?thread=${threadId}`)
+
 /** The chat in front of the column: its region, and which thread it shows. */
-const chatInFront = (): HTMLElement | null => screen.queryByRole('region', { name: /^(Epic|New) chat$/ })
+const chatInFront = (): HTMLElement | null => screen.queryByRole('region', { name: /^(Epic chat|Ended chat|Orchestrator)$/ })
 
 /**
- * The Orchestrator is its chat (the-orchestrator-s-page decisions 10, 13, 14):
- * it opens on the latest conversation, or a new one, with no page in between.
+ * Arriving at the project (one-lasting-orchestrator-chat decision 6): the one
+ * lasting orchestrator, or its New screen while it has no chat yet.
  */
-describe('opening the Orchestrator', () => {
-  it('opens the chat with the most recent activity, a finished one included, with no Resume', () => {
-    threads = [entry('sess_a', 'Started first', 1_000), { ...entry('sess_b', 'Plan the audit', 3_000), createdAt: 500 }, entry('sess_c', 'Quiet', 2_000)]
+describe('opening the project', () => {
+  it('opens the orchestrator, whichever epic moved last, naming it and its branch in the header', () => {
+    threads = [entry('sess_a', 'Plan the audit', 3_000), orchestrator()]
     mount()
-    expect(chatInFront()?.dataset.thread).toBe('sess_b')
-    expect(chatName()).toBe('Plan the audit')
+    expect(chatInFront()?.dataset.thread).toBe('sess_o')
+    expect(chatInFront()?.getAttribute('aria-label')).toBe('Orchestrator')
+    expect(chatName()).toBe('Orchestrator')
     expect(screen.queryByRole('button', { name: /Resume|Reopen/ })).toBeNull()
   })
 
-  it('never lands on an old drive chat', () => {
-    threads = [{ ...entry('sess_s', 'New scenario', 9_000), role: 'old-drive-chat' }, entry('sess_a', 'Plan the audit', 1_000)]
+  it('opens its New screen when only epics or ended chats are there', () => {
+    threads = [entry('sess_a', 'Plan the audit'), { ...entry('sess_old', 'CSV export'), ended: true, closedAt: 1 }]
     mount()
-    expect(chatInFront()?.dataset.thread).toBe('sess_a')
+    expect(chatInFront()?.dataset.thread).toBe('new')
+    expect(chatName()).toBe('Orchestrator')
+    expect(threadNew).not.toHaveBeenCalled()
   })
 
   it('stays on the chat in front while another posts', () => {
-    threads = [entry('sess_a', 'Plan the audit', 2_000), entry('sess_b', 'An older idea', 1_000)]
+    threads = [entry('sess_a', 'Plan the audit', 2_000), entry('sess_b', 'An older idea', 1_000), orchestrator()]
+    arriveAt('sess_a')
     const { rerender } = mount()
-    threads = [entry('sess_a', 'Plan the audit', 2_000), entry('sess_b', 'An older idea', 9_000)]
+    threads = [entry('sess_a', 'Plan the audit', 2_000), entry('sess_b', 'An older idea', 9_000), orchestrator({ updatedAt: 9_500 })]
     rerender()
     expect(chatInFront()?.dataset.thread).toBe('sess_a')
   })
 
-  it('lists every chat when every epic is completed, staying there as one turns active', () => {
-    const done = { ...entry('sess_a', 'An older idea'), lastHumanAt: undefined, closedAt: 1 }
-    threads = [done]
-    const { rerender } = mount()
-    expect(screen.getByRole('heading', { name: 'Epics' })).toBeTruthy()
-    threads = [{ ...done, state: 'working' }]
-    rerender()
-    expect(screen.getByRole('heading', { name: 'Epics' })).toBeTruthy()
-  })
-
-  it('opens an idle open epic: an open epic always counts as listed', () => {
-    threads = [{ ...entry('sess_a', 'An older idea'), lastHumanAt: undefined }]
+  it('reads an old New chat that ended, with no way to write in it but to the orchestrator', () => {
+    threads = [{ ...entry('sess_old', 'CSV export'), ended: true, closedAt: 1 }, orchestrator()]
+    arriveAt('sess_old')
     mount()
-    expect(chatInFront()?.dataset.thread).toBe('sess_a')
+    expect(chatInFront()?.getAttribute('aria-label')).toBe('Ended chat')
+    expect(chatName()).toBe('CSV export')
+    fireEvent.click(screen.getByRole('button', { name: 'Open the orchestrator' }))
+    expect(chatInFront()?.dataset.thread).toBe('sess_o')
   })
 
-  it('waits for the list, showing no chat until it knows the latest', () => {
-    threads = [entry('sess_a', 'Plan the audit')]
+  it('waits for the list, showing no chat until it knows the orchestrator’s', () => {
+    threads = [orchestrator()]
     threadsAnswered = false
     const { rerender } = mount()
     expect(chatInFront()).toBeNull()
     threadsAnswered = true
     rerender()
-    expect(chatInFront()?.dataset.thread).toBe('sess_a')
+    expect(chatInFront()?.dataset.thread).toBe('sess_o')
   })
 
   it('asks for the branch names and the scenarios only once the lists have answered (chats-never-get-stuck decision 6)', () => {
@@ -687,7 +697,7 @@ describe('opening the Orchestrator', () => {
     expect(start.closest('.orbit-light')).not.toBeNull()
   })
 
-  it('leaves the panel shut with open notes waiting', () => {
+  it('leaves the panel shut on the New screen, with open notes waiting', () => {
     threads = [entry('sess_a', 'Plan the audit')]
     mount()
     expect(panel()).toBeNull()
@@ -739,19 +749,15 @@ describe('the Conversations page', () => {
   })
 })
 
-/**
- * chat-as-web-components decision 14: every new-chat door opens an empty new
- * thread, whatever else is running — no "a chat is already open" notice.
- */
-describe('New chat with a chat running', () => {
-  const running = (): void => {
-    threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea')]
-  }
+/** one-lasting-orchestrator-chat decision 1: every door leads to the one chat. */
+describe('the doors onto the orchestrator', () => {
+  const epics = (): ThreadEntry[] => [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea')]
+  const box = () => within(sidebar()).getByRole('button', { name: /^Orchestrator:/ })
 
-  // The project page's New door (ProjectShell, the sidebar's Create menu) asks through `newChatRequest`.
-  // epics-that-look-alive decision 5: the click saves nothing; the first message does.
-  it('opens an empty new epic from the New door too, saved only on its first message', async () => {
-    running()
+  // A `new:` link and the phone's door ask through `newChatRequest`.
+  it('opens its New screen from a request, its chat saved only on the first message', async () => {
+    threads = epics()
+    arriveAt('sess_1')
     const consumed = vi.fn()
     render(<ProjectWorkspace projectId="proj_1" talk={talk({ session: liveChat })} newChatRequest={1} onConsumeNewChatRequest={consumed} />)
     expect(threadNew).not.toHaveBeenCalled()
@@ -764,25 +770,32 @@ describe('New chat with a chat running', () => {
     expect(chatInFront()?.dataset.thread).toBe('th_new')
   })
 
-  it('opens an unsaved New chat from the Ask box, which steps out of the list while it is open, with no card until its first message', async () => {
-    running()
+  it('opens it from its box, which stays in the list, and is never listed as an epic', async () => {
+    threads = epics()
+    arriveAt('sess_1')
     mountWithSidebar(talk({ session: liveChat }))
-    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
-    expect(threadNew).not.toHaveBeenCalled()
+    expect(box().getAttribute('aria-current')).toBeNull()
+    fireEvent.click(box())
     expect(chatInFront()?.dataset.thread).toBe('new')
-    // Most New chats never become epics, so the column is no "Epic chat" yet.
-    expect(chatInFront()?.getAttribute('aria-label')).toBe('New chat')
-    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
-    expect(orchestratorChats()).not.toContain('New chat')
+    expect(chatInFront()?.getAttribute('aria-label')).toBe('Orchestrator')
+    expect(box().getAttribute('aria-current')).toBe('page')
     await act(async () => {
       await columnStart.current?.()
     })
-    expect(threadNew).toHaveBeenCalledTimes(1)
+    // Its first message made it, and it is itself before the list has it.
     expect(chatInFront()?.dataset.thread).toBe('th_new')
-    // Sent, it is a New chat still routing (decisions 14, 15): no epic, and still
-    // the New screen, so the Ask box stays out while it is in front.
-    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
-    expect(orchestratorChats()).not.toContain('New chat')
+    expect(chatName()).toBe('Orchestrator')
+    expect(box().getAttribute('aria-current')).toBe('page')
+    expect(orchestratorChats()).toEqual(['Audit the journal', 'An older idea'])
+  })
+
+  it('goes back to the same conversation once it has one', () => {
+    threads = [...epics(), orchestrator()]
+    arriveAt('sess_1')
+    mountWithSidebar()
+    fireEvent.click(box())
+    expect(chatInFront()?.dataset.thread).toBe('sess_o')
+    expect(columnStart.current).toBeNull()
   })
 
   it('lists the same chats, names and states on the Epics page as in the sidebar', () => {
@@ -790,6 +803,7 @@ describe('New chat with a chat running', () => {
       { ...entry('sess_1', 'Audit the journal', 3_000), state: 'working' },
       { ...entry('sess_2', 'Cut the export idea', 2_000), state: 'waiting', need: { why: 'Which export first?', since: 2_000, threadId: 'sess_2', by: 'agent' } },
       entry('sess_old', 'An older idea'),
+      orchestrator(),
     ]
     mountWithSidebar(talk({ session: liveChat }), { conversations: true })
     // The epic that needs you first, then newest started first (epics decision 8).
@@ -818,114 +832,6 @@ describe('New chat with a chat running', () => {
   })
 })
 
-/**
- * After the routing card (new-work-finds-its-own-home decision 13): accepting
- * closes the New chat and lands where the work went — one epic's chat, one
- * quick feature's page, or a fresh New screen with the pop-up — and the places
- * that received work glow in the sidebar. The card itself is RoutingCard's
- * test; here the column in front reports the accepted result.
- */
-describe('landing after the routing card', () => {
-  const onOpenFeature = vi.fn()
-  const routedTo = (over: Record<string, unknown>) => ({ notes: false, ...over })
-  async function routeFromNew(result: unknown) {
-    threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea')]
-    render(
-      <SidebarThreadsProvider>
-        <div data-sidebar="">
-          <SidebarFor />
-        </div>
-        <ProjectWorkspace projectId="proj_1" talk={talk({ session: liveChat })} onOpenFeature={onOpenFeature} />
-      </SidebarThreadsProvider>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
-    await act(async () => {
-      await columnStart.current?.()
-    })
-    expect(chatInFront()?.dataset.thread).toBe('th_new')
-    await act(async () => {
-      columnRouting.current?.onRouted(result)
-    })
-  }
-  const glowing = (): HTMLElement[] => [...sidebar().querySelectorAll<HTMLElement>('.animate-glow-twice')]
-
-  it('offers every epic but the New chat asking in the card’s pickers', async () => {
-    threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea'), entry('th_new', 'New', 3_000)]
-    mountWithSidebar(talk({ session: liveChat }))
-    fireEvent.click(screen.getByRole('button', { name: 'New: What are we building?' }))
-    await act(async () => {
-      await columnStart.current?.()
-    })
-    expect(columnRouting.current?.epics.map((e) => e.title)).toEqual(['Audit the journal', 'An older idea'])
-  })
-
-  it('lands on the epic’s chat when everything went to one, which glows in the sidebar', async () => {
-    await routeFromNew(
-      routedTo({
-        landing: { kind: 'chat', chatId: 'sess_old' },
-        routed: [{ pieceId: 'a', title: 'Export as CSV', home: { kind: 'epic', chatId: 'sess_old' }, chatId: 'sess_old' }],
-      }),
-    )
-    expect(chatInFront()?.dataset.thread).toBe('sess_old')
-    expect(glowing().map((g) => g.querySelector('[data-epic]')?.getAttribute('data-epic'))).toEqual(['sess_old'])
-    expect(screen.queryByRole('status')).toBeNull()
-    expect(onOpenFeature).not.toHaveBeenCalled()
-  })
-
-  it('lands on the quick feature’s page when the work became one', async () => {
-    await routeFromNew(
-      routedTo({
-        landing: { kind: 'feature', featureId: 'feat_quick' },
-        routed: [{ pieceId: 'a', title: 'Fix the typos', home: { kind: 'quick' }, featureId: 'feat_quick' }],
-      }),
-    )
-    expect(onOpenFeature).toHaveBeenCalledWith('feat_quick')
-    expect(screen.queryByRole('status')).toBeNull()
-  })
-
-  it('lands on a fresh New screen with the pop-up when the work went to several places; each row opens its place', async () => {
-    await routeFromNew(
-      routedTo({
-        landing: { kind: 'new' },
-        routed: [
-          { pieceId: 'a', title: 'Search matches slugs', home: { kind: 'epic', chatId: 'sess_1' }, chatId: 'sess_1' },
-          { pieceId: 'b', title: 'Fix the typos', home: { kind: 'quick' }, featureId: 'feat_quick' },
-          { pieceId: 'c', title: 'Shared Projects', home: { kind: 'new' }, chatId: 'sess_old' },
-        ],
-      }),
-    )
-    expect(chatInFront()?.dataset.thread).toBe('new')
-    const popup = screen.getByRole('status', { name: '3 pieces routed' })
-    expect(within(popup).getByText('Sent to Audit the journal')).toBeTruthy()
-    expect(within(popup).getByText('Quick feature created')).toBeTruthy()
-    expect(within(popup).getByText('Epic started')).toBeTruthy()
-    // New is open: the Ask box has stepped out of the list.
-    expect(screen.queryByRole('button', { name: /^New:/ })).toBeNull()
-    // Both epics that received work glow: the one it was sent to, and the one it started.
-    expect(glowing().map((g) => g.querySelector('[data-epic]')?.getAttribute('data-epic'))).toEqual(['sess_1', 'sess_old'])
-    fireEvent.click(within(popup).getByRole('button', { name: /Fix the typos/ }))
-    expect(onOpenFeature).toHaveBeenCalledWith('feat_quick')
-  })
-
-  it('opens an epic from the pop-up, and the pop-up goes', async () => {
-    await routeFromNew(
-      routedTo({
-        landing: { kind: 'new' },
-        notes: true,
-        routed: [
-          { pieceId: 'n1', title: 'Header says Working', home: { kind: 'epic', chatId: 'sess_old' }, chatId: 'sess_old' },
-          { pieceId: 'n2', title: 'Test note', home: { kind: 'dismiss' } },
-        ],
-      }),
-    )
-    const popup = screen.getByRole('status', { name: '2 notes routed' })
-    expect(within(popup).getByRole('button', { name: /Test note/ }).hasAttribute('disabled')).toBe(true)
-    fireEvent.click(within(popup).getByRole('button', { name: /Header says Working/ }))
-    expect(chatInFront()?.dataset.thread).toBe('sess_old')
-    expect(screen.queryByRole('status')).toBeNull()
-  })
-})
-
 /** design-mode decision 11: the project page is chat-first, in the feature page's pieces. */
 describe('a live project chat', () => {
   it('fills the chat column, and the drive takes the page from it and gives it back', () => {
@@ -947,6 +853,7 @@ describe('a live project chat', () => {
 
   it('lists the project’s epics in the sidebar, each opening its thread', () => {
     threads = [entry('sess_1', 'Audit the journal', 2_000), entry('sess_old', 'An older idea')]
+    arriveAt('sess_1')
     mountWithSidebar(talk({ session: liveChat }))
     expect(chatName()).toBe('Audit the journal')
 
@@ -958,6 +865,7 @@ describe('a live project chat', () => {
 
   it('leaves completed epics out of the sidebar, for the Epics page', () => {
     threads = [entry('sess_1', 'Audit the journal', 2_000), { ...entry('sess_old', 'An older idea'), lastHumanAt: undefined, closedAt: 1 }]
+    arriveAt('sess_1')
     mountWithSidebar(talk(), { onOpenConversations: () => {} })
     expect(orchestratorChats()).toEqual(['Audit the journal'])
     expect(within(sidebar()).getByRole('button', { name: 'Epics' }).title).toBe('All 2 epics')
@@ -1002,16 +910,16 @@ describe('a live project chat', () => {
 
     threadsAnswered = true
     rerender()
-    expect(chatInFront()?.dataset.thread).toBe('sess_1')
-    await waitFor(() => expect(window.location.search).toBe('?thread=sess_1'))
+    expect(chatInFront()?.dataset.thread).toBe('new')
+    await waitFor(() => expect(window.location.search).toBe(''))
   })
 
   it('ignores a ?thread= that is not one of the project’s chats, and drops it from the address', async () => {
     window.history.replaceState(null, '', '/p/proj_1/chat?thread=th_a_feature_chat')
     threads = [entry('sess_1', 'Audit the journal', 2_000)]
     mount(talk({ session: liveChat }))
-    expect(chatInFront()?.dataset.thread).toBe('sess_1')
-    await waitFor(() => expect(window.location.search).toBe('?thread=sess_1'))
+    expect(chatInFront()?.dataset.thread).toBe('new')
+    await waitFor(() => expect(window.location.search).toBe(''))
   })
 
   it('renames an epic from its row’s menu: Enter saves through thread.rename, Escape cancels', () => {
@@ -1083,7 +991,8 @@ describe('a live project chat', () => {
   it('starts the project test drive from the topbar, and goes back to it from there', () => {
     const { rerender } = mount(talk({ session: liveChat }))
     fireEvent.click(screen.getByRole('button', { name: 'Test drive' }))
-    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start', threadId: 'sess_1' })
+    // The orchestrator is no epic, so it drives the project's own checkout.
+    expect(testDrive).toHaveBeenCalledWith({ projectId: 'proj_1', action: 'start' })
     rerender()
 
     // the drive takes the page from the chat
@@ -1120,6 +1029,7 @@ describe('the Features panel on an epic’s page', () => {
     width = 1_400
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => width)
     localStorage.clear()
+    arriveAt('sess_1')
     threads = [entry('sess_1', 'Notes Sync', 2_000), entry('sess_2', 'Dark Mode', 1_000)]
     featureRows = [
       { ...listItem({ id: 'f1', slug: 'sync-engine' }), title: 'Sync engine', chatId: 'sess_1' },
@@ -1203,9 +1113,16 @@ describe('the Features panel on an epic’s page', () => {
     expect(front()).toBe('Features')
   })
 
-  it('is not on a New chat, which is no epic yet', () => {
-    threads = [{ ...entry('sess_1', 'New chat', 2_000), epicNamed: false }]
+  it('is not on the orchestrator or an old chat that ended, which are no epics', () => {
     featureRows = []
+    notes = []
+    threads = [orchestrator()]
+    arriveAt('sess_o')
+    mount()
+    expect(panel()).toBeNull()
+    cleanup()
+    threads = [{ ...entry('sess_1', 'New chat', 2_000), ended: true, closedAt: 1 }]
+    arriveAt('sess_1')
     mount()
     expect(panel()).toBeNull()
   })
@@ -1254,6 +1171,7 @@ describe('the Features panel on an epic’s page', () => {
 describe('scenarios on a project drive', () => {
   // A project that has started: one with no chat opens on Start the project, with no drive door.
   beforeEach(() => {
+    arriveAt('sess_started')
     threads = [entry('sess_started', 'Started', Date.now())]
   })
 
@@ -1311,6 +1229,7 @@ describe('scenarios on a project drive', () => {
 
 describe('the project drive’s Scenarios worker (drive-chats-become-workers decision 2)', () => {
   beforeEach(() => {
+    arriveAt('sess_started')
     threads = [entry('sess_started', 'Started', Date.now())]
     projectWorkers = [
       {

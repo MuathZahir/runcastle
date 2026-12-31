@@ -70,7 +70,7 @@ describe('a project chat', () => {
     expect(screen.queryByRole('heading', { name: 'What are we building?' })).toBeNull()
   })
 
-  it('starts a project’s first chat on its first message, and the question gives way', async () => {
+  it('starts the orchestrator’s chat on its first message, and the question gives way', async () => {
     const api = server()
     function FirstChat() {
       const [threadId, setThreadId] = useState<string | null>(null)
@@ -81,7 +81,8 @@ describe('a project chat', () => {
           startsAs={{ projectId: 'proj_1', kind: 'project' }}
           onStarted={setThreadId}
           onOpenThread={() => {}}
-         
+          orchestrator={{ projectId: 'proj_1', door: 0 }}
+          home={{ backdrop: null, centred: false }}
         />
       )
     }

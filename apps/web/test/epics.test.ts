@@ -9,8 +9,7 @@ import {
   backlogEpics,
   epicNameOf,
   epicsFrom,
-  isNewChat,
-  isRouting,
+  isEpicChat,
   orderEpicList,
   orderLone,
   shelfFeatureWords,
@@ -172,8 +171,8 @@ describe('the shelves name their epic (decision 21)', () => {
 
 describe('the epic a parked feature is filed under (a-backlog-you-can-see decision 1)', () => {
   const named = chat('dark', 'Dark Mode', { title: 'Dark Mode' })
-  const chats = [chat('pay', 'Payment System'), named, chat('asked', 'New chat'), chat('lead', 'Lead', { role: 'main' })]
-  const of = backlogEpics(chats, [feature('a', 'pay'), feature('b', 'dark')])
+  const chats = [chat('pay', 'Payment System'), named, chat('asked', 'New chat', { ended: true }), chat('orch', 'Orchestrator', { orchestrator: true }), chat('lead', 'Lead', { role: 'main' })]
+  const of = backlogEpics(chats)
   const filed = (chatId: string | null, startedInThreadId: string | null = null) => of({ chatId, startedInThreadId })?.id ?? null
 
   it('is the one it belongs to, else the one it came from', () => {
@@ -184,6 +183,7 @@ describe('the epic a parked feature is filed under (a-backlog-you-can-see decisi
 
   it('is none for a chat that is no epic, or one the list does not hold', () => {
     expect(filed(null, 'asked')).toBeNull()
+    expect(filed(null, 'orch')).toBeNull()
     expect(filed(null, 'lead')).toBeNull()
     expect(filed(null, 'gone')).toBeNull()
     expect(filed('gone', 'dark')).toBeNull()
@@ -215,7 +215,7 @@ describe('the list (SidebarEpics, static markup)', () => {
     expect(html).not.toContain('Orchestrator')
   })
 
-  it('tops the list with New, the Ask box, which steps out while New is open and holds its unsent words (new-work-finds-its-own-home decision 9)', () => {
+  it('tops the list with the orchestrator, which keeps its place while it is open and holds its unsent words', () => {
     const box = (open: boolean, newDraft = '') =>
       renderToStaticMarkup(
         createElement(SidebarEpics, {
@@ -232,15 +232,10 @@ describe('the list (SidebarEpics, static markup)', () => {
         }),
       )
     const closed = box(false)
-    expect(closed).toContain('aria-label="New: What are we building?"')
-    expect(closed).not.toContain('New epic')
+    expect(closed).toContain('aria-label="Orchestrator: What are we building?"')
     expect(closed.indexOf('What are we building?')).toBeLessThan(closed.indexOf('Payment System'))
-    expect(closed).not.toContain('It finds its own home')
-    expect(box(true)).not.toContain('data-ask-new')
-    expect(box(true)).not.toContain('<button type="button" aria-label="New:')
-    const held = box(false, 'Make the export faster\nand smaller')
-    expect(held).toContain('Make the export faster')
-    expect(held).toContain('Not sent yet')
+    expect(box(true)).toContain('aria-label="Orchestrator: What are we building?"')
+    expect(box(false, 'Make the export faster\nand smaller')).toContain('Not sent · Make the export faster')
     expect(render(epicsFrom([pay], [], everyone).epics)).not.toContain('What are we building?')
   })
 
@@ -310,49 +305,12 @@ describe('the list (SidebarEpics, static markup)', () => {
   })
 })
 
-
-describe('a New chat still routing (new-work-finds-its-own-home decision 14)', () => {
-  const named = chat('pay', 'Payment System', { epicNamed: true })
-  const renamed = chat('mine', 'Mine', { humanNamed: true })
-  const fresh = chat('new', 'CSV export for invoices', { state: 'waiting', need: need('Where the work goes', { threadId: 'new' }) })
-  const cut = chat('cut', 'Old unnamed epic')
-
-  it('is a project chat nobody named that cut no feature', () => {
-    const features = [feature('a', 'cut')]
-    expect(isRouting(fresh, features)).toBe(true)
-    expect(isRouting(named, features)).toBe(false)
-    expect(isRouting(renamed, features)).toBe(false)
-    expect(isRouting(cut, features)).toBe(false)
-    expect(isRouting(chat('w', 'Worker', { role: 'worker' }), features)).toBe(false)
-  })
-
-  it('is over once routed: a hidden New chat is neither routing nor an epic', () => {
-    const routed = chat('kept', 'Notes list timestamp', { hidden: true })
-    expect(isRouting(routed, [])).toBe(false)
-    expect(isNewChat(routed, [])).toBe(true)
-    expect(isNewChat(fresh, [])).toBe(true)
-    expect(isNewChat(named, [])).toBe(false)
-  })
-
-  it('is no epic card: the Ask box wears its words instead (decision 15)', () => {
-    const html = renderToStaticMarkup(
-      createElement(SidebarEpics, {
-        epics: epicsFrom([named, fresh], [], (t) => !isRouting(t, [])).epics,
-        routing: [fresh],
-        total: 2,
-        currentChat: null,
-        currentFeature: null,
-        onOpenEpic: () => {},
-        onSelectFeature: () => {},
-        onAllEpics: () => {},
-        onNewEpic: () => {},
-      }),
-    )
-    expect(html).toContain('data-routing="new"')
-    expect(html).toContain('Waiting for you · where it goes')
-    expect(html).not.toContain('data-epic="new"')
-    expect(html).toContain('data-epic="pay"')
-    expect(html).not.toContain('What are we building?')
-    expect(html.indexOf('CSV export for invoices')).toBeLessThan(html.indexOf('Payment System'))
+describe('which chats are epics (one-lasting-orchestrator-chat decision 1)', () => {
+  it('is every project chat but the orchestrator, an ended New chat, and a hidden one', () => {
+    expect(isEpicChat(chat('pay', 'Payment System'))).toBe(true)
+    expect(isEpicChat(chat('o', 'Orchestrator', { orchestrator: true }))).toBe(false)
+    expect(isEpicChat(chat('old', 'CSV export', { ended: true, closedAt: 1 }))).toBe(false)
+    expect(isEpicChat(chat('kept', 'Notes list', { hidden: true }))).toBe(false)
+    expect(isEpicChat(chat('w', 'Worker', { role: 'worker' }))).toBe(false)
   })
 })

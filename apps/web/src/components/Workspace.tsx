@@ -688,7 +688,7 @@ export function Workspace({
   // What the server says a merge or archive is doing, read off the feature so a
   // reload mid-merge still shows it (merge-answers-right-away decisions 2, 3).
   const serverBusy = full.busy
-  // A Start pressed here, or one still running after a routing card's Accept (features-start-faster decision 1).
+  // A Start pressed here, or one the orchestrator started (features-start-faster decision 1).
   const starting = start.starting || serverBusy?.kind === 'starting'
   const merging = merge.isPending || serverBusy?.kind === 'merging'
   const mergeStep = serverBusy?.kind === 'merging' ? serverBusy.step : 'Merging…'
@@ -1089,7 +1089,7 @@ export function Workspace({
       when={mergedAt ? { label: 'Merged', value: relTimeAgo(mergedAt) } : { label: 'Started', value: relTimeAgo(feature.createdAt) }}
       dependsOn={full.dependsOn}
       blocks={full.blocks}
-      // A quick feature's "Where this started": the New chat it was routed from.
+      // A quick feature's "Where this started": the chat that started it.
       {...(onOpenThread ? { onOpenThread } : {})}
     />
   )

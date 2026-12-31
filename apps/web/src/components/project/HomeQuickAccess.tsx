@@ -29,8 +29,9 @@ export interface HomeOpeners {
 export function HomeQuickAccess({
   groups,
   phone = false,
+  inPanel = false,
   ...open
-}: { groups: HomeGroup[]; phone?: boolean } & HomeOpeners) {
+}: { groups: HomeGroup[]; phone?: boolean; /** In the side panel: one see-through card, as {@link CatchUp}'s. */ inPanel?: boolean } & HomeOpeners) {
   if (groups.length === 0) return null
   const two = !phone && groups.length > 1
   return (
@@ -38,14 +39,16 @@ export function HomeQuickAccess({
       aria-label="Quick access"
       // The 1px gap shows the rule colour beneath: a hairline between the cells.
       className={cx(
-        'grid animate-rise-in gap-px overflow-hidden rounded-lg border border-border bg-border [animation-delay:var(--dur-2)]',
-        two && 'grid-cols-2',
+        'grid animate-rise-in gap-px overflow-hidden rounded-lg [animation-delay:var(--dur-2)]',
+        inPanel ? 'card' : 'border border-border bg-border bg-clip-padding',
+        two && !inPanel && 'grid-cols-2',
       )}
     >
       {groups.map((g) => (
         <Cell
           key={g.key}
           group={g}
+          className={!inPanel && 'bg-surface'}
           onOpenAll={() => open.onOpenAll(g.key)}
           action={
             g.key === 'notes' ? (
@@ -78,7 +81,7 @@ function Cell({
   children: ReactNode
 }) {
   return (
-    <section aria-label={group.label} className={cx('flex min-w-0 flex-col bg-surface px-2 pt-1 pb-2', className)}>
+    <section aria-label={group.label} className={cx('flex min-w-0 flex-col px-2 pt-1 pb-2', className)}>
       <header className="flex h-9 items-center gap-2 px-2 text-xs">
         <h3 className="m-0 text-xs font-medium text-text-secondary">{group.label}</h3>
         <span className="ml-auto flex items-center gap-2">

@@ -10,6 +10,7 @@ import { useRailWidth, type RailWidthSpec } from '../../lib/rail-width'
 import type { FeatureView } from '../../lib/routes'
 import { IconButton, Tabs, cx } from '../../ui'
 import {
+  IconInbox,
   IconInfo,
   IconList,
   IconPanelRight,
@@ -31,6 +32,7 @@ export const PANEL_VIEW_ICON: Record<PanelView, ReactNode> = {
   drive: <IconPlay />,
   details: <IconInfo />,
   features: <IconList />,
+  overview: <IconInbox />,
 }
 
 /**

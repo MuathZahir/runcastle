@@ -108,36 +108,20 @@ describe('which threads the Orchestrator lists', () => {
   })
 })
 
-describe('arriving at the Orchestrator', () => {
-  it('opens the active chat that moved last', () => {
-    const threads = [
-      thread('old', { state: 'working', updatedAt: now - DAY }),
-      thread('new', { state: 'working', updatedAt: now - 1 }),
-      thread('done', { closedAt: now - DAY, updatedAt: now }),
-    ]
-    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'chat', threadId: 'new' })
+describe('arriving at the project', () => {
+  it('opens the one orchestrator, whatever else moved last', () => {
+    const threads = [thread('epic', { state: 'working', updatedAt: now }), thread('o', { orchestrator: true, updatedAt: now - DAY })]
+    expect(orchestratorLanding(threads)).toEqual({ kind: 'chat', threadId: 'o' })
   })
 
-  it('opens an idle open epic: an open epic always counts', () => {
-    const threads = [thread('older', { updatedAt: now - 2 * DAY }), thread('newer', { updatedAt: now - DAY })]
-    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'chat', threadId: 'newer' })
-  })
-
-  it('goes to the Conversations page when every epic is completed or archived', () => {
-    const threads = [thread('a', { closedAt: now - DAY }), thread('b', { archivedAt: now - DAY })]
-    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'conversations' })
+  it('opens its New screen while it has no chat yet, never an epic or an ended chat', () => {
+    expect(orchestratorLanding([thread('epic')])).toEqual({ kind: 'new' })
+    expect(orchestratorLanding([thread('old', { ended: true, closedAt: now - DAY })])).toEqual({ kind: 'new' })
   })
 
   it('has nowhere to go in a project with no chats', () => {
-    expect(orchestratorLanding([], [], now)).toEqual({ kind: 'none' })
-  })
-
-  it('never picks an old drive chat', () => {
-    const threads = [
-      thread('s', { role: 'old-drive-chat', state: 'working', updatedAt: now }),
-      thread('a', { closedAt: now - DAY }),
-    ]
-    expect(orchestratorLanding(threads, [], now)).toEqual({ kind: 'conversations' })
+    expect(orchestratorLanding([])).toEqual({ kind: 'none' })
+    expect(orchestratorLanding([thread('s', { role: 'old-drive-chat' })])).toEqual({ kind: 'none' })
   })
 })
 

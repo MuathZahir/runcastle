@@ -1,6 +1,7 @@
 import type { Feature } from '@runcastle/core'
 import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
+import { getSessionRow } from '../launcher/sessions'
 import { chatNameOf } from '../threads/chat-name'
 import { neverStarted } from './repo'
 
@@ -13,8 +14,12 @@ import { neverStarted } from './repo'
  * feature is the lead's and the human's. Creating needs no check (what it creates is its own), and
  * reading any feature of the project is not gated. A feature with no epic
  * becomes the epic's through `take_feature` (`joinEpic`).
+ *
+ * The project's orchestrator holds no epic: it acts on the quick features and
+ * drafts it started itself (`startedInThreadId`), and on nothing else
+ * (one-lasting-orchestrator-chat decision 2). Only it deletes one.
  */
-export type EpicAction = 'start' | 'brief' | 'edit' | 'archive' | 'level' | 'dependencies' | 'message' | 'merge'
+export type EpicAction = 'start' | 'brief' | 'edit' | 'archive' | 'delete' | 'level' | 'dependencies' | 'message' | 'merge'
 
 /** The feature's link, as the orchestrator hands it to the human. */
 function featureLink(feature: Pick<Feature, 'slug' | 'projectId' | 'title'>): string {
@@ -28,7 +33,17 @@ export function mayAct(
   feature: Feature,
   action: EpicAction,
 ): { ok: true } | { ok: false; reason: string } {
-  if (feature.chatId !== chatId) {
+  const orchestrator = getSessionRow(ctx, chatId)?.orchestrator === true
+  if (orchestrator && !(!feature.chatId && feature.startedInThreadId === chatId)) {
+    const whose = feature.chatId ? `it belongs to the epic "${chatNameOf(ctx, feature.chatId)}"` : 'it was not started from this chat'
+    return {
+      ok: false,
+      reason:
+        `\`${feature.slug}\` is not one you started (${whose}), so nothing was done. Link the human to it: ` +
+        `[${feature.title}](feature:${feature.slug}).`,
+    }
+  }
+  if (!orchestrator && feature.chatId !== chatId) {
     if (!feature.chatId && feature.startedInThreadId === chatId) {
       // A quick feature that came from this epic is not its own (an-epic-s-agent-can-create-a-quick-feature decision 3).
       return {

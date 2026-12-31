@@ -220,8 +220,6 @@
   /* Kept for the surfaces that still name them. */
   --animate-overlay-in: cmdkIn var(--dur-2) var(--ease-out-app);
   --animate-dot-glow: dotGlow 2.2s var(--ease-app) infinite;
-  /* The places routed work went to glow twice in the sidebar (decision 13). */
-  --animate-glow-twice: glowTwice 1.4s ease-in-out 450ms 2;
   /* The Ask box's grid drifts left while you hover it (the-new-slide-plays-only-on-a-click decision 3). */
   --animate-ask-drift: askDrift 2.4s linear infinite;
 
@@ -559,7 +557,6 @@
 @keyframes askDrift { from { background-position: 0 0; } to { background-position: -20px 0; } }
 @keyframes sheen { from { transform: translateX(-120%); } to { transform: translateX(220%); } }
 /* An outline's colour, the third: a ring that comes and goes around a card or a row. */
-@keyframes glowTwice { 0%, 100% { outline-color: transparent; } 25%, 55% { outline-color: var(--color-accent); } }
 
 /* Motion here is always a garnish — transforms and opacity, never the only way
    a state is said — so switching it off costs nothing. */

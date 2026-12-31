@@ -29,6 +29,7 @@ import { archiveFeature, type DraftEdit, editDraft, startDraft, unarchiveFeature
 import { setInvolvement, setOpenInvolvement } from '../services/involvement'
 import { launchLeadByLevel } from '../services/lead-start'
 import { type MergeFlowResult, mergeFeatureFlow } from '../services/merge'
+import { featureLink, STARTING_NOTE, startQuick } from '../services/orchestrator-work'
 import { setProjectIcon } from '../services/project-icon'
 import { getFeatureRow, projectForFeature, rowToFeature } from '../services/repo'
 import { writeEpicIcon } from '../threads/epic-look'
@@ -228,8 +229,12 @@ export function toolOfferCloseEpic(ctx: AppCtx, session: SessionRow): OfferClose
 
 /** What `start_feature` did: the feature as it is now, and its lead's chat. */
 export interface StartFeatureResult extends Pick<Feature, 'slug' | 'status' | 'baseBranch'> {
-  /** The lead's chat thread the start launched. */
-  sessionId: string
+  /** The lead's chat thread the start launched; absent while the lasting orchestrator's start runs behind the answer. */
+  sessionId?: string
+  /** For the lasting orchestrator's reply. */
+  link?: string
+  /** Set while the start runs on behind the answer. */
+  note?: string
   /** How the lead started: `asksFirst` at "Everything", `plansAlone` below it. */
   lead: 'asksFirst' | 'plansAlone'
 }
@@ -252,6 +257,18 @@ export const toolStartFeature = orchestratorTool(
     if (feature.status === 'shipped') {
       throw new GateError(`\`${feature.slug}\` has shipped, so there is nothing to start.`)
     }
+    if (feature.status === 'draft' && session.orchestrator) {
+      const { branchedFrom } = await startQuick(ctx, session, feature, launch)
+      recordFeatureAction(ctx, session, feature.id, 'started')
+      return {
+        slug: feature.slug,
+        status: feature.status,
+        baseBranch: branchedFrom,
+        link: featureLink(feature.slug),
+        note: STARTING_NOTE,
+        lead: startPurposeFor(feature.involvement) ? 'plansAlone' : 'asksFirst',
+      }
+    }
     if (feature.status === 'draft') {
       await startDraft(ctx, feature.id, { baseBranch: input.baseBranch })
     } else if (activeSessionsForFeature(ctx, feature.id).some((s) => s.kind === 'chat')) {
@@ -268,6 +285,7 @@ export const toolStartFeature = orchestratorTool(
       status: started.status,
       baseBranch: started.baseBranch,
       sessionId,
+      ...(session.orchestrator ? { link: featureLink(started.slug) } : {}),
       lead: startPurposeFor(started.involvement) ? 'plansAlone' : 'asksFirst',
     }
   },
@@ -431,6 +449,7 @@ export const toolSetInvolvement = orchestratorTool(
       return { level, changed: changed ? [slug] : [] }
     }
     requireOrchestratorSession(ctx, session)
+    if (session.orchestrator) throw new InvalidInputError('name the feature with `slug`: this chat holds no epic to set as a whole.')
     const changed = await setOpenInvolvement(ctx, session.id, level, humanAsked ? ['draft', 'active'] : ['draft'], 'epic')
     for (const feature of changed) recordFeatureAction(ctx, session, feature.id, 'level')
     const left = humanAsked
@@ -486,14 +505,9 @@ export function noSession(): CallToolResult {
   }
 }
 
-/** Register the orchestrator's tools that are not headless runs on a feature. */
-export function registerOrchestratorTools(
-  server: McpServer,
-  wants: (tool: string) => boolean,
-  resolve: ResolveSession,
-): void {
-  /** Register one acting tool whose handler is a `tool*` function above. */
-  function acting<S extends z.ZodRawShape>(
+/** Registers one acting tool whose handler is a `tool*` function, when the audience wants it. */
+export function registrar(server: McpServer, wants: (tool: string) => boolean, resolve: ResolveSession) {
+  return function acting<S extends z.ZodRawShape>(
     name: string,
     config: { title: string; description: string; inputSchema: S },
     tool: (ctx: AppCtx, session: SessionRow, input: z.infer<z.ZodObject<S>>) => unknown,
@@ -507,6 +521,20 @@ export function registerOrchestratorTools(
       return ok(await tool(rs.ctx, rs.session, args))
     }) as never)
   }
+}
+
+/**
+ * Register the orchestrator's tools that are not headless runs on a feature.
+ * `lasting`: for the project's one orchestrator chat, whose features are the
+ * quick ones and drafts it started, with no epic and no branch of its own.
+ */
+export function registerOrchestratorTools(
+  server: McpServer,
+  wants: (tool: string) => boolean,
+  resolve: ResolveSession,
+  lasting = false,
+): void {
+  const acting = registrar(server, wants, resolve)
 
   acting(
     'name_epic',
@@ -554,7 +582,20 @@ export function registerOrchestratorTools(
     toolOfferCloseEpic,
   )
 
-  acting(
+  if (lasting) {
+    acting(
+      'start_feature',
+      {
+        title: 'Start a parked feature',
+        description:
+          'Start a draft you parked, from the settled branch for new work, or launch the agent of one you started that ' +
+          'is not running. It starts in the background. Refused while no branch is settled, on an unmerged dependency, ' +
+          'or while its agent runs (use send_to_feature). Returns the `link` for your reply.',
+        inputSchema: { slug: SlugInput },
+      },
+      toolStartFeature,
+    )
+  } else acting(
     'start_feature',
     {
       title: 'Start a feature',
@@ -641,7 +682,24 @@ export function registerOrchestratorTools(
     toolEditDraft,
   )
 
-  acting(
+  if (lasting) {
+    acting(
+      'set_involvement',
+      {
+        title: 'Set “Involve me in”',
+        description:
+          'Set the level of a quick feature or draft you started. `nothing` merges it with no look from the human: only ' +
+          'when they said so, for this piece or as a standing rule. A started feature’s level changes only when they ' +
+          'asked for it (`humanAsked: true`); its agent is told.',
+        inputSchema: {
+          level: InvolvementSchema.describe('The level.'),
+          slug: SlugInput,
+          humanAsked: z.boolean().optional().describe('True only when the human asked, in this chat, to change a started feature.'),
+        },
+      },
+      toolSetInvolvement,
+    )
+  } else acting(
     'set_involvement',
     {
       title: 'Set “Involve me in”',

@@ -451,7 +451,7 @@ describe('mcp tool registration by audience', () => {
   })
 
   it('builds a server for every audience without throwing', () => {
-    for (const audience of ['chat', 'project', 'fix-drive-worker', 'scenario-worker', 'review'] as const) {
+    for (const audience of ['chat', 'project', 'orchestrator', 'fix-drive-worker', 'scenario-worker', 'review'] as const) {
       expect(buildMcpServer(audience)).toBeDefined()
     }
   })

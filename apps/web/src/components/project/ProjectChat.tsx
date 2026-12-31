@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ThreadEntry } from '../../lib/chat-thread'
 import { newChatDraftKey } from '../../lib/new-door'
-import { ThreadColumn, type RoutingDockProps } from '../chat/ThreadColumn'
+import { ThreadColumn } from '../chat/ThreadColumn'
 
 /**
  * A project conversation in the Orchestrator's chat column (design-mode
@@ -11,12 +11,10 @@ import { ThreadColumn, type RoutingDockProps } from '../chat/ThreadColumn'
  * a new one starts it. With no id, it is the chat a project with none opens on:
  * `start` makes its thread on the first message.
  *
- * An epic's line under the composer names the branch it works on. A New chat
- * has none: the branch new work starts from is on its routing card.
+ * An epic's line under the composer names the branch it works on. The
+ * orchestrator has none: the branch new work starts from is in its top bar.
  *
- * Unstarted, it is the New screen (new-work-finds-its-own-home decision 9):
- * the sidebar's Ask box opens it holding what was typed there, and its first
- * reply decides where the work goes, docking the routing card.
+ * While nothing is said in the orchestrator it is the New screen, the project's home.
  */
 export function ProjectChat({
   threadId,
@@ -27,13 +25,14 @@ export function ProjectChat({
   onStarted,
   onOpenThread,
   epic,
-  routing,
+  orchestrator,
+  closed,
   tail,
   composerStrip,
   home,
 }: {
   threadId: string | null
-  /** What the column is called to a screen reader: "New chat" until it is an epic. */
+  /** What the column is called to a screen reader. */
   label?: string
   runtime?: ThreadEntry['runtime']
   start?: () => Promise<string>
@@ -46,8 +45,14 @@ export function ProjectChat({
    * composer names that branch. No branch yet, no line.
    */
   epic?: { branch?: string }
-  /** Where the New chat's routing card sends work, and where accepting it lands. */
-  routing?: RoutingDockProps
+  /**
+   * The project's one lasting chat (one-lasting-orchestrator-chat), begun or
+   * not: its draft keeps one key for life, so any door can write in it, and
+   * `door` counts the doors used, each of which gives its message box the focus.
+   */
+  orchestrator?: { projectId: string; door: number }
+  /** In the message box's place: an old New chat that has ended. */
+  closed?: ReactNode
   /** At the thread's end: an epic's close offer (close-and-delete-epics decision 8). */
   tail?: ReactNode
   /** Right above the composer: a closed epic's line (decision 10). */
@@ -61,24 +66,23 @@ export function ProjectChat({
       threadId={threadId}
       {...(runtime ? { runtime } : {})}
       {...(start ? { start } : {})}
-      {...(startsAs
+      {...(startsAs ? { startsAs } : {})}
+      {...(orchestrator
         ? {
-            startsAs,
-            draftKey: newChatDraftKey(startsAs.projectId),
-            placeholder: 'Describe the work. Paste a spec or drop pictures in.',
-            door: true,
+            draftKey: newChatDraftKey(orchestrator.projectId),
+            keepDraftKey: true,
+            placeholder: 'Ask anything, or describe the work. Paste a spec or drop pictures in.',
+            door: orchestrator.door,
           }
         : {})}
-      {...(routing ? { routing } : {})}
+      {...(closed ? { closed } : {})}
       {...(tail ? { tail } : {})}
       {...(composerStrip ? { composerStrip } : {})}
       {...(home ? { home } : {})}
       {...(onStarted ? { onStarted } : {})}
-      onOpenThread={onOpenThread}
-      // The home's question only stands on the New screen (unstarted) or with the
-      // home around it: an older empty New chat opened from the epics list falls
-      // back to the plain empty chat.
-      {...(home || startsAs ? { empty: <OrchestratorOpening /> } : {})}
+      // A branch of the orchestrator would be a second one (decision 10).
+      {...(orchestrator ? {} : { onOpenThread })}
+      {...(home ? { empty: <OrchestratorOpening /> } : {})}
       {...(epic?.branch ? { meta: `Works on ${epic.branch}` } : {})}
     />
   )
@@ -87,8 +91,7 @@ export function ProjectChat({
 /**
  * The New screen nobody has written in yet, the project's home: the one
  * question it is here for, alone, in display type (a-home-screen-worth-opening
- * decision 14). Its first reply decides where the
- * work goes (new-work-finds-its-own-home decision 8).
+ * decision 14).
  */
 export function OrchestratorOpening() {
   return (

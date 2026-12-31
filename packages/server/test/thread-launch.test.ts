@@ -205,14 +205,14 @@ describe('each conversation kind’s ACP launch', () => {
     await expect(acpLaunchInput(ctx, side)).rejects.toThrow(/old side chat/)
   })
 
-  it('runs a New chat in the shared New chat folder without approvals, with no branch', async () => {
+  it('runs the orchestrator in its own folder on the project’s branch without approvals, with no branch', async () => {
     const id = (await caller().thread.new({ projectId: project.id })).threadId
     const spec = await acpLaunchOf(ctx, id)
 
     expect(spec.sessionMode).toBe('bypassPermissions')
     expect(getSessionRow(ctx, id)?.worktreePath).toBe(worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG))
     const brief = await briefOf(ctx, id)
-    expect(brief).toContain('No branch yet')
+    expect(brief).toContain('You own no branch')
   })
 
   it('starts a thread with no conversation yet in its kind’s worktree now, not the folder its row names', async () => {
@@ -220,7 +220,7 @@ describe('each conversation kind’s ACP launch', () => {
     // (drives-never-touch-real-conversations): a fresh start must not run there.
     vi.spyOn(claudeRuntime, 'checkReady').mockReturnValue({ ok: true })
     const fresh = (await caller().thread.new({ projectId: project.id })).threadId
-    const resumed = (await caller().thread.new({ projectId: project.id })).threadId
+    const resumed = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath }).id
     ctx.db.update(sessions).set({ worktreePath: '/live/install/worktree' }).where(eq(sessions.id, fresh)).run()
     ctx.db.update(sessions).set({ worktreePath: '/live/install/worktree', ccSessionId: 'cc-1' }).where(eq(sessions.id, resumed)).run()
 

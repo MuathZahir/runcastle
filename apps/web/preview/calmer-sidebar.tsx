@@ -35,7 +35,7 @@ import { withLone } from './lone-features-data'
  * headings are the doors to All epics and All features; no icon sits on a
  * tile; a feature row has a dot, never an icon; an epic's foot is marks and counts.
  *
- * States: ?state=busy | few | held | routing | unsent | phone.
+ * States: ?state=busy | few | held | asks | unsent | phone.
  */
 
 applyStoredTheme()
@@ -45,7 +45,7 @@ makeDeadEnd()
 const noop = () => {}
 const SIDEBAR_W = 300
 
-type StateKey = 'busy' | 'few' | 'held' | 'routing' | 'unsent' | 'phone'
+type StateKey = 'busy' | 'few' | 'held' | 'asks' | 'unsent' | 'phone'
 
 const STATES: { key: StateKey; label: string; hint: string }[] = [
   { key: 'busy', label: 'Busy', hint: 'Like your screenshot: two epics, six quick features (one needs you, two working, two idle, one up next).' },
@@ -55,7 +55,7 @@ const STATES: { key: StateKey; label: string; hint: string }[] = [
     label: 'Held by the limit',
     hint: 'The usage limit holds a quick feature, and under Sidebar Cut a feature and its worker: a still pause, not “idle”. Hover a row for when it resumes.',
   },
-  { key: 'routing', label: 'Waiting to route', hint: 'A New chat waits for you to say where its work goes: it takes the box’s face.' },
+  { key: 'asks', label: 'It asks you', hint: 'The orchestrator waits for you: its box says what for.' },
   { key: 'unsent', label: 'Not sent', hint: 'Words left unsent on the New screen wait in the box.' },
   { key: 'phone', label: 'Phone', hint: 'The phone list at 390px, busy.' },
 ]
@@ -152,26 +152,14 @@ function sample(state: StateKey) {
     // No localStorage (private mode): the folds stay shut.
   }
   const lone = state === 'few' ? other.filter((f) => f.id !== 'lone_timeout') : other
-  const routing: ThreadEntry[] =
-    state === 'routing'
-      ? [
-          {
-            ...p.chats[0]!,
-            id: 'chat_routing',
-            title: 'Search should match slugs too',
-            state: 'waiting',
-            need: { why: 'Where the work goes', since: now, threadId: 'chat_routing', by: 'agent' },
-          },
-        ]
-      : []
-  return { epics, lone, routing, workersFor: state === 'held' ? heldWorkers(p.features) : undefined }
+  return { epics, lone, workersFor: state === 'held' ? heldWorkers(p.features) : undefined }
 }
 
 type Went = { kind: 'epic'; id: string } | { kind: 'feature'; id: string } | { kind: 'page'; words: string } | { kind: 'new' }
 
 function DesignSidebar({ state, phone, went, onGo }: { state: StateKey; phone: boolean; went: Went | null; onGo: (w: Went) => void }) {
   const theme = useTheme()
-  const { epics, lone, routing, workersFor } = useMemo(() => sample(state), [state])
+  const { epics, lone, workersFor } = useMemo(() => sample(state), [state])
   return (
     <nav aria-label="Project" className="relative isolate flex h-full min-h-0 flex-col p-2">
       <SidebarBackdrop />
@@ -189,7 +177,6 @@ function DesignSidebar({ state, phone, went, onGo }: { state: StateKey; phone: b
         <SidebarEpics
           epics={epics}
           lone={lone}
-          routing={routing}
           {...(workersFor ? { workersFor } : {})}
           total={TOTAL}
           currentChat={went?.kind === 'epic' ? went.id : null}
@@ -201,6 +188,18 @@ function DesignSidebar({ state, phone, went, onGo }: { state: StateKey; phone: b
           allFeaturesCurrent={went?.kind === 'page' && went.words.startsWith('All features')}
           {...(phone ? {} : { epicActions })}
           featureActions={featureActions}
+          {...(state === 'asks'
+            ? {
+                orchestrator: {
+                  ...epics[0]!.chat,
+                  id: 'chat_orchestrator',
+                  title: 'Orchestrator',
+                  orchestrator: true,
+                  state: 'waiting',
+                  need: { why: 'Which branch should new work start from?', since: now, threadId: 'chat_orchestrator', by: 'agent' },
+                },
+              }
+            : {})}
           onNewEpic={() => onGo({ kind: 'new' })}
           newEpicOpen={went?.kind === 'new'}
           newDraft={state === 'unsent' ? 'Export the feed as CSV\nwith dates' : ''}

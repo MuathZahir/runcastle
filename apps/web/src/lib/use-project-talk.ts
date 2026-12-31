@@ -8,17 +8,15 @@ import { useToast } from './toast'
  * The project conversation's client half (decision 20). One hook so the rail's
  * pinned row and the project workspace read the same polled row.
  *
- * A project has any number of chats, running side by side
- * (chat-as-web-components decision 14): New chat opens an empty thread through
- * `thread.new` wherever it is asked for, so this hook only reports the newest
- * running chat and opens the one purpose door that briefs a chat itself.
+ * It reports the newest running chat, and asks the project's one orchestrator
+ * (one-lasting-orchestrator-chat decision 10) to sort the open notes.
  */
 
 export interface ProjectTalkApi {
   /** The newest running conversation, or null when none runs. */
   session: ProjectSession
   state: ProjectSessionState
-  /** Open a new chat briefed to triage the open notes, beside any already running; `onOpened` gets its thread. */
+  /** Ask the orchestrator to sort the open notes; `onOpened` gets its thread. */
   triage: (onOpened: (threadId: string) => void) => void
   triaging: boolean
 }

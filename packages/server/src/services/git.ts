@@ -601,7 +601,7 @@ export function isOwnBranch(name: string): boolean {
 /**
  * The project's branch for new work (you-choose-the-branch-when-work-starts
  * decisions 2, 6, 8): what a new epic or quick feature starts from and merges
- * back to, as the routing card shows it.
+ * back to, as the orchestrator's top bar shows it.
  */
 export interface NewWorkBranch {
   /** The branch new work starts from; null while the human owes a pick (the candidates differ, or the remembered one is gone). */
@@ -649,8 +649,8 @@ async function newWorkBranchAmong(project: Project, { all, current }: LocalBranc
 }
 
 /**
- * The branch work nobody picked a branch for sits on (a New chat's folder,
- * made before any routing card): the project's branch for new work, else the
+ * The branch work nobody picked a branch for sits on (the
+ * orchestrator's folder, before a pick): the project's branch for new work, else the
  * checkout's branch, else the main line. Never throws on a vanished pick.
  */
 export async function newWorkBranchOrGuess(project: Project, onHealed?: HeadHealedReporter): Promise<string> {
@@ -1180,23 +1180,47 @@ export async function ensureEpicWorktree(project: Project, branch: string, base:
   return addWorktree(g, worktreePath, branch, 'epic folder')
 }
 
-/**
- * The folder every New chat still routing shares (decision 1): `base`,
- * detached, so nothing it could commit lands on a branch. A clean folder is
- * moved up to the base tip; one somebody left dirty is used as it stands.
- */
+/** Why the orchestrator's folder stayed where it was instead of following its branch. */
+export type HeldBack = { by: 'files'; files: string[] } | { by: 'commits' } | { by: 'git'; error: string }
+
+/** The orchestrator's folder after it was asked to follow its branch. */
+export interface FollowedFolder {
+  worktreePath: string
+  /** Set when the folder is not on the branch's tip, with what kept it. */
+  heldBack?: HeldBack
+}
+
+/** The folder the orchestrator and New chats share: {@link followBranch}, for a caller that only needs the path. */
 export async function ensureNewChatWorktree(project: Project, base: string): Promise<string> {
+  return (await followBranch(project, base)).worktreePath
+}
+
+/**
+ * The folder the project's orchestrator works in (and New chats shared before
+ * it): on `base`, detached, so nothing it could commit lands on a branch. Moved
+ * up to the base's tip each time, so what the chat reads of the code is not
+ * weeks old (one-lasting-orchestrator-chat). Nothing in it is ever lost: a
+ * folder holding uncommitted files, or commits no branch has, stays as it is
+ * and the answer says why.
+ */
+export async function followBranch(project: Project, base: string): Promise<FollowedFolder> {
   const worktreePath = worktreeDir(project.id, NEW_CHAT_WORKTREE_SLUG)
   const g = git(project.repoPath)
   if (existsSync(worktreePath) && (await registeredWorktrees(g)).has(canon(worktreePath))) {
-    if ((await worktreeState(worktreePath)) === 'clean') {
-      try {
-        await git(worktreePath).raw(['checkout', '--detach', base])
-      } catch {
-        // best-effort — an older main is still a place to route from
-      }
+    const here = git(worktreePath)
+    try {
+      const [head, tip] = await Promise.all([here.revparse(['HEAD']), here.revparse([`${base}^{commit}`])])
+      if (head.trim() === tip.trim()) return { worktreePath }
+      const files = await dirtyPaths(here)
+      if (files.length > 0) return { worktreePath, heldBack: { by: 'files', files } }
+      const onABranch = (await here.raw(['for-each-ref', '--count=1', '--contains', head.trim(), 'refs/heads', 'refs/remotes', 'refs/tags'])).trim()
+      if (!onABranch) return { worktreePath, heldBack: { by: 'commits' } }
+      await here.raw(['checkout', '--detach', base])
+      return { worktreePath }
+    } catch (e) {
+      // An older checkout is still a place to work from; the agent is told it may be behind.
+      return { worktreePath, heldBack: { by: 'git', error: errMsg(e) } }
     }
-    return worktreePath
   }
   mkdirSync(dirname(worktreePath), { recursive: true })
   try {
@@ -1207,9 +1231,9 @@ export async function ensureNewChatWorktree(project: Project, base: string): Pro
   try {
     await g.raw([...WORKTREE_ADD, '--detach', worktreePath, base])
   } catch (e) {
-    throw new InvalidInputError(`could not create the New chat folder at ${worktreePath}: ${errMsg(e)}`)
+    throw new InvalidInputError(`could not create the orchestrator's folder at ${worktreePath}: ${errMsg(e)}`)
   }
-  return worktreePath
+  return { worktreePath }
 }
 
 /**

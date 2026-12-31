@@ -51,11 +51,11 @@ describe('homeGroups', () => {
     expect(items.map((i) => i.kind === 'feature' && i.threadId)).toEqual(['worker-1', null])
   })
 
-  it('reads a routing chat as "Where the work goes"', () => {
-    const routing = chat('r', { need: need('Which?', { threadId: 'r' }) })
-    const epic = chat('e', { epicNamed: true, need: need('Pick one', { threadId: 'e', since: 0 }) })
-    const items = homeGroups([], [routing, epic])[0]!.items
-    expect(items.map((i) => i.kind === 'chat' && i.why)).toEqual(['Where the work goes', 'Pick one'])
+  it('says what an epic’s chat asks, and leaves out the orchestrator, whose own screen this is', () => {
+    const orchestrator = chat('o', { orchestrator: true, need: need('Which branch?', { threadId: 'o' }) })
+    const epic = chat('e', { need: need('Pick one', { threadId: 'e', since: 0 }) })
+    const items = homeGroups([], [orchestrator, epic])[0]!.items
+    expect(items.map((i) => i.kind === 'chat' && i.why)).toEqual(['Pick one'])
   })
 
   it('leaves out shipped and draft features, closed, hidden and non-project chats', () => {

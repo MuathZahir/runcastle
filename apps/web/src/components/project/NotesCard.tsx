@@ -24,8 +24,8 @@ import { DriveTag, NoteDot, NoteRow } from './NoteRow'
  *
  * What the card offers is deliberately short of creating work (the Quick form's
  * lesson, `replace-the-quick-door-with-a-draft-door`): edit, delete, dismiss and
- * reopen, and nothing that cuts a feature or a ticket. Routing a note is the
- * project session's job, because it is the only surface that can consult the
+ * reopen, and nothing that cuts a feature or a ticket. Sorting a note is the
+ * orchestrator's job, because it is the only surface that can consult the
  * portfolio first.
  *
  * It reads as a list of one-liners, not a form: each row's verbs are icons that
@@ -114,7 +114,7 @@ export function NotesCard({
     <section ref={section} aria-label="Notes" className="flex flex-col">
       <div className="flex items-center gap-3 px-4 pt-3 pb-2">
         <span className="min-w-0 flex-1 text-xs text-pretty text-text-tertiary">
-          Grouped, questioned and routed in a triage chat.
+          The orchestrator sorts them into work with you.
         </span>
         <Button
           size="sm"

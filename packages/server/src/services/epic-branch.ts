@@ -27,9 +27,9 @@ import { prepareFolder, useFolder } from './prepared-folders'
  * An epic's own branch and folder (docs/features/an-epic-has-its-own-branch,
  * decisions 1-4, 10): each epic works on `epic/<slug of its name>` in a folder
  * of its own; its features are cut from that branch and merge back into it; the
- * human merges it to main with "Merge to main" or "Complete". A New chat still
- * routing has no branch: it sits on main, detached, in the one shared New chat
- * folder, and writes nothing.
+ * human merges it to main with "Merge to main" or "Complete". The
+ * project's orchestrator has no branch: it sits on main, detached, in a folder
+ * of its own, and writes nothing.
  */
 
 /** The event an epic's branch being cut leaves. */
@@ -43,16 +43,26 @@ export const EPIC_TARGET_CHANGED = 'epic.target_changed'
 /** The event Complete removing the epic's branch and folder leaves. */
 export const EPIC_BRANCH_REMOVED = 'epic.branch_removed'
 
+/** Why nothing an epic is asked to do is done to the project's orchestrator (one-lasting-orchestrator-chat decision 3). */
+export const ORCHESTRATOR_NO_EPIC =
+  'This is the project’s orchestrator chat, not an epic: it stays for good, so it cannot be renamed, completed, reopened or archived, and it has no branch or features of its own.'
+
 /** The epic's row; an unknown id or a chat that is no epic is the caller's mistake. */
 export function requireEpicRow(ctx: AppCtx, id: string): SessionRow {
   const row = getSessionRow(ctx, id)
   if (!row) throw new NotFoundError(`no epic ${id}`)
   if (row.kind !== 'project' || !row.projectId) throw new GateError('only an epic (a project chat) can be completed, reopened or archived')
+  if (row.orchestrator) throw new GateError(ORCHESTRATOR_NO_EPIC)
   return row
 }
 
-/** Whether the chat is an epic already: named by its orchestrator, or holding features. */
+/**
+ * Whether the chat is an epic already: named by its orchestrator, or holding
+ * features. Never the project's lasting orchestrator, whatever its log or a
+ * feature's row says (one-lasting-orchestrator-chat decision 3).
+ */
 export function isEpic(ctx: AppCtx, chatId: string): boolean {
+  if (getSessionRow(ctx, chatId)?.orchestrator) return false
   if (givenNames(readThreadEvents(chatId)).epicName !== undefined) return true
   return ctx.db.select({ id: features.id }).from(features).where(eq(features.chatId, chatId)).limit(1).get() !== undefined
 }
@@ -60,7 +70,7 @@ export function isEpic(ctx: AppCtx, chatId: string): boolean {
 /**
  * The branch work with no stored base starts from: the project's branch for
  * new work, else the checkout's, else the main line ({@link git.newWorkBranchOrGuess}).
- * A New chat's folder sits on it, and an epic cut by no routing card starts from it.
+ * The orchestrator's folder sits on it, and an epic opened with no branch named starts from it.
  */
 export function epicMain(ctx: AppCtx, project: Project): Promise<string> {
   return git.newWorkBranchOrGuess(project, () =>
@@ -72,7 +82,7 @@ export function epicMain(ctx: AppCtx, project: Project): Promise<string> {
  * The branch the epic started from and merges back to
  * (you-choose-the-branch-when-work-starts decision 1): the one stored when its
  * branch was cut, whatever the project's branch for new work is today. A row
- * with none (a New chat still routing) answers {@link epicMain}.
+ * with none (the orchestrator) answers {@link epicMain}.
  */
 export function epicBaseOf(ctx: AppCtx, project: Project, row: SessionRow): Promise<string> {
   return row.epicBase ? Promise.resolve(row.epicBase) : epicMain(ctx, project)
@@ -95,9 +105,9 @@ const claiming = new Map<string, Promise<string>>()
 
 /**
  * The epic's branch, cut from main and stored on its row the first time it is
- * needed (decisions 1, 10): when its routing card makes the chat the epic, or,
+ * needed (decisions 1, 10): when the epic is opened, or,
  * for an epic open at the upgrade, at its next launch or first feature start.
- * It starts from `from` (the branch its routing card named), else the
+ * It starts from `from` (the branch it was opened on), else the
  * project's branch for new work, and the row keeps that base for good.
  * Named from the epic's name now, unique among the repo's branches and the
  * project's other epics (`-2`, `-3`); a later rename leaves it alone. A stored
@@ -146,7 +156,7 @@ async function epicBranchName(ctx: AppCtx, project: Project, row: SessionRow): P
   return { branch, exists: false }
 }
 
-/** Where a project chat works, and on what: its folder, its epic branch (null for a New chat still routing), and main. */
+/** Where a project chat works, and on what: its folder, its epic branch (null for the orchestrator), and main. */
 export interface ProjectChatPlace {
   worktreePath: string
   branch: string | null
@@ -155,15 +165,15 @@ export interface ProjectChatPlace {
 
 /**
  * The folder a project chat's agent launches in (decision 1): an epic's own,
- * on its branch (cut first when it has none yet), or, for a New chat still
- * routing, the shared New chat folder on main, detached. The row takes the
+ * on its branch (cut first when it has none yet), or, for the
+ * project's orchestrator, the shared folder on main, detached. The row takes the
  * folder, and a conversation it already holds is carried over to it
  * ({@link moveChatFolder}).
  */
 export async function projectChatPlace(ctx: AppCtx, project: Project, row: SessionRow): Promise<ProjectChatPlace> {
   // A Complete's cleanup still removing this epic's folder finishes first.
   await cleanupDone({ threadId: row.id })
-  if (row.epicBranch || isEpic(ctx, row.id)) {
+  if (!row.orchestrator && (row.epicBranch || isEpic(ctx, row.id))) {
     const branch = await claimEpicBranch(ctx, project, row.id)
     const base = await epicBaseOf(ctx, project, requireEpicRow(ctx, row.id))
     const worktreePath = await useFolder(git.epicFolder(project.id, branch), () => git.ensureEpicWorktree(project, branch, base))
@@ -239,18 +249,19 @@ export function carryClaudeConversation(id: string, worktreePath: string): void 
 export async function epicBaseFor(ctx: AppCtx, project: Project, chatId: string | null | undefined): Promise<string | undefined> {
   if (!chatId) return undefined
   const row = getSessionRow(ctx, chatId)
-  if (row?.kind !== 'project' || row.projectId !== project.id) return undefined
+  // The orchestrator owns no branch: what it starts is cut from the project's (one-lasting-orchestrator-chat decision 3).
+  if (row?.kind !== 'project' || row.projectId !== project.id || row.orchestrator) return undefined
   return claimEpicBranch(ctx, project, chatId)
 }
 
 /**
  * The branch a drive from the chat's page drives (decision 12): an epic's own
- * (cut now if it has none yet); undefined for a New chat still routing or no
+ * (cut now if it has none yet); undefined for the orchestrator or no
  * project chat, whose drive drives the checkout as it is.
  */
 export async function epicDriveBranch(ctx: AppCtx, project: Project, chatId: string): Promise<string | undefined> {
   const row = getSessionRow(ctx, chatId)
-  if (row?.kind !== 'project' || row.projectId !== project.id || row.closedAt !== undefined) return undefined
+  if (row?.kind !== 'project' || row.projectId !== project.id || row.closedAt !== undefined || row.orchestrator) return undefined
   if (!row.epicBranch && !isEpic(ctx, chatId)) return undefined
   return claimEpicBranch(ctx, project, chatId)
 }

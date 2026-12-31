@@ -11,8 +11,10 @@
  * Design (the list of the feature's designs), and Drive while it runs
  * (the-feature-s-right-panel decisions 14, 17). `features` is an epic page's
  * own (an-epic-s-page-lists-its-features decision 4): the list of its features.
+ * `overview` is the orchestrator's (one-lasting-orchestrator-chat decision 6):
+ * what merged while you were away and what waits on you.
  */
-export type PanelView = 'work' | 'details' | 'design' | 'drive' | 'features'
+export type PanelView = 'work' | 'details' | 'design' | 'drive' | 'features' | 'overview'
 
 /** A feature page's views, in the order the switcher and the topbar list them; the ones an address can name. */
 export const PANEL_VIEWS: readonly PanelView[] = ['work', 'details', 'design', 'drive']
@@ -77,6 +79,7 @@ export function availableViews(facts: PanelFacts): PanelView[] {
     design: !facts.shipped,
     drive: facts.driveActive,
     features: false,
+    overview: false,
   }
   return PANEL_VIEWS.filter((view) => offered[view])
 }
@@ -101,15 +104,19 @@ export function projectViews({
   driveActive,
   hasNotes,
   epic = false,
+  orchestrator = false,
 }: {
   driveActive: boolean
   hasNotes: boolean
   /** A real epic is in front: not a New chat, a worker or the Epics page. */
   epic?: boolean
+  /** The project's orchestrator is in front, its conversation begun. */
+  orchestrator?: boolean
 }): PanelView[] {
   return [
     ...(driveActive ? (['drive'] as const) : []),
     ...(epic ? (['features'] as const) : []),
+    ...(orchestrator ? (['overview'] as const) : []),
     ...(hasNotes ? (['details'] as const) : []),
   ]
 }
@@ -155,6 +162,7 @@ export const PANEL_VIEW_LABEL: Record<PanelView, string> = {
   drive: 'Drive',
   details: 'Details',
   features: 'Features',
+  overview: 'Overview',
 }
 
 export interface PanelState {

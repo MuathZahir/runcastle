@@ -28,7 +28,7 @@ export function canMoveToEpic(f: MovableFeature): boolean {
 /**
  * The "⋯" menu's "Move to an epic" (`an-epic-can-take-a-feature-that-has-no-epic`
  * decisions 5, 7): a second list of the project's open epics, newest first,
- * the set the routing card offers (`epicIsOpen`). Picking one moves the feature
+ * the ones still open (`epicIsOpen`). Picking one moves the feature
  * at once and names the epic in a toast; with none open the item is greyed.
  * `itemFor` is null for a feature that cannot move. A `projectId` not loaded
  * yet (the feature page's) reads nothing until it is.

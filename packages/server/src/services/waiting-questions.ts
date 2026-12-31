@@ -11,15 +11,22 @@ import { rowToFeature } from './repo'
 /**
  * One queue for every waiting question (one-queue-for-every-waiting-question):
  * the open pushed questions of every chat that can push one — each started
- * feature's lead and each open epic — across a project, or across every open
+ * feature's lead, each open epic and the orchestrator — across a project, or across every open
  * project. Questions live only in their thread's log, so this reads each
  * thread's (cached) fold; nothing else stores them.
  */
 
 /** An epic as a question's line names it: its chat, its name, and its look (colour and icon) where it has one. */
-export type QuestionEpic = { threadId: string; name: string; color?: EpicColor; icon?: EpicIconId }
+export type QuestionEpic = {
+  threadId: string
+  name: string
+  color?: EpicColor
+  icon?: EpicIconId
+  /** The project's one lasting orchestrator chat, no epic: its name is "Orchestrator" and it has no look. */
+  orchestrator?: true
+}
 
-/** Where a question was asked: a feature's lead chat, or an epic's own chat. */
+/** Where a question was asked: a feature's lead chat, or a project chat's own (an epic's, or the orchestrator's). */
 export type QuestionHome =
   | { kind: 'feature'; featureId: string; slug: string; title: string; epic: QuestionEpic | null }
   | ({ kind: 'epic' } & QuestionEpic)
@@ -85,6 +92,7 @@ function featureHome(ctx: AppCtx, feature: Feature): QuestionHome {
 }
 
 function epicOf(row: SessionRow): QuestionEpic {
+  if (row.orchestrator) return { threadId: row.id, name: chatName(row), orchestrator: true }
   return {
     threadId: row.id,
     name: chatName(row),

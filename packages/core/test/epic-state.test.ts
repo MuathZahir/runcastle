@@ -14,6 +14,10 @@ describe('epicIsOpen', () => {
     expect(epicIsOpen(chat({ epicNamed: false }), [{ chatId: 'other' }, { chatId: null }])).toBe(false)
   })
 
+  it('is never the project’s orchestrator, named or holding a feature', () => {
+    expect(epicIsOpen(chat({ orchestrator: true, humanNamed: true }), [{ chatId: 'c1' }])).toBe(false)
+  })
+
   it('is never a closed, hidden or non-project chat', () => {
     expect(epicIsOpen(chat({ closedAt: 1 }), [{ chatId: 'c1' }])).toBe(false)
     expect(epicIsOpen(chat({ archivedAt: 1 }), [{ chatId: 'c1' }])).toBe(false)

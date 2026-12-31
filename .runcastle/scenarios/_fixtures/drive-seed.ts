@@ -175,8 +175,7 @@ export interface EpicSeed {
 }
 
 /**
- * An epic: a project chat named by its orchestrator (what makes it an epic and
- * not a New chat), with its colour and icon, one finished turn, and no agent
+ * An epic: a project chat with its own name, with its colour and icon, one finished turn, and no agent
  * running. Returns its session id; features join it by `features.chat_id`.
  */
 export function seedEpic(ctx: AppCtx, projectId: string, repoPath: string, epic: EpicSeed, now: number): string {

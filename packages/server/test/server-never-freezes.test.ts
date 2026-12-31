@@ -156,8 +156,7 @@ describe('the boot check of each log', () => {
       const expected: string[] = []
       const ids: string[] = []
       for (const [name, shape] of Object.entries(shapes)) {
-        // Only an orchestrator chat logs routing cards: `propose_routing` is a project tool, and
-        // routing writes its follow-up card to the chat that held the first.
+        // Only a project chat ever logged routing cards.
         if (kind !== 'project' && name.includes('routing')) continue
         const row = createSessionRow(ctx, kind === 'project' ? { projectId, kind, worktreePath: '/wt' } : { featureId, kind, worktreePath: '/wt' })
         shape(row.id)

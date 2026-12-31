@@ -1523,7 +1523,7 @@ describe('awaitsHuman', () => {
   })
 })
 
-describe('foldThread: the routing card (new-work-finds-its-own-home)', () => {
+describe('foldThread: a routing card from an old New chat (history only)', () => {
   const piece = (id: string) => ({
     id,
     title: `Piece ${id}`,
@@ -1535,7 +1535,7 @@ describe('foldThread: the routing card (new-work-finds-its-own-home)', () => {
     home: { kind: 'quick' as const },
   })
 
-  it('docks the newest proposal and waits on it once the turn ends', () => {
+  it('keeps the newest proposal, and never waits on it', () => {
     const v = foldThread(
       log(
         prompt('p1'),
@@ -1547,7 +1547,7 @@ describe('foldThread: the routing card (new-work-finds-its-own-home)', () => {
     )
     expect(v.routing?.routingId).toBe('r2')
     expect(v.routing?.pieces.map((p) => p.id)).toEqual(['a', 'b'])
-    expect(v.state).toBe('waiting')
+    expect(v.state).toBe('idle')
   })
 
   it('closes the card when it is routed', () => {

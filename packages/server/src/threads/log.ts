@@ -505,16 +505,3 @@ export function findLastThreadEvent(threadId: string, match: (e: ThreadEvent) =>
   }
   return undefined
 }
-
-/**
- * Whether a thread's log ever logged a routing card's event, read as raw text:
- * `JSON.stringify` writes every event's type as `"type":"routing_…"` without
- * spaces, and an agent's words quoting it are escaped, so they never match.
- */
-export function logHasRouting(threadId: string): boolean {
-  try {
-    return readFileSync(threadLogPath(threadId)).indexOf('"type":"routing_') >= 0
-  } catch {
-    return false
-  }
-}

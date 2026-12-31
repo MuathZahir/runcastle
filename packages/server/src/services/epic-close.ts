@@ -5,6 +5,7 @@ import type { AppCtx } from '../db/types'
 import { GateError } from '../errors'
 import { getSessionRow } from '../launcher/sessions'
 import { chatNameOf } from '../threads/chat-name'
+import { NEW_CHAT_ENDED } from '../threads/launch'
 import { closeOfferNeed, threadListWorking } from '../threads/read'
 import { agentHost } from '../threads/types'
 import { mergeEpicToMain, removeEpicBranch, requireEpicRow } from './epic-branch'
@@ -160,6 +161,7 @@ function markCompleted(ctx: AppCtx, row: SessionRow): void {
 /** Open a completed epic again ("Reopen"). Emits `thread.reopened`; an open epic is left as it is. Its branch is cut again at its next launch. */
 export function reopenEpic(ctx: AppCtx, id: string): void {
   const row = requireEpicRow(ctx, id)
+  if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
   if (row.closedAt === undefined) return
   ctx.db.update(sessions).set({ closedAt: null }).where(eq(sessions.id, id)).run()
   emitForSession(ctx, row, {
@@ -198,6 +200,7 @@ export function archiveEpics(ctx: AppCtx, ids: readonly string[]): { archived: s
 /** Bring archived epics back ("Unarchive"): to the sidebar, where they can be merged or completed. Emits `thread.unarchived`. */
 export function unarchiveEpics(ctx: AppCtx, ids: readonly string[]): { unarchived: string[] } {
   const rows = [...new Set(ids)].map((id) => requireEpicRow(ctx, id))
+  if (rows.some((row) => row.newChatEndedAt !== undefined)) throw new GateError(NEW_CHAT_ENDED)
   const unarchived: string[] = []
   for (const row of rows) {
     if (row.archivedAt === undefined) continue
@@ -220,7 +223,7 @@ export function unarchiveEpics(ctx: AppCtx, ids: readonly string[]): { unarchive
 export function reopenIfClosed(ctx: AppCtx, id: string | null | undefined): void {
   if (!id) return
   const row = getSessionRow(ctx, id)
-  if (row?.kind !== 'project') return
+  if (row?.kind !== 'project' || row.newChatEndedAt !== undefined) return
   if (row.archivedAt !== undefined) unarchiveEpics(ctx, [id])
   if (row.closedAt !== undefined) reopenEpic(ctx, id)
 }

@@ -156,7 +156,6 @@ function DesignSidebar({
         <SidebarEpics
           epics={epics}
           lone={lone}
-          routing={[]}
           total={TOTAL}
           currentChat={current}
           currentFeature={current}

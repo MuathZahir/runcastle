@@ -1,5 +1,5 @@
 /**
- * Scenario: an orchestrator chat in runcastle-demo whose agent has answered
+ * Scenario: the orchestrator's chat of runcastle-demo whose agent has answered
  * once and stopped (the-agent-is-ready-when-you-send). Typing in its message
  * box starts that agent again with nothing to see; a message sent a few seconds
  * later is answered up to three seconds sooner than one sent at once.

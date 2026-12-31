@@ -186,14 +186,15 @@ function reasonOf(
 
 /**
  * The chat the alert goes on (decision 7): the epic holding the stopped
- * features (the newest, if several), else the project's newest orchestrator
- * chat, else the first stopped feature's own chat.
+ * features (the newest, if several), else the project's newest open epic, else
+ * the first stopped feature's own chat. Never the project's lasting
+ * orchestrator: no news reaches it (one-lasting-orchestrator-chat decision 3).
  */
 function targetOf(ctx: AppCtx, epics: readonly SessionRow[], stopped: readonly Feature[]): string | null {
   const first = stopped[0]
   if (!first) return null
   // A closed epic is no place for an alert (close-and-delete-epics decision 1).
-  const open = epics.filter((row) => row.closedAt === undefined)
+  const open = epics.filter((row) => row.closedAt === undefined && !row.orchestrator)
   const holders = new Set(stopped.flatMap((f) => (f.chatId ? [f.chatId] : [])))
   const holder = open.find((row) => holders.has(row.id))
   if (holder) return holder.id
