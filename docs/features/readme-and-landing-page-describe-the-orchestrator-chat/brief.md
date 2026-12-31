@@ -45,3 +45,18 @@ Involve me in: Result only
 - **Approach:** text only, by the lead alone: README first-run steps 3 and 4, and two sections of `site/index.html`. The README's notes line ("the orchestrator sorts your notes into features") is still true and stays.
 - **The landing page is generated** from the Claude Design canvas by `scripts/port-landing.mjs`, and the canvas is not in the repo. These three text edits were made by hand in `site/index.html`; the canvas needs the same ones before the next port, or the port brings the old words back.
 - **Left out:** the pictures. The orchestrator section's scene still shows each request being cut into features. The site is not deployed.
+
+## Review summary
+
+- Shipped: 2026-12-31
+- 2 commits · 3 files
+
+### Review · gates review
+
+- Outcome: dropped
+
+- **Landing page wording changed with no drive review, so nobody has looked at it rendered** (defect, low) — fixed: The lead looked at both changed sections of 46c2b0ac rendered at 1440 and 390 px wide: the text fits, nothing overflows, and it takes no more lines than before.
+- **The animation under the new sentence still shows the orchestrator cutting every request into features** (observation, medium) — open
+- **The next landing page port will bring the old words back unless the design canvas gets the same edits** (observation, low) — open
+- **The app's "Start the project" card says "The first epic reads the repo", but the README now says the orchestrator does** (observation, low) — open
+- **The README still says notes are sorted "into features" while the site now says "into work"** (observation, low) — open
