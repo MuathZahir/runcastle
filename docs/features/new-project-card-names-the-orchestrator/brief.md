@@ -56,3 +56,15 @@ Involve me in: Nothing
 ## Build notes
 
 Wording in the Start card and the glossary list, and a wrapping layout in the shared Runcastle note. The glossary's Chat entry also names the orchestrator's chat. Unit tests pin the card's words and the glossary's entries; the wrapping is checked in a browser at phone and desktop width, on a hand-started server with the `orchestrator/branch-not-picked` scenario.
+
+## Review summary
+
+- Shipped: 2026-12-31
+- 3 commits · 8 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **On the phone, a brand-new project's start card sits under a header reading "Epics"** (observation, low) — open
+- **No scenario reaches an empty repo's start card** (observation, low) — open
