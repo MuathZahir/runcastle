@@ -61,3 +61,14 @@ Involve me in: Result only
 - Taking the question back carries a `quiet` mark in the chat's log when the pick's own line follows. Chats from before keep their two lines.
 - Tested at the app level at a phone's width, in the log's folding, and through the top bar's own call.
 - Scenarios reused: `orchestrator/chat-under-way` and `orchestrator/branch-not-picked`.
+
+## Review summary
+
+- Shipped: 2026-12-31
+- 2 commits · 10 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **On a phone the one line reporting the pick is cut off at "You picked dev f…"** (observation, low) — open
