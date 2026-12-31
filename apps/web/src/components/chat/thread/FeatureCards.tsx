@@ -493,13 +493,15 @@ export function RuncastleNote({ summary, agentText }: { summary: string; agentTe
   const [open, setOpen] = useState(false)
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <p className="m-0 flex min-w-0 items-center gap-2 text-sm text-text-tertiary">
+      <p className="m-0 flex min-w-0 items-start gap-2 text-sm text-text-tertiary">
         <RuncastleMark />
-        <span className="min-w-0 truncate">
-          <span className="font-medium text-text-secondary">Runcastle</span> · {summary}
+        {/* The line reads in full: with no room beside it, the toggle drops under it. */}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2">
+          <span className="min-w-0 wrap-anywhere">
+            <span className="font-medium text-text-secondary">Runcastle</span> · {summary}
+          </span>
+          <AgentReadToggle open={open} onToggle={() => setOpen((o) => !o)} />
         </span>
-        <span className="flex-1" />
-        <AgentReadToggle open={open} onToggle={() => setOpen((o) => !o)} />
       </p>
       {open && <AgentText text={agentText} />}
     </div>

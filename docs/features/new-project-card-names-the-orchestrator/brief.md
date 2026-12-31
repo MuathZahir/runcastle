@@ -33,3 +33,26 @@ Drives of runcastle start from the installed version; hand-start this branch's s
 Waits on nothing, and nothing waits on it.
 
 Involve me in: Nothing
+
+## Decisions
+
+### 1. The new project card names the orchestrator
+**Decision:** Both versions of the card's sentence say "The orchestrator" where they said "The first epic".
+**Why:** The orchestrator prepares a new project now, not an epic.
+
+### 2. The picked-branch line reads in full on the phone
+**Decision:** The line is never cut short.
+**Why:** On the phone it ended at "You picked dev f…".
+
+### 3. The orchestrator and epics each have a glossary entry
+**Decision:** One entry for the lasting orchestrator, one for epics.
+**Why:** The orchestrator's entry described an epic, and was the only definition of one.
+
+### 4. Every one-line Runcastle note reads in full
+**Decision:** All of Runcastle's one-line notes in a chat wrap, not only the picked-branch one. Where there is no room, "What the agent read" sits under the line.
+**Why:** They are one component, and a cut-off note is as unreadable for the others. Chosen over a special case for the branch line.
+**Decided without you.**
+
+## Build notes
+
+Wording in the Start card and the glossary list, and a wrapping layout in the shared Runcastle note. The glossary's Chat entry also names the orchestrator's chat. Unit tests pin the card's words and the glossary's entries; the wrapping is checked in a browser at phone and desktop width, on a hand-started server with the `orchestrator/branch-not-picked` scenario.
