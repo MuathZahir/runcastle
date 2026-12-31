@@ -133,3 +133,15 @@ Check first: 5, 6, 7, 8
 - **Tried in a browser** on a hand-started server, desktop and phone, with a real agent woken once by a pick in the top bar. Fixed from it: the palette's "Orchestrator" row reopened the epic you were on; a phone could not reach its notes once the conversation had begun, so its Overview lists them; and the phone's Epics heading ran into "Select" (older than this feature).
 - **The orchestrator without its memory:** Claude Code deletes old transcripts, and this chat is meant to outlive them. An agent that starts it without its conversation is now told how the talk ended, with the last messages, questions and answers (`threads/recent-talk.ts`). The review found it: in a seeded chat, a branch picked in the top bar woke an agent that did not know what was waiting.
 - **Left as it was:** "Branch into a new chat from here" on an epic's message still makes a second chat, listed under Epics. Epics' chats are not this feature's.
+
+## Review summary
+
+- Shipped: 2026-12-31
+- 25 commits · 180 files
+
+### Review · drive review
+
+- Outcome: handed-back
+
+- **Picking a branch in the branch-owed scenario does not start the waiting fix: the agent says nothing was waiting** (defect, medium) — fixed: 066854b8: an orchestrator that starts without its conversation is told how the talk ended, so it knows what waited. 3655ce1a: the scenarios ask for a change the demo app can take. Tried with a real agent on branch-not-picked: a top-bar pick started the waiting fix from main.
+- **An epic chat's "Branch into a new chat from here" still creates a second writable chat outside the orchestrator** (observation, low) — open
