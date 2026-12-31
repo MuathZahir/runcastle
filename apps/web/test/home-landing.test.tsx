@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ThreadEntry } from '@runcastle/core'
@@ -99,6 +99,8 @@ function Root({ path, threads, stored }: { path: string; threads: ThreadEntry[];
 }
 
 const BARE = `/p/${PROJECT_ID}`
+/** What the header names: the page in front. */
+const crumbs = () => screen.queryByRole('navigation', { name: 'Breadcrumb' })?.textContent ?? ''
 const heading = () => screen.queryByRole('heading', { name: 'What are we building?' })
 
 beforeEach(() => {
@@ -151,18 +153,29 @@ describe('a computer opening a project', () => {
     expect(screen.queryByRole('navigation', { name: 'Quick access' })).toBeNull()
   })
 
-  it('opens the chat a link names, never the New chat waiting on a routing card (a-chat-link-always-opens-that-chat)', async () => {
-    // The landing would pick the waiting New chat: it is the newest active one.
+  it('opens the chat a link names, never the orchestrator waiting on you (a-chat-link-always-opens-that-chat)', async () => {
+    // The landing alone would open the orchestrator.
     const epic = { ...chat('th_epic', 'Notes Sync'), updatedAt: 1 }
-    const waiting: ThreadEntry = { ...chat('th_waiting', '2 open notes'), updatedAt: 5, need: need('Where it goes', { threadId: 'th_waiting' }) }
+    const waiting: ThreadEntry = { ...chat('th_waiting', 'Orchestrator'), orchestrator: true, updatedAt: 5, need: need('Pick a branch', { threadId: 'th_waiting' }) }
     // Loaded many times, never once: a race shows up only some of the time.
     for (let load = 0; load < 5; load++) {
       const { unmount } = render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[waiting, epic]} />)
       await new Promise((r) => setTimeout(r, 150))
       expect(window.location.search).toBe('?thread=th_epic')
-      expect(screen.queryAllByRole('heading', { name: '2 open notes' })).toEqual([])
+      expect(crumbs()).not.toContain('Orchestrator')
       unmount()
     }
+  })
+
+  it('opens the orchestrator from the command palette, from an epic’s page too', async () => {
+    const epic = { ...chat('th_epic', 'Notes Sync'), updatedAt: 5 }
+    const orchestrator: ThreadEntry = { ...chat('th_orch', 'Orchestrator'), orchestrator: true }
+    render(<Root path={`${BARE}/chat?thread=th_epic`} threads={[orchestrator, epic]} />)
+    await waitFor(() => expect(crumbs()).toContain('Notes Sync'), { timeout: 3000 })
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    fireEvent.click(await screen.findByRole('option', { name: 'Orchestrator' }, { timeout: 3000 }))
+    await waitFor(() => expect(crumbs()).toContain('Orchestrator'), { timeout: 3000 })
+    expect(crumbs()).not.toContain('Notes Sync')
   })
 
   it('keeps Start the project for a project with no chats', async () => {

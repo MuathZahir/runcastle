@@ -1,5 +1,5 @@
 /**
- * Scenario: an orchestrator chat in runcastle-demo whose agent went silent in
+ * Scenario: the orchestrator's chat of runcastle-demo whose agent went silent in
  * the middle of a turn, so runcastle stopped that turn (chats-never-get-stuck
  * decision 4). The chat says why it was stopped, is not "Working", and answers
  * the next message.

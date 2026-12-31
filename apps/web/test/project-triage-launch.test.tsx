@@ -5,9 +5,8 @@ import type { ProjectNote } from '@runcastle/core'
 import type { ProjectSession } from '../src/lib/api'
 
 /**
- * The Triage door (decisions.md #6): the Notes card's button opens a project
- * chat briefed to triage the open notes — its own new thread, beside any chat
- * already running (chat-as-web-components decision 14).
+ * The Triage door (decisions.md #6): the Notes card's button asks the project's
+ * one orchestrator to sort the open notes (one-lasting-orchestrator-chat decision 10).
  *
  * Tier 2: the assertions are the arguments a click sends to `talkToProject` and
  * the thread it brings to the front — neither is a string the resting markup
@@ -24,7 +23,8 @@ vi.mock('../src/trpc', () => {
   return {
     trpc: {
       useUtils: () => ({
-        project: { projectSession: { invalidate } },
+        project: { projectSession: { invalidate }, newWorkBranch: { invalidate } },
+        settings: { get: { invalidate } },
         projectNotes: { invalidate },
         thread: { list: { invalidate } },
         worker: { invalidate },
@@ -62,6 +62,9 @@ vi.mock('../src/trpc', () => {
         branches: { useQuery: query({ current: 'main', detected: 'main', branches: ['main'] }) },
         testDrive: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         dryRunStop: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+        newWorkBranch: { useQuery: () => ({ data: { value: 'main', branches: [] }, refetch: async () => undefined }) },
+        fetchBranches: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
+        chooseNewWorkBranch: { useMutation: () => ({ mutate: vi.fn(), isPending: false }) },
         projectSession: { useQuery: () => ({ data: session, isPending: false }) },
         talkToProject: { useMutation: () => ({ mutate: launch, isPending: false }) },
       },
@@ -122,8 +125,7 @@ afterEach(() => {
 })
 
 describe('useProjectTalk', () => {
-  // decision 14: beside any chat already running, so a live one changes nothing.
-  it('opens a triage chat with the purpose on the wire, and hands on its thread', () => {
+  it('asks with the purpose on the wire, and hands on the orchestrator’s thread', () => {
     session = live
     const { result } = renderHook(() => useProjectTalk('proj_1'))
     const opened = vi.fn()
@@ -164,8 +166,7 @@ describe('the project workspace', () => {
     expect(api.triage).toHaveBeenCalledTimes(1)
   })
 
-  /** decision 14: no "end it and start new" — the triage chat runs beside the live one. */
-  it('opens its own new thread when a chat is already live, with no notice', () => {
+  it('asks the orchestrator while it is already live, with no notice, and shows it', () => {
     const api = talk({ session: live })
     render(<ProjectWorkspace projectId="proj_1" talk={api} />)
 
@@ -174,8 +175,8 @@ describe('the project workspace', () => {
     expect(api.triage).toHaveBeenCalledTimes(1)
     expect(screen.queryByText(/already open|End it and start new/)).toBeNull()
 
-    act(() => vi.mocked(api.triage).mock.calls[0][0]('sess_triage'))
-    expect(document.querySelector<HTMLElement>('[data-thread-column]')?.dataset.thread).toBe('sess_triage')
+    act(() => vi.mocked(api.triage).mock.calls[0][0]('sess_1'))
+    expect(document.querySelector<HTMLElement>('[data-thread-column]')?.dataset.thread).toBe('sess_1')
   })
 
   /** Capture's View asks for the inbox; a live chat must not hide it. */

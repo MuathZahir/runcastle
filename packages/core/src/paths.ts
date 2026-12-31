@@ -131,6 +131,15 @@ export function epicOriginsMarkerPath(): string {
   return join(dataDir(), 'epic-origins-found')
 }
 
+/**
+ * The marker that the New chats that never went anywhere were ended on this
+ * install, once each project got its lasting orchestrator
+ * (one-lasting-orchestrator-chat decision 7): `<dataDir>/new-chats-ended`.
+ */
+export function newChatsEndedMarkerPath(): string {
+  return join(dataDir(), 'new-chats-ended')
+}
+
 export function logsDir(): string {
   return join(dataDir(), 'logs')
 }

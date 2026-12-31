@@ -15,12 +15,13 @@ import { clearWait, waitOf } from '../services/waits'
 import { reopenIfClosed } from '../services/epic-close'
 import { getFeatureRow, listSessionsByFeature, tryGetFeature } from '../services/repo'
 import { questionsTurnEnded } from '../services/questions'
-import { autoRouteAtTurnEnd } from '../services/routing'
+import { followProjectBranch } from '../services/orchestrator-folder'
 import { noteResolvedMerge } from '../services/resolved-merge'
 import { getWorker, humanWrote, isWorkerThread, workerAskAnswered, workerAskOpened, workerKickoff, workerStopped, workerTurnEnded } from '../workers/service'
 import type { ThreadLifecycle } from './host'
 import { readThreadEvents } from './log'
 import { questionsNeed } from './read'
+import { recentTalk } from './recent-talk'
 
 /**
  * What the server does around a thread's process (chat-as-web-components;
@@ -30,7 +31,8 @@ import { questionsNeed } from './read'
  * - a resumed main chat hears the feature's current state with the first
  *   prompt after its process starts (`one-chat-per-feature` decision 13);
  * - a thread whose conversation could not be loaded is briefed again, as a
- *   new conversation of its kind is;
+ *   new conversation of its kind is, and the orchestrator is told how its talk
+ *   ended;
  * - a feature conversation's docs are watched while it runs;
  * - a self-planning run says when its planning turn is over;
  * - a stopped project conversation lands its commits, as a closed terminal did;
@@ -41,11 +43,14 @@ import { questionsNeed } from './read'
  */
 export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
   return {
-    opening: (row) => resumeHeader(ctx, row),
+    opening: (row) => resumeHeader(ctx, row) ?? withoutMemory(ctx, row),
+
+    // The orchestrator's folder moves to its branch's tip before each turn (one-lasting-orchestrator-chat).
+    beforeTurn: (row) => (row.orchestrator ? followProjectBranch(ctx, row) : undefined),
 
     briefing: (row) => {
       const worker = row.kind === 'worker' ? getWorker(ctx, row.id) : undefined
-      return worker ? workerKickoff(ctx, worker) : kickoffFor(ctx, row)
+      return worker ? workerKickoff(ctx, worker) : [kickoffFor(ctx, row), talkSoFar(row)].filter(Boolean).join('\n\n')
     },
 
     started(row, source) {
@@ -61,10 +66,6 @@ export function threadLifecycle(ctx: AppCtx): ThreadLifecycle {
       if (isWorkerThread(ctx, row.id)) void workerTurnEnded(ctx, row, end).catch((err) => console.error(`worker ${row.id}: handback`, err))
       // Stopped with pushed questions open: the one ping for them (questions-arrive-while-the-agent-works decision 5).
       questionsTurnEnded(ctx, row, end)
-      // A card with one home starts by itself now its turn is over, out of the host's turn-end (a-one-piece-routing-starts-without-a-click).
-      if (row.kind === 'project') {
-        setTimeout(() => void autoRouteAtTurnEnd(ctx, row, end.reason === 'cancelled').catch((err) => console.error(`routing ${row.id}`, err)), 0)
-      }
       // Only runcastle's prompt is the planning errand; what the human types into it after is a chat.
       // One that compacts at a milestone and carries on is still planning.
       if (source !== 'runcastle' || end.carriesOn) return
@@ -172,4 +173,15 @@ function builtSince(ctx: AppCtx, row: SessionRow, featureId: string, since: numb
 export function resumeHeader(ctx: AppCtx, row: SessionRow): string | undefined {
   if (row.kind !== 'chat' || !row.featureId || !row.ccSessionId) return undefined
   return chatKickoffHeader(ctx, getFeatureRow(ctx, row.featureId), row.runtime ?? DEFAULT_RUNTIME)
+}
+
+/** How the orchestrator's talk ended, for an agent that starts it without its conversation; nothing for any other thread. */
+function talkSoFar(row: SessionRow): string | undefined {
+  return row.orchestrator ? recentTalk(readThreadEvents(row.id)) : undefined
+}
+
+/** The briefing of an orchestrator whose chat holds a talk but has no conversation on record; nothing for a chat just made. */
+function withoutMemory(ctx: AppCtx, row: SessionRow): string | undefined {
+  const talk = row.ccSessionId ? undefined : talkSoFar(row)
+  return talk && `${kickoffFor(ctx, row)}\n\n${talk}`
 }

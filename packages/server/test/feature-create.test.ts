@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppCtx } from '../src/db/types'
 import { listAfter, listByProject } from '../src/services/events'
 import { createFeature } from '../src/services/features'
+import { updateSettings } from '../src/services/settings'
 import { withTempDataDir } from './helpers/data-dir'
 import { makeTestCtx } from './helpers/db'
 import { rmTemp, seedProject, tmpRepo } from './helpers/fixtures'
@@ -125,16 +126,18 @@ describe('feature.create', () => {
     expect(listByProject(ctx, unbornProject.id).filter((event) => event.type === 'repo.head_healed')).toHaveLength(1)
   })
 
-  it('falls back to the branch the checkout is standing on, not a stored default', async () => {
-    // The project's stored main line is `main`; the human is working on develop.
+  it('never falls back to the branch the checkout is standing on: the human picks (ADR-0026)', async () => {
+    // Main is the repo's main line; the human is standing on develop. Neither is guessed.
     const g = simpleGit(repoPath)
     await g.checkoutLocalBranch('develop')
 
-    const f = await createFeature(ctx, { projectId, title: 'Defaulted', oneLiner: 'x' })
+    await expect(createFeature(ctx, { projectId, title: 'Defaulted', oneLiner: 'x' })).rejects.toThrow(/`main` \(the main line\), `develop` \(checked out now\)/)
 
-    expect(f.baseBranch).toBe('develop')
+    updateSettings(ctx, { projectId, key: 'sessionBranch', value: 'main' })
+    const f = await createFeature(ctx, { projectId, title: 'Defaulted', oneLiner: 'x' })
+    expect(f.baseBranch).toBe('main')
     const created = listAfter(ctx, f.id, 0).find((e) => e.type === 'feature.created')
-    expect(created?.message).toContain('← develop')
+    expect(created?.message).toContain('← main')
   })
 
   it('forks the feature off an explicit baseBranch when given', async () => {

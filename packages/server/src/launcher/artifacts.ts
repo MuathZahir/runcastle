@@ -630,16 +630,19 @@ export interface ProjectBrief {
   project: Project
   /**
    * The epic's own branch it commits to (`epic/<slug>`, an-epic-has-its-own-branch
-   * decision 1); null for a New chat still routing, which sits on `base`, detached.
+   * decision 1); null for the project's orchestrator, which sits on `base`,
+   * detached, and for a New chat from before it that never became an epic.
    */
   branch: string | null
+  /** This is the project's one lasting orchestrator chat, not an epic (one-lasting-orchestrator-chat). */
+  orchestrator?: boolean
   /** Its worktree — never the human's checkout (decision 18). */
   worktreePath: string
-  /** An epic's target (its stored base): what the human merges its branch into. A New chat's: the branch new work starts from. */
+  /** An epic's target (its stored base): what the human merges its branch into. The orchestrator's: the branch its folder follows. */
   base: string
   /**
    * How many project notes were open when this session launched. Counted here so
-   * an ordinary New chat can OFFER to triage them; the count is a snapshot and
+   * the chat can OFFER to triage them; the count is a snapshot and
    * the session reads the pile itself with `list_project_notes`, which is what
    * stays live as notes are jotted mid-chat.
    */
@@ -652,7 +655,7 @@ export interface ProjectBrief {
  * step are the project skill's (skills-become-short-rules) — restated here they
  * drift from it. What stays is where its writes go: an epic works on its own
  * branch in its own folder, which the human merges into its target with "Merge to <target>"
- * or "Complete"; a New chat still routing has no branch and writes nothing.
+ * or "Complete"; the project's orchestrator has no branch and commits nothing.
  *
  * The task line asks first and explores second on purpose: told only to drive
  * the session, the agent opens with `get_project_context` — charter plus every
@@ -663,12 +666,19 @@ export function renderProjectPrompt(
   brief: ProjectBrief,
   runtime: AgentRuntime = DEFAULT_RUNTIME,
 ): string {
-  const { project, branch, worktreePath, base, openNotes } = brief
+  const { project, branch, orchestrator, worktreePath, base, openNotes } = brief
   return [
     `# runcastle — ${project.name} (orchestrator)`,
     '',
-    "You are this project's **orchestrator**: a conversation that belongs to the project, not to",
-    'any one feature.',
+    ...(orchestrator
+      ? [
+          "You are this project's **orchestrator**: its one lasting chat. The human asks you things here for",
+          'as long as the project lives; you answer, and start the work it needs. You are not an epic.',
+        ]
+      : [
+          "You are this project's **orchestrator**: a conversation that belongs to the project, not to",
+          'any one feature.',
+        ]),
     '',
     '## This session',
     `- Working directory: \`${worktreePath}\` — a runcastle-owned worktree, NOT the human's`,
@@ -679,7 +689,13 @@ export function renderProjectPrompt(
           `  \`${base}\`, this epic's target, with "Merge to ${base}" or "Complete". The human can change the`,
           `  target on the epic's bar; runcastle then tells you in a line, and you bring the new target in.`,
         ]
-      : [`- No branch yet: this folder sits on \`${base}\`, detached, until routing makes this chat an epic. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says, and the human can change it on the routing card.`]),
+      : orchestrator
+        ? [
+            `- You own no branch: this folder sits on \`${base}\`, detached, and moves to its tip before each message.`,
+            '  Commit nothing here. Every code change is a quick feature; the charter and ADRs are an epic\'s to write.',
+            '  Where new work starts is get_project_context’s newWorkStartsFrom; the human changes it in your top bar.',
+          ]
+        : [`- No branch yet: this folder sits on \`${base}\`, detached, until runcastle cuts this epic's own. Write nothing here. That is not a promise of where new work starts: get_project_context’s newWorkStartsFrom says.`]),
     '- Every merged feature\'s docs are on disk here at `docs/features/<slug>/`; an in-flight',
     "  feature's are not.",
     '- A human is present: you talk with them in this chat.',
@@ -688,12 +704,13 @@ export function renderProjectPrompt(
     '  denied to this session by settings. Yours is the one named below.',
     '',
     '## Your task',
-    `Invoke the \`${skillRef(runtime, 'project')}\` skill, then open by asking the human what they brought.`,
+    orchestrator
+      ? `Invoke the \`${skillRef(runtime, 'project')}\` skill, unless its text is already in this conversation, then answer the human.`
+      : `Invoke the \`${skillRef(runtime, 'project')}\` skill, then open by asking the human what they brought.`,
     'Do not explore the project first: orienting before you know the ask spends their wait on',
     'context you may not need. Once they have told you, read only what answering calls for.',
-    // The jotted pile, offered rather than acted on: a plain New chat is not a
-    // triage session, and the human may have opened it for something else
-    // entirely. The Triage button's own launch briefs the work outright.
+    // The jotted pile, offered rather than acted on: the human may have come
+    // for something else entirely. The Triage button's own launch briefs the work outright.
     ...(openNotes > 0
       ? ['', `This project has ${openNotes} open notes — offer to triage them.`]
       : []),
@@ -812,10 +829,15 @@ export const RUNCASTLE_MCP_ALLOW_RULES: readonly string[] = [
   // The designs: a card and a record, never anything to answer.
   'mcp__runcastle__show_design',
   'mcp__runcastle__set_design_state',
-  // An epic sets its name and icon; a New chat's first reply shows its routing card (a card, never a prompt).
+  // An epic sets its name and icon.
   'mcp__runcastle__name_epic',
   'mcp__runcastle__set_project_icon',
-  'mcp__runcastle__propose_routing',
+  // The lasting orchestrator's: it starts and hands over work without a prompt in between.
+  'mcp__runcastle__send_to_epic',
+  'mcp__runcastle__open_epic',
+  'mcp__runcastle__read_epic',
+  'mcp__runcastle__set_new_work_branch',
+  'mcp__runcastle__delete_feature',
   // Pushed questions: the agent asks and works on, so a prompt here would stop the very thing it is for.
   'mcp__runcastle__push_question',
   'mcp__runcastle__remove_question',

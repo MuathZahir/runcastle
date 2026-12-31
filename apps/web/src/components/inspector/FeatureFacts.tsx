@@ -16,7 +16,7 @@ function stateTone(d: DependencyRef): StatusTone {
  * decision 9): what the views' old page header carried and the page's header
  * row does not. The branch (a click copies it), when it started or merged,
  * the features on either side of it, each with its state, and for a quick
- * feature the New chat it was routed from ("Where this started",
+ * feature the chat that started it ("Where this started",
  * new-work-finds-its-own-home decision 6), which `onOpenThread` opens.
  */
 export function FeatureFacts({
@@ -70,7 +70,7 @@ export function FeatureFacts({
   return <PropertyList items={items} />
 }
 
-/** The "Where this started" row: the hidden New chat a feature with no epic was routed from, or the epic it came from. */
+/** The "Where this started" row: the orchestrator or old New chat that started a feature with no epic, or the epic it came from. */
 function startedIn(threadId: string, onOpenThread: ((threadId: string) => void) | undefined): PropertyItem {
   const words = 'The chat it came from'
   return {

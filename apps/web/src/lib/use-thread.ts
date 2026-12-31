@@ -101,6 +101,7 @@ export function promptIdFor(items: readonly ThreadItem[], itemId: string): strin
 export function useThread({
   threadId,
   draftKey,
+  keepDraftKey = false,
   start,
   onStarted,
   startsAs,
@@ -110,6 +111,8 @@ export function useThread({
   threadId: string | null
   /** Where an unstarted thread keeps its draft ("feature:<id>:main"). */
   draftKey?: string
+  /** Keep the draft at `draftKey` for the thread's whole life: the orchestrator, whose doors write to it from anywhere. */
+  keepDraftKey?: boolean
   /** Start the thread on its first message; answers with its id. */
   start?: () => Promise<string>
   /** The unstarted thread now has an id. */
@@ -352,7 +355,7 @@ export function useThread({
   // ---- the draft ----
   // The words themselves are the composer's (`useDraft`): a key redraws it
   // alone. This hook reads them only to send them.
-  const draftAt = threadId ?? draftKey ?? 'new'
+  const draftAt = (keepDraftKey ? draftKey : undefined) ?? threadId ?? draftKey ?? 'new'
   // Pending images are the thread's as its draft is: kept under the same key.
   const waiting = () => attachmentsAt(draftAt)
   const attachments = useSyncExternalStore(subscribeAttachments, waiting, waiting)

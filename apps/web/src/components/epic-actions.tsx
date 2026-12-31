@@ -23,6 +23,7 @@ export function featuresOf(epicId: string, features: readonly FeatureListItem[])
  * rule the server refuses by (`epicBlockedReason` in core).
  */
 export function blockedReasonOf(t: ThreadEntry, features: readonly FeatureListItem[]): string | null {
+  if (t.ended) return 'An old chat that has ended'
   return epicBlockedReason({ working: t.state === 'working', features: featuresOf(t.id, features) })
 }
 
@@ -41,14 +42,16 @@ export interface EpicMenuHandlers {
  * An epic's "…" items, in order (an-epic-has-its-own-branch): Rename, Colour
  * and icon, Export; then, open, Complete epic and Archive epic, greyed with
  * `blocked` while the epic is busy; completed, Reopen epic and Archive epic;
- * archived, Unarchive epic alone.
+ * archived, Unarchive epic alone. An old chat that ended is only exported.
  */
 export function epicMenu(t: ThreadEntry, blocked: string | null, on: EpicMenuHandlers): FeatureAction[] {
   const busy = blocked ? { disabled: blocked } : {}
+  const exporting: FeatureAction = { key: 'export', label: 'Export as Markdown', icon: <IconDoc />, onSelect: on.exportMarkdown }
+  if (t.ended) return [exporting]
   const own: FeatureAction[] = [
     { key: 'rename', label: 'Rename…', onSelect: on.rename },
     { key: 'look', label: 'Colour and icon…', onSelect: on.look },
-    { key: 'export', label: 'Export as Markdown', icon: <IconDoc />, onSelect: on.exportMarkdown, ruleAfter: true },
+    { ...exporting, ruleAfter: true },
   ]
   // Archived, it only comes back; Unarchive returns it to the shelf it left.
   if (t.archivedAt !== undefined) return [...own, { key: 'unarchive', label: 'Unarchive epic', icon: <IconUndo />, onSelect: on.unarchive }]

@@ -6,10 +6,10 @@ import { emitForSession } from '../services/events'
 import { truncatedFileList, uncommittedPaths } from '../services/git'
 import { rowToSession, tryGetFeature } from '../services/repo'
 import { endSelfPlan } from '../threads/lifecycle'
-import { findLastThreadEvent, hasThreadLog, logHasRouting } from '../threads/log'
+import { findLastThreadEvent, hasThreadLog } from '../threads/log'
 import { agentHost, appendThreadEvent, readThreadEvents } from '../threads/types'
 import { getWorker } from '../workers/service'
-import { markSessionEnded } from './sessions'
+import { getSessionRow, markSessionEnded } from './sessions'
 
 /**
  * Boot reconciliation (E2E finding, severity 1). Agent processes are children
@@ -65,13 +65,11 @@ export function reconcileStaleSessions(ctx: AppCtx, cutOff: SessionRow[] = []): 
  * Whether the restart cut the thread's log off: it still folds working or
  * waiting, or a normal stop marked it. A log that ends with its process stopped
  * (most do) answers from its last line alone (the-server-never-freezes decision 2):
- * the stop closed any turn and ask, so it folds idle unless a routing card stands
- * open, and only an orchestrator chat (`propose_routing` is a project tool) ever
- * logs one. Any other log is folded whole, as before.
+ * the stop closed any turn and ask, so it folds idle. Any other log is folded whole, as before.
  */
 function cutOffByRestart(session: SessionRow): boolean {
   const last = findLastThreadEvent(session.id, () => true)
-  if (last?.type === 'process' && last.state === 'stopped' && !(session.kind === 'project' && logHasRouting(session.id))) {
+  if (last?.type === 'process' && last.state === 'stopped') {
     return last.shutdown === true
   }
   const events = readThreadEvents(session.id)
@@ -133,6 +131,8 @@ function carriesOn(ctx: AppCtx, row: SessionRow): boolean {
  */
 export async function wakeCutOffChats(ctx: AppCtx, cutOff: readonly SessionRow[]): Promise<void> {
   for (const row of cutOff) {
+    // The upgrade ended it since: it takes no more messages (one-lasting-orchestrator-chat decision 7).
+    if (getSessionRow(ctx, row.id)?.newChatEndedAt !== undefined) continue
     const planning = row.purpose === 'self-plan'
     let woken = false
     try {

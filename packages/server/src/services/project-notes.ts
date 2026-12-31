@@ -2,9 +2,10 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import type { ProjectNote } from '@runcastle/core'
 import { newId, ProjectNote as ProjectNoteSchema, projectNoteScreenshotUrl } from '@runcastle/core'
 import { projectNotePath, projectNotesDir } from '@runcastle/core/paths'
-import { and, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
+import * as z from 'zod'
 import type { AppCtx } from '../db/types'
-import { features, projectNotes } from '../db/schema'
+import { events, features, projectNotes } from '../db/schema'
 import { InvalidInputError, NotFoundError } from '../errors'
 import { emitProject } from './events'
 import { activeProjectDriveStamp } from './git'
@@ -42,7 +43,12 @@ function requireOpen(note: ProjectNote, action: string): void {
     throw new InvalidInputError(`cannot ${action} project note ${note.id} — it is triaged`)
 }
 
-export function addNote(ctx: AppCtx, projectId: string, text: string): ProjectNote {
+/** Who wrote a note's text, when it was not the human: kept on its event, and read by {@link humanNoteTexts}. */
+export interface NoteWriter {
+  by?: 'agent'
+}
+
+export function addNote(ctx: AppCtx, projectId: string, text: string, writer: NoteWriter = {}): ProjectNote {
   requireProjectById(ctx, projectId)
   const now = Date.now()
   // Every door a note comes through lands here, so a note taken during this
@@ -55,7 +61,7 @@ export function addNote(ctx: AppCtx, projectId: string, text: string): ProjectNo
     driveCommit: stamp?.driveCommit ?? null, createdAt: now, updatedAt: now,
   }).returning().get()
   const note = rowToNote(row)
-  emitProject(ctx, projectId, { type: 'project_note.added', message: 'project note captured', data: { noteId: note.id } })
+  emitProject(ctx, projectId, { type: 'project_note.added', message: 'project note captured', data: { noteId: note.id, ...writer } })
   return note
 }
 
@@ -65,17 +71,41 @@ export function listNotes(ctx: AppCtx, projectId: string): ProjectNote[] {
     .sort((a, b) => Number(a.status === 'triaged') - Number(b.status === 'triaged'))
 }
 
+const NoteWritten = z.object({ noteId: z.string(), by: z.literal('agent').optional(), was: z.string().optional() })
+
+/**
+ * The texts of the project's notes that the human wrote (one-lasting-orchestrator-chat
+ * decision 9). A note an agent added is not one, until the human edits it; of a
+ * note an agent rewrote, what the human had written before counts.
+ */
+export function humanNoteTexts(ctx: AppCtx, projectId: string): string[] {
+  const before = new Map<string, string[]>()
+  const agents = new Set<string>()
+  const written = ctx.db.select({ data: events.data }).from(events)
+    .where(and(eq(events.projectId, projectId), inArray(events.type, ['project_note.added', 'project_note.edited'])))
+    .orderBy(asc(events.id)).all()
+  for (const { data } of written) {
+    const note = NoteWritten.safeParse(data)
+    if (!note.success) continue
+    const { noteId, by, was } = note.data
+    if (!by) { agents.delete(noteId); continue }
+    if (was !== undefined && !agents.has(noteId)) before.set(noteId, [...(before.get(noteId) ?? []), was])
+    agents.add(noteId)
+  }
+  return listNotes(ctx, projectId).flatMap((note) => [...(before.get(note.id) ?? []), ...(agents.has(note.id) ? [] : [note.text])])
+}
+
 export function openCount(ctx: AppCtx, projectId: string): number {
   return ctx.db.select({ value: count() }).from(projectNotes)
     .where(and(eq(projectNotes.projectId, projectId), eq(projectNotes.status, 'open'))).get()?.value ?? 0
 }
 
-export function editNote(ctx: AppCtx, noteId: string, text: string): ProjectNote {
+export function editNote(ctx: AppCtx, noteId: string, text: string, writer: NoteWriter = {}): ProjectNote {
   const note = getNote(ctx, noteId)
   requireOpen(note, 'edit')
   ctx.db.update(projectNotes).set({ text: clean(text, 'note text'), updatedAt: Date.now() })
     .where(eq(projectNotes.id, noteId)).run()
-  emitProject(ctx, note.projectId, { type: 'project_note.edited', message: 'project note edited', data: { noteId } })
+  emitProject(ctx, note.projectId, { type: 'project_note.edited', message: 'project note edited', data: { noteId, ...writer, ...(writer.by ? { was: note.text } : {}) } })
   return getNote(ctx, noteId)
 }
 

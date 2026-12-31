@@ -3,7 +3,7 @@ import { revertCommand, type CatchUpMerge } from '@runcastle/core'
 import { baseWords } from '../../lib/base-branch'
 import { relTimeAgo, shortSha } from '../../lib/format'
 import { IconCheck, IconChevronDown, IconChevronRight, IconExternalLink, IconGitMerge, IconPullRequest, IconUndo } from '../../icons'
-import { Tooltip } from '../../ui'
+import { cx, Tooltip } from '../../ui'
 
 /** Rows shown before "Show N more". */
 const SHOWN = 4
@@ -20,12 +20,15 @@ const SHOWN = 4
 export function CatchUp({
   merged,
   everyProject = false,
+  inPanel = false,
   now = Date.now(),
   onMarkCaughtUp,
   onOpenFeature,
 }: {
   merged: CatchUpMerge[]
   everyProject?: boolean
+  /** In the side panel: the see-through card, a shade of whatever is behind. On the home it is solid, over the dot field. */
+  inPanel?: boolean
   now?: number
   onMarkCaughtUp: () => void
   onOpenFeature: (merge: CatchUpMerge) => void
@@ -38,7 +41,7 @@ export function CatchUp({
   return (
     <section
       aria-label="While you were away"
-      className="flex animate-rise-in flex-col rounded-lg border border-border bg-surface px-2 pt-1 pb-2"
+      className={cx('flex animate-rise-in flex-col rounded-lg px-2 pt-1 pb-2', inPanel ? 'card' : 'border border-border bg-surface')}
     >
       <header className="flex h-9 items-center gap-2 px-2 text-xs">
         <h3 className="m-0 text-xs font-medium text-text-secondary">While you were away</h3>

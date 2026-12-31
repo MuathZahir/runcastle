@@ -215,7 +215,7 @@ describe('the Notes card', () => {
     const { container } = card({ onTriage: triage })
 
     expect(screen.getByRole('region', { name: 'Notes' })).toBeTruthy()
-    expect(screen.getByText('Grouped, questioned and routed in a triage chat.')).toBeTruthy()
+    expect(screen.getByText('The orchestrator sorts them into work with you.')).toBeTruthy()
     // the explanatory paragraph is gone
     expect(container.querySelector('p')).toBeNull()
     // secondary, with its icon: New chat keeps the page's one primary

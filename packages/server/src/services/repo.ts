@@ -130,6 +130,8 @@ export function rowToSession(row: SessionSelect): SessionRow {
     epicBranch: row.epicBranch ?? undefined,
     epicBase: row.epicBase ?? undefined,
     archivedAt: row.archivedAt ?? undefined,
+    orchestrator: row.orchestrator || undefined,
+    newChatEndedAt: row.newChatEndedAt ?? undefined,
   })
 }
 

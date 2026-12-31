@@ -210,15 +210,15 @@ describe('draft features', () => {
       expect(mergeBase).toBe(developTip)
     })
 
-    it('cuts from the branch the checkout is standing on when Start names none', async () => {
+    it('is refused when Start names no branch and the human has not picked the project’s (ADR-0026)', async () => {
       const draft = await parkDraft()
       const g = simpleGit(repoPath)
       await g.checkoutLocalBranch('develop')
 
-      const started = await startDraft(ctx, draft.id)
+      await expect(startDraft(ctx, draft.id)).rejects.toThrow(/has not picked the branch/)
+      expect(getFeatureRow(ctx, draft.id)).toMatchObject({ status: 'draft' })
 
-      expect(started.baseBranch).toBe('develop')
-      expect(getFeatureRow(ctx, draft.id).baseBranch).toBe('develop')
+      expect((await startDraft(ctx, draft.id, { baseBranch: 'develop' })).baseBranch).toBe('develop')
     })
 
     it('refuses a feature that is not a draft', async () => {

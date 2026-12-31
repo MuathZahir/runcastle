@@ -30,7 +30,11 @@ export interface ChatLinks {
   openWorker: (featureId: string, workerId: string) => void
   /** A hook: the worker's feature in this project, or null while it loads and for an id that names no feature's worker here. */
   useWorkerPlace: (projectId: string, workerId: string) => WorkerPlace | null
-  /** Open the New screen with these words in its composer: a `new:` link (new-work-finds-its-own-home decision 3). */
+  /** The project's chats, for an `epic:` link; empty until read. */
+  epics?: readonly { id: string }[]
+  /** Open an epic's chat: an `epic:` link. */
+  openEpic?: (chatId: string) => void
+  /** Open the orchestrator with these words in its message box: a `new:` link (new-work-finds-its-own-home decision 3). */
   openNew?: (words: string) => void
 }
 
@@ -69,6 +73,18 @@ function WorkerLink({ links, id, children }: { links: ChatLinks; id: string; chi
   )
 }
 
+function EpicLink({ links, id, children }: { links: ChatLinks; id: string; children: ReactNode }) {
+  const prefetch = usePrefetchThreadProps()
+  const { openEpic } = links
+  if (!openEpic || !links.epics?.some((e) => e.id === id)) return <>{children}</>
+  const path = pathFor({ kind: 'chat', projectId: links.projectId })
+  return (
+    <Resolved href={`${path}?${new URLSearchParams({ [THREAD_PARAM]: id })}`} open={() => openEpic(id)} ahead={prefetch(id)}>
+      {children}
+    </Resolved>
+  )
+}
+
 /**
  * A runcastle link in an agent's chat: the app's one link look, with the
  * target's real address, when it resolves; its words in plain text when it
@@ -80,13 +96,14 @@ export function ChatLink({ href, children }: { href: string; children: ReactNode
   const target = parseChatLink(href)
   if (!links || !target) return <>{children}</>
   if (target.kind === 'worker') return <WorkerLink links={links} id={target.id}>{children}</WorkerLink>
+  if (target.kind === 'epic') return <EpicLink links={links} id={target.id}>{children}</EpicLink>
   if (target.kind === 'new') {
     const { openNew } = links
     if (!openNew) return <>{children}</>
     const { words } = target
-    // No address to name: the New screen is a page with nothing in its URL.
+    // No address to name: the words travel in the message box, not the URL.
     return (
-      <button type="button" title="Open New with these words" className={cx(BARE_BUTTON, LINK, 'cursor-pointer')} onClick={() => openNew(words)}>
+      <button type="button" title="Open the orchestrator with these words" className={cx(BARE_BUTTON, LINK, 'cursor-pointer')} onClick={() => openNew(words)}>
         {children}
       </button>
     )

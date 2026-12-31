@@ -6,9 +6,11 @@ import { simpleGit } from 'simple-git'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { events, sessions } from '../src/db/schema'
 import type { AppCtx } from '../src/db/types'
+import { newProjectThread } from '../src/launcher/launcher'
 import { clearRuntimeCtx, setRuntimeCtx } from '../src/launcher/runtime'
 import { createSessionRow, getSessionRow } from '../src/launcher/sessions'
 import { openProject } from '../src/services/projects'
+import { requireProjectById } from '../src/services/repo'
 import { newEpicColor } from '../src/threads/epic-look'
 import { appendThreadEvent } from '../src/threads/types'
 import { createCallerFactory } from '../src/trpc/context'
@@ -77,15 +79,17 @@ describe('the colour a new epic takes (decision 2)', () => {
     expect(newEpicColor(ctx, projectId)).toBe('amber')
   })
 
-  it('is stamped when thread.new first saves a project chat, and never by itself after', async () => {
+  it('is stamped when the epic’s chat is first saved, and never by itself after', async () => {
     epic('blue', true)
     epic('teal', true)
-    const { threadId } = await caller().thread.new({ projectId })
+    const open = () => newProjectThread(ctx, requireProjectById(ctx, projectId), '/repo').id
+    const threadId = open()
+    appendThreadEvent(threadId, { type: 'title', title: 'Payments', by: 'orchestrator' })
     expect(getSessionRow(ctx, threadId)?.epicColor).toBe('green')
     expect((await caller().thread.list({ projectId })).find((t) => t.id === threadId)).toMatchObject({ color: 'green' })
     // Once written in, it is listed: a later chat takes the next colour, and the first keeps its own.
     appendThreadEvent(threadId, { type: 'prompt', id: 'p', text: 'hi', source: 'human' })
-    const next = (await caller().thread.new({ projectId })).threadId
+    const next = open()
     expect(getSessionRow(ctx, next)?.epicColor).toBe('olive')
     expect(getSessionRow(ctx, threadId)?.epicColor).toBe('green')
   })

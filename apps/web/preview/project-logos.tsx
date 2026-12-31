@@ -64,7 +64,6 @@ function List({ name, phone }: { name: string; phone: boolean }) {
         <SidebarEpics
           epics={groups.epics}
           lone={groups.lone}
-          routing={[]}
           total={6}
           currentChat={null}
           currentFeature={null}

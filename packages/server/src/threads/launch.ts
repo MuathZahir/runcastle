@@ -139,6 +139,14 @@ export const OLD_DRIVE_CHAT_READ_ONLY =
   'this is an old drive chat, kept as a read-only transcript since the drive\'s chats became workers — ' +
   'press Fix drive or New scenario in a drive to start one'
 
+/** Why a New chat the upgrade ended takes no message and never opens again (one-lasting-orchestrator-chat decision 7). */
+export const NEW_CHAT_ENDED =
+  'This chat ended when the project got its one orchestrator chat. It stays here to read and takes no more messages: carry it on with the orchestrator.'
+
+/** Why the orchestrator's chat is never branched (decision 10): that would make a second one. */
+export const ORCHESTRATOR_NOT_BRANCHED =
+  'The orchestrator is one chat that stays, so it has no branches. Say it in the same chat instead.'
+
 /** Why an old side chat takes no message and starts no agent (see above). */
 export const OLD_SIDE_CHAT_READ_ONLY =
   'this is an old side chat, kept as a read-only transcript since workers replaced side chats — ' +
@@ -229,7 +237,8 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow, early = fa
       throw new GateError('this worker ran in a container, which runcastle no longer has: start a new worker instead')
     }
     case 'project': {
-      // An epic in its own folder on its branch; a New chat still routing on main, detached (an-epic-has-its-own-branch decision 1).
+      if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
+      // An epic in its own folder on its branch; the orchestrator on the project's, detached (one-lasting-orchestrator-chat).
       const { worktreePath, branch, base: branchBase } = await (prepares ? preparedChatPlace : projectChatPlace)(ctx, project, row)
       return {
         ...base,
@@ -237,6 +246,7 @@ export async function acpLaunchInput(ctx: AppCtx, thread: SessionRow, early = fa
         projectBrief: {
           project,
           branch,
+          ...(row.orchestrator ? { orchestrator: true } : {}),
           worktreePath,
           base: branchBase,
           openNotes: openProjectNoteCount(ctx, project.id),

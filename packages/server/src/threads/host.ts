@@ -98,7 +98,7 @@ import { permissionAnswer } from './permission-policy'
 import { forgetWorktreeFiles } from './files'
 import { saveThreadImage } from './images'
 import { workerStallBounds, workerTurnSlot } from '../workers/service'
-import { acpLaunchFor, resolvedThreadRun, settlePreparedFolder } from './launch'
+import { acpLaunchFor, NEW_CHAT_ENDED, ORCHESTRATOR_NOT_BRANCHED, resolvedThreadRun, settlePreparedFolder } from './launch'
 import { threadLifecycle } from './lifecycle'
 import { assignEpicColor } from './epic-look'
 import { appendThreadEvent, findLastThreadEvent, flushThreadLog, readThreadEvents, seedThreadLog } from './log'
@@ -197,6 +197,14 @@ export interface AgentHostDeps {
 export interface ThreadLifecycle {
   /** Text sent after the first prompt of a newly started process (a resumed main chat's fresh state header). */
   opening?(row: SessionRow): string | undefined
+  /**
+   * A prompt is about to start a turn: work done before the agent hears it (the
+   * orchestrator's folder following its branch), and before the turn's own
+   * changes are counted. What it answers rides after the prompt's words, as
+   * {@link opening} does. Never asked for a compaction or a command, and a
+   * failure never holds the turn up.
+   */
+  beforeTurn?(row: SessionRow): Promise<string | undefined> | undefined
   /** The briefing a new conversation of the row's kind opens with, for a thread whose conversation had to start over. */
   briefing?(row: SessionRow): string | undefined
   /** The process runs; `source` is who sent the prompt that started it. */
@@ -445,10 +453,13 @@ export interface SelfCompaction {
  * said to keep, and to re-read the record first. Codex's command takes none, so
  * its agent is told what it kept after ({@link afterSelfCompaction}).
  */
-export function selfCompactCommand(runtime: AgentRuntime, kind: SessionRow['kind'], ask: SelfCompaction): string {
+export function selfCompactCommand(runtime: AgentRuntime, row: Pick<SessionRow, 'kind' | 'orchestrator'>, ask: SelfCompaction): string {
   if (runtime === 'codex') return COMPACT_COMMAND
-  const reread =
-    kind === 'project' ? 'get_project_context and read the briefs of the features you hold' : 'get_feature_context'
+  const reread = row.orchestrator
+    ? 'get_project_context'
+    : row.kind === 'project'
+      ? 'get_project_context and read the briefs of the features you hold'
+      : 'get_feature_context'
   return [
     COMPACT_COMMAND,
     `Keep in the summary: ${ask.keep}`,
@@ -884,6 +895,7 @@ class Host implements AgentHost {
 
   async prompt(threadId: string, input: PromptInput, opts: PromptOptions): Promise<{ promptId: string }> {
     const row = this.row(threadId)
+    if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
     seedFromTranscript(this.ctx, threadId)
     if (opts.source === 'human') this.hook(() => this.lifecycle.humanPrompted?.(row))
     // Held, unless it is also steered and a turn runs: then it goes in now (a level change,
@@ -1019,7 +1031,7 @@ class Host implements AgentHost {
 
   /** Compact now, ahead of whatever waits; {@link compacted} goes on from there. */
   private selfCompact(t: Thread, row: SessionRow, ask: SelfCompaction): void {
-    t.queue.unshift({ ...compaction(selfCompactCommand(row.runtime ?? DEFAULT_RUNTIME, row.kind, ask), 'agent'), selfCompaction: ask })
+    t.queue.unshift({ ...compaction(selfCompactCommand(row.runtime ?? DEFAULT_RUNTIME, row, ask), 'agent'), selfCompaction: ask })
     this.pump(t)
   }
 
@@ -1159,6 +1171,8 @@ class Host implements AgentHost {
 
   async fork(threadId: string, atPromptId: string, opts: { into: 'same' | 'new'; undoFiles?: boolean }): Promise<{ threadId: string }> {
     const row = this.row(threadId)
+    if (row.newChatEndedAt !== undefined) throw new GateError(NEW_CHAT_ENDED)
+    if (opts.into === 'new' && row.orchestrator) throw new GateError(ORCHESTRATOR_NOT_BRANCHED)
     const events = liveEvents(readThreadEvents(threadId))
     const at = events.findIndex((e) => e.type === 'prompt' && e.id === atPromptId)
     const prompt = events[at]
@@ -2267,7 +2281,8 @@ class Host implements AgentHost {
   private async runTurn(t: Thread, item: Queued): Promise<void> {
     this.takeHeld(t.id, item)
     if (t.idle) clearTimeout(t.idle)
-    const turn = this.newTurn(t)
+    const prepared = item.hidden || item.compaction ? undefined : this.prepareTurn(t.id)
+    const turn = this.newTurn(t, prepared)
     if (item.compaction) {
       const before = contextUsed(readThreadEvents(t.id))
       turn.compaction = { trigger: item.compaction, ...(before !== undefined ? { before } : {}) }
@@ -2290,6 +2305,7 @@ class Host implements AgentHost {
     if (pick) pick.armed = true
     // Taken before the agent hears the prompt, so nothing it does is in it.
     await turn.snapshot
+    const ready = prepared && (await prepared)
     // Stopped meanwhile: the stop closed the turn.
     if (t.turn !== turn || isStopped(t)) return releaseSlot(turn)
     if (turn.unheardCancel) return this.endUnheardTurn(t, turn, item)
@@ -2307,7 +2323,7 @@ class Host implements AgentHost {
     // A command is never given it: the opening would become the command's argument.
     const [first, ...rest] = item.blocks
     // The thread says it was briefed, so no title made of the opening names it (`naming.ts`).
-    const opening = item.hidden ? undefined : t.opening
+    const opening = item.hidden ? undefined : [t.opening, ready].filter(Boolean).join('\n\n') || undefined
     const prompt: acp.ContentBlock[] =
       opening && first?.type === 'text' ? [{ type: 'text', text: `${first.text}\n\n${opening}` }, ...rest] : item.blocks
     if (!item.hidden) t.opening = undefined
@@ -2389,9 +2405,26 @@ class Host implements AgentHost {
     this.pump(t)
   }
 
-  private newTurn(t: Thread): Turn {
+  private newTurn(t: Thread, prepared?: Promise<unknown>): Turn {
     const cwd = getSessionRow(this.ctx, t.id)?.worktreePath ?? ''
-    return { diffs: new Map(), snapshot: snapshotWorktree(cwd).catch(() => null) }
+    const snap = () => snapshotWorktree(cwd).catch(() => null)
+    // What the preparation moved is not the turn's: the snapshot comes after it.
+    return { diffs: new Map(), snapshot: prepared ? prepared.then(snap) : snap() }
+  }
+
+  /** {@link ThreadLifecycle.beforeTurn} for the thread; undefined when it asks for nothing, and never a rejection. */
+  private prepareTurn(threadId: string): Promise<string | undefined> | undefined {
+    const row = getSessionRow(this.ctx, threadId)
+    if (!row) return undefined
+    try {
+      return this.lifecycle.beforeTurn?.(row)?.catch((err) => {
+        console.error(`thread ${threadId}: preparing its turn failed`, err)
+        return undefined
+      })
+    } catch (err) {
+      console.error(`thread ${threadId}: preparing its turn failed`, err)
+      return undefined
+    }
   }
 
   /** Agent output on a watched turn: it made progress; a tool call opens or closes. */

@@ -42,7 +42,7 @@ import { useOpenGlossary } from './GlossaryDialog'
 import { FeatureLinksContext, type FeatureLinks } from './chat/thread/FeatureCardItems'
 import { useSetInvolvement } from './involvement/InvolvementControls'
 import { ChatLinksContext, type ChatLinks, type WorkerPlace } from './chat/ChatLink'
-import { seedNewChat } from '../lib/new-door'
+import { seedNewChat, useUnsentFromEndedChats } from '../lib/new-door'
 
 /** A worker's feature, for a `worker:` link: read once per id, since a worker never changes feature. */
 function useWorkerPlace(projectId: string, workerId: string): WorkerPlace | null {
@@ -118,8 +118,9 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
   // The frame's sidebar state is app-wide (Frame.tsx); the palette toggles it.
   const frame = useFrame()
   const list = trpc.feature.list.useQuery({ projectId }, { refetchInterval: useLivePoll() })
-  // The project's chats, for search's epics: read while it is open, off the list the sidebar polls.
-  const chats = trpc.thread.list.useQuery({ projectId }, { enabled: ws.cmdkOpen, refetchInterval: useLivePoll() }).data
+  // The project's chats, for search's epics: and the epics a chat links: off the list the sidebar polls.
+  const chats = trpc.thread.list.useQuery({ projectId }, { refetchInterval: useLivePoll() }).data
+  useUnsentFromEndedChats(projectId, chats)
   // The project conversation, polled once here and read by the pinned rail row,
   // the project workspace and both "talk it through" doors.
   const talk = useProjectTalk(projectId)
@@ -190,14 +191,13 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     () => ({ features: features ?? [], openFeature: openChosen, involvement }),
     [features, openChosen, involvement],
   )
-  // The New door (decisions.md #12): open the project workspace on a FRESH
-  // conversation — an empty thread its first message starts, as the New chat
-  // card opens one, whatever else is running (chat-as-web-components decision 14).
+  // The orchestrator's door (one-lasting-orchestrator-chat decision 1): the project
+  // workspace on its one lasting chat, the message box in focus.
   const newChat = useCallback(() => {
     selectProject()
     setNewChatRequest((request) => request + 1)
   }, [selectProject])
-  // An epic agent's `new:` link: the New screen, its words in the composer
+  // An epic agent's `new:` link: the orchestrator, its words in the composer
   // after any left unsent there (new-work-finds-its-own-home decision 3).
   const openNew = useCallback(
     (words: string) => {
@@ -206,10 +206,18 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
     },
     [projectId, newChat],
   )
+  // An `epic:` link: that epic's chat, as its card opens it.
+  const openEpic = useCallback(
+    (chatId: string) => {
+      setThreadRequest(chatId)
+      selectProject()
+    },
+    [selectProject],
+  )
   // …and so do the links an agent writes in its own words (chats-link-to-what-they-name).
   const chatLinks = useMemo<ChatLinks>(
-    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew }),
-    [projectId, features, openChosen, openWorkerChat, openNew],
+    () => ({ projectId, features: features ?? [], openFeature: openChosen, openWorker: openWorkerChat, useWorkerPlace, openNew, epics: chats ?? [], openEpic }),
+    [projectId, features, openChosen, openWorkerChat, openNew, chats, openEpic],
   )
 
   // Every session launch under this shell lands on its feature's chat. On the
@@ -587,9 +595,8 @@ export function ProjectShell({ projectId, nav }: { projectId: string; nav: Proje
           onOpenSettings={() => ws.openSettings()}
           onOpenGlossary={openGlossary ? () => openGlossary() : undefined}
           onOpenPhoneSetup={openPhoneSetup}
-          // The palette navigates, it never launches: this opens the project
-          // home, where the conversation list decides new-versus-resume.
-          onOpenProjectChat={ws.selectProject}
+          // The palette navigates, it never launches: the orchestrator's chat, as the sidebar's box opens it.
+          onOpenProjectChat={newChat}
           onOpenNote={jot}
           onOpenQueue={openQuestions}
           questionsWaiting={waitingCount}

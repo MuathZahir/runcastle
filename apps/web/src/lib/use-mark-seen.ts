@@ -9,8 +9,8 @@ import { trpc } from '../trpc'
  * kept mounted behind the drive, or in a background tab, sees nothing.
  *
  * It tells again whenever `moment` changes while on screen, so a wait that
- * arrives in the chat already open (its turn ending, a question box or
- * routing card docking) is seen at once, and whenever a new need begins on it,
+ * arrives in the chat already open (its turn ending, a question box
+ * docking) is seen at once, and whenever a new need begins on it,
  * so one runcastle raises on an idle chat (the quiet alert, a failed wake) is
  * seen too.
  */

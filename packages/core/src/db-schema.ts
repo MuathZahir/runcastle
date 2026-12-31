@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm'
 import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { AgentRuntime, EffortLevel, ModelNotes, ModelRows } from './config'
 import { DEFAULT_INVOLVEMENT, type Involvement } from './involvement'
@@ -490,10 +491,27 @@ export const sessions = sqliteTable('sessions', {
    * while it is not archived.
    */
   archivedAt: integer('archived_at'),
+  /**
+   * The project's one lasting orchestrator chat (one-lasting-orchestrator-chat
+   * decision 1): never an epic, whatever it is called or starts. The partial
+   * unique index below allows one per project, so two first messages at once
+   * cannot make two.
+   */
+  orchestrator: integer('orchestrator', { mode: 'boolean' }).notNull().default(false),
+  /**
+   * When the upgrade to the lasting orchestrator ended this New chat (decision
+   * 7), ms: it reads back as it was, takes no more messages and never reopens.
+   * Null on every other chat.
+   */
+  newChatEndedAt: integer('new_chat_ended_at'),
 },
   // The feature list and the turn signal look sessions up by feature, and the
   // project pages by project: without these every lookup scanned the table.
-  (t) => [index('sessions_feature').on(t.featureId), index('sessions_project').on(t.projectId)],
+  (t) => [
+    index('sessions_feature').on(t.featureId),
+    index('sessions_project').on(t.projectId),
+    uniqueIndex('sessions_one_orchestrator').on(t.projectId).where(sql`${t.orchestrator} = 1`),
+  ],
 )
 
 /**

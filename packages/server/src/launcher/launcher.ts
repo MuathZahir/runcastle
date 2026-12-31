@@ -15,8 +15,9 @@ import { DEFAULT_RUNTIME, newId } from '@runcastle/core'
 import { featureWorktreeDir } from '@runcastle/core/paths'
 import type { AppCtx } from '../db/types'
 import { runtimeAdapterFor } from './runtimes'
-import { chatKickoffFor, projectTriageKickoffFor, routedEpicKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
+import { chatKickoffFor, epicKickoffFor, projectSetupKickoffFor, projectTriageKickoffFor, routedEpicKickoffFor, selfPlanKickoffFor } from './runtimes/skills'
 import { listNotes } from '../services/project-notes'
+import { keysToPrepare } from '../services/prep'
 import { GateError } from '../errors'
 import { emit, emitForSession, emitProject, emitScoped, type EmitScope } from '../services/events'
 import { epicMain } from '../services/epic-branch'
@@ -39,11 +40,11 @@ import {
   getSessionRow,
   kickoffLineFor,
   newestThread,
+  orchestratorOf,
   planKickoff,
   reentryCount,
   resumeCapExceeded,
   resumeGoneReason,
-  setSessionTitle,
   setThreadPurpose,
   transcriptBytes,
   type ResumeCapVerdict,
@@ -244,7 +245,7 @@ async function sayToThread(
   })
 }
 
-/** The opening of an epic a routing card made, held for the human's words it carries (new-work-finds-its-own-home decision 11). */
+/** The opening of an epic the orchestrator opened, held for the human's words it carries (new-work-finds-its-own-home decision 11). */
 export function routedEpicOpening(row: SessionRow, name: string): string {
   return heldOpening(routedEpicKickoffFor(row.runtime ?? DEFAULT_RUNTIME, name))
 }
@@ -274,8 +275,7 @@ export function openingSummary(row: SessionRow, selfPlan = false): string | unde
     case 'chat':
       return selfPlan ? 'Started automatic planning for this feature' : 'Started this chat'
     case 'project':
-      // Most New chats never become epics: routing sends their work elsewhere (new-work-finds-its-own-home).
-      return 'Started a New chat'
+      return row.orchestrator ? 'Started the orchestrator' : 'Started this chat'
     default:
       return undefined
   }
@@ -286,6 +286,9 @@ function openingLine(ctx: AppCtx, row: SessionRow): string {
   switch (row.kind) {
     case 'chat':
       return tagRuncastlePrompt(chatKickoffHeader(ctx, getFeatureRow(ctx, row.featureId as string), runtime))
+    case 'project':
+      // Only the orchestrator is a chat opened from its project; an epic is briefed again as the epic it is.
+      return row.orchestrator ? kickoffLineFor('project', undefined, runtime) : epicKickoffFor(runtime)
     default:
       return kickoffLineFor(row.kind, undefined, runtime)
   }
@@ -459,17 +462,48 @@ export interface ProjectLaunchInput {
   purpose?: 'triage'
 }
 
+/** The orchestrator chat being made for each project, which a second request meanwhile shares. */
+const makingOrchestrator = new Map<string, Promise<SessionRow>>()
+
 /**
- * A new orchestrator chat's row, in the shared New chat folder on main,
- * detached (an-epic-has-its-own-branch decision 1) — never the human's
- * checkout. It moves to an epic folder of its own once it becomes an epic.
+ * The project's one lasting orchestrator chat (one-lasting-orchestrator-chat
+ * decision 1), made the first time anybody asks for it: every door that used to
+ * open a New chat comes here. It works in the folder New chats shared, on the
+ * project's branch, detached — never the human's checkout.
  */
-export async function createProjectThread(ctx: AppCtx, project: Project): Promise<SessionRow> {
-  return newProjectThread(ctx, project, await git.ensureNewChatWorktree(project, await epicMain(ctx, project)))
+export function orchestratorThread(ctx: AppCtx, project: Project): Promise<SessionRow> {
+  const standing = orchestratorOf(ctx, project.id)
+  if (standing) return Promise.resolve(standing)
+  const inFlight = makingOrchestrator.get(project.id)
+  if (inFlight) return inFlight
+  const made = makeOrchestrator(ctx, project).finally(() => makingOrchestrator.delete(project.id))
+  makingOrchestrator.set(project.id, made)
+  return made
+}
+
+async function makeOrchestrator(ctx: AppCtx, project: Project): Promise<SessionRow> {
+  const worktreePath = await git.ensureNewChatWorktree(project, await epicMain(ctx, project))
+  const model = modelRunFor(ctx, 'project', project)
+  let row: SessionRow
+  try {
+    // No epic colour: it is no epic, and must not use one up.
+    row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath, model, orchestrator: true })
+  } catch (e) {
+    // The database allows one per project: whoever won made it.
+    const won = orchestratorOf(ctx, project.id)
+    if (won) return won
+    throw e
+  }
+  emitProject(ctx, project.id, {
+    type: 'session.project_opened',
+    message: 'orchestrator chat opened',
+    data: { sessionId: row.id },
+  })
+  return row
 }
 
 /**
- * The row alone, with no git work: for a chat that is an epic from its first
+ * A new epic's row alone, with no git work: for a chat that is an epic from its first
  * moment, whose launch makes its own folder (features-start-faster decision 3).
  * `worktreePath` is where it stands until then.
  */
@@ -486,19 +520,17 @@ export function newProjectThread(ctx: AppCtx, project: Project, worktreePath: st
 }
 
 /**
- * Open a project conversation (backs `project.talkToProject`) — the project's
- * orchestrator (`one-orchestrator-no-mode` decision 1), which turns raw intent
- * into features (decisions 17–20). It writes the whole repo from its own
- * worktree: an epic on its own branch, which the human merges to main with "Merge to main" or "Complete".
+ * Ask the project's orchestrator to speak first (backs `project.talkToProject`):
+ * Start the project and Set up drives (`fresh`), and Triage notes (`purpose`).
+ * All of it happens in the project's one orchestrator chat, made when there is
+ * none (one-lasting-orchestrator-chat decisions 1, 10): while it works, the
+ * request waits its turn behind what runs.
  *
- * The orchestrator chat is a list of threads. `resumeSessionId` names one (a row id
- * from the list) to open as it is; anything else opens a new thread briefed
- * with its kickoff — `purpose: 'triage'` a New chat holding the open notes,
- * briefed to route them, one routing card row per note. `fresh` is the explicit spelling of the default and wins over
- * a row id, so a "New chat" click never reopens something. A named thread is
- * reopened however long its transcript has grown: runcastle compacts orchestrator
- * chats at their size, so the resume cap would measure the whole file, not
- * what the agent carries (agents-are-woken-only-when-it-matters decision 26).
+ * A chat nobody has talked in yet opens on its kickoff, which the start hook
+ * completes with what the project still needs. One already under way hears what
+ * was asked in a line of its own. `resumeSessionId` still names a chat of the
+ * project to open as it is, saying nothing: `fresh` and `purpose` win over it,
+ * and an id that is none of the project's opens the orchestrator.
  */
 export async function launchProjectSession(
   ctx: AppCtx,
@@ -518,34 +550,40 @@ export async function launchProjectSession(
     return { sessionId: prior.id, resumed: underway(prior) }
   }
 
-  assertRuntimeReady(modelRunFor(ctx, 'project', project).runtime, opts)
-  const row = await createProjectThread(ctx, project)
-  emitProject(ctx, project.id, {
-    type: 'session.launching',
-    message: 'launching a new orchestrator chat',
-    data: { sessionId: row.id, kind: 'project', worktreePath: row.worktreePath, ...modelStamp(row), fresh: true },
-  })
+  assertRuntimeReady(orchestratorOf(ctx, project.id)?.runtime ?? modelRunFor(ctx, 'project', project).runtime, opts)
+  const row = await orchestratorThread(ctx, project)
+  const resumed = underway(row)
+  const runtime = row.runtime ?? DEFAULT_RUNTIME
+  if (!resumed) {
+    emitProject(ctx, project.id, {
+      type: 'session.launching',
+      message: 'launching the orchestrator chat',
+      data: { sessionId: row.id, kind: 'project', worktreePath: row.worktreePath, ...modelStamp(row), fresh: true },
+    })
+  }
+
   if (input.resumeSessionId && !input.fresh && !input.purpose) {
     emitProject(ctx, project.id, {
       type: 'session.resume_unavailable',
-      message: 'that conversation is not one of this project\'s — starting a new chat instead',
+      message: 'that conversation is not one of this project\'s — opening the orchestrator instead',
       data: { sessionId: row.id, resumedFrom: input.resumeSessionId },
     })
   }
 
-  const runtime = row.runtime ?? DEFAULT_RUNTIME
   if (input.purpose === 'triage') {
-    // A New chat holding the open notes, routed through one card (new-work-finds-its-own-home decision 12).
     const notes = listNotes(ctx, project.id).filter((n) => n.status === 'open').sort((a, b) => a.createdAt - b.createdAt)
-    const line = kickoffLineFor('project', projectTriageKickoffFor(runtime, notes), runtime)
-    const counted = `${notes.length} open note${notes.length === 1 ? '' : 's'}`
-    const summary = `Routing ${counted}`
-    // Its name until routing makes it an epic, read in the sidebar as "Routing: 3 open notes" (decision 14).
-    setSessionTitle(ctx, row.id, counted)
-    await sayToThread(ctx, row, line, 'opening a New chat to route the open notes', opts, summary)
-    return { sessionId: row.id, resumed: false }
+    const summary = `Asked to sort ${notes.length} open note${notes.length === 1 ? '' : 's'}`
+    await sayToThread(ctx, row, tagRuncastlePrompt(projectTriageKickoffFor(runtime, notes)), 'asking the orchestrator to sort the open notes', opts, summary)
+    return { sessionId: row.id, resumed }
   }
-  await sayToThread(ctx, row, kickoffFor(ctx, row), 'opening orchestrator with its briefing', opts, openingSummary(row))
-  return { sessionId: row.id, resumed: false }
+  if (resumed) {
+    // The human's own message follows a held opening, and this chat needs no opening any more.
+    if (opts.holdOpening) return { sessionId: row.id, resumed }
+    const line = tagRuncastlePrompt(projectSetupKickoffFor(runtime, keysToPrepare(ctx, project)))
+    await sayToThread(ctx, row, line, 'asking the orchestrator to set the project up', opts, 'Asked to set this project up')
+    return { sessionId: row.id, resumed }
+  }
+  await sayToThread(ctx, row, kickoffFor(ctx, row), 'opening the orchestrator with its briefing', opts, openingSummary(row))
+  return { sessionId: row.id, resumed }
 }
 

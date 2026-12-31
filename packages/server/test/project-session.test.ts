@@ -239,63 +239,9 @@ describe('launching and resuming an orchestrator', () => {
     expect(settings.permissions.allow).toContain('Bash(git status:*)')
   })
 
-  // The orchestrator chat is a list of threads (decision 5): New opens another beside an open one.
-  it('opens a new thread for every New, whatever is open', async () => {
-    const first = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    const second = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    const triage = await launchProjectSession(ctx, { projectId: project.id, purpose: 'triage' }, { spawn: false })
-
-    expect(new Set([first.sessionId, second.sessionId, triage.sessionId]).size).toBe(3)
-  })
-
-  /** Every New chat shares the one New chat folder, which follows main (decision 1). */
-  it('opens the next New chat in the same folder, moved up to main', async () => {
-    const first = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    endSession(ctx, first.sessionId)
-    writeFileSync(join(repoPath, 'LATER.md'), 'later\n')
-    git(repoPath, 'add', 'LATER.md')
-    git(repoPath, 'commit', '-m', 'main moved')
-
-    const second = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-
-    const wt = sessionRow(second.sessionId).worktreePath
-    expect(wt).toBe(sessionRow(first.sessionId).worktreePath)
-    expect(git(wt, 'rev-parse', 'HEAD')).toBe(git(repoPath, 'rev-parse', 'main'))
-  })
-
-  // Which conversation a launch opens — a new one by default, a named past one
-  // on request (decision 5) — lives in `project-conversations.test.ts` with the
-  // rest of the list it belongs to.
-
-  /**
-   * The Notes card's "Triage N notes" door (decisions.md #6). Its briefing is the
-   * conversation's opening MOVE, so it opens a new thread whatever conversation
-   * it was pointed at.
-   */
-  it('says the triage briefing as a new thread’s first prompt, never reopening one', async () => {
-    const prior = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    endSession(ctx, prior.sessionId)
-    ctx.db
-      .update(sessions)
-      .set({ ccSessionId: 'cc-prior' })
-      .where(eq(sessions.id, prior.sessionId))
-      .run()
-
-    const { sessionId } = await launchProjectSession(
-      ctx,
-      { projectId: project.id, purpose: 'triage', resumeSessionId: prior.sessionId },
-      { spawn: false },
-    )
-
-    expect(sessionId).not.toBe(prior.sessionId)
-    const said = kickoffOf(sessionId)
-    expect(promptsOf(sessionId)[0]).toMatchObject({ display: { summary: 'Routing 0 open notes' } })
-    // Its name until it is routed: the sidebar's "Routing: 0 open notes" (new-work-finds-its-own-home decision 14).
-    expect(sessionRow(sessionId).title).toBe('0 open notes')
-    expect(said).toContain('propose_routing with `notes: true`')
-    expect(said).toContain('/runcastle:project')
-    expect(listByProject(ctx, project.id).map((e) => e.type)).not.toContain('session.resumed')
-  })
+  // Which conversation a launch opens — the project's one orchestrator chat, or a
+  // named past one on request — lives in `orchestrator-chat.test.ts` and
+  // `project-conversations.test.ts`.
 
   /** The count the system prompt states is the one the store holds when the process starts. */
   it('states the open-note count in the system prompt it starts with', async () => {

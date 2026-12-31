@@ -11,7 +11,7 @@ import { launchProjectSession } from '../src/launcher/launcher'
 import { KICKOFF_LINES } from '../src/launcher/runtimes/claude'
 import { KICKOFF_LINES as CODEX_KICKOFF_LINES } from '../src/launcher/runtimes/codex'
 import { selfPlanKickoffFor } from '../src/launcher/runtimes/skills'
-import { getSessionRow } from '../src/launcher/sessions'
+import { createSessionRow, getSessionRow } from '../src/launcher/sessions'
 import { endSession } from '../src/pty/end-session'
 import { deriveTitle, TITLE_MAX } from '../src/services/conversations'
 import type { TranscriptTurn } from '../src/services/transcripts'
@@ -168,14 +168,15 @@ describe('the project conversation list', () => {
   let ccSeq = 0
 
   /**
-   * A launch the CLI picked up. Every listed row has a Claude Code conversation
+   * A project chat the CLI picked up: an epic's, or one from before the project
+   * had one orchestrator chat. Every listed row has a Claude Code conversation
    * behind it (decision 4), so a fixture without one is a fixture of the case
    * the list deliberately hides.
    */
   async function launch(ccSessionId = `cc-${(ccSeq += 1)}`): Promise<{ sessionId: string }> {
-    const launched = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    giveCcId(launched.sessionId, ccSessionId)
-    return launched
+    const row = createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: project.repoPath })
+    giveCcId(row.id, ccSessionId)
+    return { sessionId: row.id }
   }
 
   it('is empty for a project nobody has talked to', async () => {
@@ -204,8 +205,7 @@ describe('the project conversation list', () => {
     const first = await launch('cc-same')
     endSession(ctx, first.sessionId)
     // A terminal-era conversation continued on a row of its own at each relaunch.
-    const reopened = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    giveCcId(reopened.sessionId, 'cc-same')
+    const reopened = await launch('cc-same')
 
     const list = await caller().project.conversations({ projectId: project.id })
 
@@ -626,25 +626,11 @@ describe('opening a project conversation', () => {
     ctx.db.update(sessions).set({ ccSessionId }).where(eq(sessions.id, sessionId)).run()
   }
 
-  /**
-   * The reversal (decision 5). This used to resume the one endless conversation
-   * whatever the human meant by opening the chat.
-   */
-  it('starts a NEW conversation by default, even with a resumable one behind it', async () => {
-    const first = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    endWithCcId(first.sessionId, 'cc-project-1')
-
-    const second = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-
-    expect(second.sessionId).not.toBe(first.sessionId)
-    expect(listByProject(ctx, project.id).map((e) => e.type)).not.toContain('session.resumed')
-  })
-
   it('reopens the conversation it is pointed at, not the most recent one', async () => {
-    const older = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
+    const older = { sessionId: createSessionRow(ctx, { projectId: project.id, kind: 'project', worktreePath: repoPath }).id }
     endWithCcId(older.sessionId, 'cc-older')
-    const newer = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    endWithCcId(newer.sessionId, 'cc-newer')
+    const orchestrator = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
+    endWithCcId(orchestrator.sessionId, 'cc-newer')
 
     const opened = await launchProjectSession(
       ctx,
@@ -653,7 +639,7 @@ describe('opening a project conversation', () => {
     )
 
     expect(opened).toEqual({ sessionId: older.sessionId, resumed: true })
-    expect(promptsOf(older.sessionId)).toHaveLength(1)
+    expect(promptsOf(older.sessionId)).toHaveLength(0)
     expect(listByProject(ctx, project.id).map((e) => e.type)).toContain('session.resumed')
   })
 
@@ -686,7 +672,7 @@ describe('opening a project conversation', () => {
     expect(opened.sessionId).toBe(never.sessionId)
   })
 
-  it('starts a new one, and says so, when the id names no conversation of this project', async () => {
+  it('opens the orchestrator, and says so, when the id names no conversation of this project', async () => {
     const opened = await launchProjectSession(
       ctx,
       { projectId: project.id, resumeSessionId: 'sess_elsewhere' },
@@ -695,19 +681,6 @@ describe('opening a project conversation', () => {
 
     expect(kickoffOf(opened.sessionId)).toContain('/runcastle:project')
     expect(listByProject(ctx, project.id).map((e) => e.type)).toContain('session.resume_unavailable')
-  })
-
-  it('lets `fresh` overrule a conversation id, so New chat can never resume', async () => {
-    const prior = await launchProjectSession(ctx, { projectId: project.id }, { spawn: false })
-    endWithCcId(prior.sessionId, 'cc-prior')
-
-    const opened = await launchProjectSession(
-      ctx,
-      { projectId: project.id, fresh: true, resumeSessionId: prior.sessionId },
-      { spawn: false },
-    )
-
-    expect(opened.sessionId).not.toBe(prior.sessionId)
   })
 
   it('takes the whole contract over tRPC', async () => {

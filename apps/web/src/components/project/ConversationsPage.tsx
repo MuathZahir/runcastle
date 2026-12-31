@@ -369,7 +369,7 @@ export function ConversationsPage({
                 onKeyDown={(e) => {
                   if (e.key === 'Escape') setQuery('')
                 }}
-                className="w-50"
+                className="w-32 @min-[480px]:w-50"
               />
             </div>
           }
@@ -414,7 +414,7 @@ export function ConversationsPage({
             </div>
           </Skeleton>
         ) : threads.length === 0 ? (
-          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Start one with New." className="mt-12" />
+          <EmptyState icon={<IconMessage />} title="No epics yet" hint="Tell the orchestrator about something big and it opens one." className="mt-12" />
         ) : onShelf.length === 0 ? (
           <EmptyState
             icon={shelf === 'archived' ? <IconArchive /> : shelf === 'completed' ? <IconCheck /> : <IconMessage />}
@@ -424,7 +424,7 @@ export function ConversationsPage({
                 ? 'An epic you archive lands here, with everything it holds.'
                 : shelf === 'completed'
                   ? 'An epic you complete lands here once its work is merged.'
-                  : 'Start one with New, or reopen one from Completed.'
+                  : 'Tell the orchestrator about something big, or reopen one from Completed.'
             }
             className="mt-12"
           />

@@ -5,8 +5,9 @@ ADR under `docs/adr/`.
 
 ## Who may write it
 
-The **orchestrator is the only session in runcastle allowed to write
-`CONTEXT.md`** and to author project-scope ADRs under `docs/adr/`. Feature
+An **epic's orchestrator is the only session in runcastle allowed to write
+`CONTEXT.md`** and to author project-scope ADRs under `docs/adr/`; the project's
+lasting chat has no branch to commit them on. Feature
 sessions structurally cannot — they have no project-scoped write tool and their
 edit guard confines them to `docs/features/<slug>/`.
 

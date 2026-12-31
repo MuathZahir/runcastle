@@ -53,6 +53,7 @@ import { requireAnnotatedModels } from './model-settings'
 import { MERGED_BY_RUNCASTLE } from './epic-siblings'
 import { reopenIfClosed } from './epic-close'
 import { epicBaseFor } from './epic-branch'
+import { requireNewWorkBranch } from './new-work-branch'
 import { mergeFeatureFlow } from './merge'
 import { openDefects } from './review-findings'
 import { finishedReviewPasses } from './review-package'
@@ -378,9 +379,25 @@ export function requireNotDraft(feature: Feature): void {
   }
 }
 
+/** The draft, or a refusal: one already started, starting now (unless `routed` is that start), or waiting on others. */
+export function requireStartable(ctx: AppCtx, featureId: string, opts: { routed?: boolean } = {}): Feature {
+  const feature = getFeatureRow(ctx, featureId)
+  if (feature.status !== 'draft') {
+    throw new GateError(`feature ${feature.slug} is not in the backlog — it has already been started`)
+  }
+  if (!opts.routed) requireNotStarting(feature)
+  // Merge-order dependencies (ADR-0013) gate exactly this click, before any git
+  // work. No override: the way past an archived blocker is removing the edge.
+  const blockers = waitingOn(ctx, featureId)
+  if (blockers.length) {
+    throw new GateError(`\`${feature.slug}\` waits on ${blockers.map(describeBlocker).join(', ')}`)
+  }
+  return feature
+}
+
 /**
  * Start a parked draft (decision 7): resolve the base AT THIS MOMENT (an
- * explicit pick, else the checkout's current branch — see {@link requestedBase}),
+ * explicit pick, else the project's branch for new work — see {@link requestedBase}),
  * cut `feature/<slug>`, scaffold `brief.md` from the parked
  * column and auto-commit it, then flip the row to `active` with the resolved
  * base and emit `feature.started`.
@@ -400,17 +417,7 @@ export async function startDraft(
   featureId: string,
   opts: { baseBranch?: string; autoStartedBy?: string; routed?: boolean } = {},
 ): Promise<Feature> {
-  const feature = getFeatureRow(ctx, featureId)
-  if (feature.status !== 'draft') {
-    throw new GateError(`feature ${feature.slug} is not in the backlog — it has already been started`)
-  }
-  if (!opts.routed) requireNotStarting(feature)
-  // Merge-order dependencies (ADR-0013) gate exactly this click, before any git
-  // work. No override: the way past an archived blocker is removing the edge.
-  const blockers = waitingOn(ctx, featureId)
-  if (blockers.length) {
-    throw new GateError(`\`${feature.slug}\` waits on ${blockers.map(describeBlocker).join(', ')}`)
-  }
+  const feature = requireStartable(ctx, featureId, opts)
   const project = projectForFeature(ctx, feature)
   const cut = async () => {
     // A draft of an epic starts on the epic's own branch (an-epic-has-its-own-branch decision 10).
@@ -466,24 +473,16 @@ export async function startDraft(
 /**
  * The base a feature is cut from: what the caller named, else the project's
  * branch for new work (you-choose-the-branch-when-work-starts decision 3: the
- * checkout sitting on a side branch does not steer a quick feature), else,
- * while the project has none, the branch the checkout is standing on.
+ * checkout sitting on a side branch does not steer a quick feature). While the
+ * human owes that pick the start is refused, never cut from the checkout's
+ * branch (ADR-0026 decision 2).
  */
 async function requestedBase(
   ctx: AppCtx,
   project: Project,
   picked: string | undefined,
 ): Promise<string> {
-  return (
-    picked?.trim() ||
-    (await git.newWorkBranch(project)).value ||
-    (await git.currentCheckoutBranch(project, () => {
-      emitProject(ctx, project.id, {
-        type: 'repo.head_healed',
-        message: 'created runcastle: initial commit so branches can be cut',
-      })
-    }))
-  )
+  return picked?.trim() || (await requireNewWorkBranch(ctx, project))
 }
 
 /** Create the feature's git branch off the resolved base. */

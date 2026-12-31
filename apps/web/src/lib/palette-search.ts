@@ -1,6 +1,6 @@
 import type { FeatureListItem } from './api'
 import type { ThreadEntry } from './chat-thread'
-import { backlogEpics, isParked, isRouting } from './feature-ui/epics'
+import { backlogEpics, isEpicChat, isParked } from './feature-ui/epics'
 import { shelfOf, shelvedAt, type EpicShelf } from './feature-ui/epic-shelf'
 
 /**
@@ -14,13 +14,13 @@ const SHELF_ORDER: Record<EpicShelf, number> = { open: 0, completed: 1, archived
 /**
  * The epics a query finds by name: open ones first, then completed, then
  * archived, the latest moved first in each. Before anything is typed, only the
- * open ones (decision 4). A New chat still being routed is no epic yet.
+ * open ones (decision 4). An old
+ * chat that ended is found by its name, with the archived; the orchestrator has a line of its own.
  */
-export function findEpics(threads: readonly ThreadEntry[], features: readonly FeatureListItem[], q: string): ThreadEntry[] {
+export function findEpics(threads: readonly ThreadEntry[], q: string): ThreadEntry[] {
   return threads
-    .filter((t) => t.role === 'project' && !t.hidden)
+    .filter((t) => isEpicChat(t) || t.ended)
     .filter((t) => (q === '' ? shelfOf(t) === 'open' : t.title.toLowerCase().includes(q)))
-    .filter((t) => shelfOf(t) !== 'open' || !isRouting(t, features))
     .sort((a, b) => SHELF_ORDER[shelfOf(a)] - SHELF_ORDER[shelfOf(b)] || (shelvedAt(b) ?? b.updatedAt) - (shelvedAt(a) ?? a.updatedAt))
 }
 
@@ -31,10 +31,9 @@ export function findEpics(threads: readonly ThreadEntry[], features: readonly Fe
  */
 export function searchEpics(
   threads: readonly ThreadEntry[],
-  features: readonly FeatureListItem[],
 ): (f: FeatureListItem) => ThreadEntry | null {
   const epics = new Map(threads.filter((t) => t.role === 'project').map((t) => [t.id, t]))
-  const filedUnder = backlogEpics(threads, features)
+  const filedUnder = backlogEpics(threads)
   return (f) => (isParked(f) ? filedUnder(f) : f.chatId ? (epics.get(f.chatId) ?? null) : null)
 }
 

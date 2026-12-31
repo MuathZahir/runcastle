@@ -6,7 +6,7 @@ import { GateError } from '../errors'
 import { chatNameOf } from '../threads/chat-name'
 import { emit } from './events'
 import { getFeatureRow } from './repo'
-import { openEpics } from './routing'
+import { openEpics } from './new-work'
 
 /** Who made the feature join its epic: the epic's own `take_feature`, or the human's "Move to an epic". */
 export type EpicJoinedBy = 'orchestrator' | 'human'

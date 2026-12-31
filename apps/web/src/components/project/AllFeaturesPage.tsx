@@ -8,7 +8,7 @@ import { relTime } from '../../lib/format'
 import { usePrefetchProps, usePrefetchThreadProps } from '../../lib/prefetch-feature'
 import { FeatureActionsMenu, type FeatureAction } from '../FeatureActionsMenu'
 import { EpicGlyph } from '../SidebarEpics'
-import { backlogEpics, isParked } from '../../lib/feature-ui/epics'
+import { backlogEpics, isEpicChat, isParked } from '../../lib/feature-ui/epics'
 import { featureStateWords, openRowMenu, SidebarBackdrop } from '../SidebarParts'
 import { conversationGroup } from './ConversationsPage'
 
@@ -249,9 +249,9 @@ export function AllFeaturesPage({
   const [query, setQuery] = useState('')
   const now = nowProp ?? Date.now()
   const q = query.trim().toLowerCase()
-  const epics = new Map(chats.filter((t) => t.role === 'project').map((t) => [t.id, t]))
+  const epics = new Map(chats.filter(isEpicChat).map((t) => [t.id, t]))
   const epic = epicId ? (epics.get(epicId) ?? null) : null
-  const filedUnder = backlogEpics(chats, features)
+  const filedUnder = backlogEpics(chats)
   // A parked feature may only remember its epic; a shipped or archived one is listed by the epic it belongs to.
   const epicOf = (f: FeatureListItem) => (f.status === 'draft' ? filedUnder(f) : f.chatId ? (epics.get(f.chatId) ?? null) : null)
 

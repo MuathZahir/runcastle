@@ -17,6 +17,7 @@ import {
 } from '../../services/projects'
 import { showProjectLetters } from '../../services/project-icon'
 import { requireProjectById } from '../../services/repo'
+import { pickNewWorkBranch } from '../../services/orchestrator-branch'
 import { epicDriveBranch } from '../../services/epic-branch'
 import { catchUp, markCaughtUp } from '../../services/catch-up'
 import { publicProcedure, router } from '../context'
@@ -68,17 +69,22 @@ export const projectRouter = router({
     ),
 
   /**
-   * The project's branch for new work, as the routing card shows it: the branch
+   * The project's branch for new work, as the orchestrator's top bar shows it: the branch
    * (null while the human owes a pick), the candidates, and the branches its
-   * menu offers. Reading never writes: accepting the card stores the pick.
+   * menu offers. Reading never writes: `chooseNewWorkBranch` stores the pick.
    */
   newWorkBranch: publicProcedure
     .input(z.object({ projectId: z.string() }))
     .query(({ ctx, input }) => git.newWorkBranch(requireProjectById(ctx, input.projectId))),
 
+  /** The human's pick of that branch, from the orchestrator's top bar: saved as the project's. */
+  chooseNewWorkBranch: publicProcedure
+    .input(z.object({ projectId: z.string(), branch: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => ({ branch: await pickNewWorkBranch(ctx, input.projectId, input.branch) })),
+
   /**
-   * Ask the remotes for branches pushed since the last fetch, for the routing
-   * card's menu: it opens on what is known and reads `newWorkBranch` again once
+   * Ask the remotes for branches pushed since the last fetch, for the
+   * branch menu: it opens on what is known and reads `newWorkBranch` again once
    * this answers. Never fails; offline, it changes nothing.
    */
   fetchBranches: publicProcedure
@@ -125,21 +131,19 @@ export const projectRouter = router({
   // read/write through the `settings` router as per-project overrides.
 
   /**
-   * Open a project intake CONVERSATION (decisions 17–20) — the session that
-   * takes a lump of raw intent, grills it until it resolves into N features, and
-   * creates them. It runs on a runcastle-owned branch and lands its commits on
-   * the base branch when it ends; it never touches the human's checkout.
+   * Ask the project's one orchestrator chat to speak first
+   * (one-lasting-orchestrator-chat decisions 1, 10): made when there is none,
+   * the same one after, and a request made while it works waits its turn.
    *
-   * Opens a NEW conversation by default (decision 5). `resumeSessionId` names a
-   * row from {@link conversations} to pick back up instead; `fresh` says so
-   * explicitly and overrules it.
+   * `purpose: 'triage'` is the Notes card's Triage button: sort the open notes.
+   * `fresh`, or nothing, is Start the project and Set up drives: a chat nobody
+   * has talked in opens with its briefing, one under way is told what was asked.
+   * `resumeSessionId` alone opens that chat of the project as it is (an epic
+   * among them), saying nothing.
    *
-   * `purpose: 'triage'` is the Notes card's "Triage N notes" door: it briefs the
-   * new conversation to work the project's open notes, and never resumes.
-   *
-   * `holdOpening` (here and on `talkToPrep`) keeps the opening for the human's
-   * first message, which the web sends next: one prompt, one answer
-   * (chat-as-web-components decision 12).
+   * `holdOpening` keeps a new chat's opening for the human's first message,
+   * which the web sends next: one prompt, one answer (chat-as-web-components
+   * decision 12). In a chat under way there is no opening, so nothing is said.
    */
   talkToProject: publicProcedure
     .input(
