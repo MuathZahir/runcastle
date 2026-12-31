@@ -121,8 +121,9 @@ export async function pickNewWorkBranch(ctx: AppCtx, projectId: string, branch: 
   if (!ask) return from
   const off = calledOff(chat.id, ask)
   settled(ctx, projectId, chat.id, from)
+  // Quiet when the line below reports the pick: the chat says it once.
   for (const q of threadQuestions(chat.id)) {
-    if (!q.answer && asksBranch(q, ask.candidates)) removeQuestion(ctx, chat, { id: q.id, reason: `You picked ${from} in the top bar.` })
+    if (!q.answer && asksBranch(q, ask.candidates)) removeQuestion(ctx, chat, { id: q.id, reason: `You picked ${from} in the top bar.`, quiet: !off })
   }
   if (off) return from
   // The pick is saved whatever happens to the line about it.

@@ -85,6 +85,12 @@ describe('pushed questions in the fold', () => {
     expect(view.items).toEqual([{ kind: 'question_removed', id: 'question_removed:2', questionId: 'q_b', title: 'Margins', reason: 'A4 settles it' }])
   })
 
+  it('takes a question back with no line when another line reports why', () => {
+    const view = foldThread(log(pushed('q_a', 'Pick a branch'), { type: 'question_removed', id: 'q_a', reason: 'You picked dev', quiet: true }))
+    expect(view.questions).toEqual([])
+    expect(view.items).toEqual([])
+  })
+
   it('clears the round once all are answered or skipped and a turn ends, keeping its lines (decision 11)', () => {
     const answered = (id: string, kind: 'pick' | 'skip'): ThreadEventBody => ({ type: 'question_answered', id, answer: { kind } })
     // One still open at the turn's end: the round stays.

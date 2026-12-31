@@ -723,6 +723,64 @@ describe('a design on a phone', () => {
   })
 })
 
+describe('the project’s notes on a phone', () => {
+  const NOTE = 'Pinned notes could sit above the rest.'
+  const note = { id: 'n1', projectId: PROJECT_ID, text: NOTE, status: 'open', createdAt: 1, updatedAt: 1 }
+  const orchestrator: ThreadEntry = {
+    id: 'th_orch', title: 'Orchestrator', role: 'project', state: 'idle', createdAt: 1, updatedAt: 2,
+    runtime: 'claude-code', need: null, orchestrator: true, lastHumanAt: 2,
+  }
+  const step = () => act(async () => {
+    window.history.back()
+    await new Promise((done) => setTimeout(done, 20))
+  })
+
+  async function onOverview(triaged = vi.fn()) {
+    realHistory()
+    const extra = {
+      projectNotes: { list: () => [note], openCount: () => 1 },
+      project: { talkToProject: (input: unknown) => (triaged(input), { sessionId: 'th_orch' }) },
+    } as unknown as TrpcFakes
+    render(<Root path={LIST} threads={[orchestrator]} extra={extra} />)
+    await onList()
+    fireEvent.click(screen.getByRole('button', { name: /^Orchestrator/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'More' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'More' })).getByRole('button', { name: /^Overview/ }))
+    await screen.findByRole('region', { name: 'Overview' })
+    await settle()
+  }
+
+  it('opens from a note in the Overview, and Back walks notes → Overview → chat', async () => {
+    await onOverview()
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(NOTE) }))
+    // The full list, by its own Triage: the Overview's says no count.
+    expect(await screen.findByRole('button', { name: 'Triage 1' })).toBeTruthy()
+    expect(screen.getByText(NOTE)).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Overview' })).toBeNull()
+    await settle()
+    await step()
+    expect(await screen.findByRole('region', { name: 'Overview' })).toBeTruthy()
+    await step()
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Overview' })).toBeNull())
+    expect(screen.getByRole('button', { name: 'Back to the list' })).toBeTruthy()
+  })
+
+  it('shows the chat once Triage is asked for there, with one Back to the list', async () => {
+    const triaged = vi.fn()
+    await onOverview(triaged)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(NOTE) }))
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Triage 1' }))
+    await waitFor(() => expect(triaged).toHaveBeenCalledWith({ projectId: PROJECT_ID, purpose: 'triage' }))
+    await settle()
+    expect(screen.queryByRole('region', { name: 'Notes' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Overview' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Back to the list' })).toBeTruthy()
+    await systemBack(LIST)
+    await onList()
+  })
+})
+
 describe('phoneDesignSrc', () => {
   it('always goes through the pass-through on the page’s own host, phone link or not', () => {
     expect(phoneDesignSrc({ protocol: 'https:', hostname: 'desk.tail1234.ts.net' }, 4514, 'f1', '/a b')).toBe(

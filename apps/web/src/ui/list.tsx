@@ -252,7 +252,8 @@ export function NavItem({
  *   in it. With a `control`, the `meta` follows it, outside the button too.
  * - `actions` — trailing controls revealed on hover / focus. By default they
  *   reserve their width; `actionsOverlay` floats them over the `meta` instead
- *   (which fades out while they show), so a row keeps its meta column tight.
+ *   (which fades out while they show), so a row keeps its meta column tight. A
+ *   touch screen has no hover, so there they stand in the meta's place.
  * - `active` — the current row: the card (`card`), as the sidebar's.
  * - `index` — its position on first render: the first 8 rows rise in with a
  *   20ms stagger. Pass it only on the initial list, never on rows that arrive
@@ -310,7 +311,7 @@ export function ListRow({
       className={cx(
         'shrink-0 text-xs text-text-tertiary tabular-nums',
         wrap && 'mt-0.5 self-start',
-        overlay && 'transition-opacity duration-(--dur-1) group-focus-within/row:opacity-0 group-hover/row:opacity-0',
+        overlay && 'transition-opacity duration-(--dur-1) group-focus-within/row:opacity-0 group-hover/row:opacity-0 pointer-coarse:hidden',
       )}
     >
       {meta}
@@ -379,7 +380,7 @@ export function ListRow({
             'flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-(--dur-1)',
             'group-focus-within/row:opacity-100 group-hover/row:opacity-100 has-[[aria-expanded=true]]:opacity-100',
             overlay
-              ? cx('absolute right-2 rounded-md bg-inherit pl-1', wrap ? 'top-1.5' : 'top-1/2 -translate-y-1/2')
+              ? cx('absolute right-2 rounded-md bg-inherit pl-1', 'pointer-coarse:static pointer-coarse:mr-2 pointer-coarse:opacity-100', wrap ? 'top-1.5 pointer-coarse:mt-1.5 pointer-coarse:self-start' : 'top-1/2 -translate-y-1/2 pointer-coarse:translate-y-0')
               : 'mr-2',
           )}
         >

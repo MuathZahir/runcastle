@@ -106,9 +106,10 @@ export function pushQuestion(ctx: AppCtx, session: SessionRow, input: PushQuesti
 /**
  * `remove_question`: take an open question off the sheet, with a one-line
  * reason the chat shows (decision 8). Refused for one already answered or
- * skipped, which stays, and for an id this chat does not hold.
+ * skipped, which stays, and for an id this chat does not hold. `quiet` draws no
+ * line, for a caller whose own line says why.
  */
-export function removeQuestion(ctx: AppCtx, session: SessionRow, input: { id: string; reason: string }): { ok: true; open: number } {
+export function removeQuestion(ctx: AppCtx, session: SessionRow, input: { id: string; reason: string; quiet?: boolean }): { ok: true; open: number } {
   requireAsker(session)
   const reason = input.reason.trim().replace(/\s*\n\s*/g, ' ')
   if (!reason) throw new InvalidInputError('say in one line why the question is dropped: the human reads it in the chat.')
@@ -119,7 +120,7 @@ export function removeQuestion(ctx: AppCtx, session: SessionRow, input: { id: st
       `question ${input.id} ("${question.title}") is already ${question.answer.kind === 'skip' ? 'skipped' : 'answered'}, so it stays. Only an open question can be removed.`,
     )
   }
-  appendThreadEvent(session.id, { type: 'question_removed', id: question.id, reason })
+  appendThreadEvent(session.id, { type: 'question_removed', id: question.id, reason, ...(input.quiet ? { quiet: true } : {}) })
   publishTurn(ctx, session.id)
   return { ok: true, open: openQuestions(threadQuestions(session.id)).length }
 }

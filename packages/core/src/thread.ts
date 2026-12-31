@@ -782,7 +782,7 @@ export const ThreadEventBody = z.discriminatedUnion('type', [
   /** The human answered or skipped a pushed question; `changed` when it already had an answer (decision 7). */
   z.object({ type: z.literal('question_answered'), id: z.string(), answer: QuestionAnswer, changed: z.boolean().optional() }),
   /** The agent removed an open question an answer made pointless, with its one-line reason (decision 8). */
-  z.object({ type: z.literal('question_removed'), id: z.string(), reason: z.string() }),
+  z.object({ type: z.literal('question_removed'), id: z.string(), reason: z.string(), quiet: z.boolean().optional() }),
 ])
 export type ThreadEventBody = z.infer<typeof ThreadEventBody>
 
@@ -2311,7 +2311,7 @@ function runFold(log: readonly ThreadEvent[], seed: FoldSeed | null, probe?: Fol
         const question = view.questions.find((q) => q.id === e.id)
         if (!question) break
         view.questions = view.questions.filter((q) => q !== question)
-        add({ kind: 'question_removed', id: `question_removed:${e.i}`, questionId: e.id, title: question.title, reason: e.reason }, e.at)
+        if (!e.quiet) add({ kind: 'question_removed', id: `question_removed:${e.i}`, questionId: e.id, title: question.title, reason: e.reason }, e.at)
         break
       }
       case 'error':

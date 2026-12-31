@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Project, SessionRow } from '@runcastle/core'
+import { foldThread, type Project, type SessionRow } from '@runcastle/core'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { events, features, sessions } from '../src/db/schema'
@@ -325,6 +325,8 @@ describe('the branch only the human picks', () => {
       text: '[runcastle] The human picked `dev` as the branch new work starts from. Start the work that was waiting for it.',
       display: { summary: 'You picked dev for new work' },
     })
+    // The chat says it once: the question goes without a line of its own.
+    expect(foldThread(readThreadEvents(chat.id)).items.filter((i) => i.kind === 'question_removed')).toEqual([])
     await caller().project.chooseNewWorkBranch({ projectId: project.id, branch: 'main' })
     expect(linesTo(chat.id)).toHaveLength(1)
   })
