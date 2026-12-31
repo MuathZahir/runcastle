@@ -1,6 +1,7 @@
 # ADR-0027: Each project has one lasting orchestrator chat, and routing cards go
 
-- **Status:** accepted (2026-12-30); in force once `one-lasting-orchestrator-chat` merges.
+- **Status:** accepted (2026-12-30); in force since
+  `one-lasting-orchestrator-chat` merged into the epic on 2026-12-31.
 - **Deciders:** Muath + the orchestrator, in the epic "Standing Orchestrator"
 - **Amends:** ADR-0026 (where it speaks of the routing card); CONTEXT.md decisions 6 and 18
 - **Replaces:** decisions 1, 5, 6, 11, 13 and 15 of
@@ -38,7 +39,8 @@ with a card.
    and epics keep asking the human directly.
 
 ADR-0026's rule stands: runcastle never picks the branch for new work silently. With none
-settled, the orchestrator has the human pick before the work starts.
+settled, the orchestrator has the human pick before the work starts. The branch shows in the
+orchestrator's top bar, where the human can change it.
 
 ## Consequences
 

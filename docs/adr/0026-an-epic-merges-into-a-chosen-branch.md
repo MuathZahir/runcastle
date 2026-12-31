@@ -5,6 +5,8 @@
   target on a running epic since `an-epic-names-its-real-target-and-you-can-change-it` merged the same day.
 - **Deciders:** Muath + the orchestrator, in the epic "Base Branch Choice"
 - **Amends:** ADR-0025 (where it says "main"); CONTEXT.md decisions 6 and 18
+- **Amended by:** ADR-0027: the routing card is gone; the branch is picked in the orchestrator's
+  chat or its top bar
 
 ## Context
 
