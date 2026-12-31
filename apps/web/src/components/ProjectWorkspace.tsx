@@ -4,7 +4,7 @@ import type { ProjectTalkApi } from '../lib/use-project-talk'
 import { EpicGlyph } from './SidebarEpics'
 import { useLivePoll } from '../lib/live'
 import { Button, PageTopbar } from '../ui'
-import { backInApp, threadInUrl, useListStep } from '../lib/use-history-sync'
+import { NOTES_STEP, backInApp, threadInUrl, useListStep } from '../lib/use-history-sync'
 import { UNSTARTED_CHAT, standIn, withStandIns } from '../lib/chat-sessions'
 import { SCENARIOS_LABEL, workerEntry } from '../lib/workers'
 import { useProjectWorkers, useWorkerHeader, workerColumnProps } from './workers/WorkerChat'
@@ -377,10 +377,19 @@ export function ProjectWorkspace({
     setDrafting(false)
     onConsumeThreadRequest?.()
   }, [threadRequest, onConsumeThreadRequest, setFront])
+  // The notes: the panel's tab, or a phone's whole screen, which has no panel.
+  const list = useListStep()
+  const openInbox = () => (phone ? list.open(NOTES_STEP) : setPicked('details'))
   // Capture's View: the inbox is the panel's Notes; the card scrolls itself in.
   useEffect(() => {
     if (inboxRequest > 0) setPicked('details')
   }, [inboxRequest])
+  // Sorting happens in the chat, so a phone's list over it makes way.
+  const triage = () =>
+    talk.triage((threadId) => {
+      openStarted(threadId)
+      if (phone) list.leave()
+    })
   // The titlebar's pill: the drive, from wherever in the project.
   useEffect(() => {
     if (driveRequest > 0) {
@@ -401,9 +410,9 @@ export function ProjectWorkspace({
       onOpenFeature={(id) => onOpenFeature?.(id)}
       onOpenFeatureChat={(id, threadId) => (onOpenWorkerChat ? onOpenWorkerChat(id, threadId) : onOpenFeature?.(id))}
       onOpenChat={open}
-      onOpenNotes={() => setPicked('details')}
-      onTriage={() => talk.triage(openStarted)}
-      onOpenAll={(g) => (g === 'notes' ? setPicked('details') : onOpenAll?.(g))}
+      onOpenNotes={openInbox}
+      onTriage={triage}
+      onOpenAll={(g) => (g === 'notes' ? openInbox() : onOpenAll?.(g))}
     />
   )
   const home = {
@@ -530,10 +539,11 @@ export function ProjectWorkspace({
     : begun
       ? [{ view: 'overview', label: projectViewLabel('overview'), hint: overviewHint(catchUpQ.data ?? [], groups) }]
       : []
-  const list = useListStep()
   const listOwner = epicPage ?? (begun ? entryInFront : undefined)
   const openPhoneList = () => listOwner && list.open(listOwner.id)
-  const phoneList = phone && !!listOwner && list.listed === listOwner.id
+  const phoneNotes = phone && list.listed === NOTES_STEP
+  const phoneList = phoneNotes || (phone && !!listOwner && list.listed === listOwner.id)
+  const phoneListView: PanelView = phoneNotes ? 'details' : epicPage ? 'features' : 'overview'
 
   const panelView = (view: PanelView) => {
     switch (view) {
@@ -550,7 +560,7 @@ export function ProjectWorkspace({
               triaging={talk.triaging}
               reveal={inboxRequest > 0}
               onRevealed={onConsumeInboxRequest}
-              onTriage={() => talk.triage(openStarted)}
+              onTriage={triage}
             />
           </div>
         )
@@ -562,8 +572,13 @@ export function ProjectWorkspace({
   return (
     <section ref={page} className="flex h-full min-h-0 min-w-0 flex-1 flex-col">
       {phoneList && (
-        <PhoneViewScreen title={projectViewLabel(epicPage ? 'features' : 'overview')} sub={inFrontTitle} onBack={list.close}>
-          {epicPage ? epicFeatures : overview('panel')}
+        <PhoneViewScreen title={projectViewLabel(phoneListView)} sub={phoneNotes ? project?.name : inFrontTitle} onBack={list.close}>
+          {/* A phone's Notes stays open when its last note is deleted; the panel's tab goes with it. */}
+          {phoneNotes && notesQ.data && !hasNotes ? (
+            <p className="m-0 px-6 pt-5 text-sm text-text-tertiary">No notes left.</p>
+          ) : (
+            panelView(phoneListView)
+          )}
         </PhoneViewScreen>
       )}
       {shownDrive && (

@@ -32,6 +32,7 @@ export type GlossaryId =
   | 'test-drive'
   | 'scenario'
   | 'orchestrator'
+  | 'epic'
 
 export interface GlossaryEntry {
   id: GlossaryId
@@ -55,7 +56,7 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
     id: 'chat',
     term: 'Chat',
     group: 'work',
-    definition: 'A conversation with an agent. Every feature has one, and so does every epic.',
+    definition: 'A conversation with an agent. Every feature has one, so does every epic, and so does the project’s orchestrator.',
     onceCalled: ['thread', 'session', 'conversation'],
   },
   {
@@ -129,9 +130,15 @@ export const GLOSSARY: readonly GlossaryEntry[] = [
   },
   {
     id: 'orchestrator',
+    term: 'Orchestrator',
+    group: 'project',
+    definition: 'The project’s own agent, in one lasting chat at the top of the sidebar. Ask it about the project or bring it an idea: it answers, does small jobs itself, makes a code change its own feature, and hands big work to an epic.',
+  },
+  {
+    id: 'epic',
     term: 'Epic',
     group: 'project',
-    definition: 'A chat with the project’s own agent about one topic, named in a few words. Bring it a raw idea and it checks what exists, cuts the idea into features (listed under it in the sidebar), and can start, message and merge them when you ask.',
+    definition: 'A big piece of work, with its own branch and its own chat with an agent. The agent cuts the work into features, listed under it in the sidebar, and follows them. They merge into the epic’s branch, and you decide when that branch merges on.',
   },
 ]
 

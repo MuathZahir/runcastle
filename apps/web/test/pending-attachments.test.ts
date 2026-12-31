@@ -14,8 +14,24 @@ async function page() {
 const image = (name: string): File => new File(['png'], name, { type: 'image/png' })
 const named = (list: { name: string }[]): string[] => list.map((a) => a.name)
 
-/** Let IndexedDB finish what a call left running. */
-const flushed = (): Promise<void> => new Promise((r) => setTimeout(r, 20))
+/** How many attachments the browser database holds at `key`, read past the module. */
+const keptAt = (key: string): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const open = indexedDB.open('runcastle.thread.attachments')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const get = open.result.transaction('pending').objectStore('pending').get(key)
+      get.onerror = () => reject(get.error)
+      get.onsuccess = () => {
+        open.result.close()
+        resolve((get.result as unknown[] | undefined)?.length ?? 0)
+      }
+    }
+  })
+
+/** Wait until the write a call left running has landed: a fixed wait is too short on a busy machine. */
+const kept = (key: string, count: number): Promise<void> =>
+  vi.waitFor(async () => expect(await keptAt(key)).toBe(count), { timeout: 4000, interval: 5 })
 
 describe('pending attachments', () => {
   let n = 0
@@ -28,7 +44,7 @@ describe('pending attachments', () => {
     const before = await page()
     before.updateAttachments(key, () => [before.pendingAttachment(image('a.png'), 'a.png')])
     const [saved] = before.attachmentsAt(key)
-    await flushed()
+    await kept(key, 1)
 
     const after = await page()
     expect(after.attachmentsAt(key)).toEqual([])
@@ -44,7 +60,7 @@ describe('pending attachments', () => {
   it('stay with their key: another thread never sees them', async () => {
     const store = await page()
     store.updateAttachments(key, () => [store.pendingAttachment(image('a.png'), 'a.png')])
-    await flushed()
+    await kept(key, 1)
     const other = `${key}_other`
     await store.loadAttachments(other)
     expect(store.attachmentsAt(other)).toEqual([])
@@ -57,9 +73,9 @@ describe('pending attachments', () => {
   it('removing the last one forgets the key across a reload', async () => {
     const before = await page()
     before.updateAttachments(key, () => [before.pendingAttachment(image('a.png'), 'a.png')])
-    await flushed()
+    await kept(key, 1)
     before.updateAttachments(key, () => [])
-    await flushed()
+    await kept(key, 0)
 
     const after = await page()
     await after.loadAttachments(key)
@@ -69,7 +85,7 @@ describe('pending attachments', () => {
   it('a load keeps what was attached while it read', async () => {
     const before = await page()
     before.updateAttachments(key, () => [before.pendingAttachment(image('old.png'), 'old.png')])
-    await flushed()
+    await kept(key, 1)
 
     const after = await page()
     const loading = after.loadAttachments(key)
@@ -85,7 +101,8 @@ describe('pending attachments', () => {
     await store.moveAttachments(from, key)
     expect(store.attachmentsAt(from)).toEqual([])
     expect(named(store.attachmentsAt(key))).toEqual(['a.png'])
-    await flushed()
+    await kept(key, 1)
+    await kept(from, 0)
 
     const after = await page()
     await Promise.all([after.loadAttachments(from), after.loadAttachments(key)])
